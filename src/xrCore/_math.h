@@ -24,6 +24,8 @@ namespace CPU
 	XRCORE_API extern float clk_to_microsec;
 
 	XRCORE_API extern u64 qpc_freq;
+	// Threads the worker pool may use, the calling one included: the logical processors of the process, or -max-threads
+	XRCORE_API extern u32 pool_threads;
 	XRCORE_API extern u64 qpc_overhead;
 	XRCORE_API extern u32 qpc_counter;
 

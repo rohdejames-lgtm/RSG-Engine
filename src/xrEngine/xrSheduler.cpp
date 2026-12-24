@@ -5,6 +5,7 @@
 
 #include "../xrCore/profiler.h"
 #include "../xrCore/_thread_types.h"
+#include "xrShedulerAhead.h"
 
 float psShedulerCurrent = 10.f;
 float psShedulerTarget = 10.f;
@@ -344,8 +345,23 @@ void CSheduler::Pop()
 }
 
 int SchedulerBatchSize = 256;
-// ai_sense_batch: sensing (NPC vision) of all items due this frame on the worker pool, before their updates
+// ai_think_ahead (first name: ai_sense_batch): the parallel phase of all items due this frame on the worker pool,
+// before their updates. See xrShedulerAhead.h
 BOOL SchedulerSenseBatch = FALSE;
+// Lanes of that phase, 0 - by the processor: 2 to 8. Only tests set it
+int SchedulerAheadLanes = 0;
+
+template <class Body>
+static void think_ahead(size_t count, Body&& body)
+{
+	const unsigned lanes = SchedulerAheadLanes > 0
+		? sheduler_ahead::lanes(unsigned(SchedulerAheadLanes), count)
+		: sheduler_ahead::lanes(CPU::pool_threads, count);
+	sheduler_ahead::run(count, lanes, [](unsigned lane_count, const auto& lane)
+	{
+		xr_parallel_for(unsigned(0), lane_count, lane);
+	}, body);
+}
 BOOL SchedulerLog = FALSE;
 extern ENGINE_API IGame_Level* g_pGameLevel;
 
@@ -455,7 +471,7 @@ void CSheduler::PriorityStep()
 	if (SchedulerSenseBatch && !m_bTerminating)
 	{
 		PROF_EVENT("Sheduler sense batch", PROF_CAT(AI));
-		xr_parallel_for(size_t(0), size_t(Batch.size()), [](size_t item)
+		think_ahead(Batch.size(), [](size_t item)
 		{
 			if (Run[item])
 				Batch[item].Object->shedule_Sense();
@@ -560,16 +576,11 @@ void CSheduler::ProcessStep()
 	if (SchedulerSenseBatch && !m_bTerminating)
 	{
 		PROF_EVENT("Sheduler sense batch", PROF_CAT(AI));
-		if (ItemsBatch.size() > 1)
+		think_ahead(ItemsBatch.size(), [](size_t item)
 		{
-			xr_parallel_for(size_t(0), size_t(ItemsBatch.size()), [](size_t item)
-			{
-				if (ISheduled* object = ItemsBatch[item].Object)
-					object->shedule_Sense();
-			});
-		}
-		else if (ItemsBatch[0].Object)
-			ItemsBatch[0].Object->shedule_Sense();
+			if (ISheduled* object = ItemsBatch[item].Object)
+				object->shedule_Sense();
+		});
 	}
 
 	static xr_vector<Item> ItemsProcessed;

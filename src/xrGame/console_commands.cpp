@@ -3621,6 +3621,9 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "mt_net_update", &g_mt_net_update, 0, 64);
 	// Vision of all NPCs due this frame as one batch on all cores, joined before their updates (0 = inside each update, as before)
 	CMD4(CCC_Integer, "ai_sense_batch", &SchedulerSenseBatch, 0, 1);
+	// The same switch under the name of the whole phase: what NPC updates only read (now: vision) is done for all NPCs due
+	// in the frame on 2 to 8 threads, before these updates (0 = inside each update, on one thread, as before)
+	CMD4(CCC_Integer, "ai_think_ahead", &SchedulerSenseBatch, 0, 1);
 	// Count and time the script calls of NPC thinking, averages to the log every ten seconds (measuring only)
 	CMD4(CCC_Integer, "ai_counters", &ai_counters::enabled, 0, 1);
 	// Insurance: when NPC thinking makes the game stutter, the important NPCs go first and the rest think later (0 = off, as before).
