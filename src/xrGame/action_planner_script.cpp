@@ -50,6 +50,8 @@ void CScriptActionPlanner::script_register(lua_State* L)
 		.def("remove_evaluator",
 		     (void (CScriptActionPlanner::*)(const CScriptActionPlanner::_condition_type&))(&CScriptActionPlanner::
 			     remove_evaluator))
+		// For an evaluator that answers as the one it replaces: the plan is kept (docs/script-help.md)
+		.def("replace_evaluator", &CScriptActionPlanner::replace_evaluator, adopt<3>())
 		.def("evaluator", &CScriptActionPlanner::evaluator)
 		.def("current_action_id", &CScriptActionPlanner::current_action_id)
 		.def("current_action", &CScriptActionPlanner::current_action)

@@ -300,6 +300,18 @@ IC void CPlanner::remove_evaluator(const _condition_type& condition_id)
 	inherited::remove_evaluator(condition_id);
 }
 
+// The same as add_evaluator for a property without an evaluator
+TEMPLATE_SPECIALIZATION
+IC void CPlanner::replace_evaluator(const _condition_type& condition_id, _condition_evaluator_ptr evaluator)
+{
+	if (!inherited::exchange_evaluator(condition_id, evaluator))
+	{
+		add_evaluator(condition_id, evaluator);
+		return;
+	}
+	evaluator->setup(m_object, &m_storage);
+}
+
 #ifdef LOG_ACTION
 TEMPLATE_SPECIALIZATION
 IC	void CPlanner::set_use_log		(bool value)

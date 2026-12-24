@@ -35,6 +35,12 @@ less are not given to it; the engine's own memory of them does not change. Only 
 `value` is not used by the last two rows (give 0). An unknown kind gives nil. `add_evaluator` takes the evaluator over, as
 one made by a script class. It replaces a script's evaluator only if no mod has changed that class.
 
+    planner:replace_evaluator(id, evaluator)
+
+As `add_evaluator` for an id that has an evaluator already, but the planner keeps its plan and what it knows of the world
+(`remove_evaluator` and `add_evaluator` make it search again, which asks the evaluators in another order). Only for an
+evaluator that answers what the old one would. Without an old one it is `add_evaluator`.
+
     npc:set_state_goal(movement, mental, body)         -- numbers, or nil for "no demand"
 
 The goal is `state_lib.states[target_state]` with its `movement`, `mental` and `bodystate`. It is a copy: it has to be set

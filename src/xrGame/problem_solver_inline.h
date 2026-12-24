@@ -196,6 +196,26 @@ IC void CProblemSolverAbstract::remove_evaluator(const _condition_type& conditio
 	m_actuality = false;
 }
 
+// Another evaluator for a property that has one. For an evaluator that answers what the old one would have answered:
+// the plan and what is known of the world stay as they are, where remove and add would make the planner search again.
+// False, and nothing done, if the property has no evaluator
+TEMPLATE_SPECIALIZATION
+IC bool CProblemSolverAbstract::exchange_evaluator(const _condition_type& condition_id, _condition_evaluator_ptr evaluator)
+{
+	EVALUATORS::iterator I = m_evaluators.find(condition_id);
+	if (I == m_evaluators.end())
+		return (false);
+	try
+	{
+		delete_data((*I).second);
+	}
+	catch (...)
+	{
+	}
+	(*I).second = evaluator;
+	return (true);
+}
+
 TEMPLATE_SPECIALIZATION
 IC typename CProblemSolverAbstract::_condition_evaluator_ptr CProblemSolverAbstract::evaluator(
 	const _condition_type& condition_id) const
