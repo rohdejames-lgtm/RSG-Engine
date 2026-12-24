@@ -1623,6 +1623,46 @@ public:
 		xr_strcpy(I, "writes the newest ai_snapshot frame to the log");
 	}
 };
+// lua_workers 0..8 | auto. Kept as a number, auto as -1.
+class CCC_LuaWorkers : public IConsole_Command
+{
+public:
+	CCC_LuaWorkers(LPCSTR N) : IConsole_Command(N)
+	{
+	};
+	virtual void	Execute(LPCSTR args)
+	{
+		string64 word;
+		word[0] = 0;
+		sscanf(args, "%63s", word);
+		if (!stricmp(word, "auto"))
+			script_workers::setting = -1;
+		else if (word[0] >= '0' && word[0] <= '8' && !word[1])
+			script_workers::setting = word[0] - '0';
+		else
+			InvalidSyntax();
+	}
+	virtual void	Status(TStatus& S)
+	{
+		if (script_workers::setting < 0)
+			xr_strcpy(S, "auto");
+		else
+			xr_sprintf(S, sizeof(S), "%d", script_workers::setting);
+	}
+	virtual void	Info(TInfo& I)
+	{
+		xr_strcpy(I, "0 (off), 1 to 8 worker threads, or auto");
+	}
+	virtual void	fill_tips(vecTips& tips, u32 mode)
+	{
+		TStatus current;
+		Status(current);
+		string128 line;
+		xr_sprintf(line, sizeof(line), "%s (current) [0,8] or auto", current);
+		tips.push_back(line);
+		IConsole_Command::fill_tips(tips, mode);
+	}
+};
 class CCC_LuaWorkersDump : public IConsole_Command
 {
 public:
@@ -3512,8 +3552,8 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "ai_compare", &ai_compare::enabled, 0, 1);
 	CMD4(CCC_Integer, "ai_compare_log_max", &ai_compare::log_max, 0, 10000);
 	// Script workers: worker functions from gamedata/scripts_worker/*.lua answer questions about pairs of NPCs
-	// ahead of time on threads of their own (0 = off, 1 to 8 = that many threads)
-	CMD4(CCC_Integer, "lua_workers", &script_workers::setting, 0, 8);
+	// ahead of time on threads of their own (0 = off, 1 to 8 = that many threads, auto = as many as it takes)
+	CMD1(CCC_LuaWorkers, "lua_workers");
 	CMD4(CCC_Integer, "lua_workers_actor", &script_workers::actor_pairs, 0, 1);
 	CMD4(CCC_Integer, "lua_workers_max_age_enemy", &script_workers::max_age_enemy_ms, 1, 5000);
 	CMD4(CCC_Integer, "lua_workers_max_age_script", &script_workers::max_age_script_ms, 1, 5000);

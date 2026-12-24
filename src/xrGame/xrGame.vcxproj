@@ -950,6 +950,7 @@
     <ClInclude Include="ai_obstacle_inline.h" />
     <ClInclude Include="AI_PhraseDialogManager.h" />
     <ClInclude Include="ai_space.h" />
+    <ClInclude Include="script_workers_auto.h" />
     <ClInclude Include="script_worker_state.h" />
     <ClInclude Include="script_workers_core.h" />
     <ClInclude Include="script_answers.h" />

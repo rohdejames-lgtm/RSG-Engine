@@ -13,7 +13,7 @@ struct npc_frame_head;
 
 namespace script_workers
 {
-	extern int setting; // console variable lua_workers: 0 off, 1 to 8 worker threads
+	extern int setting; // console variable lua_workers: 0 off, 1 to 8 worker threads, -1 auto (as many as it takes)
 	extern int actor_pairs; // console variable lua_workers_actor: pairs with the player are worked out and used too
 	extern int max_age_enemy_ms; // console variable lua_workers_max_age_enemy
 	extern int max_age_script_ms; // console variable lua_workers_max_age_script: kinds asked through lua_workers.answer

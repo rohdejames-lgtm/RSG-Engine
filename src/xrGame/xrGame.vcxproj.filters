@@ -5259,6 +5259,9 @@
     <ClInclude Include="ai_space.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="script_workers_auto.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="script_worker_state.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>

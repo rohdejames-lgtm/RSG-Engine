@@ -2,6 +2,7 @@
 #include "script_workers.h"
 #include "script_workers_core.h"
 #include "script_worker_state.h"
+#include "script_workers_auto.h"
 #include "npc_snapshot.h"
 #include "ai_compare.h"
 #include "GameObject.h"
@@ -43,6 +44,41 @@ namespace script_workers
 
 	// For the miss rate: questions an answer could have served, and those it did not
 	static std::atomic<u64> asked(0), missed(0);
+
+	// lua_workers auto
+	static auto_threads auto_rule;
+	static u32 auto_time_ms = 0;
+	static u64 auto_asked = 0, auto_missed = 0, auto_busy_us = 0;
+
+	// Once a second: one thread more or less, from what that second showed
+	static int auto_thread_count()
+	{
+		const u32 now = Device.dwTimeContinual; // real time: the threads' work is measured in it too
+		const u64 asked_now = asked.load(std::memory_order_relaxed);
+		const u64 missed_now = missed.load(std::memory_order_relaxed);
+		const u64 busy_now = pool.counters.busy_us.load(std::memory_order_relaxed);
+		const u32 elapsed_ms = now - auto_time_ms;
+		if (auto_time_ms && elapsed_ms < 1000)
+			return auto_rule.threads();
+
+		// The first time, and after a pause of any kind, there is no second to judge
+		if (auto_time_ms && elapsed_ms < 3000 && asked_now >= auto_asked && busy_now >= auto_busy_us)
+		{
+			const u64 questions = asked_now - auto_asked;
+			const double miss_rate = questions ? double(missed_now - auto_missed) / double(questions) : 0.0;
+			const double busy_share = double(busy_now - auto_busy_us) / (double(elapsed_ms) * 1000.0 * auto_rule.threads());
+			const int before = auto_rule.threads();
+			const int after = auto_rule.step(miss_rate, busy_share, int(CPU::ID.n_threads));
+			if (after != before)
+				Msg("* lua_workers auto: %d -> %d threads (%.0f%% of the questions without an answer, threads %.0f%% busy)",
+				    before, after, miss_rate * 100.0, busy_share * 100.0);
+		}
+		auto_time_ms = now ? now : 1;
+		auto_asked = asked_now;
+		auto_missed = missed_now;
+		auto_busy_us = busy_now;
+		return auto_rule.threads();
+	}
 
 	// Facts from the game's scripts. Written by scripts (main or game thread, never both at
 	// once), read by the snapshot builder between them; the lock is for the rule, not for a known race
@@ -465,7 +501,7 @@ namespace script_workers
 		}
 		npc_snapshot::wanted_by_workers = any_vision ? 2 : 1;
 		pool.memory_limit_kb.store(mem_mb * 1024, std::memory_order_relaxed);
-		pool.set_threads(setting);
+		pool.set_threads(setting < 0 ? auto_thread_count() : setting);
 
 		std::shared_ptr<const npc_frame> frame = npc_snapshot::current();
 		if (frame && frame->head.frame == Device.dwFrame)
@@ -518,7 +554,8 @@ namespace script_workers
 	{
 		int used_kb = 0;
 		const int arena_kb = XR_WORKER_ARENA_KB(&used_kb);
-		Msg("* lua_workers %d: %s, %d threads, %d kinds, worker arena %d of %d KB used", setting,
+		Msg("* lua_workers %s: %s, %d threads, %d kinds, worker arena %d of %d KB used",
+		    setting < 0 ? "auto" : (setting ? "on" : "off"),
 		    broken ? "broken" : (loaded ? "running" : "not loaded"), pool.threads(), kind_count, used_kb, arena_kb);
 		Msg("*   frames posted %llu, overtaken %llu, observers %llu, pairs judged %llu, answers written %llu, busy %llu ms",
 		    pool.counters.frames_posted.load(), pool.counters.frames_overtaken.load(), pool.counters.observers.load(),
