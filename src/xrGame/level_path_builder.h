@@ -79,6 +79,9 @@ public:
 		if (Device.dwTimeGlobal < m_next_retry_time)
 			return;
 
+		if (!path_batch::admit())
+			return;
+
 		m_object->m_wait_for_distributed_computation = true;
 		if (path_batch::workers > 0)
 			path_batch::add(this);
@@ -118,7 +121,17 @@ public:
 		if (m_object->level_path().failed())
 		{
 			if (m_use_delay_after_fail)
-				m_next_retry_time = Device.dwTimeGlobal + Random.randI(time_to_wait_after_fail_min, time_to_wait_after_fail_max);
+			{
+				if (path_batch::level_path_max_per_frame > 0)
+				{
+					// Retry time spread by object and frame, without the shared random generator (Quark)
+					const u32 retry_span = time_to_wait_after_fail_max - time_to_wait_after_fail_min;
+					const u32 retry_seed = u32(m_object->object().ID()) * 1664525u + Device.dwFrame * 1013904223u;
+					m_next_retry_time = Device.dwTimeGlobal + time_to_wait_after_fail_min + retry_seed % retry_span;
+				}
+				else
+					m_next_retry_time = Device.dwTimeGlobal + Random.randI(time_to_wait_after_fail_min, time_to_wait_after_fail_max);
+			}
 
 			m_object->m_path_state = CMovementManager::ePathStateBuildLevelPath;
 			return;
