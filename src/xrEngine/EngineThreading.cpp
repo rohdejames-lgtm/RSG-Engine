@@ -220,6 +220,10 @@ void XRay::Engine::GameThread()
 		g_hud->OnFrameMT();
 	}
 
+	// snd_mt_update: what the sound task of the last frame found, so the NPCs hear it in this frame as before
+	if (::Sound)
+		::Sound->update_results(true);
+
 	if (g_pGameLevel && g_pGameLevel->bReady)
 	{
 		PROF_EVENT("SoundEvent_Dispatch", PROF_CAT(Audio));

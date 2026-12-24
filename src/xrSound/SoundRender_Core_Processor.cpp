@@ -4,6 +4,7 @@
 #include "cl_intersect.h"
 #include "SoundRender_Core.h"
 #include "SoundRender_Emitter.h"
+#include "SoundRender_Front.h"
 #include "SoundRender_TargetA.h"
 #include "SoundRender_Source.h"
 #include "SoundRender_CoreA.h"
@@ -12,6 +13,21 @@ CSoundRender_Emitter* CSoundRender_Core::i_play(ref_sound* S, BOOL _loop, float 
 {
 	PROF_EVENT("CSoundRender_Core::i_play", PROF_CAT(Audio));
 	VERIFY(S->_p->feedback==0);
+	if (m_async)
+	{
+		xrCriticalSectionGuard guard(&m_front_lock);
+		CSoundRender_Front* front = xr_new<CSoundRender_Front>(S->_p);
+		ref_sound copy;
+		copy._p = CSoundRender_Front::copy_data(*S->_p);
+		front->emitter = xr_new<CSoundRender_Emitter>();
+		front->emitter->front = front;
+		copy._p->feedback = front->emitter;
+		front->emitter->start(&copy, _loop, delay);
+		front->params = front->emitter->p_source;
+		S->_p->feedback = front;
+		s_front.push_back(front);
+		return front->emitter;
+	}
 	CSoundRender_Emitter* E = xr_new<CSoundRender_Emitter>();
 	S->_p->feedback = E;
 	E->start(S, _loop, delay);
@@ -22,10 +38,25 @@ CSoundRender_Emitter* CSoundRender_Core::i_play(ref_sound* S, BOOL _loop, float 
 void CSoundRender_Core::update(const Fvector& P, const Fvector& D, const Fvector& N)
 {
 	PROF_EVENT("CSoundRender_Core::update", PROF_CAT(Audio));
-	u32 it;
-
 	if (0 == bReady) return;
 
+	if (m_async != !!psSoundMTUpdate)
+		set_async(!!psSoundMTUpdate);
+	if (m_async)
+	{
+		update_async(P, D, N);
+		return;
+	}
+
+	check_devices();
+	bLocked = TRUE;
+	update_sounds(P, D, N);
+	update_events();
+	bLocked = FALSE;
+}
+
+void CSoundRender_Core::check_devices()
+{
 	if (bPendingDeviceListRefresh)
 	{
 		bPendingDeviceListRefresh = FALSE;
@@ -36,8 +67,11 @@ void CSoundRender_Core::update(const Fvector& P, const Fvector& D, const Fvector
 		bPendingDefaultDeviceSwitch = FALSE;
 		default_device_changed();
 	}
+}
 
-	bLocked = TRUE;
+void CSoundRender_Core::update_sounds(const Fvector& P, const Fvector& D, const Fvector& N)
+{
+	u32 it;
 	float new_tm = Timer.GetElapsed_sec();
 	fTimer_Delta = new_tm - fTimer_Value;
 	//.	float dt					= float(Timer_Delta)/1000.f;
@@ -85,6 +119,8 @@ void CSoundRender_Core::update(const Fvector& P, const Fvector& D, const Fvector
 		if (!pEmitter->isPlaying())
 		{
 			// Stopped
+			if (pEmitter->front)
+				s_finished.push_back(pEmitter->front);
 			xr_delete(pEmitter);
 			s_emitters.erase(s_emitters.begin() + it);
 			it--;
@@ -166,14 +202,217 @@ void CSoundRender_Core::update(const Fvector& P, const Fvector& D, const Fvector
 			Ptr->render();
 		}
 	}
-
-	// Events
-	update_events();
-
-	bLocked = FALSE;
 }
 
 static u32 g_saved_event_count = 0;
+
+// snd_mt_update. Everything below runs on the thread that called update() before, except run_task()
+
+void CSoundRender_Core::run_task()
+{
+	u32 expected = task_queued;
+	if (!m_task_state.compare_exchange_strong(expected, task_running, std::memory_order_acquire))
+		return;
+	PROF_EVENT("Sound: update task", PROF_CAT(Audio));
+	for (CSoundRender_Emitter* emitter : s_emitters)
+	{
+		if (!emitter->m_stop_requested)
+			continue;
+		emitter->m_stop_requested = false;
+		emitter->i_stop();
+	}
+	update_sounds(m_task_P, m_task_D, m_task_N);
+	m_task_state.store(task_done, std::memory_order_release);
+}
+
+void CSoundRender_Core::update_async(const Fvector& P, const Fvector& D, const Fvector& N)
+{
+	xrCriticalSectionGuard guard(&m_front_lock);
+	// Queued a frame ago and no worker was free: done here, as without the switch
+	run_task();
+	// Still at work: the calls of the game stay written down until the next frame
+	if (m_task_state.load(std::memory_order_acquire) == task_running)
+		return;
+
+	read_results();
+	send_front_events();
+	check_devices();
+	execute_commands();
+
+	u32 ahead = 0;
+	for (CSoundRender_Front* front : s_front)
+	{
+		if (front->handed)
+			continue;
+		front->handed = true;
+		s_emitters.push_back(front->emitter);
+		if (ahead < 8)
+		{
+			front->emitter->prepare_ahead(m_ahead_tasks);
+			ahead += front->emitter->m_ahead ? 1 : 0;
+		}
+	}
+
+	m_task_P = P;
+	m_task_D = D;
+	m_task_N = N;
+	m_task_state.store(task_queued, std::memory_order_release);
+	m_task.run([this]() { run_task(); });
+}
+
+void CSoundRender_Core::update_results(bool events)
+{
+	if (!m_async)
+		return;
+	xrCriticalSectionGuard guard(&m_front_lock);
+	read_results();
+	if (events)
+		send_front_events();
+}
+
+void CSoundRender_Core::read_results()
+{
+	if (m_task_state.load(std::memory_order_acquire) != task_done)
+		return;
+	m_task_state.store(task_idle, std::memory_order_relaxed);
+
+	m_front_listener = listener_now();
+	for (const event& E : s_events)
+	{
+		const CSoundRender_Emitter* emitter = (CSoundRender_Emitter*)E.first->feedback;
+		if (!emitter || !emitter->front)
+			continue;
+		// Stopped by the game, or the object is gone, since the task saw it
+		const ref_sound_data_ptr& data = emitter->front->owner_data;
+		if (data && data->g_object && data->g_type)
+			s_front_events.push_back(mk_pair(data, E.second));
+	}
+	s_events.clear_not_free();
+
+	for (CSoundRender_Front* front : s_finished)
+	{
+		front->release();
+		front->emitter = nullptr;
+	}
+	s_finished.clear_not_free();
+
+	u32 kept = 0;
+	for (u32 it = 0; it < s_front.size(); it++)
+	{
+		CSoundRender_Front* front = s_front[it];
+		if (!front->emitter)
+		{
+			xr_delete(front);
+			continue;
+		}
+		if (front->handed)
+			front->read_results();
+		s_front[kept++] = front;
+	}
+	s_front.resize(kept);
+
+	m_front_stats._rendered = 0;
+	for (CSoundRender_Target* T : s_targets)
+		if (T->get_emitter() && T->get_Rendering()) m_front_stats._rendered++;
+	m_front_stats._simulated = s_emitters.size();
+	m_front_stats._cache_hits = cache._stat_hit;
+	m_front_stats._cache_misses = cache._stat_miss;
+	cache.stats_clear();
+}
+
+void CSoundRender_Core::send_front_events()
+{
+	if (Handler)
+	{
+		PROF_EVENT("CSoundRender_Core::update_events", PROF_CAT(Audio));
+		g_saved_event_count = s_front_events.size();
+		for (u32 it = 0; it < s_front_events.size(); it++)
+			Handler(s_front_events[it].first, s_front_events[it].second);
+	}
+	s_front_events.clear_not_free();
+}
+
+void CSoundRender_Core::execute_commands()
+{
+	for (CSoundRender_Front* front : s_front)
+		if (front->emitter)
+			front->execute_commands();
+}
+
+void CSoundRender_Core::settle()
+{
+	if (!m_async)
+		return;
+	xrCriticalSectionGuard guard(&m_front_lock);
+	run_task();
+	m_task.wait();
+	m_ahead_tasks.wait();
+	read_results();
+	execute_commands();
+	for (CSoundRender_Front* front : s_front)
+	{
+		if (!front->handed)
+		{
+			front->handed = true;
+			s_emitters.push_back(front->emitter);
+		}
+		if (front->emitter->m_stop_requested)
+		{
+			front->emitter->m_stop_requested = false;
+			front->emitter->i_stop();
+		}
+	}
+}
+
+void CSoundRender_Core::set_async(bool on)
+{
+	if (on == m_async)
+		return;
+	xrCriticalSectionGuard guard(&m_front_lock);
+	if (on)
+	{
+		m_task_random.seed(::Random.randI());
+		m_front_listener = listener_now();
+		ZeroMemory(&m_front_stats, sizeof(m_front_stats));
+		for (CSoundRender_Emitter* emitter : s_emitters)
+		{
+			if (!emitter->owner_data)
+				continue;
+			CSoundRender_Front* front = xr_new<CSoundRender_Front>(emitter->owner_data);
+			front->emitter = emitter;
+			front->handed = true;
+			front->params = emitter->p_source;
+			front->b2D = emitter->b2D;
+			front->sources_done = emitter->m_sources_done;
+			front->played_ms = emitter->play_time();
+			front->owner_data->feedback = front;
+			emitter->owner_data = CSoundRender_Front::copy_data(*front->owner_data);
+			emitter->owner_data->feedback = emitter;
+			emitter->front = front;
+			s_front.push_back(front);
+		}
+		m_async = true;
+		return;
+	}
+
+	settle();
+	send_front_events();
+	for (CSoundRender_Front* front : s_front)
+	{
+		CSoundRender_Emitter* emitter = front->emitter;
+		emitter->front = nullptr;
+		if (emitter->owner_data)
+		{
+			emitter->owner_data->feedback = nullptr;
+			emitter->owner_data = front->owner_data;
+			emitter->owner_data->feedback = emitter;
+		}
+		front->owner_data = nullptr;
+		xr_delete(front);
+	}
+	s_front.clear();
+	m_async = false;
+}
 
 void CSoundRender_Core::update_events()
 {
@@ -189,6 +428,33 @@ void CSoundRender_Core::update_events()
 
 void CSoundRender_Core::statistic(CSound_stats* dest, CSound_stats_ext* ext)
 {
+	if (m_async)
+	{
+		// Called while drawing: the numbers of the last finished update
+		xrCriticalSectionGuard guard(&m_front_lock);
+		if (dest)
+		{
+			*dest = m_front_stats;
+			dest->_events = g_saved_event_count;
+		}
+		for (u32 it = 0; ext && it < s_front.size(); it++)
+		{
+			CSoundRender_Front* front = s_front[it];
+			if (!front->owner_data)
+				continue;
+			CSound_stats_ext::SItem _I;
+			_I._3D = !front->b2D;
+			_I._rendered = front->played_ms != 0;
+			_I.params = front->params;
+			_I.volume = front->params.volume;
+			_I.name = front->owner_data->handle->file_name();
+			_I.game_object = front->owner_data->g_object;
+			_I.game_type = front->owner_data->g_type;
+			_I.type = front->owner_data->s_type;
+			ext->append(_I);
+		}
+		return;
+	}
 	if (dest)
 	{
 		dest->_rendered = 0;
@@ -254,10 +520,10 @@ float CSoundRender_Core::get_occlusion_to(const Fvector& hear_pt, const Fvector&
 		u32 r_cnt				= ETOOLS::r_count();
 		CDB::RESULT*	_B 		= ETOOLS::r_begin();
 #else
-		geom_DB.ray_options(CDB::OPT_CULL);
-		geom_DB.ray_query(geom_SOM, hear_pt, dir, range);
-		u32 r_cnt = geom_DB.r_count();
-		CDB::RESULT* _B = geom_DB.r_begin();
+		geom_DB_game.ray_options(CDB::OPT_CULL);
+		geom_DB_game.ray_query(geom_SOM, hear_pt, dir, range);
+		u32 r_cnt = geom_DB_game.r_count();
+		CDB::RESULT* _B = geom_DB_game.r_begin();
 #endif
 		if (0 != r_cnt)
 		{
@@ -277,10 +543,10 @@ float CSoundRender_Core::get_occlusion(Fvector& P, float R, Fvector* occ)
 	float occ_value = 1.f;
 
 	// Calculate RAY params
-	Fvector base = listener_position();
+	Fvector base = listener_now();
 	Fvector pos, dir;
 	float range;
-	pos.random_dir();
+	pos.random_dir(random());
 	pos.mul(R);
 	pos.add(P);
 	dir.sub(pos, base);

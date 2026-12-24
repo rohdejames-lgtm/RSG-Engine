@@ -40,6 +40,7 @@ CSoundRender_Emitter::CSoundRender_Emitter(void)
 	set_cursor(0);
 	bMoved = TRUE;
 	b2D = FALSE;
+	bIntro = false;
 	bStopping = FALSE;
 	bRewind = FALSE;
 	iPaused = 0;
@@ -51,6 +52,9 @@ CSoundRender_Emitter::CSoundRender_Emitter(void)
 	priority_scale = 1.f;
 	m_cur_handle_cursor = 0;
 	need_preplay_update = true;
+	front = nullptr;
+	m_stop_requested = false;
+	m_sources_done = 0;
 }
 
 CSoundRender_Emitter::~CSoundRender_Emitter(void)
@@ -78,7 +82,7 @@ void CSoundRender_Emitter::Event_ReleaseOwner()
 void CSoundRender_Emitter::Event_Propagade()
 {
 	PROF_EVENT("CSoundRender_Emitter::Event_Propagade", PROF_CAT(Audio));
-	fTimeToPropagade += ::Random.randF(s_f_def_event_pulse - 0.030f, s_f_def_event_pulse + 0.030f);
+	fTimeToPropagade += SoundRender->random().randF(s_f_def_event_pulse - 0.030f, s_f_def_event_pulse + 0.030f);
 	if (!(owner_data)) return;
 	if (0 == owner_data->g_type) return;
 	if (0 == owner_data->g_object)return;
@@ -138,6 +142,7 @@ void CSoundRender_Emitter::set_cursor(u32 p)
 			owner_data->fn_attached[0] = owner_data->fn_attached[1];
 			owner_data->fn_attached[1] = "";
 			m_cur_handle_cursor = get_cursor(true);
+			++m_sources_done;
 
 			if (target)
 				((CSoundRender_TargetA*)target)->source_changed();

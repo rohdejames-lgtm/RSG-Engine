@@ -622,6 +622,9 @@ void CRenderDevice::on_idle()
 		particle_task.wait();
 		secondary_tasks.wait();
 	}
+	// snd_mt_update: sounds that ended, if the sound task is done; not waited for
+	if (::Sound)
+		::Sound->update_results(false);
 	if (record)
 	{
 		frame_record.join[1] = CPU::QPC();
