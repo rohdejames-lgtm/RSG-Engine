@@ -13,6 +13,14 @@ another kind, or not closer than `max_distance` to the object, is not given to t
 callback would run, so lifting the filter also counts for sounds that are already stored. The engine's own hearing and
 memory do not change. The filter is gone after net_destroy; one set in the binder's net_spawn stays.
 
+## Hits of nothing
+
+    npc:skip_zero_hits(true)
+
+Every shot heard from another team is remembered as a hit of 0 and given to the hit callback. With this set, hits of 0 or
+less are not given to it; the engine's own memory of them does not change. Only for a callback that returns at once for
+`amount <= 0`, as `motivator_binder.hit_callback` and `generic_object_binder.hit_callback` do. Gone after net_destroy.
+
 ## Evaluators without Lua
 
     planner:add_evaluator(id, property_evaluator_npc(kind, value [, negate]))

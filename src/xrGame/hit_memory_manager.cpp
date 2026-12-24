@@ -117,13 +117,16 @@ void CHitMemoryManager::add(float amount, const Fvector& vLocalDir, const CObjec
 		m_object->memory().enemy().forget_useful(who->ID());
 	}
 
-	object().callback(GameObject::eHit)(
-		m_object->lua_game_object(),
-		amount,
-		vLocalDir,
-		smart_cast<const CGameObject*>(who)->lua_game_object(),
-		element
-	);
+	// Every shot an NPC hears from another team arrives here as a hit of 0. The scripts of the game return at once
+	// for "amount <= 0"; one that says so (game_object:skip_zero_hits) is not called for it
+	if (!(amount <= 0.f) || !m_object->m_script_skip_zero_hits)
+		object().callback(GameObject::eHit)(
+			m_object->lua_game_object(),
+			amount,
+			vLocalDir,
+			smart_cast<const CGameObject*>(who)->lua_game_object(),
+			element
+		);
 
 	Fvector direction;
 	m_object->XFORM().transform_dir(direction, vLocalDir);

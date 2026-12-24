@@ -48,6 +48,7 @@ void CScriptEntity::init()
 	m_current_sound = 0;
 	m_script_sound_filter.clear();
 	m_script_state_goal = npc_evaluator::state_goal();
+	m_script_skip_zero_hits = false;
 	ResetScriptData();
 }
 
@@ -617,6 +618,7 @@ void CScriptEntity::net_Destroy()
 	m_initialized = false;
 	// Not in net_Spawn: the script binder's net_spawn runs before that and may have set it already
 	m_script_sound_filter.clear();
+	m_script_skip_zero_hits = false;
 	m_script_state_goal = npc_evaluator::state_goal();
 }
 

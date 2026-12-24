@@ -77,6 +77,7 @@ public:
 	// Set by scripts; off and not known for a new object and after net_Destroy
 	script_sound_filter::filter m_script_sound_filter;
 	npc_evaluator::state_goal m_script_state_goal;
+	bool m_script_skip_zero_hits = false; // game_object:skip_zero_hits, see CHitMemoryManager::add
 
 public:
 	CScriptEntity();

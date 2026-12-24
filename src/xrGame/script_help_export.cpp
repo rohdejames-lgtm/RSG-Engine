@@ -41,6 +41,12 @@ void CScriptGameObject::clear_script_sound_filter()
 		entity->m_script_sound_filter.clear();
 }
 
+void CScriptGameObject::skip_zero_hits(bool skip)
+{
+	if (CScriptEntity* entity = script_entity(this, "skip_zero_hits"))
+		entity->m_script_skip_zero_hits = skip;
+}
+
 static npc_evaluator::state_goal::part goal_part(const ::luabind::object& wanted)
 {
 	npc_evaluator::state_goal::part part;

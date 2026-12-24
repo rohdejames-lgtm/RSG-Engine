@@ -791,6 +791,7 @@ class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject>
 		// script_help_export.cpp
 		.def("set_script_sound_filter", SAFE_WRAP(&CScriptGameObject::set_script_sound_filter))
 		.def("set_script_sound_filter", SAFE_WRAP(&CScriptGameObject::clear_script_sound_filter))
+		.def("skip_zero_hits", SAFE_WRAP(&CScriptGameObject::skip_zero_hits))
 		.def("set_state_goal", SAFE_WRAP(&CScriptGameObject::set_state_goal))
 		.def("best_enemy_id", &CScriptGameObject::best_enemy_id)
 		.def("active_item_id", SAFE_WRAP(&CScriptGameObject::active_item_id))
