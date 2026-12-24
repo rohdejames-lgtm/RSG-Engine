@@ -26,6 +26,7 @@
 #include "../../level.h"
 #include "../../sound_player.h"
 #include "../../enemy_manager.h"
+#include "../../sound_memory_manager.h"
 #include "../../danger_manager.h"
 #include "../../visual_memory_manager.h"
 #include "../../agent_enemy_manager.h"
@@ -85,6 +86,24 @@ bool CAI_Stalker::useful(const CEnemyManager* manager, const CEntityAlive* objec
 		return (false);
 
 	return (memory().enemy().useful(object));
+}
+
+void CAI_Stalker::feel_sound_facts(const CObject* who, Feel::sound_facts& facts, const Feel::sound_facts* same_pair) const
+{
+	memory().sound().facts(who, facts, same_pair);
+}
+
+// CCustomMonster::feel_sound_new, which no class between that one and this one replaces
+void CAI_Stalker::feel_sound_judged(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& position,
+                                    float power, const Feel::sound_facts& facts)
+{
+	if (!g_Alive())
+		return;
+
+	if (getDestroy())
+		return;
+
+	memory().sound().heard(who, type, user_data, position, power, facts);
 }
 
 ALife::ERelationType CAI_Stalker::tfGetRelationType(const CEntityAlive* tpEntityAlive) const

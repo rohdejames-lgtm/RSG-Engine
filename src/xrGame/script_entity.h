@@ -116,6 +116,9 @@ public:
 	virtual bool bfAssignMonsterAction(CScriptEntityAction* tpEntityAction);
 
 	virtual void sound_callback(const CObject* object, int sound_type, const Fvector& position, float sound_power);
+	// sound_callback of this class for an object known to be a CGameObject or not (mt_hearing)
+	void sound_callback_known(bool game_object, const CObject* object, int sound_type, const Fvector& position,
+	                          float sound_power);
 
 	virtual LPCSTR GetPatrolPathName();
 	bool bfScriptAnimation();

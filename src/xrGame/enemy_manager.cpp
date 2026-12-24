@@ -31,6 +31,8 @@
 #include "npc_snapshot.h"
 #include "script_workers.h"
 #include "heard_answer.h"
+#include "sound_memory_manager.h"
+#include "../xrEngine/feel_sound.h"
 
 u32 ENEMY_INERTIA_TIME_TO_SOMEBODY = 3000;
 u32 ENEMY_INERTIA_TIME_TO_ACTOR = 0;
@@ -55,6 +57,7 @@ CEnemyManager::CEnemyManager(CCustomMonster* object)
 	m_enable_enemy_change = true;
 	m_worker_route = false;
 	m_heard = false;
+	m_heard_facts = 0;
 	m_smart_cover_enemy = 0;
 	m_visible_enemy_bias_actor = -1.f;
 	m_visible_enemy_bias_npc = -1.f;
@@ -85,11 +88,13 @@ bool CEnemyManager::is_useful(const CEntityAlive* entity_alive) const
 // Never for the actor. Death and relation are tested before, and a hit forgets the answer
 int g_heard_enemy_answer_ms = 0;
 
-bool CEnemyManager::is_useful_heard(const CEntityAlive* entity_alive) const
+bool CEnemyManager::is_useful_heard(const CEntityAlive* entity_alive, const Feel::sound_facts* facts) const
 {
 	m_heard = (g_heard_enemy_answer_ms > 0) && !smart_cast<const CActor*>(entity_alive);
+	m_heard_facts = facts;
 	const bool result = is_useful(entity_alive);
 	m_heard = false;
+	m_heard_facts = 0;
 	return (result);
 }
 
@@ -149,7 +154,9 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 {
 	PROF_EVENT("CEnemyManager::useful", PROF_CAT(AI));
 	const bool heard = m_heard;
+	const Feel::sound_facts* const heard_facts = m_heard_facts;
 	m_heard = false; // the script may ask about others
+	m_heard_facts = 0;
 	if (!entity_alive->g_Alive())
 		return (false);
 
@@ -161,7 +168,14 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 
 	{
 		ai_counters::scope counter(ai_counters::relation);
-		if (!relation_enemy(entity_alive))
+		if (heard_facts && !npc_snapshot::use_relation && !ai_compare::enabled)
+		{
+			// is_relation_enemy with the relation the sound came with, while that still holds
+			const ALife::ERelationType relation = m_object->memory().sound().heard_relation(*heard_facts, entity_alive);
+			if ((relation != ALife::eRelationTypeEnemy) && (relation != ALife::eRelationTypeWorstEnemy))
+				return (false);
+		}
+		else if (!relation_enemy(entity_alive))
 			return (false);
 	}
 

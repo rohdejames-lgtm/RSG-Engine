@@ -23,6 +23,8 @@
 #include "memory_manager.h"
 #include "enemy_manager.h"
 #include "find_remembered.h"
+#include "sound_memory_manager.h"
+#include "../xrEngine/feel_sound.h"
 #include "../xrEngine/IGame_Persistent.h"
 
 #ifndef MASTER_GOLD
@@ -168,6 +170,74 @@ void CHitMemoryManager::add(float amount, const Fvector& vLocalDir, const CObjec
 			           ? (*J).m_squad_mask.get()
 			           : ((*J).m_squad_mask.get() | m_stalker->agent_manager().member().mask(m_stalker))));
 		(*J).m_amount = _max(amount, (*J).m_amount);
+	}
+}
+
+// add(0, (0,0,1), who, 0), which is what add(who) does, with these differences that change nothing: the tests for an
+// amount other than 0 are gone, the direction nobody uses is not turned into world space, "who" needs no cast, and
+// the relation is the one of the facts while everything it was worked out from is as it was (asked after the
+// callback, as before)
+void CHitMemoryManager::add_heard(const CEntityAlive* who, const Feel::sound_facts& facts)
+{
+	PROF_EVENT("HitMemory::add_heard", PROF_CAT(AI));
+#ifndef MASTER_GOLD
+	if (who && smart_cast<CActor const*>(who) && psAI_Flags.test(aiIgnoreActor))
+		return;
+#endif // MASTER_GOLD
+
+	VERIFY(m_hits);
+	VERIFY(who);
+	if (!object().g_Alive())
+		return;
+
+	if (m_object->ID() == who->ID())
+		return;
+
+	if (!m_object->m_script_skip_zero_hits)
+		object().callback(GameObject::eHit)(
+			m_object->lua_game_object(),
+			0.f,
+			Fvector().set(0, 0, 1),
+			who->lua_game_object(),
+			s16(0)
+		);
+
+	const CEntityAlive* entity_alive = who;
+	if (m_object->memory().sound().heard_relation(facts, entity_alive) == ALife::eRelationTypeFriend)
+		return;
+
+	HITS::iterator J = find_remembered(m_hits->begin(), m_hits->end(), entity_alive, object_id(who));
+	if (m_hits->end() == J)
+	{
+		CHitObject hit_object;
+
+		hit_object.fill(entity_alive, m_object,
+		                !m_stalker ? squad_mask_type(-1) : m_stalker->agent_manager().member().mask(m_stalker));
+
+#ifdef USE_FIRST_GAME_TIME
+		hit_object.m_first_game_time	= Level().GetGameTime();
+#endif
+#ifdef USE_FIRST_LEVEL_TIME
+		hit_object.m_first_level_time	= Device.dwTimeGlobal;
+#endif
+		hit_object.m_amount = 0.f;
+
+		if (m_max_hit_count <= m_hits->size())
+		{
+			HITS::iterator I = std::min_element(m_hits->begin(), m_hits->end(), SLevelTimePredicate<CEntityAlive>());
+			VERIFY(m_hits->end() != I);
+			*I = hit_object;
+		}
+		else
+			m_hits->push_back(hit_object);
+	}
+	else
+	{
+		(*J).fill(entity_alive, m_object,
+		          (!m_stalker
+			           ? (*J).m_squad_mask.get()
+			           : ((*J).m_squad_mask.get() | m_stalker->agent_manager().member().mask(m_stalker))));
+		(*J).m_amount = _max(0.f, (*J).m_amount);
 	}
 }
 

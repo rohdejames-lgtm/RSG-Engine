@@ -24,6 +24,11 @@ enum ESoundTypes;
 class CCustomMonster;
 class CAI_Stalker;
 
+namespace Feel
+{
+	struct sound_facts;
+}
+
 class CSoundMemoryManager
 {
 public:
@@ -77,6 +82,8 @@ private:
 	IC u32 priority(const CSoundObject& sound) const;
 	void add(const CSoundObject& sound_object, bool check_for_existance = false);
 	void add(const CObject* object, int sound_type, const Fvector& position, float sound_power);
+	void add_heard(const CObject* object, int sound_type, const Fvector& position, float sound_power,
+	               const Feel::sound_facts& facts);
 
 protected:
 	IC void priority(const ESoundTypes& sound_type, u32 priority);
@@ -89,6 +96,13 @@ public:
 	virtual void reload(LPCSTR section);
 	virtual void feel_sound_new(CObject* who, int eType, CSound_UserDataPtr user_data, const Fvector& Position,
 	                            float power);
+	// mt_hearing. facts: what can be said about a sound of "who" without changing anything, any thread.
+	// heard: feel_sound_new with these facts. heard_relation: tfGetRelationType(who), taken from the facts while
+	// everything it was worked out from is as it was
+	void facts(const CObject* who, Feel::sound_facts& facts, const Feel::sound_facts* same_pair) const;
+	void heard(CObject* who, int eType, CSound_UserDataPtr user_data, const Fvector& Position, float power,
+	           const Feel::sound_facts& facts);
+	ALife::ERelationType heard_relation(const Feel::sound_facts& facts, const CEntityAlive* who) const;
 	virtual void update();
 	void remove_links(CObject* object);
 

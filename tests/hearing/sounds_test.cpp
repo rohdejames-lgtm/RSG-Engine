@@ -64,7 +64,7 @@ namespace Feel
 	struct sound_facts
 	{
 		const CObject* who; const void* p[3]; int v[8]; unsigned state;
-		sound_facts() : who(0), state(0) { p[0] = p[1] = p[2] = 0; }
+		sound_facts() : who(0), state(0) { p[0] = p[1] = p[2] = 0; for (int& i : v) i = 0; }
 	};
 	struct Sound
 	{

@@ -756,6 +756,25 @@ void CScriptEntity::sound_callback(const CObject* object, int sound_type, const 
 	);
 }
 
+void CScriptEntity::sound_callback_known(bool game_object, const CObject* object, int sound_type, const Fvector& position,
+                                         float sound_power)
+{
+	if (!game_object)
+		return;
+
+	if (!this->object().callback(GameObject::eSound))
+		return;
+
+	m_saved_sounds.push_back(
+		CSavedSound(
+			object->ID(),
+			sound_type,
+			position,
+			sound_power
+		)
+	);
+}
+
 CEntity* CScriptEntity::GetCurrentEnemy()
 {
 	return (0);

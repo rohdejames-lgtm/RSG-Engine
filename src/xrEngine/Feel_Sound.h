@@ -12,10 +12,13 @@ namespace Feel
 		const void* p[3];
 		int v[8];
 		unsigned state;
+		unsigned stamp;
 
-		sound_facts() : who(0), state(0)
+		sound_facts() : who(0), state(0), stamp(0)
 		{
 			p[0] = p[1] = p[2] = 0;
+			for (int i = 0; i < 8; ++i)
+				v[i] = 0;
 		}
 	};
 

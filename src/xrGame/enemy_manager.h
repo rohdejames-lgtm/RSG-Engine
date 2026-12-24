@@ -22,6 +22,11 @@ struct cached_useful
     bool result = false;
 };
 
+namespace Feel
+{
+	struct sound_facts;
+}
+
 class CEnemyManager : public CObjectManager<const CEntityAlive>
 {
 public:
@@ -46,6 +51,7 @@ private:
 	bool m_enable_enemy_change;
 	bool m_worker_route; // lua_workers.engine_route: a script worker answer may stand in for the callback
 	mutable bool m_heard; // inside is_useful_heard
+	mutable const Feel::sound_facts* m_heard_facts; // inside is_useful_heard of mt_hearing
 	CEntityAlive const* m_smart_cover_enemy;
 
 private:
@@ -69,7 +75,8 @@ public:
 	virtual bool useful(const CEntityAlive* object) const;
 	virtual bool is_useful(const CEntityAlive* object) const;
 	// is_useful for a noise: g_heard_enemy_answer_ms lets an older answer of the script stand
-	bool is_useful_heard(const CEntityAlive* object) const;
+	// facts: of the sound (mt_hearing), the relation is taken from them while they hold
+	bool is_useful_heard(const CEntityAlive* object, const Feel::sound_facts* facts = 0) const;
 	bool ask_script(const CEntityAlive* object) const;
 	bool relation_enemy(const CEntityAlive* object) const;
 	void worker_route(bool value) { m_worker_route = value; }
