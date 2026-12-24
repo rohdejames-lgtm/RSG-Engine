@@ -146,6 +146,11 @@ void CLevel::net_Stop()
 	if (!menu_was_active && MainMenu() && MainMenu()->IsActive())
 		MainMenu()->Activate(false);
 
+	// Quick load at "game over" with a save of another level: the tutorial puts the pause back after the load command took
+	// it away, and the next level stayed paused. A quick load on the same level takes it away as well (eQuickLoad).
+	if (!menu_was_active && Device.b_is_Active && Device.Paused())
+		Device.Pause(FALSE, TRUE, TRUE, "CLevel::net_Stop");
+
 	bReady = false;
 	m_bGameConfigStarted = FALSE;
 
