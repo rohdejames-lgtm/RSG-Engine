@@ -1,25 +1,51 @@
-# FrameMove in fights of 200 NPCs
+# The start of the frame (`CRenderDevice::FrameMove`)
 
-`CRenderDevice::FrameMove` runs on the main thread before drawing and before the game thread, so it counts fully.
-M = measured, E = estimated, R = read. ms per frame, profiles `game/bench/prof/q-1-act.prof` / `q-2-act.prof` (build combo2,
-`mt_npc_act 1`, `mt_hearing 1`; frames 46.0 / 51.6 ms). A row of 0.05 is one sample in twenty frames.
+The start runs on the main thread, with nothing beside it. After it, drawing and the game thread run side by side, so a
+millisecond less here is a millisecond less per frame. M = measured, E = estimated from the profile and the code, not measured.
+ms per frame: mean of `game/bench/prof/d-1-hear2`, `d-2-hear2`, `d-3-hear2` (200 NPCs, whole G.A.M.M.A., all switches of 24 December on).
 
-| Block | M | What was done |
+## Order, and who needs what
+
+| # | Block, in this order | M | Reads | Who needs it, and when |
+|---|---|---|---|---|
+| | the whole start | 6.35 | | |
+| 1 | renderer, particle manager, application | under 0.05 | | |
+| 2 | `CGamePersistent::OnFrame`: weather, then `CActor::shedule_Update` with all `actor_on_update` scripts | 1.48 | everything, where the last frame left it | weather: drawing. Scripts: 3 to 8 (they give orders to NPCs, spawn, hit, move markers) |
+| 3 | input | 0.13 | Windows | the player, the windows |
+| 4 | `BulletManager().CommitEvents`: hits, marks, sparks of the last frame's bullets | 0.41 | bones as they were at the hit | 5 (hits are sent as events), drawing (marks) |
+| 5 | `ProcessGameEvents`, spawns | 0.18 | 2, 4 | 6: who is dead or hurt; Lua |
+| 6 | `npc_act`: ahead 0.44, move 1.45, look 0.13, commit 0.12 | 2.23 | 2, 5, the others' places | 7: a weapon follows its owner; drawing: places, blends of the bones; game thread: places, enemies' places |
+| 7 | other objects: weapons 0.29, the player with the camera 0.30, NPCs reached only through their weapon 0.17, fire points 0.10, grenades 0.08 | 1.03 | 6: the camera's body collides with NPCs, weapons read hands | drawing: camera. Game thread: bullets just fired |
+| 8 | HUD 0.08, `level.add_call` conditions 0.10 | 0.18 | camera, 6, 7 | the windows; Lua |
+| 9 | `CUIGameSP::OnFrame`: windows made by scripts | 0.66 | camera of 7, places of 6, what 2 noted | drawing (beside the game thread, so it must be ready) |
+
+Rules that follow:
+
+- **Lua.** 2 and 4 to 9 enter the main state, always on the main thread. The game thread starts after the start has ended, and only
+  then enters it. Drawing does not, with one old exception: the end of an animation that the bones task is the first to notice
+  (`CalculateBonesThread`). A task beside the start must not touch Lua, a script object, `::Random` or an object list: a script may
+  change all of them at any moment. It gets a copy, made on the main thread between two blocks.
+- **Camera.** It is final after `CActor::cam_Update` in 7, not before: what is seen cannot be worked out beside 2 to 6.
+- **NPC places** are final after commit in 6, bones after the blends of 6.
+
+## What can run beside the start
+
+| Work | Needs nothing of the start? | |
 |---|---|---|
-| FrameMove | 8.14 / 10.20 | |
-| script dialogs (markers), first of two updates | 0.60 / 1.06 | dropped with `ui_script_dialogs_once 1` |
-| script dialogs, second update | 0.42 / 0.87 | stays: it is what is drawn |
-| marks of bullets on bodies | 0.76 / 0.83 | vertices skinned once (always on); all marks of a frame on several cores (`mt_wallmarks 1`) |
-| `actor_on_update` listeners in Lua | 1.62 / 2.24 | list below; a second step, in the add-on |
-| NPCs, parallel phases ahead and look | 0.58 / 0.71 | more threads: `mt_npc_act_threads` |
-| NPCs, ordered phase | 1.50 / 1.68 | left, see below |
-| NPCs reached only through their weapon, outside the phases | 0.23 / 0.20 | left: at most a third of it is rays and looking |
-| weapons, player, grenades | 0.86 / 1.12 | left: shots, sounds, Lua |
-| hits (`ProcessGameEvents`) | 0.36 / 0.34 | left: a third is Lua, the rest danger places and weapon choice |
-| particles of shots and impacts | 0.19 / 0.17 | left: actions are read anew for every effect, a pool could save part of it |
-| foot step callback in Lua | 0.15 / 0.15 | left: one listener, `z_npc_footsteps` |
-| `level.add_call` conditions in Lua | 0.13 / 0.12 | left |
-| input | 0.14 / 0.17 | left: 0.10 is Wine's DirectInput |
+| hearing: who hears which sound, with the rays (game thread, 1.31) | yes, from a copy of the places and sounds taken before 4 | done: `mt_hearing_ahead`, `hearing.md` |
+| hearing: judging, giving out (2.9) | no: relations, memories, enemies, health and script answers are written by 2, 5 and 6 | stays |
+| taking over the results of the sound task (0.06) | yes | done with `mt_hearing_ahead`, on the main thread |
+| static visibility (drawing) | no: it needs the camera. From there 0.8 to 1.6 ms (E) of the start are left | possible: begin it after `ApplyDevice` in `CActor::cam_Update`, keep the camera with it, do it again if the matrix that is drawn differs (demo, car, fixed gun, pause). Nothing else of the start is read. In the renderer, not done here |
+| physics step, `UpdateDeferred`, Lua collector on the main state | no: bodies, orders, the state itself | stays |
+| the player before the NPCs, so that 3.5 ms (E) are left after the camera | changes the game: the camera collides with the NPCs of the last frame, and their fire rays see the player moved already | not done |
+
+## Steps of NPCs and camera (`PHNearSearch.h`, always on)
+
+A step (`CPHAICharacter::TryPosition`, 0.52) collides a body several times in a row, and each time asked the spatial tree for almost
+the same box. Now one search, a little larger, serves all of them; each collision takes those of its own box, in the order of the
+tree. The list is thrown away as soon as an object of the physics tree moves, comes or goes. Pairs whose boxes do not touch are left out before
+`NearCallback`: ODE would do the same later. The same contacts in the same order, so the same places. E: 0.13 of the 0.52,
+0.02 of the camera's collision, 0.07 while it is stuck.
 
 ## Script dialogs (`ui_script_dialogs_once`)
 
@@ -53,45 +79,24 @@ skinned on its own, up to four bones for each of three vertices, although neighb
   Different: the random angle is drawn at the hit, also by a ray that then misses the mesh. A script that moves the bones
   of a body inside `bullet_on_impact` moves them before the mark is made. Not for DirectX 9: vertex buffers.
 
-## The ordered phase of the NPCs
+## Left, and why
 
-`TryPosition` 0.48 / 0.54: one ODE contact group and one result list for the world, and NPCs push each other, so the order is
-the result. Two of its three searches ask the same box; remembering the first would save about 0.05 (E) and needs a counter
-of changes in the spatial tree: not worth it. Weapon planner 0.32 / 0.35, animation 0.25 / 0.25, `in_UpdateCL` 0.11 / 0.10:
-as in `npc-act.md`.
+| | M | |
+|---|---|---|
+| player's scripts | 1.43 | 106 listeners. The marker files are the largest part: add-on parts `hud_markers`, `marker_names`, `marker_prompts`. The next are at 0.02 to 0.06 each. They read and write NPCs, so nothing that works on NPCs may run beside them |
+| windows of scripts | 0.62 | the same marker files; `game.hud_marker_sleep` lets the engine ask for a marker that is off the screen |
+| `TryPosition`, the rest | 0.39 (E) | NPCs push each other, one contact group for the world: the order is the result. Searching the tree in the phase before would save 0.08 (E) more |
+| animation of the NPCs | 0.22 | about a microsecond per NPC in ten small pieces. In a parallel phase 0.15 less (E), but it draws from `::Random`, and ends of animations call the planner and Lua: other random choices, and each such NPC would have to be found and kept on the main thread |
+| weapon planner | 0.30 | half of it is asking conditions: `ai_planner_answers` (branch audit-b) |
+| marks on bodies | 0.26 | 0.17 is waiting for the workers, 0.09 the main thread's own share. If each mark were begun when it is noted, main would wait for the rest only. That needs a copy of the body's bones, as the start moves them. `SkeletonCustom.cpp` |
+| weapons | 0.29 | shots: sounds, particles, recoil, Lua |
+| camera's collision | 0.12 | up to 100 steps, their end is the place of the camera. `g_actor_camera_collision_mode` 1 or 2 asks a ray instead: another place |
+| hits | 0.12 | a third is Lua |
+| input | 0.13 | Wine's DirectInput |
 
-## Actor listeners
-
-The profile counts Lua lines for the whole capture, not per thread, so these are sums per file; the split of the marker
-files between dialogs and `actor_on_update` is the difference to the dialogs' own time (E). 106 script files listen.
-
-| Files | ms, q-1 / q-2 |
-|---|---|
-| marker family: `utils_catspaw_hudmarks`, `ui_hud_dotmarks`, `utils_catspaw_common`: all | 1.60 / 2.88 |
-| - of it below `actor_on_update` (E) | 0.6 / 1.1 |
-| `zzz_player_injuries` | 0.06 / 0.05 |
-| `arszi_psy` | 0.05 / 0.05 |
-| `drx_da_main` | 0.04 / 0.03 |
-| `dynamic_news_manager`, `tasks_mirage`, `actor_effects`, `liz_inertia_expanded`, `perk_based_artefacts` | 0.02 to 0.04 each |
-| `bind_campfire`, `grok_dynamic_despawner`, `bed_bugs`, `ssfx_wetness`, `fluid_aim`, `ui_sidhud_mcm` | 0.01 to 0.02 each |
-| the others, and the way through luabind and `SendScriptCallback` | the rest |
-
-Second step (add-on): each marker is updated three times a frame, twice as a dialog and once from its own
-`actor_on_update`, whose interval of 15 ms is shorter than a frame. The third is superfluous while the marker is drawn as a dialog.
+`mt_npc_act_threads 16` instead of 8, one pair of profiles: ahead 0.35 instead of 0.46, `npc_act` 2.19 instead of 2.27 (M).
 
 ## Tests
 
-`tests/wallmarks/run.sh` (functions of the commit before against this tree, 1 to 8 threads, thread sanitizer; `time` for the
-cost of a mark), `tests/ui_once/run.sh`, `tests/npc_act/run.sh`.
-
-## Markers, second step
-
-Profile `t-3-14` (combo6, one run, 25.8 ms frames, FrameMove 7.9). The marker family is the largest part of the 3.2 ms of Lua. Lua lines count both threads, so
-these are sums per function (M): `marker_core_update_loop` 0.20, the chain from `marker_is_offscreen` to `world_to_ui` about 0.5, `HUDMarkerManager.Update` 0.12,
-`import_metatable` (names of other scripts) 0.25, `InteractPrompt.actor_on_update` 0.12 and what it calls about 0.2.
-
-- Add-on part `hud_markers`: one update per marker and frame, not two; `game.hud_marker_point` (this engine, `level_script.cpp`) answers "is it on the screen" in one call.
-- Add-on part `marker_names`: a name of another script in one function call.
-- Left: `InteractPrompt`, one listener per prompt, hidden ones too. It moves animations, tutorials and door hints on; what a skipped call would miss is spread over 20 functions.
-- Left: the player's camera, 0.56. `collide_camera` pushes the camera body out of what it touches in up to 100 physics steps. The steps are the result, and the
-  weapon and the view need it in the same frame. `g_actor_camera_collision_mode` 1 or 2 finds the place without steps, but it is another place: a choice for the player.
+`tests/near_search`, `tests/float_mode`, `tests/hearing` (`ahead`), `tests/ui_once/run.sh`, `tests/npc_act/run.sh`; `tests/wallmarks/run.sh`
+(functions of the commit before against this tree, 1 to 8 threads, thread sanitizer; `time` for the cost of a mark).
