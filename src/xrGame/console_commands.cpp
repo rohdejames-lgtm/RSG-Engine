@@ -3678,6 +3678,9 @@ void CCC_RegisterCommands()
 	// NPC decision checks written in Lua are answered by rules the script add-on gives, where those decide (0 = off, 1 = on,
 	// 2 = the script is asked, too, and differences go to the log; numbers with ai_counters 1)
 	CMD4(CCC_Integer, "ai_evaluator_rules", &evaluator_answers::setting, 0, 2);
+	// A new plan of an NPC takes the answers of the check that asked for it instead of asking the scripts twice (0 = off,
+	// 1 = on, 2 = asked twice and compared, differences go to the log; numbers with ai_counters 1)
+	CMD4(CCC_Integer, "ai_planner_answers", &planner_answers::setting, 0, 2);
 	// How much more an NPC sees of an object in a look: worked out by the engine where the script add-on allows it (0 = off, the
 	// script is called; 1 = on; 2 = the script is asked, too, and decides, differences go to the log; numbers with ai_counters 1)
 	CMD4(CCC_Integer, "ai_visible_native", &visible_rules::setting, 0, 2);

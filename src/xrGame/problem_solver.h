@@ -82,6 +82,8 @@ protected:
 	OPERATOR_VECTOR m_operators;
 	EVALUATORS m_evaluators;
 	mutable xr_vector<_condition_type> m_missing_evaluators;
+	// ai_planner_answers: what the evaluators have just told actual(), for the search in the same solve(). Sorted
+	xr_vector<COperatorCondition> m_told;
 	xr_vector<_edge_type> m_solution;
 	CState m_target_state;
 	mutable CState m_current_state;
@@ -90,6 +92,10 @@ protected:
 	bool m_actuality;
 	bool m_solution_changed;
 	bool m_failed;
+
+private:
+	IC bool actual(xr_vector<COperatorCondition>* told) const;
+	IC const COperatorCondition* told(const _condition_type& condition_id) const;
 
 private:
 	template <bool>
@@ -185,6 +191,7 @@ public:
 #include "object_broker.h"
 #ifndef AI_COMPILER
 #	include "ai_counters.h"
+#	include "evaluator_answers.h"
 #endif
 
 #include "problem_solver_inline.h"
