@@ -45,7 +45,7 @@ void* xrMemory::mem_alloc(size_t size
 # endif // DEBUG_MEMORY_NAME
 , bool zeroMemory)
 {
-	stat_calls++;
+	if (stat_calls_on) stat_calls++;
 
 #ifdef PURE_ALLOC
 	{
@@ -130,7 +130,7 @@ void* xrMemory::mem_alloc(size_t size
 
 void xrMemory::mem_free(void* P)
 {
-	stat_calls++;
+	if (stat_calls_on) stat_calls++;
 #ifdef USE_MEMORY_MONITOR
     memory_monitor::monitor_free(P);
 #endif // USE_MEMORY_MONITOR
@@ -178,7 +178,7 @@ void* xrMemory::mem_realloc(void* P, size_t size
 #endif // DEBUG_MEMORY_NAME
 )
 {
-	stat_calls++;
+	if (stat_calls_on) stat_calls++;
 
 	if (0 == P)
 	{

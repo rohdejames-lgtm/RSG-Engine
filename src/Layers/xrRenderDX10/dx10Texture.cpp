@@ -420,8 +420,8 @@ _DDS:
 #ifdef DEBUG
 		Msg						("* Loaded: %s[%d]",fn,S->length());
 #endif // DEBUG
+		R_ASSERT2(S, fn);
 		img_size = S->length();
-		R_ASSERT(S);
 		//R_CHK2					(D3DXGetImageInfoFromFileInMemory	(S->pointer(),S->length(),&IMG), fn);
 #ifdef USE_DX11
 		R_CHK2(D3DX11GetImageInfoFromMemory(S->pointer(),S->length(), 0, &IMG, 0), fn);

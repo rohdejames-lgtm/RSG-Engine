@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include <malloc.h>
 #include <errno.h>
+#include <psapi.h>
 
 XRCORE_API void vminfo(size_t* _free, size_t* reserved, size_t* committed)
 {
@@ -42,6 +43,16 @@ XRCORE_API void log_vminfo()
 
 size_t xrMemory::mem_usage(bool assert)
 {
+	if (!assert)
+	{
+		// From NextRay Engine
+		PROCESS_MEMORY_COUNTERS_EX counters = {};
+		counters.cb = sizeof(counters);
+		if (K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&counters, sizeof(counters)))
+			return counters.PrivateUsage;
+		return 0;
+	}
+
     xrCriticalSectionGuard g(mem_lock);
 	PROF_EVENT("mem_usage", PROF_CAT(Debug));
 	_HEAPINFO hinfo = {};
