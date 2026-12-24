@@ -465,6 +465,9 @@ void CKinematics::Spawn()
 		bone_instances[i].construct();
 	pose_changed();
 	Update_Callback = NULL;
+	// A model out of the pool: as if never drawn, or its first motion vectors would come from its earlier body
+	CurrentFrame = 0;
+	palette.forget();
 	CalculateBones_Invalidate();
 	// wallmarks
 	ClearWallmarks();
