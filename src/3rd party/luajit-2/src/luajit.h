@@ -70,6 +70,12 @@ typedef void (*luaJIT_profile_callback)(void *data, lua_State *L,
 LUA_API void luaJIT_profile_start(lua_State *L, const char *mode,
 				  luaJIT_profile_callback cb, void *data);
 LUA_API void luaJIT_profile_stop(lua_State *L);
+/* Mode 'x' starts no timer thread: every call of luaJIT_profile_tick is one sample. */
+LUA_API void luaJIT_profile_tick(void);
+LUA_API int luaJIT_profile_running(void);
+/* Mode 'x': samples in compiled code are not in the callback's count. The callback asks for them here,
+** one per call, until the result is 0. short_src has LUA_IDSIZE characters. */
+LUA_API int luaJIT_profile_trace(lua_State *L, char *short_src, int *linedefined, int *line);
 LUA_API const char *luaJIT_profile_dumpstack(lua_State *L, const char *fmt,
 					     int depth, size_t *len);
 
