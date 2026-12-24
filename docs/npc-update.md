@@ -164,7 +164,7 @@ The loop "is a friend in my line of fire" can be one engine call (same file, "A 
   (`cast_custom_zone()` and the like). The class-tree searches of the whole update were 0.39 ms a frame.
 - `ai_best_weapon_frame_cache` (0): 1 chooses the best weapon at most once per frame and once more for the thinking update, not in every query;
   the choice was 0.50 ms a frame, 0.23 of it in the binder. What a script or the game changes in between without telling the engine
-  counts from the next frame. 2 chooses in every query and compares: `ai_compare 1`, lines `best_weapon` in logs/ai_compare_*.csv.
+  counts from the next frame. 2 chooses in every query and compares with the first choice: `ai_compare 1`, lines `best_weapon` in logs/ai_compare_*.csv.
 - `ai_visible_native` (0): the engine works out the script's visible value (docs/script-help.md, "The visible value"); that was 0.71 ms a frame
   in script lanes. Needs the script add-on. It goes before `lua_lanes`. 2 compares.
 

@@ -492,9 +492,14 @@ void CAI_Stalker::OnItemDrop(CInventoryItem* inventory_item, bool just_before_de
 // it) runs once a frame per NPC, not once per query, and a change the engine is not told about
 // (a weapon running dry, a script changing its own tables) is noticed on the next frame.
 // shedule_Update makes the choice anew, so what the NPC fired since is known to its thinking.
-// 2: every query chooses as with 0 and decides; what 1 would have answered is compared with it (ai_compare 1,
-// lines "best_weapon": old and new are the weapons' ids, -1 for none).
+// 2: every query chooses as with 0 and decides; what 1 would have answered, the first choice since the frame or the last
+// reset began, is compared with it (ai_compare 1, lines "best_weapon": old and new are the weapons' ids, -1 for none).
 int g_ai_best_weapon_frame_cache = 0;
+
+static float best_item_id(const CInventoryItem* item)
+{
+	return (item ? float(u32(item->object_id())) : -1.f);
+}
 
 void CAI_Stalker::update_best_item_info()
 {
@@ -516,23 +521,32 @@ void CAI_Stalker::update_best_item_info()
 		}
 
 		m_best_item_frame = Device.dwFrame;
+		update_best_item_info_impl();
+
+		m_best_item_first.item_to_kill = m_best_item_to_kill;
+		m_best_item_first.ammo = m_best_ammo;
+		m_best_item_first.found_item_to_kill = m_best_found_item_to_kill;
+		m_best_item_first.found_ammo = m_best_found_ammo;
+		m_best_item_first.id = best_item_id(m_best_item_to_kill);
+		return;
 	}
 
 	update_best_item_info_impl();
 }
 
+// Not with the choice of the query before: that one was made anew as well
 void CAI_Stalker::compare_best_item_info()
 {
-	const CInventoryItem* const kept[] = {m_best_item_to_kill, m_best_ammo, m_best_found_item_to_kill, m_best_found_ammo};
-	const auto id = [](const CInventoryItem* item) { return item ? float(u32(item->object_id())) : -1.f; };
-	const float kept_id = id(kept[0]); // the choice below runs scripts, the item may not be there afterwards
 	update_best_item_info_impl();
 	if (!ai_compare::enabled)
 		return;
-	const bool equal = (kept[0] == m_best_item_to_kill) && (kept[1] == m_best_ammo) &&
-		(kept[2] == m_best_found_item_to_kill) && (kept[3] == m_best_found_ammo);
+	// The first choice is only compared, never used: its item may not be there any more
+	const bool equal = (m_best_item_first.item_to_kill == m_best_item_to_kill) &&
+		(m_best_item_first.ammo == m_best_ammo) &&
+		(m_best_item_first.found_item_to_kill == m_best_found_item_to_kill) &&
+		(m_best_item_first.found_ammo == m_best_found_ammo);
 	ai_compare::add(ai_compare::kind_script, "best_weapon", this, m_best_item_to_kill ? &m_best_item_to_kill->object() : nullptr,
-	                id(m_best_item_to_kill), kept_id, true, equal, 0, 0.f, 0, 0);
+	                best_item_id(m_best_item_to_kill), m_best_item_first.id, true, equal, 0, 0.f, 0, 0);
 }
 
 void CAI_Stalker::update_best_item_info_impl()
