@@ -108,6 +108,7 @@ CCustomMonster::CCustomMonster() :
 
 CCustomMonster::~CCustomMonster()
 {
+	ai_priority::remove(*this);
 	xr_delete(m_sound_user_data_visitor);
 	xr_delete(m_memory_manager);
 	xr_delete(m_movement_manager);
@@ -877,6 +878,7 @@ BOOL CCustomMonster::net_Spawn(CSE_Abstract* DC)
 
 	m_moving_object = xr_new<moving_object>(this);
 
+	ai_priority::add(*this);
 	return TRUE;
 }
 
@@ -893,6 +895,7 @@ void CCustomMonster::Exec_Action(float /**dt/**/)
 //void CCustomMonster::Hit(float P, Fvector &dir,CObject* who, s16 element,Fvector position_in_object_space, float impulse, ALife::EHitType hit_type)
 void CCustomMonster::Hit(SHit* pHDS)
 {
+	ai_priority::on_hit(*this, pHDS->who);
 	if (!invulnerable())
 		inherited::Hit(pHDS);
 }
@@ -904,6 +907,7 @@ void CCustomMonster::OnEvent(NET_Packet& P, u16 type)
 
 void CCustomMonster::net_Destroy()
 {
+	ai_priority::remove(*this);
 	inherited::net_Destroy();
 	CScriptEntity::net_Destroy();
 	sound().unload();

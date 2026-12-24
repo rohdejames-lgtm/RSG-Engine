@@ -19,6 +19,12 @@
         snd_doppler_power [0; 5] // Adjust power of doppler effect
         snd_doppler_smoothing [1; 100] // Adjust smoothness of pitch shifting in doppler effect
 
+        ai_priority [0; 1] // Insurance against stutter: under overload the important NPCs think first, the rest later. Default: 1. No effect without overload
+        ai_priority_target_ms [0; 100] // Frame time above which it acts. Default: 0 = automatic (33.3 ms)
+        ai_priority_skip_optional [0; 1] // As the last step far and idle NPCs also leave out optional work. Default: 1
+        ai_priority_log [0; 1] // Counters to the log every ten seconds. Default: 0
+        ai_priority_stats [reset] // Counters to the log now
+
         crash_save [0; 1] // Enable saving game on game crash
         crash_save_count [0; 20] // Crash saves max number
 
@@ -743,6 +749,14 @@
         void set_music_volume(float)
         function get_output_loudness() -> bool ok, float momentary, float short_term, float peak // EBU R128 loudness of the final OpenAL mix (effects, music, rain): momentary over 400 ms and short-term over 3 s in LUFS, sample peak of the last 400 ms in dBFS, all floored at -70. The first call starts the meter, and the first call after an output device switch starts it again. ok is false until 3 s are measured, with no sound device and under -nosound
 
+        // ai_priority counters since the start or the last reset (console: ai_priority_stats reset). tier: 1 critical .. 5 idle, 0 all
+        number ai_priority_load() // 0 no overload .. 1 everything that may wait waits as long as it may
+        number ai_priority_triggers() // how often it had to act
+        number ai_priority_active_time() // seconds it was acting
+        number ai_priority_updates(tier) // NPC updates made
+        number ai_priority_delayed(tier) // of these: put off for a frame or more
+        number ai_priority_skipped(tier) // optional parts left out
+
         float get_weather_weight()
         void set_weather_weight(float)
         void set_weather_smooth(string)
@@ -1275,6 +1289,10 @@
         function angle()
         function force_set_angle(Fvector angle, bool bActivate)
         function set_enable_movement_collision(bool)
+
+        // ai_priority: which NPCs think first when their thinking makes the game stutter
+        function ai_priority_tier() // 1 critical, 2 high, 3 normal, 4 low, 5 idle; 0 - not a living NPC, not looked at yet, or ai_priority is 0
+        function ai_priority_pin(number tier, number time_ms) // at least this tier for time_ms, 0 ms - until taken back; tier 0 takes it back. Not saved
         function character_dialogs()
         function memory_remove_links(game_object)
         function get_object_visible_distance(game_object)

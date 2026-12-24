@@ -21,6 +21,7 @@
 #include "physicobject.h"
 #include "artefact.h"
 #include "stalker_sound_data.h"
+#include "ai_priority.h"
 
 #include "Actor.h"
 #include "visual_memory_manager.h"
@@ -225,6 +226,18 @@ int CScriptGameObject::active_sound_count(bool only_playing)
 int CScriptGameObject::active_sound_count()
 {
 	return (active_sound_count(false));
+}
+
+u32 CScriptGameObject::ai_priority_tier() const
+{
+	const CCustomMonster* monster = smart_cast<const CCustomMonster*>(&object());
+	return monster ? ai_priority::tier(*monster) : 0;
+}
+
+void CScriptGameObject::ai_priority_pin(u32 tier, u32 time_ms)
+{
+	if (CCustomMonster* monster = smart_cast<CCustomMonster*>(&object()))
+		ai_priority::pin(*monster, u8(_min(tier, u32(sheduler_priority::tier_count))), time_ms);
 }
 
 bool CScriptGameObject::wounded() const

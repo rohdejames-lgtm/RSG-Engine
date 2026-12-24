@@ -2647,6 +2647,7 @@
     </ClCompile>
     <ClCompile Include="ai_compare.cpp" />
     <ClCompile Include="npc_frame_build.cpp" />
+    <ClCompile Include="ai_priority.cpp" />
     <ClCompile Include="ai_counters.cpp" />
     <ClCompile Include="path_batch.cpp" />
     <ClCompile Include="ai_stalker_alife.cpp" />
