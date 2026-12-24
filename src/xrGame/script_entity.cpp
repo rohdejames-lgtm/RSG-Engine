@@ -46,6 +46,7 @@ CScriptEntity::~CScriptEntity()
 void CScriptEntity::init()
 {
 	m_current_sound = 0;
+	m_script_sound_filter.clear();
 	ResetScriptData();
 }
 
@@ -613,6 +614,8 @@ bool CScriptEntity::bfAssignMovement(CScriptEntityAction* tpEntityAction)
 void CScriptEntity::net_Destroy()
 {
 	m_initialized = false;
+	// Not in net_Spawn: the script binder's net_spawn runs before that and may have set it already
+	m_script_sound_filter.clear();
 }
 
 LPCSTR CScriptEntity::GetPatrolPathName()
@@ -771,6 +774,11 @@ void CScriptEntity::process_sound_callbacks()
 	xr_vector<CSavedSound>::const_iterator E = m_saved_sounds.end();
 	for (; I != E; ++I)
 	{
+		// Asked for each sound: a callback may move the object or change the filter
+		if (m_script_sound_filter.on &&
+			m_script_sound_filter.drops((*I).m_sound_type, (*I).m_position, object().Position()))
+			continue;
+
 		PROF_EVENT("Sound: deferred Lua hearing callback", PROF_CAT(Script));
 		object().callback(GameObject::eSound)(
 			object().lua_game_object(),

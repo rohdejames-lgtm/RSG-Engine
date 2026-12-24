@@ -10,6 +10,8 @@
 
 #include "script_entity_space.h"
 //#include "../Include/xrRender/Kinematics.h"
+#include "ai_sounds.h"
+#include "script_sound_filter.h"
 #include "../Include/xrRender/KinematicsAnimated.h"
 
 class CSE_Abstract;
@@ -69,6 +71,10 @@ public:
 protected:
 	ref_sound* m_current_sound;
 	xr_vector<CSavedSound> m_saved_sounds;
+
+public:
+	// Set by scripts; off for a new object and after net_Destroy
+	script_sound_filter::filter m_script_sound_filter;
 
 public:
 	CScriptEntity();

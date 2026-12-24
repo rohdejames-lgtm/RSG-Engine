@@ -1356,6 +1356,10 @@ public:
 	void IterateAttachments(::luabind::functor<bool> functor);
 	void memory_remove_links(const CScriptGameObject* tpLuaGameObject);
 
+	// script_help_export.cpp
+	void set_script_sound_filter(u32 kinds, double max_distance);
+	void clear_script_sound_filter();
+
 	doors::door* m_door;
 
 DECLARE_SCRIPT_REGISTER_FUNCTION
