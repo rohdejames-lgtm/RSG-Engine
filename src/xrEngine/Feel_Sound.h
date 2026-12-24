@@ -43,7 +43,8 @@ namespace Feel
 		const CObject* who;
 		int type;
 		float power;
-		bool plain; // false: with voice data, or already over
+		bool plain; // false: already over, nobody gets it
+		CSound_UserData* voice; // or 0
 		sound_facts* facts; // empty when the listener gets it
 	};
 
@@ -66,6 +67,23 @@ namespace Feel
 		// "turn" belongs into facts.turn
 		virtual void feel_sound_judge(const sound_given* sounds, size_t count, unsigned turn)
 		{
+		};
+
+		// mt_hearing 2, game thread: does what feel_sound_judge decided about this sound, when that still stands. True:
+		// done; no script has run and nothing has changed that another listener's judgement can depend on. False: nothing
+		// was done, feel_sound_judged has to follow
+		virtual bool feel_sound_take(CObject* who, int type, const CSound_UserDataPtr& user_data, const Fvector& Position,
+		                             float power, const sound_facts& facts)
+		{
+			return false;
+		};
+
+		// mt_hearing 3. Any thread, several at once, reads only: true when a sound of "who" without voice data makes no
+		// difference to this listener, however little of "power" is left behind walls. No sound of this frame is louder
+		// than "loudest"
+		virtual bool feel_sound_misses(const CObject* who, int type, float power, float loudest) const
+		{
+			return false;
 		};
 
 		// feel_sound_new with the facts of feel_sound_facts for "who" (facts.who is "who" or 0).

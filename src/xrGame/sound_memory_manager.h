@@ -90,8 +90,12 @@ private:
 	heard_run m_run;
 
 	float faded_threshold(float threshold, u32 last_sound_time) const;
-	bool decide(const CObject* object, float threshold, u32 last_sound_time, Feel::sound_facts& facts) const;
-	bool commit(const CObject* object, const Fvector& position, const Feel::sound_facts& facts);
+	float loudness(int sound_type, float sound_power) const;
+	bool decide(const CObject* object, CSound_UserData* voice, float threshold, u32 last_sound_time,
+	            Feel::sound_facts& facts) const;
+	bool commit(const CObject* object, const CSound_UserDataPtr& user_data, const Fvector& position,
+	            const Feel::sound_facts& facts);
+	void step(const Feel::sound_facts& facts);
 	void read_self(u32 turn);
 	void heard_in_full(CObject* who, int eType, CSound_UserDataPtr user_data, const Fvector& Position, float power,
 	                   const Feel::sound_facts& facts);
@@ -126,6 +130,10 @@ public:
 	bool heard(CObject* who, int eType, CSound_UserDataPtr user_data, const Fvector& Position, float power,
 	           const Feel::sound_facts& facts);
 	void judge(const Feel::sound_given* sounds, size_t count, u32 turn);
+	// Feel::Sound::feel_sound_take, feel_sound_misses
+	bool take(const CObject* who, int eType, const CSound_UserDataPtr& user_data, const Fvector& Position, float power,
+	          const Feel::sound_facts& facts);
+	bool misses(const CObject* who, int eType, float power, float loudest) const;
 	ALife::ERelationType heard_relation(const Feel::sound_facts& facts, const CEntityAlive* who) const;
 	virtual void update();
 	void remove_links(CObject* object);

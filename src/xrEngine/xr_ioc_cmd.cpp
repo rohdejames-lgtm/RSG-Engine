@@ -1164,9 +1164,10 @@ void CCC_Register()
 	CMD3(CCC_Mask, "mt_particles", &psDeviceFlags, mtParticles);
 	// Update the particle systems on several cores (0 = one by one, as before)
 	CMD4(CCC_Integer, "mt_particles_split", &mt_particles_split, 0, 1);
-	// Who hears the sounds of a frame, on several cores (0 = one sound after the other), 2: and what they make of them
+	// Who hears the sounds of a frame, on several cores (0 = one sound after the other), 2: and what they make
+	// of them, 3: without those too quiet for a listener
 	extern int g_mt_hearing;
-	CMD4(CCC_Integer, "mt_hearing", &g_mt_hearing, 0, 2);
+	CMD4(CCC_Integer, "mt_hearing", &g_mt_hearing, 0, 3);
 
 #ifdef DEBUG
     CMD1(CCC_MotionsStat, "stat_motions");

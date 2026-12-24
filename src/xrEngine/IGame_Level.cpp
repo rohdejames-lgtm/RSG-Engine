@@ -28,6 +28,7 @@ extern BOOL g_bLoaded;
 // each listener can find out about its sound without changing anything (relation, kind of object) is worked out on 2 to
 // 8 threads, by the processor and -max-threads; then the game thread gives the sounds out in the old order, with
 // everything that calls scripts or writes. 0: one sound and one listener after the other, as it was
+// 2: each listener also decides there what it will make of its sounds. 3: and gets no sound that makes no difference to it
 int g_mt_hearing = 2;
 
 namespace
@@ -51,8 +52,18 @@ namespace
 		typedef Fvector point;
 
 		xr_vector<IGame_Level::_esound_delegate>& events;
+		bool leaves_out; // mt_hearing 3
+		float loudest; // no sound of this frame arrives louder
 
 		static float least() { return EPS_S; }
+
+		void expect(const heard_source& source) { loudest = _max(loudest, source.volume); }
+
+		bool misses(const heard_source& source, const Feel::Sound* dest, float power) const
+		{
+			return leaves_out && !source.S->g_userdata &&
+				dest->feel_sound_misses(source.S->g_object, source.S->g_type, power, loudest);
+		}
 
 		void query(const heard_source& source, xr_vector<ISpatialShared>& R) const
 		{
@@ -131,7 +142,8 @@ namespace
 			G.who = E.source->g_object;
 			G.type = E.source->g_type;
 			G.power = E.power;
-			G.plain = E.source->feedback && !E.source->g_userdata;
+			G.plain = !!E.source->feedback;
+			G.voice = E.source->g_userdata ? &*E.source->g_userdata : 0;
 			G.facts = &F;
 		}
 
@@ -490,7 +502,10 @@ void IGame_Level::SoundEvent_Collected()
 		return;
 
 	PROF_EVENT("IGame_Level::SoundEvent_Collected", PROF_CAT(Audio));
-	hearing_world world = {snd_Events};
+	hearing_world world = {snd_Events, g_mt_hearing >= 3, 0.f};
+	if (world.leaves_out)
+		for (size_t i = 0; i < snd_Events.size(); ++i)
+			world.loudest = _max(world.loudest, snd_Events[i].power);
 	const unsigned threads = CPU::ParallelThreads(hearing_threads_most);
 	m_hearing->batch.run(world, [threads](size_t count, const auto& body)
 	{
@@ -609,6 +624,24 @@ void IGame_Level::SoundEvent_Dispatch()
 			// entries out of both (SoundEvent_OnDestDestroy)
 			if (facts.size() == snd_Events.size())
 			{
+				// As it was judged: nothing is called that could let the lists change, so nothing has to be copied
+				if (listeners_judge && facts.back().who == D.source->g_object)
+				{
+					facts.back().now = m_hearing->turn;
+					if (D.dest->feel_sound_take(
+						D.source->g_object,
+						D.source->g_type,
+						D.source->g_userdata,
+						D.source->feedback->is_2D() ? Device.vCameraPosition : D.source->feedback->get_params()->position,
+						D.power,
+						facts.back()
+					))
+					{
+						facts.pop_back();
+						snd_Events.pop_back();
+						continue;
+					}
+				}
 				Feel::sound_facts known = facts.back(); // a copy: the listener may let the list change
 				if (known.who != D.source->g_object)
 					known = Feel::sound_facts();

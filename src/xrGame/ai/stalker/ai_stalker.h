@@ -235,6 +235,9 @@ public:
 	// mt_hearing, see Feel::Sound
 	virtual void feel_sound_facts(const CObject* who, Feel::sound_facts& facts, const Feel::sound_facts* same_pair) const;
 	virtual void feel_sound_judge(const Feel::sound_given* sounds, size_t count, unsigned turn);
+	virtual bool feel_sound_take(CObject* who, int type, const CSound_UserDataPtr& user_data, const Fvector& Position,
+	                             float power, const Feel::sound_facts& facts);
+	virtual bool feel_sound_misses(const CObject* who, int type, float power, float loudest) const;
 	virtual bool feel_sound_judged(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& Position,
 	                               float power, const Feel::sound_facts& facts);
 	virtual bool sense_query_safe();

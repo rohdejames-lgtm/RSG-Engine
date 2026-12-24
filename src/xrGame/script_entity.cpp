@@ -777,6 +777,15 @@ void CScriptEntity::sound_callback_known(bool game_object, const CObject* object
 	);
 }
 
+bool CScriptEntity::sound_unwanted(int sound_type, bool fights) const
+{
+	if (!object().callback(GameObject::eSound))
+		return (true);
+
+	return (m_script_sound_filter.on &&
+		(!(script_sound_filter::kind_of(sound_type) & m_script_sound_filter.kinds) || (m_script_skip_fight_sounds && fights)));
+}
+
 CEntity* CScriptEntity::GetCurrentEnemy()
 {
 	return (0);
