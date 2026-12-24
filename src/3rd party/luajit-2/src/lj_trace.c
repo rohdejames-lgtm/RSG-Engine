@@ -136,6 +136,7 @@ LUA_API int luaJIT_sethost(lua_State *L, const luaJIT_Host *host)
   for (o = gcref(g->gc.root); o != NULL; o = gcref(o->gch.nextgc))
     if (o->gch.gct == ~LJ_TPROTO)
       lj_trace_reenableproto(gco2pt(o));
+  lj_dispatch_init_hotcount(g);  /* What gave up often waits for its next chance there. */
   memset(J->hoststop, 0, sizeof(J->hoststop));
   J->host = host;
   return 1;
