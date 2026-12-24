@@ -2767,6 +2767,12 @@ void CCC_RegisterCommands()
 	//#endif // #ifndef MASTER_GOLD
 
 	CMD3(CCC_Mask, "mt_bullets", &g_mt_config, mtBullets);
+	// Tracers are drawn from a copy made at the start of the frame, so Render never waits for bullet scripts (0 = as before)
+	extern int g_mt_bullets_render_copy;
+	CMD4(CCC_Integer, "mt_bullets_render_copy", &g_mt_bullets_render_copy, 0, 1);
+	// Look up the bullet update callback once in a pass instead of at every bullet step (0 = as before)
+	extern int g_bullet_update_lookup_once;
+	CMD4(CCC_Integer, "bullet_update_lookup_once", &g_bullet_update_lookup_once, 0, 1);
 
 #ifndef MASTER_GOLD
 	// ai

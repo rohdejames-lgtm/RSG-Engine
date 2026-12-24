@@ -249,6 +249,7 @@ void CBulletManager::Clear()
 {
 	xrCriticalSectionGuard guard(&m_Lock);
 	m_Bullets.clear();
+	m_RenderBullets.clear();
 	m_Events.clear();
 }
 
@@ -310,6 +311,12 @@ void CBulletManager::AddBullet(const Fvector& position,
 	}
 }
 
+// bullet_update_lookup_once 1: _G.CBulletOnUpdate is looked up once in a pass, not at every step of every bullet
+int g_bullet_update_lookup_once = 0;
+static ::luabind::functor<void>* s_on_update = nullptr; // set for the length of a pass
+static bool s_on_update_asked = false;
+static bool s_on_update_found = false;
+
 void CBulletManager::UpdateWorkload()
 {
 	PROF_EVENT("CBulletManager::UpdateWorkload", PROF_CAT(Physics));
@@ -324,6 +331,22 @@ void CBulletManager::UpdateWorkload()
 		return;
 
 	collide::rq_result dummy;
+
+	// Dropped at the end of the pass, so no Lua reference outlives the frame
+	::luabind::functor<void> on_update;
+	struct on_update_scope
+	{
+		on_update_scope(::luabind::functor<void>* target)
+		{
+			s_on_update = target;
+			s_on_update_asked = false;
+		}
+
+		~on_update_scope()
+		{
+			s_on_update = nullptr;
+		}
+	} on_update_guard(g_bullet_update_lookup_once ? &on_update : nullptr);
 
 	// this is because of ugly nature of removing bullets
 	// when index in vector passed through the tgt_material field
@@ -961,8 +984,14 @@ static bool try_update_bullet(SBullet& bullet, Fvector const& gravity, float con
 	bullet.life_time = time;
 
 	// demonized: bullet on update callback
-	::luabind::functor<void> funct;
-	if (ai().script_engine().functor("_G.CBulletOnUpdate", funct)) {
+	::luabind::functor<void> local_funct;
+	::luabind::functor<void>& funct = s_on_update ? *s_on_update : local_funct;
+	if (!s_on_update || !s_on_update_asked)
+	{
+		s_on_update_found = ai().script_engine().functor("_G.CBulletOnUpdate", funct);
+		s_on_update_asked = true;
+	}
+	if (s_on_update_found) {
 		::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
 		populateBulletTable(
 			table,
@@ -1111,6 +1140,8 @@ float SqrDistancePointToSegment(const Fvector& pt, const Fvector& orig, const Fv
 }
 
 BOOL g_render_short_tracers = 1;
+// mt_bullets_render_copy 1: Render draws a copy made in CommitEvents and does not wait for the bullet pass and its Lua
+int g_mt_bullets_render_copy = 0;
 void CBulletManager::Render()
 {
 	PROF_EVENT("CBulletManager::Render", PROF_CAT(Rendering));
@@ -1153,13 +1184,16 @@ void CBulletManager::Render()
 	}
 #endif
 
-	if (m_Bullets.empty()) return;
-	xrCriticalSectionGuard guard(&m_Lock);
-	u32 bullet_num = m_Bullets.size();
+	const bool use_copy = !!g_mt_bullets_render_copy;
+	BulletVec& bullets = use_copy ? m_RenderBullets : m_Bullets;
+	if (bullets.empty()) return;
+	if (!use_copy)
+		m_Lock.Enter();
+	u32 bullet_num = bullets.size();
 
 	UIRender->StartPrimitive(bullet_num * 12, IUIRender::ptTriList, IUIRender::pttLIT);
 
-	for (SBullet& bullet : m_Bullets)
+	for (SBullet& bullet : bullets)
 	{
 		if (!bullet.flags.allow_tracer)
 			continue;
@@ -1217,6 +1251,8 @@ void CBulletManager::Render()
 	UIRender->SetShader(*tracers.sh_Tracer);
 	UIRender->FlushPrimitive();
 	UIRender->CacheSetCullMode(IUIRender::cmCCW);
+	if (!use_copy)
+		m_Lock.Leave();
 }
 
 // demonized: net_Relcase for mt_scheduler 1
@@ -1324,6 +1360,15 @@ void CBulletManager::CommitEvents() // @ the start of frame
 	{
 		UpdateWorkload();
 	}
+
+	// A bullet fired later in this frame is not drawn before the next one (CanBeRenderedNow)
+	if (g_mt_bullets_render_copy)
+	{
+		xrCriticalSectionGuard guard(&m_Lock);
+		m_RenderBullets = m_Bullets;
+	}
+	else if (!m_RenderBullets.empty())
+		m_RenderBullets.clear();
 }
 
 void CBulletManager::RegisterEvent(EventType Type, BOOL _dynamic, SBullet* bullet, const Fvector& end_point,

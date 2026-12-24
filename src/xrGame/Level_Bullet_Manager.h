@@ -152,6 +152,7 @@ protected:
 	xrCriticalSection		m_Lock				;
 
 	BulletVec m_Bullets; // working set, locked
+	BulletVec m_RenderBullets; // mt_bullets_render_copy: what Render draws; main thread only, no lock
 	xr_vector<_event> m_Events;
 
 #ifdef DEBUG
