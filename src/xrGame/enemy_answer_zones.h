@@ -56,10 +56,11 @@ namespace enemy_zones
 	extern uint32_t scripts_generation;
 	extern uint32_t given, asked;
 
-	// The claim a script may make: the zones do not overlap and are numbers
+	// The claim a script may make: the zones do not overlap and are numbers. They may touch: "true up to 60, false
+	// beyond 60" leaves no distance to ask about
 	inline bool valid(double true_upto, double false_beyond)
 	{
-		return (true_upto == true_upto) && (false_beyond == false_beyond) && (true_upto < false_beyond);
+		return (true_upto == true_upto) && (false_beyond == false_beyond) && (true_upto <= false_beyond);
 	}
 
 	// The script compares the distance, a float, with its numbers, doubles: "dist > range" is false, "dist <= least"

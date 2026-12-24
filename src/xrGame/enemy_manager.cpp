@@ -188,6 +188,10 @@ int CEnemyManager::zone_answer(const CEntityAlive* entity_alive) const
 		(m_answer_zones.find(entity_alive->ID()) == m_answer_zones.end()))
 		return (enemy_zones::ask);
 
+	// The zones are about two that are alive, as the script's first lines are
+	if (!m_object->g_Alive() || !entity_alive->g_Alive())
+		return (enemy_zones::ask);
+
 	// The script may raise numbers, or take the callback away, which empties the zones
 	enemy_zones::look();
 	const auto zone = m_answer_zones.find(entity_alive->ID());

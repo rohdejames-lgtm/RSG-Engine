@@ -66,7 +66,8 @@ class CEntityAlive
 {
 public:
 	u16 id; Fvector position; u32 m_enemy_answers; mutable script_object lua;
-	int relation_bias = 0;
+	int relation_bias = 0; bool alive = true;
+	bool g_Alive() const { return alive; }
 	u16 ID() const { return id; }
 	const Fvector& Position() const { return position; }
 	script_object* lua_game_object() const { lua.id = id; return &lua; }
@@ -147,9 +148,10 @@ bool callback_stub::operator()(script_object* self, script_object* enemy) const
 	look();
 	npc& a = w.all[self->id]; npc& b = w.all[enemy->id];
 	const float dist = b.object.position.distance_to(a.object.position);
+	if (!a.object.alive || !b.object.alive) { a.storage.has = false; return false; } // is_enemy's first lines
 	bool answer;
 	bool claim = a.plain_seen && b.plain_seen;
-	const double near_ = 10.0 + a.kind_seen * 7 + b.kind_seen * 3 + w.weather_seen, far_ = near_ + 25.5 + b.kind_seen;
+	const double near_ = 10.0 + a.kind_seen * 7 + b.kind_seen * 3 + w.weather_seen, far_ = b.kind_seen == 3 ? near_ : near_ + 25.5 + b.kind_seen;
 	if (!claim)
 		answer = mix(u32(self->id), u32(enemy->id), u32(dist * 16)) % 2;
 	else if (dist <= near_) answer = true;
@@ -224,6 +226,7 @@ static size_t run(int lie, u32 seed, int frames, bool& equal)
 						case 3: n.storage.meta = c.value == 0; break;
 						case 4: n.storage.has = c.value % 2; n.storage.enemy_id = c.value; break; // another script writes the field
 						case 5: n.object.relation_bias = c.value; break;
+						case 7: if (c.value == 0) n.object.alive = !n.object.alive; break;
 						case 6: if (c.value == 0) { n.manager.answers_reset(); if (w) { W->lua.stack.push_back({1, &n.storage, 0}); n.manager.answer_note(&W->lua); W->lua.stack.pop_back(); } } break;
 						default: n.object.position = {c.x, 0, c.z}; break;
 						}
@@ -266,7 +269,7 @@ int main(int argc, char**)
 		std::vector<bool> seen(1 << 20);
 		for (auto& g : got) for (u32 v : g) { CHECK(v && v < seen.size() && !seen[v]); seen[v] = true; }
 	}
-	CHECK(!enemy_zones::valid(5, 5) && !enemy_zones::valid(6, 5) && !enemy_zones::valid(NAN, 5) && !enemy_zones::valid(1, NAN) && enemy_zones::valid(-1, HUGE_VAL));
+	CHECK(enemy_zones::valid(5, 5) && !enemy_zones::valid(6, 5) && !enemy_zones::valid(NAN, 5) && !enemy_zones::valid(1, NAN) && enemy_zones::valid(-1, HUGE_VAL));
 	const enemy_zones::claim c = {7, 8, 9, 10.0, 20.0};
 	CHECK(enemy_zones::decide(c, 7, 8, 9, 10.f) == enemy_zones::yes && enemy_zones::decide(c, 7, 8, 9, 20.f) == enemy_zones::ask);
 	CHECK(enemy_zones::decide(c, 7, 8, 9, std::nextafter(20.f, 30.f)) == enemy_zones::no && enemy_zones::decide(c, 7, 8, 9, NAN) == enemy_zones::ask);
