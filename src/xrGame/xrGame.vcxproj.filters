@@ -5277,6 +5277,9 @@
     <ClInclude Include="script_workers.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="script_own_ref.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="script_workers_lanes.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>

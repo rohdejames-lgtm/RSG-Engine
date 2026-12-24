@@ -19,6 +19,7 @@
 //   lua_lanes.epoch()                 changes when the engine has forgotten everything told (level change,
 //                                     lanes loaded again): tell everything again
 #include "script_workers_lanes_core.h"
+#include "script_own_ref.h"
 
 namespace script_lanes
 {
@@ -134,9 +135,9 @@ namespace script_lanes
 		{
 			luaL_checktype(L, 1, LUA_TFUNCTION);
 			if (ref != LUA_NOREF)
-				luaL_unref(L, LUA_REGISTRYINDEX, ref);
+				script_own_ref::remove(L, ref);
 			lua_pushvalue(L, 1);
-			ref = luaL_ref(L, LUA_REGISTRYINDEX);
+			ref = script_own_ref::add(L);
 			return 0;
 		}
 
@@ -188,7 +189,7 @@ namespace script_lanes
 	{
 		if (side.sync_ref == LUA_NOREF)
 			return true;
-		lua_rawgeti(L, LUA_REGISTRYINDEX, side.sync_ref);
+		script_own_ref::push(L, side.sync_ref);
 		return !lua_pcall(L, 0, 0, 0);
 	}
 
@@ -205,7 +206,7 @@ namespace script_lanes
 			return true;
 		for (const write& w : writes)
 		{
-			lua_rawgeti(L, LUA_REGISTRYINDEX, side.write_ref);
+			script_own_ref::push(L, side.write_ref);
 			lua_pushnumber(L, lua_Number(w.reg));
 			lua_pushnumber(L, lua_Number(w.key));
 			lua_pushboolean(L, w.has);

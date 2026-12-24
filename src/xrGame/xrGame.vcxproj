@@ -956,6 +956,7 @@
     <ClInclude Include="script_answers.h" />
     <ClInclude Include="script_workers.h" />
     <ClInclude Include="script_workers_lanes.h" />
+    <ClInclude Include="script_own_ref.h" />
     <ClInclude Include="script_workers_lanes_api.h" />
     <ClInclude Include="script_workers_lanes_core.h" />
     <ClInclude Include="prof_lua.h" />

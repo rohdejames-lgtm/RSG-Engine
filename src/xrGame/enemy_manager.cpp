@@ -30,6 +30,7 @@
 #include "ai_compare.h"
 #include "npc_snapshot.h"
 #include "script_workers.h"
+#include "script_own_ref.h"
 #include "heard_answer.h"
 #include "sound_memory_manager.h"
 #include "../xrEngine/feel_sound.h"
@@ -118,7 +119,7 @@ void CEnemyManager::answers_reset()
 	if (m_answer_note < 0)
 		return;
 	if ((m_answer_generation == enemy_zones::scripts_generation) && ai().script_engine().lua())
-		luaL_unref(ai().script_engine().lua(), LUA_REGISTRYINDEX, m_answer_note);
+		script_own_ref::remove(ai().script_engine().lua(), m_answer_note);
 	m_answer_note = -1;
 }
 
@@ -132,7 +133,7 @@ void CEnemyManager::answer_note(lua_State* state)
 	lua_pushvalue(state, -1);
 	if (state != L)
 		lua_xmove(state, L, 1);
-	m_answer_note = luaL_ref(L, LUA_REGISTRYINDEX);
+	m_answer_note = script_own_ref::add(L);
 	m_answer_generation = enemy_zones::scripts_generation;
 }
 
@@ -160,7 +161,7 @@ bool CEnemyManager::write_note(bool set, u16 id) const
 	lua_State* const L = ai().script_engine().lua();
 	if (!L || !lua_checkstack(L, 4))
 		return (false);
-	lua_rawgeti(L, LUA_REGISTRYINDEX, m_answer_note);
+	script_own_ref::push(L, m_answer_note);
 	if (!lua_istable(L, -1))
 	{
 		lua_pop(L, 1);

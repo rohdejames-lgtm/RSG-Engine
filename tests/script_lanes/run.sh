@@ -7,7 +7,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root="$here/../.."
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
-cp "$here"/*.cpp "$here"/*.lua "$root"/src/xrGame/script_workers_lanes_core.h "$out"
+cp "$here"/*.cpp "$here"/*.lua "$root"/src/xrGame/script_workers_lanes_core.h "$root"/src/xrGame/script_own_ref.h "$out"
 CXX=${CXX:-g++}; CC=${CC:-gcc}
 
 # LuaJIT 2.0.4 as in the tree, following gen_luajit_artifacts.bat
@@ -41,7 +41,7 @@ mkdir "$out/xrEngine" "$out/xrCore"
 touch "$out/xrEngine/device.h" "$out/xrEngine/Render.h" "$out/xrCore/FS.h" "$out/xrCore/LocatorAPI.h"
 cp -r "$here"/glue/. "$out/xrGame/"
 cp "$root"/src/xrGame/script_workers_lanes.cpp "$root"/src/xrGame/script_workers_lanes.h "$root"/src/xrGame/script_workers_lanes_api.h \
-   "$root"/src/xrGame/script_workers_lanes_core.h "$out/xrGame/"
+   "$root"/src/xrGame/script_workers_lanes_core.h "$root"/src/xrGame/script_own_ref.h "$out/xrGame/"
 cd "$out/xrGame"
 $CXX $flags -I. -fsanitize=address,undefined glue_test.cpp script_workers_lanes.cpp -o glue "$out/libluajit.a" -pthread -ldl -lm
 ./glue "$out/xrGame"
