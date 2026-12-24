@@ -12,7 +12,7 @@ template <class T> struct collection { xr_vector<T> A; };
 struct body_animations { collection<CAniVector> m_global; };
 struct CStalkerAnimationData { collection<body_animations> m_part_animations; };
 enum EBodyState { eBodyStateCrouch, eBodyStateStand };
-struct CWeapon { u32 slot; u32 animation_slot() const { return slot; } };
+struct CWeapon { u32 slot; u32 animation_slot() { return slot; } };
 template <class T> T smart_cast(CWeapon* w) { return w; }
 struct CInventory { CWeapon* active; CWeapon* ActiveItem() const { return active; } };
 struct CAI_Stalker

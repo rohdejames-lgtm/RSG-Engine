@@ -49,7 +49,7 @@ MotionID CStalkerAnimationManager::global_critical_hit()
 
 	// critical_wound_external_conditions_suitable has seen a weapon of slot 1, 2 or 3 in the hands, but that was when the
 	// wound began: it may be gone or another one by now. An animation has to play all the same, its end ends the wound
-	const CWeapon* const weapon = smart_cast<CWeapon*>(object().inventory().ActiveItem());
+	CWeapon* const weapon = smart_cast<CWeapon*>(object().inventory().ActiveItem());
 	u32 animation_slot = weapon ? weapon->animation_slot() : 1;
 	if ((animation_slot < 1) || (animation_slot > 3))
 		animation_slot = 2;
