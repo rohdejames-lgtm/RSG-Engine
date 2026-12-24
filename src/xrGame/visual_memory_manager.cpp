@@ -339,7 +339,7 @@ float CVisualMemoryManager::object_visible_distance(const CGameObject* game_obje
 
 float CVisualMemoryManager::object_luminocity(const CGameObject* game_object) const
 {
-	if (!smart_cast<CEntityAlive const*>(game_object)) //Alundaio
+	if (!const_cast<CGameObject*>(game_object)->cast_entity_alive()) //Alundaio
 		return (1.f);
 	float luminocity = const_cast<CGameObject*>(game_object)->ROS()->get_luminocity();
 	float power = log(luminocity > .001f ? luminocity : .001f) * current_state().m_luminocity_factor;
@@ -502,7 +502,7 @@ bool CVisualMemoryManager::visible(const CGameObject* game_object, float time_de
 	const float step = get_visible_value(game_object, distance, object_distance, time_delta,
 	                                     get_object_velocity(game_object, *object), object_luminocity(game_object));
 	object->m_value += step;
-	object->m_ask_time = (step >= 0.f && !smart_cast<const CActor*>(game_object))
+	object->m_ask_time = (step >= 0.f && !const_cast<CGameObject*>(game_object)->cast_actor())
 		? Device.dwTimeGlobal + visible_value_cache_time : 0;
 	clamp(object->m_value, 0.f, current_state().m_visibility_threshold + EPS_L);
 	object->m_prev_time = get_prev_time(game_object);
@@ -525,7 +525,8 @@ bool CVisualMemoryManager::should_ignore_object(CObject const* object) const
 	else
 #endif // MASTER_GOLD
 
-	if (CBaseMonster const* const monster = smart_cast<CBaseMonster const*>(object))
+	// The calls of the object itself instead of a search through its class tree; the answers are the same
+	if (CBaseMonster const* const monster = const_cast<CObject*>(object)->cast_base_monster())
 	{
 		if (!monster->can_be_seen())
 		{
@@ -548,7 +549,7 @@ void CVisualMemoryManager::add_visible_object(const CObject* object, float time_
 	const CGameObject* self;
 
 	//	START_PROFILE("Memory Manager/visuals/update/add_visibles/visible")
-	game_object = smart_cast<const CGameObject*>(object);
+	game_object = const_cast<CObject*>(object)->cast_game_object();
 	if (!game_object || (!fictitious && !visible(game_object, time_delta)))
 		return;
 	//	STOP_PROFILE
@@ -854,7 +855,7 @@ void CVisualMemoryManager::update(float time_delta)
 static inline bool is_object_valuable_to_save(CCustomMonster const* const self,
                                               MemorySpace::CVisibleObject const& object)
 {
-	CEntityAlive const* const entity_alive = smart_cast<CEntityAlive const*>(object.m_object);
+	CEntityAlive const* const entity_alive = const_cast<CGameObject*>(object.m_object)->cast_entity_alive();
 	if (!entity_alive)
 		return false;
 
