@@ -100,7 +100,52 @@ struct scene
 	}
 };
 
-struct totals { u64 rays = 0, found = 0, groups = 0, wrong = 0; };
+struct totals { u64 rays = 0, found = 0, groups = 0, wrong = 0, odd = 0; };
+
+static bool same_lists(const xr_vector<ISpatialShared>& a, const xr_vector<ISpatialShared>& b)
+{
+	bool same = a.size() == b.size();
+	for (u32 n = 0; same && n < a.size(); ++n) same = a[n] == b[n];
+	return same;
+}
+
+// What callers should not send, but scripts can (level.ray_pick, ray_pick:set_direction): directions of any length up to 5, none
+// at all, ranges of 0, below 0 and very long ones, and numbers that are none. q_ray must answer as before. Only from
+// about 1e18 m on the squares in the test of a sphere overflowed, and objects far from the ray were answers too: there
+// it may give fewer
+static void odd_rays(scene& s, rng& r, totals& sum)
+{
+	xr_vector<ISpatialShared> old_list, new_list;
+	static const float lengths[] = {0, 1e-30f, 1e-3f, .1f, .5f, .9f, .999f, 1.001f, 1.1f, 2, 5};
+	static const float ranges[] = {0, -0.f, -1, -50, 1e-20f, 1e-3f, 5, 60, 3000, 1e5f, 1e9f, NAN, 1e18f, 1e25f, FLT_MAX, INFINITY};
+	for (u32 i = 0; i < 40; ++i)
+	{
+		spatial_ray q;
+		s.ray(r, r() % 4 ? s.some_place(r) : s.all[r() % s.all.size()]->sphere().P, q, false);
+		const u32 kind = r() % 8;
+		if (kind < 4) q.dir.mul(lengths[r() % 11]);
+		if (kind > 2) q.range = ranges[r() % 15];
+		if (kind == 7) q.dir[r() % 3] = r() % 2 ? NAN : INFINITY;
+		if (r() % 4 == 0) q.dir[r() % 3] = -0.f;
+		for (u32 flag = 0; flag < 4; ++flag)
+		{
+			old_q_ray(s.db, old_list, flag, seen_masks[i % 2], q.start, q.dir, q.range);
+			s.db.q_ray(new_list, flag, seen_masks[i % 2], q.start, q.dir, q.range);
+			bool same = same_lists(old_list, new_list);
+			if (!same && q.range > 1e17f && !flag)
+			{
+				size_t n = 0; // the same without some
+				for (const ISpatialShared& o : old_list) n += n < new_list.size() && new_list[n] == o;
+				same = n == new_list.size();
+			}
+			if (!same && !(q.range > 1e17f && flag))
+			{
+				++sum.wrong;
+				if (++sum.odd < 6) printf("dir %g %g %g range %g, flags %u: %u objects instead of %u\n", q.dir.x, q.dir.y, q.dir.z, q.range, flag, new_list.size(), old_list.size());
+			}
+		}
+	}
+}
 
 static void compare(scene& s, rng& r, u32 rays, totals& sum)
 {
@@ -115,6 +160,7 @@ static void compare(scene& s, rng& r, u32 rays, totals& sum)
 		const ISpatial* skip_all = r() % 2 ? s.all[r() % s.all.size()]->SpatialComponent.get() : nullptr;
 		s.db.q_rays(answers, seen_masks, group.data(), u32(group.size()), skip_all);
 		++sum.groups;
+		odd_rays(s, r, sum);
 		for (u32 i = 0; i < group.size(); ++i)
 			for (u32 k = 0; k < 2; ++k)
 			{

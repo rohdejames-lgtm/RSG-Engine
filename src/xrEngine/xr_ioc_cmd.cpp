@@ -1145,6 +1145,8 @@ Fvector3 ssfx_wetness_multiplier = Fvector3().set(1.0f, 0.3f, 0.0f);
 
 BOOL dump_cvar_enable = TRUE;
 
+extern int ps_rain_wrap;
+
 void CCC_Register()
 {
 	// General
@@ -1268,6 +1270,7 @@ void CCC_Register()
 
 	CMD1(CCC_VID_Reset, "vid_restart");
 	CMD4(CCC_Integer, "g_loading_screen_early", &psLoadingScreenEarly, 0, 1);
+	CMD4(CCC_Integer, "rain_wrap", &ps_rain_wrap, 0, 1); // see Rain.cpp
 
 	// Sound
 	CMD2(CCC_Float, "snd_volume_eff", &psSoundVEffects);

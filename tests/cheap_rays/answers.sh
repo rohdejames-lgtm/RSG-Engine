@@ -1,6 +1,9 @@
 #!/bin/sh
 # What people see and where their feet are put on a level of the game, with the engine's files before the change and now:
 # the answers must be the same bit for bit. Prints the time of both.
+# Before that, in both: rays in the planes of a mesh on whole metres, and rays that just touch shapes of all sizes, scaled
+# and askew. In the files of now: RayPickAmong against RayPick, and objects destroyed between the search and the rays;
+# FLAGS="-O1 -fsanitize=address,undefined -fno-sanitize=vptr" with ASAN_OPTIONS=detect_leaks=0 looks at their memory.
 #   answers.sh [ANOMALY FOLDER] [LEVEL]
 set -e
 here=$(cd "$(dirname "$0")" && pwd); root=$here/../..; cd "$root"
@@ -27,7 +30,7 @@ build() # name, file reader, flags
 	for f in Feel_Vision.cpp Feel_Vision.h xr_collide_form.cpp xr_collide_form.h cl_intersect.h; do $2 "src/xrEngine/$f" > "$d/xrEngine/$f"; done
 	ln -s Feel_Vision.h "$d/xrEngine/feel_vision.h"
 	for f in ik_foot_collider.cpp ik_foot_collider.h ik_collide_data.h; do $2 "src/xrGame/$f" > "$d/xrGame/$f"; done
-	cp "$here/stand_in.h" "$here/world.h" "$d/xrCDB"; cp "$here/answers_test.cpp" "$d/xrGame"
+	cp "$here/stand_in.h" "$here/world.h" "$here/people.h" "$d/xrCDB"; cp "$here/answers_test.cpp" "$d/xrGame"
 	echo '#include "../xrCDB/world.h"' | tee "$d/xrCDB/stdafx.h" "$d/xrEngine/stdafx.h" > "$d/xrGame/stdafx.h"; ln -s stdafx.h "$d/xrCDB/StdAfx.h"
 	echo '#include <math.h>' > "$d/xrCDB/Math.h"
 	for f in xrCDB/profiler xrCDB/intrin xrCDB/d3d9types xrCore/profiler xrCore/_thread_types xrEngine/ICollidable xrEngine/xr_object xrEngine/xrLevel xrEngine/render \

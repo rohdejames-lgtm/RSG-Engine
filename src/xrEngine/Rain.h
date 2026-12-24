@@ -7,6 +7,7 @@
 #pragma once
 
 #include "../xrcdb/xr_collide_defs.h"
+#include "../xrcdb/ISpatial.h"
 
 //refs
 class ENGINE_API IRender_DetailModel;
@@ -46,6 +47,17 @@ private:
 		float time;
 	};
 
+	// A drop that needs a ray in this update
+	struct Fall
+	{
+		Fvector start;
+		Fvector first_place; // where a new drop started
+		float behind; // for a drop moved to the other side of the player: how far it is below start already; or -1
+		u32 item;
+		bool is_new;
+		bool lost; // too far away, but it cannot be moved: gone after this frame
+	};
+
 	enum States
 	{
 		stIdle = 0,
@@ -67,6 +79,8 @@ private:
 
 	// Data and logic
 	xr_vector<Item> items;
+	xr_vector<Fall> falls;
+	spatial_ray_answers objects;
 	States state;
 	xrCriticalSection rainCS;
 
@@ -95,7 +109,9 @@ private:
 	void p_free(Particle* P);
 
 	// Some methods
-	void Born(Item& dest, float radius, float speed);
+	void Place(Item& dest, float radius, float speed);
+	void Trace(Item& dest);
+	void Cast();
 	void Hit(Fvector& pos);
 	BOOL RayPick(const Fvector& s, const Fvector& d, float& range, collide::rq_target tgt);
 	void RenewItem(Item& dest, float height, BOOL bHit);

@@ -38,6 +38,7 @@ public:
 		ray.pos.set(C);
 		ray.inv_dir.set(1.f, 1.f, 1.f).div(D);
 		ray.fwd_dir.set(D);
+		ray.pos.pad = ray.inv_dir.pad = ray.fwd_dir.pad = 0; // not used, but a denormal left there made every box slower
 		rRange = R;
 		rRange2 = R * R;
 		if (!bSSE)
