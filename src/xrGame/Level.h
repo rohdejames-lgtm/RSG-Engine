@@ -314,6 +314,7 @@ public:
     IC CDebugRenderer& debug_renderer();
 	void __stdcall script_gc(); // GC-cycle
     static int LuaGC(); // GC that will called from Device via Device.LuaGC
+    static void LuaGCPace(float scripts_us); // lua_gc_pace, called via Device.LuaGCPace
     static void LuaGCDebug(); // GC that will called from Device via Device.LuaGCDebug
 	IC CPHCommander& ph_commander();
 	IC CPHCommander& ph_commander_scripts();

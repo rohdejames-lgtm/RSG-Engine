@@ -99,6 +99,7 @@ extern int psLua_ParallelGC_CallAmount;
 extern BOOL psLua_ParallelGC_debug;
 extern BOOL psLua_ParallelGC;
 extern int psLua_GCBudget;
+extern int psLua_GCPace;
 extern int g_alife_smart_cost_limit;
 extern BOOL lua_debug;
 BOOL lua_busy_hands_debug = TRUE;
@@ -2909,6 +2910,9 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "lua_parallel_gc", &psLua_ParallelGC, 0, 1);
 	// With lua_parallel_gc 1: clean up script memory for this many microseconds a frame, right after the scripts (0 = as before)
 	CMD4(CCC_Integer, "lua_gc_budget_us", &psLua_GCBudget, 0, 10000);
+	// Clean up script memory after the scripts of a frame and not inside them, see lua_gc_pace.h. Replaces the
+	// lua_parallel_gc commands and lua_gc_budget_us while it is on (0 = as before)
+	CMD4(CCC_Integer, "lua_gc_pace", &psLua_GCPace, 0, 1);
 	// Scripts get the same userdata for a game object every time, not a new one (0 = as before).
 	// Tables with objects as keys and fields set on objects then behave differently, see luabind/userdata_slot.hpp
 	CMD4(CCC_Integer, "lua_object_cache", &::luabind::userdata_slot::enabled, 0, 1);

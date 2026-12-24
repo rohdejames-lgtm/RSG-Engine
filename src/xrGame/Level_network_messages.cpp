@@ -314,6 +314,7 @@ void CLevel::ClientReceive()
                 Msg("Device.LuaGC clear");
                 Device.LuaGC.clear();
                 Device.LuaGCDebug.clear();
+                Device.LuaGCPace.clear();
 
 				if (m_type == M_LOAD_GAME)
 				{
