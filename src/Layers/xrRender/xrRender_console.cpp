@@ -625,7 +625,7 @@ float ps_r2_gloss_min = 0.0f;
 BOOL occq_debug = FALSE;
 BOOL r_blood_decals_on_objects = FALSE;
 int r2_detail_instancing_buffer_size = 8192;
-int ps_r2_detail_shared = 1; // DX11: one grass buffer per frame for the main view and the sun cascades
+int ps_r2_detail_shared = 0; // DX11, off until measured in the game: one grass buffer per frame for the main view and the sun cascades
 
 int opt_static = 2;
 int opt_dynamic = 2;
