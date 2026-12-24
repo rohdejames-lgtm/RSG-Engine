@@ -3588,7 +3588,6 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "ai_sense_batch", &SchedulerSenseBatch, 0, 1);
 	// Count and time the script calls of NPC thinking, averages to the log every ten seconds (measuring only)
 	CMD4(CCC_Integer, "ai_counters", &ai_counters::enabled, 0, 1);
-	// Write all living objects and who may ask about whom down as plain data once a frame (0 = off; 2 = with the vision pairs)
 	// Insurance: when NPC thinking makes the game stutter, the important NPCs go first and the rest think later (0 = off, as before).
 	// On by default by the user's decision; without overload the order and timing of updates are the old ones
 	CMD4(CCC_Integer, "ai_priority", &SchedulerPriority, 0, 1);
@@ -3599,6 +3598,7 @@ void CCC_RegisterCommands()
 	// The counters to the log every ten seconds
 	CMD4(CCC_Integer, "ai_priority_log", &ai_priority::log, 0, 1);
 	CMD1(CCC_AIPriorityStats, "ai_priority_stats");
+	// Write all living objects and who may ask about whom down as plain data once a frame (0 = off; 2 = with the vision pairs)
 	CMD4(CCC_Integer, "ai_snapshot", &npc_snapshot::enabled, 0, 2);
 	CMD1(CCC_AISnapshotDump, "ai_snapshot_dump");
 	// The enemy manager takes "enemy by relation" from the snapshot while no relation has changed since it was built (0 = always the live test)
