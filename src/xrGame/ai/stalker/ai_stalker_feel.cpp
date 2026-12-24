@@ -25,9 +25,8 @@ bool CAI_Stalker::feel_vision_isRelevant(CObject* O)
 {
 	if (!g_Alive())
 		return false;
-	CEntityAlive* E = smart_cast<CEntityAlive*>(O);
-	CInventoryItem* I = smart_cast<CInventoryItem*>(O);
-	if (!E && !I) return (false);
+	if (!O || (!O->cast_entity_alive() && !O->cast_inventory_item()))
+		return (false);
 	//	if (E && (E->g_Team() == g_Team()))			return false;
 	return (true);
 }
@@ -68,10 +67,12 @@ bool CAI_Stalker::bfCheckForNodeVisibility(u32 dwNodeID, bool bIfRayPick)
 	return (memory().visual().visible(dwNodeID, movement().m_head.current.yaw, ffGetFov()));
 }
 
+// The touch tests run for everything within reach, twice an update for what is touched already. They ask the object for its
+// class (cast_...()) instead of searching its class tree by name; the answers are the same
 extern BOOL g_ai_die_in_anomaly;
 bool CAI_Stalker::feel_touch_contact(CObject* O)
 {
-	if (!m_take_items_enabled && smart_cast<CInventoryItem*>(O))
+	if (!m_take_items_enabled && O->cast_inventory_item())
 		return (false);
 
 	if (O == this)
@@ -80,14 +81,14 @@ bool CAI_Stalker::feel_touch_contact(CObject* O)
 	if (!inherited::feel_touch_contact(O))
 		return (false);
 
-	CGameObject* game_object = smart_cast<CGameObject*>(O);
+	CGameObject* game_object = O->cast_game_object();
 	if (!game_object)
 		return (false);
 
 	// demonized: add g_ai_die_in_anomaly == 0 and m_enable_anomalies_pathfinding check
 	// when 0 - disable pathfinding around anomaly
 	if (!(g_ai_die_in_anomaly || m_enable_anomalies_pathfinding)) {
-		CCustomZone* sr = smart_cast<CCustomZone*>(O);
+		CCustomZone* sr = O->cast_custom_zone();
 		if (sr && (sr->SpatialComponent->spatial.type & STYPE_VISIBLEFORAI)) {
 			return false;
 		}
@@ -106,7 +107,7 @@ bool CAI_Stalker::feel_touch_on_contact(CObject* O)
 	// demonized: add g_ai_die_in_anomaly == 0 and m_enable_anomalies_damage check
 	// when 0 - prevent any damage from anomalies
 	if (!(g_ai_die_in_anomaly || m_enable_anomalies_damage)) {
-		CCustomZone* sr = smart_cast<CCustomZone*>(O);
+		CCustomZone* sr = O->cast_custom_zone();
 		if (sr) {
 			return false;
 		}
