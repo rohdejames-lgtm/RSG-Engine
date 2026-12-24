@@ -1364,6 +1364,7 @@ public:
 	// script_help_export.cpp
 	void set_script_sound_filter(u32 kinds, double max_distance);
 	void skip_zero_hits(bool skip);
+	void skip_fight_sounds(bool skip);
 	void clear_script_sound_filter();
 	void set_state_goal(const ::luabind::object& movement, const ::luabind::object& mental, const ::luabind::object& body);
 	xr_object_id best_enemy_id();

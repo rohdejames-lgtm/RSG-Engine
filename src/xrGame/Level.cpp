@@ -64,6 +64,8 @@
 #include "ai/stalker/ai_stalker.h"
 #include "ai_counters.h"
 #include "lua_gc_pace.h"
+#include "lua_gc_beside.h"
+#include "../xrCore/thread_placement.h"
 #include "moving_objects.h"
 #include "npc_act.h"
 #include "npc_snapshot.h"
@@ -1402,6 +1404,7 @@ bool CLevel::Load(u32 dwNum)
     Device.LuaGC.bind(&CLevel::LuaGC);
     Device.LuaGCDebug.bind(&CLevel::LuaGCDebug);
     Device.LuaGCPace.bind(&CLevel::LuaGCPace);
+    Device.LuaGCBeside.bind(&CLevel::LuaGCBeside);
     return true;
 }
 
@@ -1410,13 +1413,37 @@ int CLevel::LuaGC()
 {
     return lua_gc(ai().script_engine().lua(), LUA_GCSTEP, psLua_ParallelGCStep);
 }
+static lua_gc_pacer lua_pacer;
+lua_gc_beside lua_beside; // its numbers: lua_counters.cpp
 void CLevel::LuaGCPace(float scripts_us)
 {
-    static lua_gc_pacer pacer;
     const u64 start = CPU::QPC();
-    pacer.frame(ai().script_engine().lua(), lua_gc_pacer::settings(),
+    lua_pacer.frame(ai().script_engine().lua(), lua_gc_pacer::settings(),
         [start] { return double(CPU::QPC() - start) * 1000000.0 / double(CPU::qpc_freq); },
         [] { return Device.isRendering; }, scripts_us);
+}
+void CLevel::LuaGCBeside(bool begin)
+{
+    static bool lent = false; // GameThread only
+    if (!begin)
+    {
+        if (lent)
+            lua_beside.end([] { return (unsigned long long)CPU::QPC(); });
+        lent = false;
+        return;
+    }
+    // With few cores the collector would only take one from the loop beside it
+    lua_State* const L = ai().script_engine().lua();
+    if (psLua_GCPace < 2 || lent || CPU::ParallelThreads(8) < 4 || !lua_pacer.wants_beside(L, lua_gc_pacer::settings()))
+        return;
+    lent = true;
+    lua_beside.offer([](const auto& job) { Device.secondary_tasks.run(job); }, [L](const auto& stop)
+    {
+        PROF_EVENT("LuaGC beside", PROF_CAT(Script));
+        const u64 start = CPU::QPC();
+        lua_pacer.beside(L, lua_gc_pacer::settings(), stop);
+        lua_beside.stats.work_ticks += CPU::QPC() - start;
+    });
 }
 void CLevel::LuaGCDebug()
 {

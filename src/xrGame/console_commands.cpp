@@ -235,6 +235,7 @@ extern float IK_ALWAYS_CALC_DIST;
 extern BOOL r_optimize_calculate_bones;
 extern BOOL r_optimize_torch;
 extern BOOL hud_frequent_updates;
+extern BOOL ui_script_dialogs_once;
 
 extern BOOL lua_use_functor_cache;
 
@@ -2919,8 +2920,9 @@ void CCC_RegisterCommands()
 	// With lua_parallel_gc 1: clean up script memory for this many microseconds a frame, right after the scripts (0 = as before)
 	CMD4(CCC_Integer, "lua_gc_budget_us", &psLua_GCBudget, 0, 10000);
 	// Clean up script memory after the scripts of a frame and not inside them, see lua_gc_pace.h. Replaces the
-	// lua_parallel_gc commands and lua_gc_budget_us while it is on (0 = as before)
-	CMD4(CCC_Integer, "lua_gc_pace", &psLua_GCPace, 0, 1);
+	// lua_parallel_gc commands and lua_gc_budget_us while it is on (0 = as before). 2 = also on another core while
+	// the game thread is in the parallel loops of mt_hearing, see lua_gc_beside.h
+	CMD4(CCC_Integer, "lua_gc_pace", &psLua_GCPace, 0, 2);
 	// Scripts get the same userdata for a game object every time, not a new one (0 = as before).
 	// Tables with objects as keys and fields set on objects then behave differently, see luabind/userdata_slot.hpp
 	CMD4(CCC_Integer, "lua_object_cache", &::luabind::userdata_slot::enabled, 0, 1);
@@ -3505,6 +3507,8 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "r__optimize_calculate_bones", &r_optimize_calculate_bones, 0, 1);
     CMD4(CCC_Integer, "r__optimize_torch", &r_optimize_torch, 0, 1);
 	CMD4(CCC_Integer, "hud_frequent_updates", &hud_frequent_updates, 0, 1);
+	// Script dialogs (markers, HUD add-ons) once a frame instead of twice; works at once, unlike hud_frequent_updates 0 (0 = as before)
+	CMD4(CCC_Integer, "ui_script_dialogs_once", &ui_script_dialogs_once, 0, 1);
 
 	CMD4(CCC_Integer, "g_progressive_stamina_cost", &progressiveStaminaCost, 0, 1);
 	CMD4(CCC_Integer, "g_npcs_look_at_actor", &NPCsLookAtActor, 0, 1);
@@ -3614,6 +3618,11 @@ void CCC_RegisterCommands()
 	// The per-frame update of the NPCs in phases, several of them on 2 to 8 cores: rays and objects around first, then moving and
 	// shooting in order, then looking and aiming. Includes mt_fire_rays and mt_npc_gather (0 = one NPC after the other, as before)
 	CMD4(CCC_Integer, "mt_npc_act", &npc_act::enabled, 0, 1);
+	// Threads of its two parallel phases, the main thread among them (8 = as before)
+	CMD4(CCC_Integer, "mt_npc_act_threads", &npc_act::threads, 1, 16);
+	// Bullet marks on bodies: all of a frame at once on 2 to 8 cores (0 = one after the other, as before)
+	extern int g_mt_wallmarks;
+	CMD4(CCC_Integer, "mt_wallmarks", &g_mt_wallmarks, 0, 1);
 	// Look for the physics objects in the way of walking NPCs as one batch on all cores at the start of the frame (0 = when asked, as before)
 	extern int g_mt_npc_gather;
 	CMD4(CCC_Integer, "mt_npc_gather", &g_mt_npc_gather, 0, 1);

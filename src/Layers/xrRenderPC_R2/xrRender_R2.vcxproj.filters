@@ -231,6 +231,9 @@
     <ClInclude Include="..\xrRender\WallmarksEngine.h">
       <Filter>Wallmarks</Filter>
     </ClInclude>
+    <ClInclude Include="..\xrRender\SkinnedVertexCache.h">
+      <Filter>Wallmarks</Filter>
+    </ClInclude>
     <ClInclude Include="blender_bloom_build.h">
       <Filter>Shading templates</Filter>
     </ClInclude>

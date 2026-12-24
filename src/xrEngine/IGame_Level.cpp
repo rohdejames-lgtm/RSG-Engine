@@ -116,12 +116,29 @@ namespace
 
 	enum { hearing_threads_most = 8 };
 
+	// GameThread lends the Lua state to the collector while it works along in a parallel loop (lua_gc_pace 2)
+	struct lua_lent
+	{
+		lua_lent()
+		{
+			if (Device.LuaGCBeside)
+				Device.LuaGCBeside(true);
+		}
+
+		~lua_lent()
+		{
+			if (Device.LuaGCBeside)
+				Device.LuaGCBeside(false);
+		}
+	};
+
 	// (jobs, body) on the pool; the caller takes part
 	struct hearing_parallel
 	{
 		template <typename Body>
 		void operator()(size_t jobs, const Body& body) const
 		{
+			lua_lent lent;
 			xr_parallel_for(size_t(0), jobs, [&body](size_t job) { body(job); });
 		}
 	};

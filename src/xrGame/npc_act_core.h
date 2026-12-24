@@ -14,7 +14,7 @@
 // Which thread does an NPC never decides anything, so the result is the same for every number of threads.
 namespace npc_act
 {
-	enum { threads_most = 8 };
+	enum { threads_default = 8, threads_most = 16 };
 
 	// The jobs 0 .. count - 1 on at most "threads" threads, the caller among them. Each thread takes the next job
 	// from one counter. Parallel: (lanes, body) calls body(0 .. lanes - 1) at the same time and returns when all are done

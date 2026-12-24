@@ -37,12 +37,22 @@ class PROTECT_API CDialogHolder : public pureFrame
 	volatile bool m_b_in_update;
     volatile bool m_b_in_render;
 
+	void AddNewDialogs();
 	void StartMenu(CUIDialogWnd* pDialog, bool bDoHideIndicators);
 	void StopMenu(CUIDialogWnd* pDialog);
 protected:
 	void DoRenderDialogs(CUIWindow* skip = NULL);
 	void CleanInternals();
 public:
+	// ui_script_dialogs_once: OnFrame of the game's interface runs twice a frame
+	enum EScriptDialogs
+	{
+		eScriptDialogsAlways, // update them, as before
+		eScriptDialogsLater, // leave them out, another OnFrame follows in this frame
+		eScriptDialogsOnce, // this is that other one
+	};
+	EScriptDialogs m_script_dialogs;
+
 	CDialogHolder();
 	virtual ~CDialogHolder();
 

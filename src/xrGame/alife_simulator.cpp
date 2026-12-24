@@ -90,6 +90,8 @@ CALifeSimulator::CALifeSimulator(xrServer* server, shared_str* command_line) :
 CALifeSimulator::~CALifeSimulator()
 {
 	VERIFY(!ai().get_alife());
+	if (!luabind_userdata.empty() && ai().get_script_engine())
+		luabind_userdata.release<CALifeSimulator>(ai().script_engine().lua());
 
 	configs_type::iterator i = m_configs_lru.begin();
 	configs_type::iterator const e = m_configs_lru.end();

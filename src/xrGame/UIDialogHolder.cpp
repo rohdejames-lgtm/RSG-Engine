@@ -43,6 +43,7 @@ CDialogHolder::CDialogHolder()
 {
 	m_b_in_update = false;
     m_b_in_render = false;
+	m_script_dialogs = eScriptDialogsAlways;
     m_dialogsToRender.reserve(64);
     m_dialogsToRender_new.reserve(64);
 }
@@ -258,12 +259,22 @@ void CDialogHolder::StopDialog(CUIDialogWnd* pDialog)
 	StopMenu(pDialog);
 }
 
+void CDialogHolder::AddNewDialogs()
+{
+	if (!m_dialogsToRender_new.empty())
+	{
+		m_dialogsToRender.insert(m_dialogsToRender.end(), m_dialogsToRender_new.begin(), m_dialogsToRender_new.end());
+		m_dialogsToRender_new.clear();
+	}
+}
+
 void CDialogHolder::OnFrame()
 {
 	PROF_EVENT("CDialogHolder::OnFrame", PROF_CAT(UI));
 	m_b_in_update = true;
 	CUIDialogWnd* wnd = TopInputReceiver();
-	if (wnd && wnd->IsEnabled())
+	const bool skip_scripts = m_script_dialogs == eScriptDialogsLater;
+	if (wnd && wnd->IsEnabled() && !(skip_scripts && wnd->is_script_dialog()))
 	{
 		wnd->Update();
 	}
@@ -271,15 +282,27 @@ void CDialogHolder::OnFrame()
 	{
 		xr_vector<dlgItem>::iterator it = m_dialogsToRender.begin();
 		for (; it != m_dialogsToRender.end(); ++it)
-			if ((*it).enabled && (*it).wnd && (*it).wnd->IsEnabled())
+			if ((*it).enabled && (*it).wnd && (*it).wnd->IsEnabled() && !(skip_scripts && (*it).wnd->is_script_dialog()))
 				(*it).wnd->Update();
 	}
 
 	m_b_in_update = false;
-	if (!m_dialogsToRender_new.empty())
+	const size_t known = m_dialogsToRender.size();
+	AddNewDialogs();
+
+	// Opened by the update of another dialog: before, the first of the two updates did that and the second one updated
+	// the new dialog before it was drawn
+	if ((m_script_dialogs == eScriptDialogsOnce) && (known < m_dialogsToRender.size()))
 	{
-		m_dialogsToRender.insert(m_dialogsToRender.end(), m_dialogsToRender_new.begin(), m_dialogsToRender_new.end());
-		m_dialogsToRender_new.clear();
+		m_b_in_update = true;
+		for (size_t i = known; i < m_dialogsToRender.size(); ++i)
+		{
+			const dlgItem& item = m_dialogsToRender[i];
+			if (item.enabled && item.wnd && item.wnd->IsEnabled())
+				item.wnd->Update();
+		}
+		m_b_in_update = false;
+		AddNewDialogs();
 	}
 
     static auto eraseFunc = [](const dlgItem& item)

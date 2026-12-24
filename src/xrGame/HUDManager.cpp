@@ -112,7 +112,8 @@ void CFontManager::OnDeviceReset()
 }
 
 //--------------------------------------------------------------------
-CHUDManager::CHUDManager() : pUIGame(NULL), m_pHUDTarget(xr_new<CHUDTarget>()), b_online(false)
+CHUDManager::CHUDManager() : pUIGame(NULL), m_pHUDTarget(xr_new<CHUDTarget>()), b_online(false),
+                             m_ui_in_frame_list(false)
 {
 }
 
@@ -130,6 +131,9 @@ CHUDManager::~CHUDManager()
 
 //--------------------------------------------------------------------
 BOOL mt_ui = FALSE;
+// 1: script dialogs are updated once a frame, in the last of the two OnFrame of the interface. What is drawn comes from
+// that one in any case
+BOOL ui_script_dialogs_once = FALSE;
 void CHUDManager::OnFrame()
 {
 	PROF_EVENT("CHUDManager::OnFrame", PROF_CAT(UI));
@@ -144,7 +148,11 @@ void CHUDManager::OnFrame()
         if (pUIGame)
         {
             PROF_EVENT("UIGame::OnFrame", PROF_CAT(UI));
+            const bool once = ui_script_dialogs_once && m_ui_in_frame_list;
+            pUIGame->m_script_dialogs = once ? CDialogHolder::eScriptDialogsLater : CDialogHolder::eScriptDialogsAlways;
             pUIGame->OnFrame();
+            if (once)
+                pUIGame->m_script_dialogs = CDialogHolder::eScriptDialogsOnce;
         }
     }
 
@@ -506,18 +514,21 @@ BOOL hud_frequent_updates = TRUE;
 void CHUDManager::OnDisconnected()
 {
 	b_online = false;
-	if (hud_frequent_updates)
-		if (pUIGame)
-			Device.seqFrame.Remove(pUIGame);
+	// Not hud_frequent_updates: it may have been changed since, and the interface is deleted after this
+	if (m_ui_in_frame_list && pUIGame)
+		Device.seqFrame.Remove(pUIGame);
+	m_ui_in_frame_list = false;
 }
 
 void CHUDManager::OnConnected()
 {
 	if (b_online) return;
 	b_online = true;
-	if (hud_frequent_updates)
-		if (pUIGame)
-			Device.seqFrame.Add(pUIGame, REG_PRIORITY_LOW - 1000);
+	if (hud_frequent_updates && pUIGame)
+	{
+		Device.seqFrame.Add(pUIGame, REG_PRIORITY_LOW - 1000);
+		m_ui_in_frame_list = true;
+	}
 }
 
 void CHUDManager::net_Relcase(CObject* obj)

@@ -170,9 +170,21 @@ public:
 public:
 	// wallmarks
 	void AddWallmark(const Fmatrix* parent, const Fvector3& start, const Fvector3& dir, ref_shader shader, float size, float ttl = 0.f);
+	// mt_wallmarks: between the two calls the marks made by the calling thread are only noted down; the second call works
+	// them out on several cores and adds them in the order in which they came
+	static void begin_wallmark_batch();
+	static void end_wallmark_batch();
 	void CalculateWallmarks();
 	void RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT* & verts, u32 first_face, u32 faces);
 	void ClearWallmarks();
+private:
+	// Reads the model, writes nothing but the mark: may run for several marks at once. 0: the ray misses.
+	// angle: 0 - drawn from ::Random when the ray has met something
+	intrusive_ptr<CSkeletonWallmark> BuildWallmark(const Fmatrix* parent, const Fvector3& start, const Fvector3& dir,
+	                                               const ref_shader& shader, float size, float ttl, const float* angle);
+	void KeepWallmark(const intrusive_ptr<CSkeletonWallmark>& mark);
+	struct wallmark_job;
+	struct wallmark_batch;
 public:
 
 	bool PickBone(const Fmatrix& parent_xform, IKinematics::pick_result& r, float dist, const Fvector& start,

@@ -384,6 +384,8 @@ public:
 	virtual void add_SkeletonWallmark(const Fmatrix* xf, IKinematics* obj, IWallMarkArray* pArray, const Fvector& start,
 	                                  const Fvector& dir, float size, float ttl = 0.f, bool ignore_opt = false) = 0;
 
+	// mt_wallmarks: marks on skeletons made between (true) and (false) are worked out together, on several cores
+	virtual void batch_SkeletonWallmarks(bool begin) {}
     virtual void remove_SkeletonWallmarksFromObject(IKinematics* obj) = 0;
     virtual void update_Wallmarks() = 0;
 

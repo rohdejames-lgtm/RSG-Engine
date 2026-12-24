@@ -14,6 +14,10 @@ check()
   "$dir/slot"
   "$dir/pace" 20000 52 1500 300 | tail -1
 }
+for sanitizer in thread address,undefined; do
+  nice -n 19 ${CXX:-g++} -std=c++17 -O1 -g -fsanitize=$sanitizer "$here/beside.cpp" -o "$out/beside" -pthread
+  "$out/beside"
+done
 "$here/build.sh" "$out/fast" same.cpp count.cpp slot.cpp pace.cpp
 check "$out/fast"
 LJFLAGS="-DLUA_USE_ASSERT" LBFLAGS="-O1 -fsanitize=address,undefined -fno-sanitize=vptr -fno-sanitize-recover=undefined" \

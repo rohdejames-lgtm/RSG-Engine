@@ -904,6 +904,10 @@ LUA_API int luaJIT_gc_work(lua_State *L, unsigned int work, int flags)
       res = 2;
       break;
     }
+    if (g->gc.state == GCSfinalize && (flags & 4) && gcref(g->gc.mmudata) != NULL) {
+      res = 2;
+      break;
+    }
     done += gc_onestep(L) + 1;
     if (g->gc.state == GCSpause) {
       res = 1;
