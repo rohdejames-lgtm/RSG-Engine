@@ -307,12 +307,13 @@ static std::vector<person*> dying;
 static void die(person* o) { o->spatial_unregister(); delete o->collidable.model; o->collidable.model = nullptr; delete o->visual; o->visual = nullptr; delete o; }
 struct killer : eyes
 {
+	Fvector eye;
 	killer(CObject* o) : eyes(o) {}
 	float feel_vision_mtl_transp(CObject* O, u32 element) override
 	{
 		const float v = eyes::feel_vision_mtl_transp(O, element);
 		for (person* o : dying) die(o);
-		dying.clear();
+		dying.clear(); eye.x += 3; // the one who looks may move too: this look goes on from where it began
 		return v;
 	}
 };
@@ -335,9 +336,10 @@ static void destroyed(rng& r)
 			person* crate = put(seen, 5, 10, 2); person* wall = put(obstacle, 5, 11, 2); wall->visual->bones[0].game_mtl_idx = 16000;
 			if (kill) dying = {crate, wall};
 			killer e(me); e.seen.push_back(two); e.seen.push_back(two + 1); points.seed(1);
-			Fvector eye = me->xform.c; e.feel_vision_update(eye, .1f, .5f);
+			e.eye = me->xform.c; e.feel_vision_update(e.eye, .1f, .5f); SAME(e.eye.x > me->xform.c.x);
 			SAME(e.feel_visible.size() == 2 && e.feel_visible[0].O == two && dying.empty());
 			SAME(e.feel_visible[0].fuzzy > 0);
+			for (auto& i : e.feel_visible) SAME(i.cp_LR_src.x == me->xform.c.x);
 			SAME((e.feel_visible[1].fuzzy > 0) == !!kill); // behind the crate, or where it was
 			e.feel_vision_clear();
 

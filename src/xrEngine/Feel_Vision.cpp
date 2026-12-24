@@ -176,7 +176,7 @@ void Vision::feel_vision_update(Fvector& P, float dt, float vis_threshold)
 	o_trace(P, dt, vis_threshold);
 }
 
-void Vision::o_trace(Fvector& P, float dt, float vis_threshold)
+void Vision::o_trace(Fvector P, float dt, float vis_threshold)
 {
 	RQR.r_clear();
 	xrSRWLockGuard guard(&lock_visible, true);
