@@ -298,6 +298,7 @@ void CSoundRender_CoreA::default_device_changed()
 
 void CSoundRender_CoreA::switch_device(LPCSTR device_name)
 {
+	settle();
 	if (!pDevice || !pContext)
 		return;
 

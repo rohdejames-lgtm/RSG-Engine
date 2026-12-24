@@ -61,6 +61,7 @@ public:
 		return c_storage[cat.table[id]].data;
 	} //.
 	u32 get_linesize() { return _line; }
+	bool is_cached(const cache_cat& cat, u32 id) const { return cat.table[id % cat.size] != CAT_FREE; }
 
 	void cat_create(cache_cat& cat, u32 bytes);
 	void cat_destroy(cache_cat& cat);

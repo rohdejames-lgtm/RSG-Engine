@@ -9,6 +9,7 @@
 #include "../xrRender/QueryHelper.h"
 
 #include	"../xrRender/dxRenderDeviceRender.h"
+#include	"../xrRender/ParticleVertices.h"
 #include "../xrRenderDX10/dx10GpuTimeline.h"
 #include "r4_scene.h"
 
@@ -215,9 +216,6 @@ void CRender::Render()
 		return;
 	}
 
-	if ((Device.dwFrame % (u32)ps_r__tex_evict_interval) == 0)
-		dxRenderDeviceRender::Instance().Resources->EvictStalledTextures();
-
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 
 	wait_main_calculation();
@@ -329,6 +327,10 @@ void CRender::Render()
 
 		Wallmarks->Render(); // wallmarks has priority as normal geometry
 	}
+
+	// The first of these three calls that finds the simulation finished starts the workers
+	if (particle_vertices::wanted() && CParticlesAsync::Finished())
+		particle_vertices::start(GMBase);
 
 	// full screen pass to mark msaa-edge pixels in highest stencil bit
 	if (RImplementation.o.dx10_msaa)
@@ -462,6 +464,9 @@ void CRender::Render()
 #if XRCORE_PROFILER == PROFILER_OPTICK
 	_stats before_lights = stats;
 #endif
+	if (particle_vertices::wanted() && CParticlesAsync::Finished())
+		particle_vertices::start(GMBase);
+
 	// Lighting, non dependant on OCCQ
 	{
 		PIX_EVENT_C(DEFER_LIGHT_NO_OCCQ, dx10_marker_lights);
@@ -495,6 +500,7 @@ void CRender::Render()
 		PIX_EVENT_C(DEFER_LIGHT_COMBINE, dx10_marker_lights);
 		Target->phase_combine();
 	}
+	particle_vertices::finish();
 
 #if XRCORE_PROFILER == PROFILER_OPTICK
 	// Device Begin resets these counters each frame, independently of rs_stats.
@@ -598,6 +604,7 @@ void CRender::render_forward()
 		//	Igor: we don't want to render old lods on next frame.
 		GMBase.r_dsgraph_render_static(1); // normal level, secondary priority
 		CParticlesAsync::Wait();
+		particle_vertices::start(GMBase);
 		if (GMBase.bus_mask_runs()) GMBase.r_dsgraph_bus_keep_forward();
 		GMBase.r_dsgraph_render_dynamic(1);
 		GMBase.fade_render(); // faded-portals

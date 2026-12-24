@@ -235,8 +235,9 @@ void CRender::sync_rain()
 	if (!m_rain_pending)
 		return;
 
-	if (!o.mt_render)
+	if (!o.mt_render || m_rain_record_late)
 		render_rain();
+	m_rain_record_late = false;
 
 	flush_rain();
 }

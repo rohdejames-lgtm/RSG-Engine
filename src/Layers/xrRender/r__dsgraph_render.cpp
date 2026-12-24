@@ -12,6 +12,9 @@
 
 #include "fhierrarhyvisual.h"
 #include "SkeletonCustom.h"
+#if RENDER == R_R4
+#include "FSkinned.h"
+#endif
 #include "../../xrEngine/fmesh.h"
 #include "flod.h"
 #include "particlegroup.h"
@@ -1493,6 +1496,52 @@ void CDSGraphManager::r_dsgraph_render_ui()
 }
 
 #if RENDER == R_R4
+bool CDSGraphManager::can_record_async() const
+{
+	PROF_EVENT("r_dsgraph_can_record_async", PROF_CAT(Rendering));
+	const STextureList* previous = nullptr;
+	const auto textures_ready = [&previous](const STextureList* textures)
+	{
+		if (!textures || textures == previous)
+			return true;
+		for (const auto& entry : *textures)
+			if (auto* texture = entry.second._get(); texture && !texture->can_bind_async())
+				return false;
+		previous = textures;
+		return true;
+	};
+	const auto visual_ready = [](const dxRender_Visual* visual)
+	{
+		switch (visual->Type)
+		{
+		case MT_PARTICLE_EFFECT:
+			return false;
+		case MT_SKELETON_GEOMDEF_ST:
+			return !static_cast<const CSkeletonX_ST*>(visual)->uses_software_skinning();
+		case MT_SKELETON_GEOMDEF_PM:
+			return !static_cast<const CSkeletonX_PM*>(visual)->uses_software_skinning();
+		default:
+			return true;
+		}
+	};
+	for (const auto* queues : { &RGraph.mapStaticPasses, &RGraph.mapDynamicPasses })
+		for (const auto& priority : *queues)
+			for (const auto& pass : priority)
+				for (const auto& packet : pass)
+					if (!textures_ready(packet.pTextures) || !visual_ready(packet.item.pVisual))
+						return false;
+	for (const auto* sorted : { &RGraph.mapStaticSorted.Sorted, &RGraph.mapDynamicSorted.Sorted, &RGraph.mapCustomFOVSorted.Sorted })
+		for (const auto& item : *sorted)
+		{
+			if (!visual_ready(item.pVisual))
+				return false;
+			for (u32 i = 0; i < item.pSE->passes.size(); ++i)
+				if (const SPass* pass = item.pSE->passes[i]._get(); pass && !textures_ready(pass->T._get()))
+					return false;
+		}
+	return true;
+}
+
 template void CDSGraphManager::render_queue_range<false>(CBackend&, const RenderPacket*, u32, u32, bool);
 #endif
 template void CDSGraphManager::r_dsgraph_render_graph<false>(RenderQueueArray&, u32, bool, bool);

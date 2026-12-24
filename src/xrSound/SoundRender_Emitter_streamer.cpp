@@ -54,7 +54,9 @@ void CSoundRender_Emitter::fill_data(u8* _dest, u32 offset, u32 size)
 		// cache access
 		if (SoundRender->cache.request(source()->CAT, line))
 		{
-			source()->decompress(line, target->get_data());
+			void* line_data = SoundRender->cache.get_dataptr(source()->CAT, line);
+			if (!m_ahead || !m_ahead->take(source(), line, line_data))
+				source()->decompress(line, target->get_data());
 		}
 
 		// fill block
@@ -70,6 +72,31 @@ void CSoundRender_Emitter::fill_data(u8* _dest, u32 offset, u32 size)
 		line_offs = 0;
 		line_amount = line_size;
 	}
+}
+
+// The sound task is not running, so the cache may be read
+void CSoundRender_Emitter::prepare_ahead(xr_task_group& tasks)
+{
+	if (m_stop_requested || owner_data->fn_attached[0].size() || starting_delay > 5.f)
+		return;
+	if (!b2D && SoundRender->listener_now().distance_to(p_source.position) > p_source.max_distance)
+		return;
+
+	// The blocks a start queues; stereo blocks are twice as long
+	const WAVEFORMATEX& format = source()->m_wformat;
+	const u32 start_bytes = sdef_target_size * format.nAvgBytesPerSec / 1000 * format.nChannels;
+	const u32 bytes = _min(start_bytes, source()->dwBytesTotal);
+	const u32 line_size = SoundRender->cache.get_linesize();
+	xr_vector<u32> missing;
+	for (u32 line = 0; line * line_size < bytes; line++)
+		if (!SoundRender->cache.is_cached(source()->CAT, line))
+			missing.push_back(line);
+	if (missing.empty())
+		return;
+
+	m_ahead = std::make_shared<CSoundRender_Ahead>(source(), line_size, missing);
+	const CSoundRender_AheadPtr job = m_ahead;
+	tasks.run([job]() { job->work(); });
 }
 
 void CSoundRender_Emitter::fill_block(void* ptr, u32 size)

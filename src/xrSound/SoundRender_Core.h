@@ -5,6 +5,7 @@
 #include "SoundRender_Cache.h"
 
 class CNotificationClient;
+class CSoundRender_Front;
 
 class CSoundRender_Core : public CSound_manager_interface
 {
@@ -41,6 +42,7 @@ protected:
 	// Collider
 #ifndef _EDITOR
 	CDB::COLLIDER geom_DB;
+	CDB::COLLIDER geom_DB_game; // get_occlusion_to: called by the game while the sound task may use the other
 #endif
 	CDB::MODEL* geom_SOM;
 	CDB::MODEL* geom_MODEL;
@@ -66,7 +68,38 @@ protected:
 	CSoundRender_Environment s_user_environment;
 
 	int m_iPauseCounter;
+
+	// snd_mt_update: update() hands the calls of the game to the emitters and starts update_sounds() as a task.
+	// The task owns emitters, targets, listener and cache until it is done; nobody waits for it in a frame.
+	enum : u32 { task_idle, task_queued, task_running, task_done };
+	bool m_async = false;
+	std::atomic<u32> m_task_state{task_idle};
+	xr_task_group m_task;
+	xr_task_group m_ahead_tasks;
+	Fvector m_task_P, m_task_D, m_task_N;
+	xr_vector<CSoundRender_Front*> s_front; // game side, in the order of the calls to play
+	xr_vector<CSoundRender_Front*> s_finished; // written by the task: their emitters are deleted
+	xr_vector<event> s_front_events; // found by the task, not yet given to the handler
+	Fvector m_front_listener;
+	CSound_stats m_front_stats;
+	CRandom m_task_random;
+	xrCriticalSection m_sources_lock;
+
+	void set_async(bool on);
+	void update_async(const Fvector& P, const Fvector& D, const Fvector& N);
+	void update_sounds(const Fvector& P, const Fvector& D, const Fvector& N);
+	void run_task();
+	void read_results();
+	void execute_commands();
+	void send_front_events();
+	void check_devices();
+	void settle(); // waits for the task: only for calls that change what it works on
 public:
+	xrCriticalSection m_front_lock; // calls of the game against each other; the task never takes it
+	bool is_async() const { return m_async; }
+	CRandom& random() { return m_async ? m_task_random : ::Random; }
+	virtual const Fvector& listener_now() = 0; // for the update itself; the game asks listener_position
+	void update_results(bool events) override;
 	// Cache
 	CSoundRender_Cache cache;
 	u32 cache_bytes_per_line;

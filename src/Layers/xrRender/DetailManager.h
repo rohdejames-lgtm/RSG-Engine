@@ -300,6 +300,7 @@ public:
 #ifdef USE_DX11
 	bool BeginFrame();
 	bool CanRecordAsync() const;
+	bool TexturesReady() const;
 	bool PrepareFrame(CBackend& cmd_list);
 	u32 Render(CBackend& cmd_list, u32 phase, float fade_distance = 99999.f,
 		light* L = nullptr, CDSGraphManager* shadow_graph = nullptr) const;

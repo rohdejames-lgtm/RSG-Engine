@@ -77,6 +77,7 @@ void CSoundRender_TargetA::start(CSoundRender_Emitter* E)
 
 void CSoundRender_TargetA::render()
 {
+	attach_opened();
 	if (psSoundDecodeBudget > 0)
 		queue_initial_buffer();
 	else
@@ -97,6 +98,11 @@ void CSoundRender_TargetA::render()
 		A_CHK(alSource3i(pSource, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, NULL));
 	}
 	A_CHK(alSourcePlay(pSource));
+	if (startup_buffers_queued >= sdef_target_count && m_pEmitter->m_ahead)
+	{
+		m_pEmitter->m_ahead->release_lines();
+		m_pEmitter->m_ahead.reset();
+	}
 
 	inherited::render();
 }

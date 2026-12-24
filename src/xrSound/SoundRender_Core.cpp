@@ -6,6 +6,7 @@
 #include "SoundRender_Core.h"
 #include "SoundRender_Source.h"
 #include "SoundRender_Emitter.h"
+#include "SoundRender_Front.h"
 
 #include "NotificationClient.h"
 
@@ -95,6 +96,7 @@ extern xr_vector<u8> g_target_temp_data_16;
 
 void CSoundRender_Core::_clear()
 {
+	set_async(false);
 	bReady = FALSE;
 	cache.destroy();
 	env_unload();
@@ -116,6 +118,13 @@ void CSoundRender_Core::_clear()
 
 void CSoundRender_Core::stop_emitters()
 {
+	if (m_async)
+	{
+		for (CSoundRender_Front* front : s_front)
+			front->stop(FALSE);
+		settle(); // also carries out the stops
+		return;
+	}
 	for (u32 eit = 0; eit < s_emitters.size(); eit++)
 		s_emitters[eit]->stop(FALSE);
 }
@@ -129,6 +138,7 @@ void CSoundRender_Core::restart_emitters()
 
 int CSoundRender_Core::pause_emitters(bool val)
 {
+	settle();
 	m_iPauseCounter += val ? +1 : -1;
 	VERIFY(m_iPauseCounter>=0);
 
@@ -165,6 +175,7 @@ void CSoundRender_Core::env_unload()
 
 void CSoundRender_Core::_restart()
 {
+	settle();
 	cache.destroy();
 	cache.initialize(psSoundCacheSizeMB * 1024, cache_bytes_per_line);
 	env_apply();
@@ -172,6 +183,8 @@ void CSoundRender_Core::_restart()
 
 void CSoundRender_Core::set_handler(sound_event* E)
 {
+	settle();
+	s_front_events.clear();
 	Handler = E;
 }
 
@@ -201,11 +214,13 @@ float CSoundRender_Core::ai_range(int game_type, float max_ai_distance) const
 
 void CSoundRender_Core::set_geometry_occ(CDB::MODEL* M)
 {
+	settle();
 	geom_MODEL = M;
 }
 
 void CSoundRender_Core::set_geometry_som(IReader* I)
 {
+	settle();
 #ifdef _EDITOR
 	ETOOLS::destroy_model	(geom_SOM);
 #else
@@ -260,6 +275,7 @@ void CSoundRender_Core::set_geometry_som(IReader* I)
 
 void CSoundRender_Core::set_geometry_env(IReader* I)
 {
+	settle();
 #ifdef _EDITOR
 	ETOOLS::destroy_model	(geom_ENV);
 #else
@@ -342,7 +358,9 @@ void CSoundRender_Core::attach_tail(ref_sound& S, const char* fName)
 	CSoundRender_Source* s = SoundRender->i_create_source(fn);
 	S._p->dwBytesTotal += s->bytes_total();
 	S._p->fTimeTotal += s->length_sec();
-	if (S._feedback())
+	if (S._feedback() && m_async)
+		((CSoundRender_Front*)S._feedback())->attach_tail(S._p->fn_attached[idx], s->bytes_total(), s->length_sec());
+	else if (S._feedback())
 		((CSoundRender_Emitter*)S._feedback())->fTimeToStop += s->length_sec();
 
 	SoundRender->i_destroy_source(s);
@@ -366,7 +384,11 @@ void CSoundRender_Core::play(ref_sound& S, CObject* O, u32 flags, float delay)
 {
 	if (!bPresent || (0==S._handle())) return;
 	S._p->g_object = O;
-	if (S._feedback()) ((CSoundRender_Emitter*)S._feedback())->rewind();
+	if (S._feedback())
+	{
+		if (m_async) ((CSoundRender_Front*)S._feedback())->rewind();
+		else ((CSoundRender_Emitter*)S._feedback())->rewind();
+	}
 	else i_play(&S, flags & sm_Looped, delay);
 
 	if ((flags & sm_2D) || (S._handle()->channels_num() == 2))
@@ -412,7 +434,11 @@ void CSoundRender_Core::play_at_pos(ref_sound& S, CObject* O, const Fvector &pos
 {
 	if (!bPresent || (0 == S._handle())) return;
 	S._p->g_object = O;
-	if (S._feedback()) ((CSoundRender_Emitter*)S._feedback())->rewind();
+	if (S._feedback())
+	{
+		if (m_async) ((CSoundRender_Front*)S._feedback())->rewind();
+		else ((CSoundRender_Emitter*)S._feedback())->rewind();
+	}
 	else i_play(&S, flags & sm_Looped, delay);
 
 	S._feedback()->set_position(pos);
@@ -429,8 +455,7 @@ void CSoundRender_Core::destroy(ref_sound& S)
 {
 	if (S._feedback())
 	{
-		CSoundRender_Emitter* E = (CSoundRender_Emitter*)S._feedback();
-		E->stop(FALSE);
+		S._feedback()->stop(FALSE);
 	}
 	S._p = 0;
 }
@@ -454,8 +479,7 @@ void CSoundRender_Core::_destroy_data(ref_sound_data& S)
 {
 	if (S.feedback)
 	{
-		CSoundRender_Emitter* E = (CSoundRender_Emitter*)S.feedback;
-		E->stop(FALSE);
+		S.feedback->stop(FALSE);
 	}
 	R_ASSERT(0==S.feedback);
 	SoundRender->i_destroy_source((CSoundRender_Source*)S.handle);
@@ -530,6 +554,14 @@ void CSoundRender_Core::update_listener(const Fvector& P, const Fvector& D, cons
 
 void CSoundRender_Core::object_relcase(CObject* obj)
 {
+	if (obj && m_async)
+	{
+		xrCriticalSectionGuard guard(&m_front_lock);
+		for (CSoundRender_Front* front : s_front)
+			if (front->owner_data && front->owner_data->g_object == obj)
+				front->owner_data->g_object = nullptr;
+		return;
+	}
 	if (obj) {
 		for (u32 eit = 0; eit < s_emitters.size(); eit++) {
 			if (s_emitters[eit] && s_emitters[eit]->owner_data && (obj == s_emitters[eit]->owner_data->g_object))

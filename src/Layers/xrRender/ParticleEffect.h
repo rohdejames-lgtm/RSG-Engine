@@ -45,6 +45,10 @@ namespace PS
 		};
 
 		Flags8 m_RT_Flags;
+
+		// r2_mt_particle_vertices: where this effect's sprites are, valid for one run of particle_vertices
+		u32 m_prepared_run = 0;
+		u32 m_prepared_slot = 0;
 	protected:
 		BOOL SaveActionList(IWriter& F);
 		BOOL LoadActionList(IReader& F);

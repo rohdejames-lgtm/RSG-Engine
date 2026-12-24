@@ -2,6 +2,8 @@
 #include "../../xrEngine/customhud.h"
 #if RENDER == R_R4
 #include "FTreeVisual.h"
+#include "ResourceManager.h"
+#include "dxRenderDeviceRender.h"
 #endif
 #include "../../xrEngine/igame_persistent.h"
 
@@ -72,6 +74,9 @@ void CRender::discard_calculations()
 	wait_calculation_tasks();
 #if RENDER == R_R4
 	m_sun_render_async = false;
+	for (bool& late : m_sun_record_late)
+		late = false;
+	m_rain_record_late = false;
 #endif
 
 #if RENDER == R_R3 || RENDER == R_R4
@@ -202,6 +207,11 @@ void CRender::Calculate()
 	// Publish the wind values before any shadow workers can render the same trees.
 	FTreeVisual::update_wind();
 #endif
+#if RENDER == R_R4
+	// Before the shadow workers start: eviction releases views that a recording thread could be binding
+	if ((Device.dwFrame % (u32)ps_r__tex_evict_interval) == 0)
+		dxRenderDeviceRender::Instance().Resources->EvictStalledTextures();
+#endif
 	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
 	HOM.MT_RENDER();
 
@@ -283,7 +293,18 @@ void CRender::Calculate()
 			const bool record_async = false;
 #endif
 			schedule_shadow(rain_calculate_task, record_async,
-				[this] { calculate_rain(); }, [this] { render_rain(); });
+				[this] { calculate_rain(); },
+#if RENDER == R_R4
+				[this]
+				{
+					// see render_sun_cascades(): anything that needs the immediate context waits for sync_rain()
+					m_rain_record_late = !DSGraphPool.get_context(m_rain_context).can_record_async();
+					if (!m_rain_record_late)
+						render_rain();
+				});
+#else
+				[this] { render_rain(); });
+#endif
 		}
 	}
 #endif
