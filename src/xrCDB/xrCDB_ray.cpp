@@ -185,42 +185,94 @@ public:
 		}
 	}
 
-void _stab(const AABBNoLeafNode* node)
-{
-	// Intersection filter stoping 
-	//if (!continue_work)
-	//	return;
-
-	// Actual ray/aabb test
-	if (bSSE)
+	// The boxes of two nodes at once: _box_sse for each of them, bit 0 and bit 1. The minimum and the maximum over the
+	// axes are the same in any order
+	ICF u32 _two_boxes(const AABBNoLeafNode* a, const AABBNoLeafNode* b, float (&dist)[4]) const
 	{
-		// Should help
-		_mm_prefetch((char*)node->GetNeg(), _MM_HINT_NTA);
+		const __m128 pos = loadps(&ray.pos), inv_dir = loadps(&ray.inv_dir);
+		__m128 a_far, a_near, b_far, b_near;
+		_slabs(&a->mAABB.mCenter.x, pos, inv_dir, a_far, a_near);
+		_slabs(&b->mAABB.mCenter.x, pos, inv_dir, b_far, b_near);
 
-	// use SSE
-	float d;
-	if (!_box_sse((Fvector&)node->mAABB.mCenter, (Fvector&)node->mAABB.mExtents, d)) return;
-	if (d > rRange) return;
+		const __m128 far_xy = _mm_unpacklo_ps(a_far, b_far), near_xy = _mm_unpacklo_ps(a_near, b_near);
+		const __m128 far_all = minps(minps(far_xy, muxhps(far_xy, far_xy)), _mm_unpackhi_ps(a_far, b_far));
+		const __m128 near_all = maxps(maxps(near_xy, muxhps(near_xy, near_xy)), _mm_unpackhi_ps(a_near, b_near));
+		_mm_storeu_ps(dist, near_all);
+		return u32(_mm_movemask_ps(_mm_and_ps(_mm_cmpge_ps(far_all, _mm_setzero_ps()), _mm_cmpge_ps(far_all, near_all)))) & 3;
 	}
-	else
+
+	// Where the ray leaves and enters the three pairs of planes of a box: isect_sse up to its horizontal part.
+	// box: centre, half size
+	static ICF void _slabs(const float* box, __m128 pos, __m128 inv_dir, __m128& t_far, __m128& t_near)
 	{
+		const __m128 center = _mm_loadu_ps(box);
+		const __m128 half = _mm_loadu_ps(box + 2);
+		const __m128 extents = _mm_shuffle_ps(half, half, _MM_SHUFFLE(3, 3, 2, 1));
+		const __m128 l1 = mulps(subps(subps(center, extents), pos), inv_dir);
+		const __m128 l2 = mulps(subps(_mm_add_ps(center, extents), pos), inv_dir);
+		const __m128 plus_inf = loadps(ps_cst_plus_inf), minus_inf = loadps(ps_cst_minus_inf);
+		t_far = maxps(minps(l1, plus_inf), minps(l2, plus_inf));
+		t_near = minps(maxps(l1, minus_inf), maxps(l2, minus_inf));
+	}
+
+	// A node whose own box is hit: its triangles, and the children whose boxes are hit, in the order of _stab. The box
+	// of the second child does not depend on the first one, only the range may be shorter afterwards
+	void _stab_sse(const AABBNoLeafNode* node)
+	{
+		for (;;)
+		{
+			const bool leaf = !!node->HasLeaf(), leaf2 = !!node->HasLeaf2();
+			const AABBNoLeafNode* const pos = leaf ? nullptr : node->GetPos();
+			const AABBNoLeafNode* const neg = leaf2 ? nullptr : node->GetNeg();
+			float dist[4];
+			const u32 hit = (leaf && leaf2) ? 0 : _two_boxes(leaf ? neg : pos, leaf2 ? pos : neg, dist);
+
+			// 1st child
+			if (leaf) _prim(node->GetPrimitive());
+			else if ((hit & 1) && !(dist[0] > rRange)) _stab_sse(pos);
+
+			// Early exit for "only first"
+			if (bFirst && dest->r_count()) return;
+
+			// 2nd child
+			if (leaf2)
+			{
+				_prim(node->GetPrimitive2());
+				return;
+			}
+			if (!(hit & 2) || (dist[1] > rRange)) return;
+			node = neg;
+		}
+	}
+
+	void _stab(const AABBNoLeafNode* node)
+	{
+		// Actual ray/aabb test
+		if (bSSE)
+		{
+			float d;
+			if (!_box_sse((Fvector&)node->mAABB.mCenter, (Fvector&)node->mAABB.mExtents, d)) return;
+			if (d > rRange) return;
+			_stab_sse(node);
+			return;
+		}
+
 		// use FPU
 		Fvector P;
 		if (!_box_fpu((Fvector&)node->mAABB.mCenter, (Fvector&)node->mAABB.mExtents, P)) return;
 		if (P.distance_to_sqr(ray.pos) > rRange2) return;
+
+		// 1st chield
+		if (node->HasLeaf()) _prim(node->GetPrimitive());
+		else _stab(node->GetPos());
+
+		// Early exit for "only first"
+		if (bFirst && dest->r_count()) return;
+
+		// 2nd chield
+		if (node->HasLeaf2()) _prim(node->GetPrimitive2());
+		else _stab(node->GetNeg());
 	}
-
-	// 1st chield
-	if (node->HasLeaf()) _prim(node->GetPrimitive());
-	else _stab(node->GetPos());
-
-	// Early exit for "only first"
-	if (bFirst && dest->r_count()) return;
-
-	// 2nd chield
-	if (node->HasLeaf2()) _prim(node->GetPrimitive2());
-	else _stab(node->GetNeg());
-}
 
 	// ray_query_sight: every hit up to the nearest triangle that is opaque. Such a hit shortens the ray, and the
 	// nearer child goes first, so that it is found early
@@ -252,15 +304,18 @@ void _stab(const AABBNoLeafNode* node)
 	// The node's own box is already known to be hit
 	void _sight(const AABBNoLeafNode* node)
 	{
-		const AABBNoLeafNode* first = nullptr;
-		const AABBNoLeafNode* second = nullptr;
-		float first_d = 0.f, second_d = 0.f;
+		const bool leaf = !!node->HasLeaf(), leaf2 = !!node->HasLeaf2();
+		const AABBNoLeafNode* first = leaf ? nullptr : node->GetPos();
+		const AABBNoLeafNode* second = leaf2 ? nullptr : node->GetNeg();
+		float dist[4];
+		const u32 hit = (leaf && leaf2) ? 0 : _two_boxes(leaf ? second : first, leaf2 ? first : second, dist);
+		float first_d = dist[0], second_d = dist[1];
 
-		if (node->HasLeaf()) _sight_prim(node->GetPrimitive());
-		else if (_sight_box(node->GetPos(), first_d)) first = node->GetPos();
+		if (leaf) _sight_prim(node->GetPrimitive());
+		else if (!(hit & 1) || (first_d > rRange)) first = nullptr;
 
-		if (node->HasLeaf2()) _sight_prim(node->GetPrimitive2());
-		else if (_sight_box(node->GetNeg(), second_d)) second = node->GetNeg();
+		if (leaf2) _sight_prim(node->GetPrimitive2());
+		else if (!(hit & 2) || (second_d > rRange)) second = nullptr;
 
 		if (first && second && (second_d < first_d))
 		{
