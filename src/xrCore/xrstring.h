@@ -89,8 +89,8 @@ namespace std
 	};
 }
 
-// All str_value will persist in str_container, make counter non atomic, change if there will be erase functionality
-struct XRCORE_API str_value: public intrusive_base_impl<DeletionPolicy::Deferred, CounterPolicy::NonAtomic, false>
+// One text in str_container. It stays until the process ends, so nobody counts who uses it
+struct XRCORE_API str_value
 {
 	char* value;
 	size_t hash;
@@ -109,12 +109,6 @@ struct XRCORE_API str_value: public intrusive_base_impl<DeletionPolicy::Deferred
 	{
 		return hash == other.hash && value == other.value;
 	}
-
-	// do nothing, keep string in memory
-	void on_deferred_release()
-	{
-		//
-	}
 };
 
 struct XRCORE_API str_value_hash
@@ -127,7 +121,7 @@ struct XRCORE_API str_value_hash
 
 class IWriter;
 
-class XRCORE_API str_container : public intrusive_base_impl<DeletionPolicy::Immediate, CounterPolicy::NonAtomic, false>
+class XRCORE_API str_container
 {
 private:
 	struct pool_block {
@@ -153,7 +147,7 @@ public:
 	static str_container* create();
 	~str_container();
 
-	intrusive_ptr<str_value> dock(str_c value);
+	const str_value* dock(str_c value);
 	// Frees the lock when the calling thread ran out of memory inside dock and will not return there
 	void unlock_failed_dock();
 	void erase(str_c value);
@@ -165,37 +159,28 @@ public:
 	u32 stat_economy(u32& count, u32& unique);
 };
 
-XRCORE_API extern intrusive_ptr<str_container> g_pStringContainer;
+XRCORE_API extern str_container* g_pStringContainer;
 
+// Only a pointer to the text. There were two counters, one in the text and one in the container, that all threads changed
+// without a lock at every copy: the text is never freed, but the container with all texts was when its counter came to 0
 class shared_str
 {
 private:
-	intrusive_ptr<str_value> p_ = nullptr;
-	intrusive_ptr<str_container> container_ptr = nullptr;
+	const str_value* p_ = nullptr;
 
 public:
 	void _set(str_c rhs)
 	{
-		auto gc = g_pStringContainer;
-		if (gc)
-		{
-			p_ = gc->dock(rhs);
-			container_ptr = gc;
-		}
-		else
-		{
-			p_ = nullptr;
-			container_ptr = nullptr;
-		}
+		str_container* const container = g_pStringContainer;
+		p_ = container ? container->dock(rhs) : nullptr;
 	}
 
 	void _set(shared_str const& rhs)
 	{
 		p_ = rhs.p_;
-		container_ptr = rhs.container_ptr;
 	}
 
-	const str_value* _get() const { return p_.get(); }
+	const str_value* _get() const { return p_; }
 
 	// construction
 	shared_str() {}
@@ -238,7 +223,6 @@ public:
 	void swap(shared_str& rhs)
 	{
 		std::swap(p_, rhs.p_);
-		std::swap(container_ptr, rhs.container_ptr);
 	}
 
 	bool equal(const shared_str& rhs) const { return (p_ == rhs.p_); }

@@ -29,7 +29,7 @@ class CBackend
 {
 public:
 	Table* ctable = nullptr; std::vector<Draw>* log = nullptr; int geom = 0;
-	struct { Fmatrix m_w, m_v_prev, m_p_prev; } xforms;
+	struct { Fmatrix m_w, m_v_prev, m_p_prev; void unmap() {} } xforms;
 	struct { Statistic r; } stat;
 	R_constant* get_c(shared_str& n) { return ctable ? ctable->get(n) : nullptr; }
 	void set_c(R_constant* C, const Fmatrix& A) { if (C) ctable->buffer.set(C, C->vs, A); }
@@ -40,16 +40,12 @@ public:
 	struct SkinnedConstants { R_constant *wvp_prev, *bones, *bones_prev; };
 	const SkinnedConstants& skinned_constants(); R_constant* base_texture_constant();
 	SkinnedConstants m_skinned_constants; R_constant* m_base_texture_constant; bool m_skinned_known = false, m_base_texture_known = false;
-	void forget_constants() { m_skinned_known = m_base_texture_known = false; }
+	struct { void unmap() {} } hemi, bus_object, tree, LOD; struct { void UnmapConstants() {} } StateManager;
+#include "set_constants.inc"
+	void bind(Table* t) { set_Constants(t); }
+#else
+	void bind(Table* t) { ctable = t; }
 #endif
-	void bind(Table* t)
-	{
-		if (ctable == t) return;
-		ctable = t;
-#ifdef NOW
-		forget_constants();
-#endif
-	}
 	void set_Geometry(ref_geom& g) { geom = g; }
 	void set_xform_world(const Fmatrix& M) { xforms.m_w = M; }
 	void Render(int, u32, u32, u32 v, u32 first, u32 count) { if (log) log->push_back({ctable->memory, xforms.m_w, geom, first, count}); }

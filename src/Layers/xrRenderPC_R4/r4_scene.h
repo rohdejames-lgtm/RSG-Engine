@@ -256,8 +256,10 @@ class MainScenePass
 		chunk_ticks[index] = now() - start;
 	}
 
-	// The queues stay as they are until submit_dynamic. A visual belongs to one object and is in a pass only once; the
-	// passes of one mesh remember the same LOD in it. What the parts of a body share is behind its UCalc_Mutex.
+	// The queues stay as they are until submit_dynamic. A visual belongs to one object; the passes of one mesh remember
+	// the same LOD in it. Script attachments submit one visual several times: two chunks may then write its last_lod, which
+	// does no harm, a draw takes the LOD of its own packet, and which copy gives the matrix for the next motion vector is
+	// open. What the parts of a body share is behind its UCalc_Mutex.
 	void record_dynamic(bool several)
 	{
 		const u64 start = now();

@@ -465,6 +465,9 @@ void CKinematics::Spawn()
 		bone_instances[i].construct();
 	pose_changed();
 	Update_Callback = NULL;
+	// A model out of the pool: as if never drawn, or its first motion vectors would come from its earlier body
+	CurrentFrame = 0;
+	palette.forget();
 	CalculateBones_Invalidate();
 	// wallmarks
 	ClearWallmarks();
@@ -943,6 +946,18 @@ void CKinematics::KeepWallmark(const intrusive_ptr<CSkeletonWallmark>& mark)
 	wallmarks.push_back(mark);
 }
 
+void CKinematics::ForgetWallmark(const CSkeletonWallmark& mark)
+{
+	xrCriticalSectionGuard guard(wallmarks_cs);
+	for (intrusive_ptr<CSkeletonWallmark>& wm : drawn_wallmarks)
+		if (wm.get() == &mark)
+		{
+			std::swap(wm, drawn_wallmarks.back());
+			drawn_wallmarks.pop_back();
+			return;
+		}
+}
+
 void CKinematics::PlaceWallmark(CSkeletonWallmark& wm) const
 {
 	if (!bone_instances)
@@ -980,7 +995,8 @@ void CKinematics::CalculateWallmarks()
 			{
 				// append wm to WallmarkEngine
 				::RImplementation.add_SkeletonWallmark(wm);
-				drawn_wallmarks.push_back(std::move(wm));
+				if (wm->intrusive_ref_count() > 1) // not taken with r__wallmarks_dynamic off
+					drawn_wallmarks.push_back(std::move(wm));
 			}
 			else
 			{

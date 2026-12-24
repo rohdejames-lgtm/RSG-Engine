@@ -57,6 +57,14 @@ public:
 			before = saved; // never drawn: it has not moved
 	}
 
+	// The model gets another body: the next draw is its first
+	void forget()
+	{
+		saved.clear();
+		before.clear();
+		saved_pose = 0;
+	}
+
 	const Fvector4* previous() const { return before.data(); }
 
 	template <typename Bone>

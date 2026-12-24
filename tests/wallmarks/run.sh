@@ -14,6 +14,8 @@ sed -i '/MxMpV/s/Tvector& T)/Tvector\& V)/; /MxMpV/,/^\t}/s/ T\.\([xyz]\)/ V.\1/
 for f in SkeletonCustom.cpp SkeletonX.cpp SkeletonX.h; do git show "$before:$R/$f" > "$out/before/$f"; done
 python3 "$here/extract.py" "$out/before/SkeletonCustom.cpp" "$out/before/SkeletonX.cpp" "$out/before/SkeletonX.h" "$out/before.inc"
 python3 "$here/extract.py" $R/SkeletonCustom.cpp $R/SkeletonX.cpp $R/SkeletonX.h "$out/now.inc"
+awk '/^void CWallmarksEngine::UpdateWallmarks/ { in_it = 1 } in_it && /slot->skeleton_items.erase/ { on = 1 } on { print } on && /^        \);/ { exit }' $R/WallmarksEngine.cpp > "$out/update.inc"
+test -s "$out/update.inc"
 grep -q wallmark_batch "$out/now.inc"; ! grep -q wallmark_batch "$out/before.inc"
 cd "$out"
 build() { ${CXX:-g++} -std=c++17 -g -w -fpermissive -pthread "$@"; }

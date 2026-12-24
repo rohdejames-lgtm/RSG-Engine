@@ -27,7 +27,7 @@ public:
 	{
 		Fmatrix xform;
 		IRenderVisual* visual;
-		IRender_ObjectSpecific* pROS;
+		std::atomic<IRender_ObjectSpecific*> pROS;
 		BOOL pROS_Allowed;
 		// shader bus object mask bits a mod set on this object
 		u32 bus_mask = 0;

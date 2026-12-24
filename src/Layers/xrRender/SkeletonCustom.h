@@ -103,6 +103,7 @@ public:
 	BOOL						dbg_single_use_marker;
 #endif
 	void Bone_Calculate(CBoneData* bd, Fmatrix* parent);
+	void calculate_tree(CBoneData* bd, Fmatrix* parent);
 	void CLBone(const CBoneData* bd, CBoneInstance& bi, const Fmatrix* parent, u8 mask_channel = (1 << 0));
 
 	void BoneChain_Calculate(const CBoneData* bd, CBoneInstance& bi, u8 channel_mask, bool ignore_callbacks);
@@ -134,10 +135,10 @@ protected:
 	Fmatrix	Matrix_Prev;
 	Fmatrix Matrix_Temp;
 	BonePalette palette;
-	// Goes up after every write to an mRenderTransform. The writers hold UCalc_Mutex or have the model for themselves,
-	// so there is nothing to add up between threads
+	// Goes up after writes to the mRenderTransform of any bone, once for a whole pose. Not all writers hold UCalc_Mutex:
+	// game code and scripts call LL_SetBoneVisible and LL_SetBonesVisible, so it is added up atomically
 	xr_atomic_u32 pose_number{1};
-	void pose_changed() { pose_number.store(pose_number.load(std::memory_order_relaxed) + 1, std::memory_order_release); }
+	void pose_changed() { pose_number.fetch_add(1, std::memory_order_release); }
 
 	// Globals
 	CInifile* pUserData;
@@ -185,6 +186,8 @@ public:
 	static void begin_wallmark_batch();
 	static void end_wallmark_batch();
 	void CalculateWallmarks();
+	// The time of a drawn mark is over: CWallmarksEngine drops it, and so does its body
+	void ForgetWallmark(const CSkeletonWallmark& mark);
 	// Works out m_Bounds for the pose of now
 	void PlaceWallmark(CSkeletonWallmark& wm) const;
 	void RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT* & verts, u32 first_face, u32 faces);

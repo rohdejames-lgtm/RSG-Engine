@@ -14,6 +14,20 @@ namespace now
 #include "model.inc"
 #include "now.inc"
 #include "glue.inc"
+// CWallmarksEngine::UpdateWallmarks for one kind of marks
+void update_wallmarks()
+{
+	struct { std::vector<intrusive_ptr<CSkeletonWallmark>> skeleton_items; } items, *slot = &items;
+	for (auto& g : RImplementation.given)
+	{
+		intrusive_ptr<CSkeletonWallmark> m;
+		static_cast<std::shared_ptr<CSkeletonWallmark>&>(m) = std::static_pointer_cast<CSkeletonWallmark>(g.second);
+		slot->skeleton_items.push_back(m);
+	}
+	RImplementation.given.clear();
+#include "update.inc"
+	for (auto& m : slot->skeleton_items) RImplementation.given.push_back({m->parent, m});
+}
 }
 
 static std::mt19937 generator(5);
@@ -228,6 +242,50 @@ template <class Model, class Skin> static size_t same_place(const std::vector<st
 	return left * 100 + drawn_ones();
 }
 
+// Bodies that were shot, drawn once and never again: when the time of a mark is over nobody may hold it any more
+static void time_over(const std::vector<std::unique_ptr<body>>& bodies)
+{
+	const float start = RDEVICE.fTimeGlobal;
+	RImplementation.given.clear(); ::Random.fixed = true;
+	crowd<now::CKinematics, now::CSkeletonX> c(bodies);
+	Fmatrix x; x.translate(0.f, 0.f, 9.f);
+	std::vector<std::weak_ptr<now::CSkeletonWallmark>> all;
+	Fvector from, dir; dir.set(0.f, 0.f, 1.f);
+	const auto held = [&] { size_t n = 0; for (auto& m : c.models) n += m->wallmarks.size() + m->drawn_wallmarks.size(); return n; };
+	const auto alive = [&] { size_t n = 0; for (auto& w : all) n += !w.expired(); return n; };
+	for (int i = 0; i < 400; ++i)
+	{
+		now::CKinematics& m = *c.models[whole(0, 11)];
+		from.set(number(-.1f, .1f), number(0.f, 1.8f), 6.f);
+		m.AddWallmark(&x, from, dir, whole(1, 2), .06f, number(1.f, 60.f));
+		if (!m.wallmarks.empty()) all.push_back(m.wallmarks.back());
+		++RDEVICE.dwFrame; m.CalculateWallmarks();
+	}
+	now::update_wallmarks(); // the replaced ones go
+	const size_t begun = held(); CHECK(begun > 100 && begun == alive() && begun == RImplementation.given.size());
+	for (int second = 1; second < 62; ++second)
+	{
+		RDEVICE.fTimeGlobal = start + second; now::update_wallmarks();
+		size_t living = 0; for (auto& w : all) if (auto m = w.lock()) { ++living; CHECK(m->start + m->end >= RDEVICE.fTimeGlobal); }
+		CHECK(held() == living && RImplementation.given.size() == living);
+	}
+	CHECK(held() == 0 && alive() == 0);
+	// A mark replaced by one that nobody has seen, then the body goes: the engine must not ask a body that is gone
+	RDEVICE.fTimeGlobal = start;
+	from.set(0.f, .9f, 6.f);
+	for (int i = 0; i < 12; ++i)
+	{
+		now::CKinematics& m = *c.models[i];
+		m.AddWallmark(&x, from, dir, 1, .06f); ++RDEVICE.dwFrame; m.CalculateWallmarks(); m.AddWallmark(&x, from, dir, 1, .06f);
+	}
+	const size_t orphans = RImplementation.given.size();
+	for (auto& m : c.models) { m->ClearWallmarks(); m.reset(); }
+	CHECK(orphans && RImplementation.given.size() == orphans);
+	RDEVICE.fTimeGlobal = start + 100.f; now::update_wallmarks(); CHECK(RImplementation.given.empty());
+	RDEVICE.fTimeGlobal = start;
+	std::printf("%zu marks on bodies never drawn again: none held after their time; %zu left by bodies that are gone\n", begun, orphans);
+}
+
 int main(int argc, char** argv)
 {
 	const bool timing = argc > 1;
@@ -334,6 +392,7 @@ int main(int argc, char** argv)
 		drawn(a.models, b.models);
 		CHECK((same_place<before::CKinematics, before::CSkeletonX>(bodies)) == 2020);
 		CHECK((same_place<now::CKinematics, now::CSkeletonX>(bodies)) == 100);
+		time_over(bodies);
 	}
 
 	// The memory of skinned vertices: after its counter of rounds has run out, and with places used twice

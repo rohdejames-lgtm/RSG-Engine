@@ -6,7 +6,7 @@
 
 #include "FS_impl.h"
 
-XRCORE_API intrusive_ptr<str_container> g_pStringContainer = nullptr;
+XRCORE_API str_container* g_pStringContainer = nullptr;
 
 str_container::str_container() {}
 str_container::str_container(str_container_constructor_key) 
@@ -51,7 +51,7 @@ char* str_container::alloc_in_pool(str_c s, u32 len)
 // Set while this thread allocates with the exclusive lock held
 static thread_local bool dock_allocates = false;
 
-intrusive_ptr<str_value> str_container::dock(str_c value)
+const str_value* str_container::dock(str_c value)
 {
 	if (!value) return nullptr;
 
@@ -149,7 +149,7 @@ void str_container::dump()
 	for (const auto& list : buffer)
 	{
 		for (const auto& s: list)
-			fprintf(F, "ref[%d]-len[%d] : %s\n", s.intrusive_ref_count(), xr_strlen(s.value), s.value);
+			fprintf(F, "len[%d] : %s\n", xr_strlen(s.value), s.value);
 	}
 	fclose(F);
 }
@@ -162,7 +162,7 @@ void str_container::dump(IWriter* W)
 		for (const auto& s : list)
 		{
 			string4096 temp;
-			xr_sprintf(temp, sizeof(temp), "ref[%d]-len[%d] : %s\n", s.intrusive_ref_count(), xr_strlen(s.value), s.value);
+			xr_sprintf(temp, sizeof(temp), "len[%d] : %s\n", xr_strlen(s.value), s.value);
 			W->w_string(temp);
 		}
 	}
@@ -180,7 +180,7 @@ void str_container::dump_console()
 		u32 count = 0;
 		for (const auto& s : list)
 		{
-			Msg("ref[%d]-len[%d] : %s\n", s.intrusive_ref_count(), xr_strlen(s.value), s.value);
+			Msg("len[%d] : %s\n", xr_strlen(s.value), s.value);
 			count++;
 		}
 		if (count > max_collisions)
@@ -190,12 +190,11 @@ void str_container::dump_console()
 	}
 	load_factor = (float)total_strings / (float)buffer_size;
 
-	Msg("* [x-ray]: shared strings: pool blocks[%lu], count[%lu], load factor[%.2f], max_collisions[%lu], shared_str objects[%lu]",
+	Msg("* [x-ray]: shared strings: pool blocks[%lu], count[%lu], load factor[%.2f], max_collisions[%lu]",
 		storage.size(),
 		total_strings,
 		load_factor,
-		max_collisions,
-		intrusive_ref_count() - 1
+		max_collisions
 	);
 }
 
@@ -206,7 +205,7 @@ u32 str_container::stat_economy(u32& count, u32& unique)
 	count = 0;
 
 	xrSRWLockGuard guard(&rwlock, true);
-	u32 size = sizeof(*this) + sizeof(shared_str) * intrusive_ref_count() - 1;
+	u32 size = sizeof(*this); // without the shared_str objects: nobody counts them
 	size += buffer_size * sizeof(xr_forward_list<str_value>);
 	for (const auto& block : storage) {
 		size += block.capacity;
@@ -226,12 +225,11 @@ u32 str_container::stat_economy(u32& count, u32& unique)
 	}
 	unique = count;
 	load_factor = (float)count / (float)buffer_size;
-	Msg("* [x-ray]: shared strings: pool blocks[%lu], count[%lu], load factor[%.2f], max_collisions[%lu], shared_str objects[%lu]",
+	Msg("* [x-ray]: shared strings: pool blocks[%lu], count[%lu], load factor[%.2f], max_collisions[%lu]",
 		storage.size(),
 		count,
 		load_factor,
-		max_collisions,
-		intrusive_ref_count() - 1
+		max_collisions
 	);
 	return size;
 }

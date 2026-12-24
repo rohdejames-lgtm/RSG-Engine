@@ -466,7 +466,15 @@ void CWallmarksEngine::UpdateWallmarks()
             std::remove_if(
                 slot->skeleton_items.begin(),
                 slot->skeleton_items.end(),
-                [](const intrusive_ptr<CSkeletonWallmark>& wm) { return wm->m_Replaced || (wm->TimeEnd() != -1.f && RDEVICE.fTimeGlobal > (wm->TimeStart() + wm->TimeEnd())); }
+                [](const intrusive_ptr<CSkeletonWallmark>& wm)
+                {
+                    if (wm->m_Replaced)
+                        return true; // its body does not know it any more and may be gone
+                    if (wm->TimeEnd() == -1.f || RDEVICE.fTimeGlobal <= (wm->TimeStart() + wm->TimeEnd()))
+                        return false;
+                    wm->Parent()->ForgetWallmark(*wm);
+                    return true;
+                }
             ),
             slot->skeleton_items.end()
         );
