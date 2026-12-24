@@ -5,6 +5,7 @@
 
 #include "stdafx.h"
 #include "character_community.h"
+#include "npc_frame.h"
 
 //////////////////////////////////////////////////////////////////////////
 COMMUNITY_DATA::COMMUNITY_DATA(CHARACTER_COMMUNITY_INDEX idx, CHARACTER_COMMUNITY_ID idn, LPCSTR team_str)
@@ -80,6 +81,8 @@ void CHARACTER_COMMUNITY::set_relation(CHARACTER_COMMUNITY_INDEX from, CHARACTER
 
 	if (from == NO_COMMUNITY_INDEX || to == NO_COMMUNITY_INDEX)
 		return;
+
+	npc_frame_space::relation_changed();
 
 	m_relation_table.table()[from][to] = goodwill;
 }

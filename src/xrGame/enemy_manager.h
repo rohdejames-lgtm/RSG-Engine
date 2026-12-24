@@ -66,6 +66,7 @@ public:
 	virtual bool useful(const CEntityAlive* object) const;
 	virtual bool is_useful(const CEntityAlive* object) const;
 	bool ask_script(const CEntityAlive* object) const;
+	bool relation_enemy(const CEntityAlive* object) const;
 	virtual float evaluate(const CEntityAlive* object) const;
 	virtual float do_evaluate(const CEntityAlive* object) const;
 	virtual void update();

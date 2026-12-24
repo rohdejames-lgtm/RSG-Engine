@@ -14,6 +14,7 @@
 #include "alife_object_registry.h"
 #include "xrServer_Objects_ALife_Monsters.h"
 #include "script_engine.h"
+#include "npc_frame.h"
 
 
 //////////////////////////////////////////////////////////////////////////
@@ -105,6 +106,7 @@ RELATION_REGISTRY::FIGHT_VECTOR& RELATION_REGISTRY::fight_registry()
 
 void RELATION_REGISTRY::clear_relation_registry()
 {
+	npc_frame_space::relation_changed();
 	xr_delete(m_relation_registry);
 	xr_delete(m_fight_registry);
 	xr_delete(m_spot_names);
@@ -121,6 +123,7 @@ const shared_str& RELATION_REGISTRY::GetSpotName(ALife::ERelationType& type)
 
 void RELATION_REGISTRY::ClearRelations(u16 person_id)
 {
+	npc_frame_space::relation_changed();
 	const RELATION_DATA* relation_data = relation_registry().registry().objects_ptr(person_id);
 	if (relation_data)
 	{
@@ -149,6 +152,7 @@ CHARACTER_GOODWILL RELATION_REGISTRY::GetGoodwill(u16 from, u16 to) const
 
 void RELATION_REGISTRY::SetGoodwill(u16 from, u16 to, CHARACTER_GOODWILL goodwill)
 {
+	npc_frame_space::relation_changed();
 	RELATION_DATA& relation_data = relation_registry().registry().objects(from);
 
 	static Ivector2 gw_limits = pSettings->r_ivector2(ACTIONS_POINTS_SECT, "personal_goodwill_limits");
@@ -159,6 +163,7 @@ void RELATION_REGISTRY::SetGoodwill(u16 from, u16 to, CHARACTER_GOODWILL goodwil
 
 void RELATION_REGISTRY::ForceSetGoodwill(u16 from, u16 to, CHARACTER_GOODWILL goodwill)
 {
+	npc_frame_space::relation_changed();
 	RELATION_DATA& relation_data = relation_registry().registry().objects(from);
 
 	CSE_ALifeTraderAbstract* from_obj = smart_cast<CSE_ALifeTraderAbstract*>(ai().alife().objects().object(from));
@@ -206,6 +211,7 @@ CHARACTER_GOODWILL RELATION_REGISTRY::GetCommunityGoodwill(CHARACTER_COMMUNITY_I
 void RELATION_REGISTRY::SetCommunityGoodwill(CHARACTER_COMMUNITY_INDEX from_community, u16 to_character,
                                              CHARACTER_GOODWILL goodwill)
 {
+	npc_frame_space::relation_changed();
 	static Ivector2 gw_limits = pSettings->r_ivector2(ACTIONS_POINTS_SECT, "community_goodwill_limits");
 	clamp(goodwill, gw_limits.x, gw_limits.y);
 	RELATION_DATA& relation_data = relation_registry().registry().objects(to_character);

@@ -27,6 +27,8 @@
 #include "agent_manager.h"
 #include "agent_enemy_manager.h"
 #include "ai_counters.h"
+#include "ai_compare.h"
+#include "npc_snapshot.h"
 
 u32 ENEMY_INERTIA_TIME_TO_SOMEBODY = 3000;
 u32 ENEMY_INERTIA_TIME_TO_ACTOR = 0;
@@ -74,6 +76,33 @@ bool CEnemyManager::is_useful(const CEntityAlive* entity_alive) const
 	return (m_object->useful(this, entity_alive));
 }
 
+// The relation test in front of the script. ai_snapshot_relation 1: the answer
+// stored in this frame's snapshot, as long as no relation changed since it was
+// built; the live test otherwise. ai_compare 1: the live test decides and the
+// stored answer is only compared with it.
+bool CEnemyManager::relation_enemy(const CEntityAlive* entity_alive) const
+{
+	if (!npc_snapshot::use_relation && !ai_compare::enabled)
+		return (m_object->is_relation_enemy(entity_alive));
+
+	const std::shared_ptr<const npc_frame> frame = npc_snapshot::current();
+	const int stored = npc_frame_space::stored_relation_enemy(
+		frame.get(), npc_frame_space::relation_changes().load(std::memory_order_relaxed),
+		m_object->ID(), m_object->spawn_time(), entity_alive->ID(), entity_alive->spawn_time());
+
+	if (!ai_compare::enabled)
+		return ((stored >= 0) ? (stored == 1) : m_object->is_relation_enemy(entity_alive));
+
+	const bool live = m_object->is_relation_enemy(entity_alive);
+	// Without a snapshot there is nothing to compare, and nothing to count either
+	if (frame)
+		ai_compare::add(ai_compare::kind_relation, nullptr, m_object, entity_alive, live ? 1.f : 0.f,
+		                (stored == 1) ? 1.f : 0.f, stored >= 0, (stored < 0) || ((stored == 1) == live),
+		                Device.dwTimeGlobal - frame->head.time_ms,
+		                m_object->Position().distance_to(entity_alive->Position()), stored, 0);
+	return (live);
+}
+
 // The script's answer to "is this my enemy"; true when no script asked to be called
 bool CEnemyManager::ask_script(const CEntityAlive* entity_alive) const
 {
@@ -102,7 +131,7 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 
 	{
 		ai_counters::scope counter(ai_counters::relation);
-		if (!m_object->is_relation_enemy(entity_alive))
+		if (!relation_enemy(entity_alive))
 			return (false);
 	}
 

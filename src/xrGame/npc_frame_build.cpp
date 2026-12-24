@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "npc_snapshot.h"
 #include "ai_counters.h"
+#include "ai_compare.h"
 #include "Level.h"
 #include "../xrEngine/xr_object_list.h"
 #include "../xrEngine/device.h"
@@ -34,6 +35,7 @@
 namespace npc_snapshot
 {
 	int enabled = 0;
+	int use_relation = 0;
 	int wanted_by_workers = 0;
 
 	static npc_frame_holder holder;
@@ -185,6 +187,8 @@ namespace npc_snapshot
 		frame->head.frame = Device.dwFrame;
 		frame->head.time_ms = Device.dwTimeGlobal;
 		frame->head.script_generation = script_generation;
+		// Read before the tests: a change during the build then spoils the frame, as it must
+		frame->head.relation_counter = relation_changes().load(std::memory_order_relaxed);
 
 		// Rows
 		xr_vector<const CEntityAlive*> objects;
@@ -292,12 +296,14 @@ namespace npc_snapshot
 	void drop()
 	{
 		holder.drop();
+		ai_compare::reset();
 	}
 
 	void on_script_reload()
 	{
 		++script_generation;
 		holder.drop();
+		ai_compare::reset();
 	}
 
 	void dump()

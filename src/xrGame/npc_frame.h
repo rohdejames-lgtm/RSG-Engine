@@ -4,6 +4,7 @@
 // Script workers read the rows through LuaJIT's FFI, hence the fixed layout and
 // the C type names. No engine headers: tests/npc_frame builds this file alone.
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -185,6 +186,37 @@ struct npc_frame
 		return (found != end && found->target_slot == target_slot) ? found : nullptr;
 	}
 };
+
+namespace npc_frame_space
+{
+	// Raised by everything that can change the relation of one character to
+	// another. A relation stored in a frame is that of now only while this is
+	// still the value the frame was built at.
+	inline std::atomic<uint32_t>& relation_changes()
+	{
+		static std::atomic<uint32_t> counter(1);
+		return counter;
+	}
+
+	inline void relation_changed()
+	{
+		relation_changes().fetch_add(1, std::memory_order_relaxed);
+	}
+
+	// "Is the target an enemy by relation", as tested when the frame was built:
+	// 1 yes, 0 no, -1 the frame cannot tell (no frame, a relation changed since,
+	// pair not in it, or one of the ids has a new owner)
+	inline int stored_relation_enemy(const npc_frame* frame, uint32_t changes_now, uint16_t observer_id,
+	                                 uint32_t observer_serial, uint16_t target_id, uint32_t target_serial)
+	{
+		if (!frame || frame->head.relation_counter != changes_now)
+			return -1;
+		const pair_row* pair = frame->find_pair(list_enemy, observer_id, observer_serial, target_id, target_serial);
+		if (!pair)
+			return -1;
+		return (pair->flags & pair_relation_enemy) ? 1 : 0;
+	}
+}
 
 // Where the newest frame is kept. The builder publishes, readers take a
 // reference and keep it for as long as they work with it.

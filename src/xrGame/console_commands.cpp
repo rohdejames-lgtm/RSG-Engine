@@ -12,6 +12,7 @@
 #include "alife_simulator.h"
 #include "ai_counters.h"
 #include "npc_snapshot.h"
+#include "ai_compare.h"
 #include "alife_spawn_registry.h"
 #include "game_cl_base.h"
 #include "game_cl_single.h"
@@ -3491,6 +3492,11 @@ void CCC_RegisterCommands()
 	// Write all living objects and who may ask about whom down as plain data once a frame (0 = off; 2 = with the vision pairs)
 	CMD4(CCC_Integer, "ai_snapshot", &npc_snapshot::enabled, 0, 2);
 	CMD1(CCC_AISnapshotDump, "ai_snapshot_dump");
+	// The enemy manager takes "enemy by relation" from the snapshot while no relation has changed since it was built (0 = always the live test)
+	CMD4(CCC_Integer, "ai_snapshot_relation", &npc_snapshot::use_relation, 0, 1);
+	// The old path decides and the new answers are only compared with it; differences to logs/ai_compare_*.csv
+	CMD4(CCC_Integer, "ai_compare", &ai_compare::enabled, 0, 1);
+	CMD4(CCC_Integer, "ai_compare_log_max", &ai_compare::log_max, 0, 10000);
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);
 
 	// Timestamps in log

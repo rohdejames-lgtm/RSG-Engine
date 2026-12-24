@@ -64,6 +64,7 @@
 #include "ai/stalker/ai_stalker.h"
 #include "ai_counters.h"
 #include "npc_snapshot.h"
+#include "ai_compare.h"
 #ifdef DEBUG
 #include "level_debug.h"
 #include "PhysicObject.h"
@@ -1182,6 +1183,7 @@ void CLevel::OnFrame()
 	// Fire rays of the NPCs that asked for them last frame (mt_fire_rays), before UpdateCL uses them
 	CAI_Stalker::trace_fire_rays();
 	ai_counters::on_frame();
+	ai_compare::on_frame();
 
 	// Inherited update
 	inherited::OnFrame();

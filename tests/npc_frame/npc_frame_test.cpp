@@ -82,6 +82,23 @@ int main()
 	CHECK(!frame->row_of_id(1001));
 	CHECK(frame->row_of_id(1007) && frame->row_of_id(1007)->slot == 1);
 
+	// A stored relation counts only while no relation has changed since the frame was built
+	{
+		auto with = make(2, count);
+		const_cast<pair_row*>(with->find_pair(list_enemy, 1000, 50, 1021, 53))->flags |= pair_relation_enemy;
+		const uint32_t before = relation_changes().load();
+		with->head.relation_counter = before;
+		CHECK(stored_relation_enemy(with.get(), relation_changes().load(), 1000, 50, 1021, 53) == 1);
+		CHECK(stored_relation_enemy(with.get(), relation_changes().load(), 1000, 50, 1042, 56) == 0);
+		CHECK(stored_relation_enemy(with.get(), relation_changes().load(), 1000, 50, 1007, 51) == -1); // no such pair
+		CHECK(stored_relation_enemy(with.get(), relation_changes().load(), 1000, 77, 1021, 53) == -1); // id reused
+		CHECK(stored_relation_enemy(nullptr, relation_changes().load(), 1000, 50, 1021, 53) == -1);
+		relation_changed();
+		CHECK(relation_changes().load() == before + 1);
+		CHECK(stored_relation_enemy(with.get(), relation_changes().load(), 1000, 50, 1021, 53) == -1);
+		CHECK(stored_relation_enemy(with.get(), relation_changes().load(), 1000, 50, 1042, 56) == -1);
+	}
+
 	// An empty frame answers, too
 	npc_frame empty;
 	CHECK(!empty.row_of_id(0));
