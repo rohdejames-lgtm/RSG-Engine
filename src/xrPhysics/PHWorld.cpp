@@ -160,6 +160,7 @@ CPHWorld::CPHWorld(): // IPHWorldUpdateCallbck		*_update_callback
 	m_update_delay_count = 0;
 	b_world_freezed = false;
 	b_processing = false;
+	m_step_thread = 0;
 	m_gravity = default_world_gravity;
 	b_exist = false;
 }
@@ -556,6 +557,11 @@ void CPHWorld::FrameStep(dReal step)
 	debug_output().DBG_DrawFrameStart();
 	debug_output().DBG_DrawStatBeforeFrameStep();
 #endif
+	{
+		// Waits for a first activation that is under way; later ones see the steps and wait a frame
+		xrCriticalSectionGuard g(m_activating_lock);
+		m_step_thread = GetCurrentThreadId();
+	}
 	b_processing = true;
 
 	if (ph_console::g_bDebugDumpPhysicsStep && it_number > 20)
@@ -563,9 +569,18 @@ void CPHWorld::FrameStep(dReal step)
 	for (UINT i = 0; i < it_number; ++i)
 		Step();
 	b_processing = false;
+	{
+		xrCriticalSectionGuard g(m_activating_lock);
+		m_step_thread = 0;
+	}
 #ifdef DEBUG
 	debug_output().DBG_DrawStatAfterFrameStep();
 #endif
+}
+
+bool CPHWorld::StepsOnOtherThread() const
+{
+	return m_step_thread && (m_step_thread != GetCurrentThreadId());
 }
 
 void CPHWorld::AddObject(CPHObject* object)

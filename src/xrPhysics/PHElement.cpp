@@ -985,8 +985,13 @@ void CPHElement::BonesCallBack(CBoneInstance* B)
 	if (m_flags.test(flActivating))
 	{
 		// Moves geoms between the lists of a space that all shells share
-		static xrCriticalSection activating_lock;
-		xrCriticalSectionGuard g(activating_lock);
+		xrCriticalSectionGuard g(ph_world->ActivatingLock());
+		// The bone task and Render get here while GameThread steps physics, which reads and writes the same
+		// bodies. Leave the bone as animated and activate at a later calculation. No waiting: the step can
+		// calculate these bones itself.
+		if (ph_world->StepsOnOtherThread())
+			return;
+
 		ActivatingPos(B->mTransform);
 		B->set_callback_overwrite(TRUE);
 	}

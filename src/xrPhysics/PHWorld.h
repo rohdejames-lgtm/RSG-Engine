@@ -47,6 +47,9 @@ class CPHWorld : public pureFrame,
 	bool b_world_freezed;
 	bool b_processing;
 	bool b_exist;
+	// Keeps a shell's first activation on another thread out of the steps; never held across a step
+	xrCriticalSection m_activating_lock;
+	u32 m_step_thread; // 0 = no step running
 	static const u32 update_delay = 1;
 	///	dSpaceID					Space														;
 
@@ -116,6 +119,9 @@ public:
 	void RemoveFreezedObject(PH_OBJECT_I i);
 	bool IsFreezed();
 	IC bool Processing() { return b_processing; }
+	IC xrCriticalSection& ActivatingLock() { return m_activating_lock; }
+	// Call with ActivatingLock held
+	bool StepsOnOtherThread() const;
 	u32 CalcNumSteps(u32 dTime);
 	u16 ObjectsNumber();
 	u16 UpdateObjectsNumber();
