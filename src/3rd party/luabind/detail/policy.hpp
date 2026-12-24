@@ -23,6 +23,7 @@
 #pragma once
 
 #include <luabind/config.hpp>
+#include <luabind/userdata_slot.hpp>
 
 #include <typeinfo>
 
@@ -642,6 +643,12 @@ namespace luabind { namespace detail
 
 // ********** pointer converter ***********
 
+	template<class T, class = void>
+	struct has_userdata_slot : std::false_type {};
+
+	template<class T>
+	struct has_userdata_slot<T, std::void_t<decltype(std::declval<T&>().luabind_userdata)>> : std::true_type {};
+
 
 	template<Direction Dir> struct pointer_converter;
 
@@ -667,15 +674,19 @@ namespace luabind { namespace detail
 			assert(crep && "you are trying to use an unregistered type");
 
 			// create the struct to hold the object
-			void* obj = lua_newuserdata(L, sizeof(object_rep));
-			//new(obj) object_rep(ptr, crep, object_rep::owner, destructor_s<T>::apply);
-			new(obj) object_rep(ptr, crep, 0, nullptr);
+			if constexpr (has_userdata_slot<T>::value)
+				if (ptr->luabind_userdata.push(L, crep->serial))
+					return;
+
+			crep->count_made(class_rep::made_for_pointer);
+			new_pointer_rep(L, ptr, crep, 0);
 
 			// set the meta table
 			detail::getref(L, crep->metatable_ref());
 			lua_setmetatable(L, -2);
 
-//			make_instance(L, ptr, (pointer_holder<T, T*>*)0);
+			if constexpr (has_userdata_slot<T>::value)
+				ptr->luabind_userdata.store(L, crep->serial);
 		}
 	};
 
@@ -760,9 +771,24 @@ namespace luabind { namespace detail
 			// trying to use an unregistered type
 			assert(crep && "you are trying to use an unregistered type");
 
+			if constexpr (is_plain_value<T>::value)
+			{
+				if (!crep->has_holder())
+				{
+					crep->count_made(class_rep::made_for_value);
+					void* value = new_plain_value<T>(L);
+					new(value) T(ref);
+					finish_plain_value(value, crep);
+					detail::getref(L, crep->metatable_ref());
+					lua_setmetatable(L, -2);
+					return;
+				}
+			}
+
 			void* obj_rep;
 			void* held;
 
+			crep->count_made(class_rep::made_for_value);
 			std::tie(obj_rep,held) = crep->allocate(L);
 
 			void* object_ptr;
@@ -914,10 +940,8 @@ namespace luabind { namespace detail
 			assert(crep && "you are trying to use an unregistered type");
 
 			// create the struct to hold the object
-			void* obj = lua_newuserdata(L, sizeof(object_rep));
-			assert(obj && "internal error, please report");
-			// we send 0 as destructor since we know it will never be called
-			new(obj) object_rep(const_cast<T*>(ptr), crep, object_rep::constant, nullptr);
+			crep->count_made(class_rep::made_for_pointer);
+			new_pointer_rep(L, const_cast<T*>(ptr), crep, object_rep::constant);
 
 			// set the meta table
 			detail::getref(L, crep->metatable_ref());
@@ -986,9 +1010,8 @@ namespace luabind { namespace detail
 			T* ptr = &ref;
 
 			// create the struct to hold the object
-			void* obj = lua_newuserdata(L, sizeof(object_rep));
-			assert(obj && "internal error, please report");
-			new(obj) object_rep(ptr, crep, 0, 0);
+			crep->count_made(class_rep::made_for_pointer);
+			new_pointer_rep(L, ptr, crep, 0);
 
 			// set the meta table
 			detail::getref(L, crep->metatable_ref());
@@ -1039,9 +1062,8 @@ namespace luabind { namespace detail
 			T const* ptr = &ref;
 
 			// create the struct to hold the object
-			void* obj = lua_newuserdata(L, sizeof(object_rep));
-			assert(obj && "internal error, please report");
-			new(obj) object_rep(const_cast<T*>(ptr), crep, object_rep::constant, nullptr);
+			crep->count_made(class_rep::made_for_pointer);
+			new_pointer_rep(L, const_cast<T*>(ptr), crep, object_rep::constant);
 
 			// set the meta table
 			detail::getref(L, crep->metatable_ref());
@@ -1317,6 +1339,15 @@ namespace luabind { namespace detail
 
 namespace luabind
 {
+	template <class T>
+	void userdata_slot::release(lua_State* L)
+	{
+		detail::class_rep* crep = L && m_serial ? detail::get_class_rep<T>(L) : nullptr;
+		if (crep && crep->serial == m_serial)
+			detail::unref(L, m_ref);
+		m_serial = 0;
+	}
+
 	namespace
 	{
 		constexpr size_t return_value = 0;

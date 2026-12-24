@@ -107,6 +107,28 @@ LUA_API int luaJIT_udatamark(lua_State *L, int idx);
 ** Returns NULL behind the last. i = -3: traces started, -2: compiled, -1: given up for good (blacklisted). */
 LUA_API const char *luaJIT_tracestat(lua_State *L, int i, unsigned int *count);
 
+/* lua_newuserdata for memory that needs no finalizer: __gc of its metatable is never called. The collector
+** then frees it like a table, in one cycle instead of two and without walking over it in the atomic phase. */
+LUA_API void *luaJIT_newuserdata_plain(lua_State *L, size_t size);
+
+/* What a state allocates and what its garbage collector does. Measuring only. */
+typedef struct luaJIT_GCCount {
+  unsigned long long bytes;		/* Everything allocated, also growing tables and stacks. */
+  unsigned long long str, str_bytes;	/* New strings (known ones cost nothing). */
+  unsigned long long func, func_bytes;	/* Closures. */
+  unsigned long long tab, tab_bytes;	/* Tables, without their hash part. */
+  unsigned long long udata, udata_bytes;	/* Userdata, all kinds. */
+  unsigned long long udata_plain;	/* Those of luaJIT_newuserdata_plain. */
+  /* Ticks of the given clock. [0] = steps an allocation set off inside a script call, [1] = asked for (lua_gc). */
+  unsigned long long steps[2], step_ticks[2], step_max[2];
+  unsigned long long atomics[2], atomic_ticks[2], atomic_max[2];
+  unsigned long long cycles;		/* Collections finished. */
+  unsigned long long walked;		/* Userdata looked at for finalizers, all in the atomic phase. */
+  int asked;				/* Internal. */
+} luaJIT_GCCount;
+/* Adds to *count from now on, one state at a time. NULL stops. */
+LUA_API void luaJIT_gc_count(lua_State *L, luaJIT_GCCount *count, unsigned long long (*clock)(void));
+
 /* Enforce (dynamic) linker error for version mismatches. Call from main. */
 LUA_API void LUAJIT_VERSION_SYM(void);
 

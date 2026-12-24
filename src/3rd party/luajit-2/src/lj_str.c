@@ -144,6 +144,7 @@ GCstr *lj_str_new(lua_State *L, const char *str, size_t lenx)
   }
   /* Nope, create a new string. */
   s = lj_mem_newt(L, sizeof(GCstr)+len+1, GCstr);
+  lj_gc_countobj(g, str, sizeof(GCstr)+len+1);
   newwhite(g, s);
   s->gct = ~LJ_TSTR;
   s->len = len;

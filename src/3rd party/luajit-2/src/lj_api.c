@@ -701,6 +701,18 @@ LUA_API void *lua_newuserdata(lua_State *L, size_t size)
   return uddata(ud);
 }
 
+LUA_API void *luaJIT_newuserdata_plain(lua_State *L, size_t size)
+{
+  GCudata *ud;
+  lj_gc_check(L);
+  if (size > LJ_MAX_UDATA)
+    lj_err_msg(L, LJ_ERR_UDATAOV);
+  ud = lj_udata_new_plain(L, (MSize)size, getcurrenv(L));
+  setudataV(L, L->top, ud);
+  incr_top(L);
+  return uddata(ud);
+}
+
 LUA_API void lua_concat(lua_State *L, int n)
 {
   api_checknelems(L, n);
@@ -1152,7 +1164,13 @@ LUA_API int lua_gc(lua_State *L, int what, int data)
     g->gc.threshold = data == -1 ? (g->gc.total/100)*g->gc.pause : g->gc.total;
     break;
   case LUA_GCCOLLECT:
-    lj_gc_fullgc(L);
+    if (lj_gc_counted != NULL && lj_gc_counted_g == g) {
+      lj_gc_counted->asked = 1;
+      lj_gc_fullgc(L);
+      lj_gc_counted->asked = 0;
+    } else {
+      lj_gc_fullgc(L);
+    }
     break;
   case LUA_GCCOUNT:
     res = (int)(g->gc.total >> 10);
@@ -1162,12 +1180,15 @@ LUA_API int lua_gc(lua_State *L, int what, int data)
     break;
   case LUA_GCSTEP: {
     MSize a = (MSize)data << 10;
+    int counted = lj_gc_counted != NULL && lj_gc_counted_g == g;
+    if (counted) lj_gc_counted->asked = 1;
     g->gc.threshold = (a <= g->gc.total) ? (g->gc.total - a) : 0;
     while (g->gc.total >= g->gc.threshold)
       if (lj_gc_step(L) > 0) {
 	res = 1;
 	break;
       }
+    if (counted) lj_gc_counted->asked = 0;
     break;
   }
   case LUA_GCSETPAUSE:

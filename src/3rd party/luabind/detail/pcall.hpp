@@ -29,5 +29,11 @@ struct lua_State;
 namespace luabind { namespace detail
 {
 	LUABIND_API int pcall(lua_State *L, int nargs, int nresults);
+
+	// ai_counters: called around every pcall, first with the number of arguments (the function lies
+	// below them on the stack), then with -1. Null = off
+	typedef void (*pcall_observer_fun)(lua_State *L, int nargs);
+	extern LUABIND_API pcall_observer_fun pcall_observer;
+
 	LUABIND_API int resume_impl(lua_State *L, int nargs, int nresults);
 }}

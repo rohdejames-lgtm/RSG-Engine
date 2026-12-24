@@ -23,6 +23,7 @@
 #include <luabind/lua_include.hpp>
 #include <luabind/detail/stack_utils.hpp>
 #include <luabind/luabind.hpp>
+#include <atomic>
 #include <utility>
 #include <luabind/detail/find_best_match.hpp>
 
@@ -60,6 +61,34 @@ namespace luabind { namespace detail
 
 #endif
 
+
+bool luabind::detail::class_rep::counting = false;
+
+unsigned luabind::detail::class_rep::next_serial()
+{
+	static std::atomic<unsigned> last(0);
+	return ++last;
+}
+
+int luabind::userdata_slot::enabled = 0;
+
+bool luabind::userdata_slot::push(lua_State* L, unsigned serial) const
+{
+	if (!enabled || m_serial != serial)
+		return false;
+	detail::getref(L, m_ref);
+	return true;
+}
+
+void luabind::userdata_slot::store(lua_State* L, unsigned serial)
+{
+	// Filled already (switched off in between), or left over from a state that is gone
+	if (!enabled || m_serial == serial)
+		return;
+	lua_pushvalue(L, -1);
+	m_ref = detail::ref(L);
+	m_serial = serial;
+}
 
 luabind::detail::class_rep::class_rep(LUABIND_TYPE_INFO type
 	, const char* name
@@ -464,6 +493,7 @@ bool luabind::detail::class_rep::settable(lua_State* L)
 		lua_newtable(L);
 		lua_pushvalue(L, -1);
 		tbl.set(L);
+		obj->keep_reference(L, 1, tbl);
 	}
 	else
 	{
@@ -645,9 +675,18 @@ int luabind::detail::class_rep::constructor_dispatcher(lua_State* L)
 		void* obj_rep;
 		void* held;
 
+		crep->count_made(class_rep::made_by_script);
+		const construct_rep::overload_t& overload = rep->overloads[match_index];
+		if (overload.has_plain_construct() && !crep->has_holder())
+		{
+			finish_plain_value(overload.construct_plain(L), crep);
+			detail::getref(L, crep->m_instance_metatable);
+			lua_setmetatable(L, -2);
+			return 1;
+		}
+
 		std::tie(obj_rep,held) = crep->allocate(L);
 
-		const construct_rep::overload_t& overload = rep->overloads[match_index];
 		// the weak ref costs an allocation and registry/table writes; only wrapped constructors use it
 		void* object_ptr = overload.needs_backref()
 			? overload.construct(L, weak_ref(L, -1))
@@ -1264,6 +1303,7 @@ int luabind::detail::class_rep::construct_lua_class_callback(lua_State* L)
 	void* obj_ptr;
 	void* held_storage;
 
+	crep->count_made(class_rep::made_by_script);
 	std::tie(obj_ptr, held_storage) = crep->allocate(L);
 	(new(obj_ptr) object_rep(crep, flags, ref))->set_object(held_storage);
 

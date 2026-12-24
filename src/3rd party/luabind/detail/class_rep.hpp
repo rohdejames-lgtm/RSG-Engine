@@ -160,6 +160,15 @@ namespace luabind { namespace detail
 		// the lua reference to the metatable for this class' instances
 		int metatable_ref() const throw() { return m_instance_metatable; }
 
+		const unsigned serial = next_serial();
+
+		// ai_counters: how many userdata of this class were made, by the way they came about.
+		// Only counted while counting is true
+		enum made_kind { made_for_pointer, made_for_value, made_by_script, made_kinds };
+		static bool counting;
+		unsigned made[made_kinds] = {};
+		void count_made(made_kind kind) { if (counting) ++made[kind]; }
+
 		void get_table(lua_State* L) const { m_table_ref.get(L); }
 		void get_default_table(lua_State* L) const { m_default_table_ref.get(L); }
 
@@ -341,6 +350,8 @@ namespace luabind { namespace detail
 #pragma warning(pop)
 
 	private:
+
+		static unsigned next_serial();
 
 		void cache_operators(lua_State*);
 

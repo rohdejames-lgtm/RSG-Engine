@@ -5304,6 +5304,12 @@
     <ClInclude Include="ai_counters_core.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="lua_counters.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="lua_counters_core.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="ai_counters.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
@@ -8924,6 +8930,9 @@
       <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="ai_priority.cpp">
+      <Filter>AI\ASpace</Filter>
+    </ClCompile>
+    <ClCompile Include="lua_counters.cpp">
       <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="ai_counters.cpp">
