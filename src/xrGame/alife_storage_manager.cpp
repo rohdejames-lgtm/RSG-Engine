@@ -131,6 +131,7 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 	// wrote, and it goes from save to save as it is
 	const u32 head[3] = {u32(-1), u32(g_wide_ids_written.load() ? ALIFE_VERSION_WIDE_IDS : ALIFE_VERSION), source_count};
 	const safe_file::part parts[2] = {{head, sizeof(head)}, {dest_data, dest_count}};
+	const bool had_old = !!FS.exist(temp);
 	const safe_file::result result = FS.w_replace(temp, parts, 2);
 	xr_free(dest_data);
 	ms[5] = timer.GetElapsed_ms_f();
@@ -138,13 +139,15 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 	    s_prepare_ms, ms[0], ms[1] - ms[0], ms[2] - ms[1], ms[3] - ms[2], ms[4] - ms[3], ms[5] - ms[4], dest_count / 1024);
 	s_prepare_ms = 0.f;
 
-	s_last_save_failed = result != safe_file::replaced && result != safe_file::overwritten;
+	s_last_save_failed = !safe_file::is_written(result);
 	if (s_last_save_failed)
 	{
-		Msg("! Game %s is NOT saved, file '%s': %s", m_save_name, temp,
-		    result == safe_file::kept_old ? "disk full or no right to write; an older save of this name is still there" :
-		    result == safe_file::complete_beside ? "it could not be replaced; the new save lies beside it as .tmp" :
-		    "it was damaged while writing");
+		Msg("! Game %s is NOT saved, file '%s': %s%s", m_save_name, temp,
+		    result == safe_file::kept_old ? "disk full or no right to write" :
+		    result == safe_file::complete_beside ? "another program holds it; the new save lies beside it as .tmp" :
+		    result == safe_file::complete_beside_damaged ? "it was damaged while writing; the new save lies beside it as .tmp" :
+		    "it was damaged while writing",
+		    had_old && (result == safe_file::kept_old || result == safe_file::complete_beside) ? "; the older save of this name is as it was" : "");
 		xr_strcpy(m_save_name, save);
 		xr_strcpy(g_last_saved_game, last_saved_game);
 		return;

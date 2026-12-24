@@ -1226,13 +1226,16 @@ public:
 			Level().Send(net_packet, net_flags(TRUE));
 		}
 		const float saved_ms = timer.GetElapsed_ms_f();
-		CALifeStorageManager::show_save_text(CALifeStorageManager::last_save_failed()
-			? "! NOT saved, see the log" : CStringTable().translate("st_game_saved").c_str(), S);
+		const bool failed = CALifeStorageManager::last_save_failed();
+		CALifeStorageManager::show_save_text(failed ? "! NOT saved, see the log" : CStringTable().translate("st_game_saved").c_str(), S);
 
-		xr_strcat(S, ".dds");
-		FS.update_path(S1, "$game_saves$", S);
+		if (!failed) // the picture there belongs to the older save
+		{
+			xr_strcat(S, ".dds");
+			FS.update_path(S1, "$game_saves$", S);
 
-		MainMenu()->Screenshot(IRender_interface::SM_FOR_GAMESAVE, S1);
+			MainMenu()->Screenshot(IRender_interface::SM_FOR_GAMESAVE, S1);
+		}
 		const float shot_ms = timer.GetElapsed_ms_f();
 		// Keep "save"/"load" autocomplete current right after saving.
 		xr_vector<shared_str> refreshed_saves;
