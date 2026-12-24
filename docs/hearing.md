@@ -119,6 +119,14 @@ rays stay the same. Only stalkers leave sounds out, not mutants or the player.
 enemy, or gets another filter, between the two does not get those quiet sounds in its callback. Without `snd_mt_update 1`
 nothing is left out.
 
+A second one, for scripts only: a quiet sound sets the listener's threshold back to its lowest value, one that is left out
+does not. After a loud sound `get_sound_threshold()` can therefore stay higher until the next sound that is kept. No sound
+is judged differently for it, because 3 leaves out nothing while `self_sound_factor` times the loudest possible threshold is
+above the lowest one. No script of G.A.M.M.A. asks for the threshold.
+
+How many (M, `ai_counters 1`, "too quiet"): 11 to 18 % of the sounds given to NPCs in a fight, 98 to 100 % before it. The
+sounds of a fight are loud; most of them are not stored for other reasons, which 3 does not look at.
+
 ## The enemy question without the script (`enemy_answer_zones.h`)
 
 The enemy callback of the scripts is the largest single part of a heard shot. Whether its answer may be reused is known
