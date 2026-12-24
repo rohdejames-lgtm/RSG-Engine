@@ -41,8 +41,6 @@ class xr_wide_id
 	using if_wide = std::enable_if_t<(std::is_integral_v<T> || std::is_enum_v<T>) && (sizeof(T) >= 4), int>;
 	template <typename T>
 	using if_narrow = std::enable_if_t<std::is_integral_v<T> && (sizeof(T) < 4), int>;
-	template <typename T>
-	using narrow_only = std::enable_if_t<std::is_integral_v<T> && (sizeof(T) < 4), bool>;
 
 public:
 	typedef double luabind_number; // luabind passes it as a number, see luabind/detail/policy.hpp
@@ -90,41 +88,42 @@ public:
 
 	friend constexpr bool operator==(const xr_wide_id& a, const xr_wide_id& b) { return a.m_value == b.m_value; }
 	friend constexpr bool operator!=(const xr_wide_id& a, const xr_wide_id& b) { return a.m_value != b.m_value; }
-
-	// "id < 0xffff" and "id >= 65535" used to tell a real id from the invalid one. Not any more: use valid()
-	template <typename T>
-	friend std::enable_if_t<std::is_same_v<T, int>, bool> operator<(const xr_wide_id&, T) = delete;
-	template <typename T>
-	friend std::enable_if_t<std::is_same_v<T, int>, bool> operator<=(const xr_wide_id&, T) = delete;
-	template <typename T>
-	friend std::enable_if_t<std::is_same_v<T, int>, bool> operator>(const xr_wide_id&, T) = delete;
-	template <typename T>
-	friend std::enable_if_t<std::is_same_v<T, int>, bool> operator>=(const xr_wide_id&, T) = delete;
-
-	// Ids of two kinds
-	template <typename Other>
-	friend std::enable_if_t<!std::is_same_v<Tag, Other>, bool> operator==(const xr_wide_id&, const xr_wide_id<Other>&) = delete;
-	template <typename Other>
-	friend std::enable_if_t<!std::is_same_v<Tag, Other>, bool> operator!=(const xr_wide_id&, const xr_wide_id<Other>&) = delete;
-
-	template <typename T, if_wide<T> = 0>
-	friend constexpr bool operator==(const xr_wide_id& a, T b) { return a.m_value == static_cast<unsigned int>(b); }
-	template <typename T, if_wide<T> = 0>
-	friend constexpr bool operator!=(const xr_wide_id& a, T b) { return a.m_value != static_cast<unsigned int>(b); }
-	template <typename T, if_wide<T> = 0>
-	friend constexpr bool operator==(T a, const xr_wide_id& b) { return b == a; }
-	template <typename T, if_wide<T> = 0>
-	friend constexpr bool operator!=(T a, const xr_wide_id& b) { return b != a; }
-
-	template <typename T>
-	friend narrow_only<T> operator==(const xr_wide_id&, T) = delete;
-	template <typename T>
-	friend narrow_only<T> operator!=(const xr_wide_id&, T) = delete;
-	template <typename T>
-	friend narrow_only<T> operator==(T, const xr_wide_id&) = delete;
-	template <typename T>
-	friend narrow_only<T> operator!=(T, const xr_wide_id&) = delete;
 };
+
+// Outside of the class and with the tag deduced, so that they are looked at only when a side IS an id. As friends inside
+// of the class MSVC (without /permissive-) finds them for any two numbers and takes "int == enum" for ambiguous
+template <typename T>
+using xr_wide_id_wide = std::enable_if_t<(std::is_integral_v<T> || std::is_enum_v<T>) && (sizeof(T) >= 4), bool>;
+template <typename T>
+using xr_wide_id_narrow = std::enable_if_t<std::is_integral_v<T> && (sizeof(T) < 4), bool>;
+template <typename T>
+using xr_wide_id_int = std::enable_if_t<std::is_same_v<T, int>, bool>;
+template <typename A, typename B>
+using xr_wide_id_other = std::enable_if_t<!std::is_same_v<A, B>, bool>;
+
+// "id < 0xffff" and "id >= 65535" used to tell a real id from the invalid one. Not any more: use valid()
+template <typename Tag, typename T> xr_wide_id_int<T> operator<(const xr_wide_id<Tag>&, T) = delete;
+template <typename Tag, typename T> xr_wide_id_int<T> operator<=(const xr_wide_id<Tag>&, T) = delete;
+template <typename Tag, typename T> xr_wide_id_int<T> operator>(const xr_wide_id<Tag>&, T) = delete;
+template <typename Tag, typename T> xr_wide_id_int<T> operator>=(const xr_wide_id<Tag>&, T) = delete;
+
+// Ids of two kinds
+template <typename A, typename B> xr_wide_id_other<A, B> operator==(const xr_wide_id<A>&, const xr_wide_id<B>&) = delete;
+template <typename A, typename B> xr_wide_id_other<A, B> operator!=(const xr_wide_id<A>&, const xr_wide_id<B>&) = delete;
+
+template <typename Tag, typename T>
+constexpr xr_wide_id_wide<T> operator==(const xr_wide_id<Tag>& a, T b) { return a.value() == static_cast<unsigned int>(b); }
+template <typename Tag, typename T>
+constexpr xr_wide_id_wide<T> operator!=(const xr_wide_id<Tag>& a, T b) { return a.value() != static_cast<unsigned int>(b); }
+template <typename Tag, typename T>
+constexpr xr_wide_id_wide<T> operator==(T a, const xr_wide_id<Tag>& b) { return static_cast<unsigned int>(a) == b.value(); }
+template <typename Tag, typename T>
+constexpr xr_wide_id_wide<T> operator!=(T a, const xr_wide_id<Tag>& b) { return static_cast<unsigned int>(a) != b.value(); }
+
+template <typename Tag, typename T> xr_wide_id_narrow<T> operator==(const xr_wide_id<Tag>&, T) = delete;
+template <typename Tag, typename T> xr_wide_id_narrow<T> operator!=(const xr_wide_id<Tag>&, T) = delete;
+template <typename Tag, typename T> xr_wide_id_narrow<T> operator==(T, const xr_wide_id<Tag>&) = delete;
+template <typename Tag, typename T> xr_wide_id_narrow<T> operator!=(T, const xr_wide_id<Tag>&) = delete;
 
 namespace std
 {
