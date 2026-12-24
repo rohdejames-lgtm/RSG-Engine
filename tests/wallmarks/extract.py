@@ -31,4 +31,7 @@ for first in ("struct CKinematics::wallmark_job", "struct CKinematics::wallmark_
     out += cut(custom, first, False)
 out += cut(custom, "void CKinematics::AddWallmark(")
 out += cut(custom, "void CKinematics::ClearWallmarks(")
+out += cut(custom, "void CKinematics::CalculateWallmarks(")
+out += cut(custom, "void CKinematics::RenderWallmark(")
+out += cut(custom, "void CKinematics::PlaceWallmark(", False)
 open(sys.argv[4], "w").write(out)

@@ -1,0 +1,216 @@
+// The few engine types WallmarksEngine.cpp uses, for a build with g++
+#pragma once
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+#define R_R4 4
+#define RENDER 4
+#define IC inline
+#define ICF inline
+#define TRUE 1
+#define FALSE 0
+#define VERIFY(x)
+#define VERIFY2(x, t)
+#define PROF_EVENT(...)
+#define PROF_THREAD(...)
+#define PROF_CAT(...)
+#define EPS_L 0.001f
+#define CopyMemory memcpy
+#define CULL_NONE 1
+#define CULL_CCW 3
+#define D3DPT_TRIANGLELIST 4
+typedef uint32_t u32; typedef int BOOL; typedef unsigned long DWORD;
+#define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); abort(); } } while (0)
+inline void Msg(const char*, ...) {}
+template <class T> using xr_vector = std::vector<T>;
+template <class K, class V> using xr_unordered_map = std::unordered_map<K, V>;
+template <class T, class... A> T* xr_new(A&&... a) { return new T(std::forward<A>(a)...); }
+template <class T> void xr_delete(T*& p) { delete p; p = nullptr; }
+template <class T> T _min(T a, T b) { return a < b ? a : b; }
+template <class T> void clamp(T& v, T a, T b) { v = v < a ? a : v > b ? b : v; }
+inline float _abs(float x) { return std::fabs(x); }
+inline int iFloor(float x) { return int(std::floor(x)); }
+inline float deg2rad(float x) { return x * .0174533f; }
+inline u32 color_rgba(u32 r, u32 g, u32 b, u32 a) { return a << 24 | r << 16 | g << 8 | b; }
+inline DWORD GetCurrentThreadId() { return DWORD(std::hash<std::thread::id>()(std::this_thread::get_id())); }
+
+struct Fvector2 { float x, y; void set(const Fvector2& o) { *this = o; } };
+struct Fvector
+{
+	float x, y, z;
+	Fvector& set(float a, float b, float c) { x = a; y = b; z = c; return *this; }
+	Fvector& set(const Fvector& v) { return *this = v; }
+	Fvector& sub(const Fvector& a, const Fvector& b) { return set(a.x - b.x, a.y - b.y, a.z - b.z); }
+	Fvector& mad(const Fvector& a, const Fvector& d, float m) { return set(a.x + d.x * m, a.y + d.y * m, a.z + d.z * m); }
+	Fvector& crossproduct(const Fvector& a, const Fvector& b) { return set(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
+	float dotproduct(const Fvector& v) const { return x * v.x + y * v.y + z * v.z; }
+	float distance_to_sqr(const Fvector& v) const { Fvector d; d.sub(*this, v); return d.dotproduct(d); }
+	bool similar(const Fvector& v, float e) const { return _abs(x - v.x) < e && _abs(y - v.y) < e && _abs(z - v.z) < e; }
+	Fvector& mknormal(const Fvector& a, const Fvector& b, const Fvector& c) { Fvector p, q; p.sub(b, a); q.sub(c, a); crossproduct(p, q); float m = 1 / std::sqrt(dotproduct(*this)); return set(x * m, y * m, z * m); }
+};
+struct Fsphere { Fvector P; float R; };
+struct Fbox
+{
+	Fvector a, b;
+	void set(const Fvector& p, const Fvector& q) { a = p; b = q; }
+	void grow(float s) { a.x -= s; a.y -= s; a.z -= s; b.x += s; b.y += s; b.z += s; }
+	void get_CD(Fvector& c, Fvector& d) { c.set((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); d.sub(b, c); }
+	void invalidate() { a.set(1e9f, 1e9f, 1e9f); b.set(-1e9f, -1e9f, -1e9f); }
+	void modify(const Fvector& p) { a.set(std::min(a.x, p.x), std::min(a.y, p.y), std::min(a.z, p.z)); b.set(std::max(b.x, p.x), std::max(b.y, p.y), std::max(b.z, p.z)); }
+	void getsphere(Fvector& P, float& R) { Fvector d; get_CD(P, d); R = std::sqrt(d.dotproduct(d)); }
+};
+// Marks lie in the xz plane here, so the texture matrix only needs a scale and an offset
+struct Fmatrix
+{
+	Fvector at{}; float s = 1, _43 = 0;
+	void build_camera(const Fvector& p, const Fvector&, const Fvector&) { at = p; }
+	void build_camera_dir(const Fvector& p, const Fvector&, const Fvector&) { at = p; }
+	void scale(float a, float, float) { s = a; }
+	void rotateZ(float) {}
+	void mulA_43(const Fmatrix& m) { s *= m.s; }
+	void transform_tiny(Fvector& d, const Fvector& v) const { d.set((v.x - at.x) * s, (v.z - at.z) * s, 0); }
+};
+inline Fmatrix Fidentity;
+typedef xr_vector<Fvector> sPoly;
+enum { FRUSTUM_P_LRTB };
+struct CFrustum
+{
+	void CreateFromMatrix(const Fmatrix&, int) {}
+	sPoly* ClipPoly(sPoly& s, sPoly& d) { d = s; return &d; }
+	bool testSphere_dirty(const Fvector& p, float) const { return p.x > -40; }
+};
+namespace FVF
+{
+	enum { F_LIT };
+	struct LIT { Fvector p; u32 color; Fvector2 t; void set(const Fvector& q, u32 c, float u, float v) { p = q; color = c; t = {u, v}; } };
+}
+
+struct xrCriticalSection { std::recursive_mutex m; void Enter() { m.lock(); } void Leave() { m.unlock(); } };
+struct xrCriticalSectionGuard { xrCriticalSection& c; xrCriticalSectionGuard(xrCriticalSection& s) : c(s) { c.Enter(); } ~xrCriticalSectionGuard() { c.Leave(); } };
+inline bool g_late_tasks = false; // the task runs in wait() only: no worker was free
+struct xr_task_group
+{
+	std::thread t; std::function<void()> f;
+	template <class F> void run(const F& fn) { if (g_late_tasks) f = fn; else t = std::thread(fn); }
+	void wait() { if (t.joinable()) t.join(); if (f) { auto g = std::move(f); f = nullptr; g(); } }
+};
+
+struct Shader { std::atomic<int> refs{0}; int id; };
+struct ref_shader
+{
+	Shader* p = nullptr;
+	ref_shader() {} ref_shader(Shader* s) : p(s) { if (p) ++p->refs; } ref_shader(const ref_shader& o) : ref_shader(o.p) {}
+	~ref_shader() { if (p) --p->refs; }
+	ref_shader& operator=(const ref_shader& o) { if (o.p) ++o.p->refs; if (p) --p->refs; p = o.p; return *this; }
+	bool operator==(const ref_shader& o) const { return p == o.p; }
+};
+struct Geom { u32 vb_stride = sizeof(FVF::LIT); };
+struct ref_geom { Geom g; void create(int, int, void*) {} void destroy() {} Geom* operator->() { return &g; } };
+
+template <class T> struct intrusive_ptr
+{
+	std::shared_ptr<T> p; intrusive_ptr(T* t = nullptr) : p(t) {}
+	T* operator->() const { return p.get(); } T& operator*() const { return *p; } explicit operator bool() const { return !!p; } bool operator!() const { return !p; }
+};
+struct IRender_Sector { int id; }; struct CSector : IRender_Sector {};
+class CSkeletonWallmark;
+class CKinematics
+{
+public:
+	void AddWallmark(const Fmatrix*, const Fvector&, const Fvector&, ref_shader&, float, float) {}
+	float at = 0; // where the body is now
+	void PlaceWallmark(CSkeletonWallmark& wm) const;
+	void RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT*& V, u32 first, u32 faces);
+};
+class CSkeletonWallmark
+{
+public:
+	CKinematics* parent; ref_shader shader; u32 faces; int throw_at; Fsphere m_Bounds; float start, end; float x = m_Bounds.P.x; std::atomic<bool> m_Replaced{false};
+	CSkeletonWallmark(CKinematics* p, const ref_shader& s, u32 f, int t, const Fsphere& b, float ts, float te) : parent(p), shader(s), faces(f), throw_at(t), m_Bounds(b), start(ts), end(te) {}
+	CKinematics* Parent() const { return parent; } ref_shader Shader() { return shader; } u32 VCount() { return faces * 3; }
+	float TimeStart() { return start; } float TimeEnd() { return end; }
+};
+inline void CKinematics::PlaceWallmark(CSkeletonWallmark& wm) const { wm.m_Bounds.P.x = wm.x + at; }
+inline void CKinematics::RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT*& V, u32 first, u32 faces)
+{
+	for (u32 f = first; f < first + faces; ++f)
+		for (u32 k = 0; k < 3; ++k, ++V)
+		{
+			if (int(f) == wm->throw_at) throw 1;
+			V->set(Fvector().set(float(f), float(k), wm->m_Bounds.P.x), f, 0, 1);
+		}
+}
+
+namespace CDB
+{
+	enum { OPT_FULL_TEST };
+	struct TRI { u32 verts[3]; u32 dummy; }; struct RESULT { int id; }; struct MODEL { std::vector<TRI> tris; std::vector<Fvector> verts; };
+	struct Collector
+	{
+		std::vector<TRI> t; std::vector<Fvector> v;
+		void clear() { t.clear(); v.clear(); } void reserve(u32) {}
+		TRI* getT() { return t.data(); } Fvector* getV() { return v.data(); }
+		void add_face_packed_D(const Fvector& a, const Fvector& b, const Fvector& c, u32) { u32 n = u32(v.size()); v.push_back(a); v.push_back(b); v.push_back(c); t.push_back({{n, n + 1, n + 2}, 0}); }
+		// a tree in place of real neighbours: every triangle found gets into the mark
+		void calc_adjacency(xr_vector<u32>& a) { a.assign(t.size() * 3, u32(-1)); for (u32 i = 1; i < t.size(); ++i) a[(i - 1) / 2 * 3 + (i - 1) % 2] = i; }
+	};
+}
+struct xrXRC
+{
+	std::vector<CDB::RESULT> r;
+	void box_options(int) {}
+	void box_query(CDB::MODEL* m, const Fvector& c, const Fvector& d)
+	{
+		r.clear();
+		for (u32 i = 0; i < m->tris.size(); ++i) { const Fvector& p = m->verts[m->tris[i].verts[0]]; if (_abs(p.x - c.x) <= d.x && _abs(p.z - c.z) <= d.z) r.push_back({int(i)}); }
+	}
+	u32 r_count() { return u32(r.size()); } CDB::RESULT* r_begin() { return r.data(); }
+};
+struct Level { struct { CDB::MODEL model; CDB::MODEL* GetStaticModel() { return &model; } CDB::TRI* GetStaticTris() { return model.tris.data(); } } ObjectSpace; };
+inline Level level; inline Level* g_pGameLevel = &level;
+
+// The vertex stream and the backend write down every draw
+struct Draw { int shader, cull; std::string bytes; bool operator==(const Draw& o) const { return shader == o.shader && cull == o.cull && bytes == o.bytes; } };
+inline std::vector<Draw> draws; inline std::thread::id render_thread;
+struct Stream
+{
+	std::vector<FVF::LIT> mem; bool locked = false; u32 used = 0;
+	int Buffer() { return 0; }
+	void* Lock(u32 n, u32, u32& off) { CHECK(!locked && std::this_thread::get_id() == render_thread && n <= 1024 * 16 * 3); locked = true; off = 0; mem.assign(n, FVF::LIT()); return mem.data(); }
+	void Unlock(u32 n, u32) { CHECK(locked && n <= mem.size()); locked = false; used = n; }
+};
+struct dxRenderDeviceRender { Stream Vertex; static dxRenderDeviceRender& Instance() { static dxRenderDeviceRender d; return d; } };
+struct CBackend
+{
+	int shader = 0, cull = CULL_CCW;
+	void set_xform_world(const Fmatrix&) {} void set_xform_view(const Fmatrix&) {} void set_xform_project(const Fmatrix&) {}
+	void set_Shader(const ref_shader& s) { shader = s.p->id; } void set_Geometry(ref_geom&) {} void set_CullMode(int c) { cull = c; }
+	void Render(int, u32 off, u32 tris) { auto& v = dxRenderDeviceRender::Instance().Vertex; CHECK(tris * 3 == v.used); draws.push_back({shader, cull, std::string((char*)(v.mem.data() + off), tris * 3 * sizeof(FVF::LIT))}); }
+};
+inline CBackend RCache;
+struct Timer { void Begin() {} void End() {} };
+struct Stats { Timer RenderDUMP_WM; u32 RenderDUMP_WMS_Count, RenderDUMP_WMD_Count, RenderDUMP_WMT_Count; };
+inline Stats statistic;
+struct { float fTimeGlobal = 0; u32 dwFrame = 0; Fvector vCameraPosition{}, vCameraDirection{0, 0, 1}, vCameraTop{0, 1, 0}; Fmatrix mProject, mView; Stats* Statistic = &statistic; } inline Device;
+#define RDEVICE Device
+struct Impl
+{
+	struct { bool is_sector_visible(CSector* s) { return s->id != 2; } void r_dsgraph_render_wmarks() {} } GMBase;
+	CFrustum ViewBase; CSector sectors[4]{};
+	CBackend& get_imm_command_list() { return RCache; }
+	IRender_Sector* detectLastSector(const Fvector& p) { int i = int(_abs(p.x)) % 4; return &sectors[i]; }
+};
+inline Impl RImplementation;
+struct Rand { float randF(float a, float b) { return (a + b) / 2; } }; inline Rand Random;
+extern float ps_r__WallmarkTTL, ps_r__WallmarkSHIFT, ps_r__WallmarkSHIFT_V;

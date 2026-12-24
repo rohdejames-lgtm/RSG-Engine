@@ -76,7 +76,19 @@ struct xrCriticalSectionGuard : std::lock_guard<std::recursive_mutex>
 };
 static xrCriticalSection wallmarks_cs;
 
-static struct { float fTimeGlobal = 3.f; } RDEVICE;
+static struct { float fTimeGlobal = 3.f; u32 dwFrame = 0; } RDEVICE;
+inline u32 color_rgba(u32 r, u32 g, u32 b, u32 a) { return a << 24 | r << 16 | g << 8 | b; }
+namespace FVF { struct LIT { Fvector p; u32 color; Fvector2 t; }; }
+// What lies in front of the plane z = 0 is seen
+static struct { struct { bool testSphere_dirty(const Fvector& p, float r) const { return p.z > -r; } } ViewBase; } the_render, *Render = &the_render;
+// CWallmarksEngine: keeps what it is given
+static struct
+{
+	void* Wallmarks = &wallmarks_cs;
+	std::vector<std::pair<void*, std::shared_ptr<void>>> given;
+	template <class Mark> void add_SkeletonWallmark(intrusive_ptr<Mark> m) { given.push_back({m->parent, m}); }
+	void remove_SkeletonWallmarksFromObject(void* model) { given.erase(std::remove_if(given.begin(), given.end(), [=](auto& g) { return g.first == model; }), given.end()); }
+} RImplementation;
 static float ps_r__WallmarkTTL = 50.f;
 
 static u32 GetCurrentThreadId() { static std::atomic<u32> last{0}; static thread_local u32 id = ++last; return id; }

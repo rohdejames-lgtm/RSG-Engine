@@ -3,6 +3,10 @@
 //////////////////////////////////////////////////////////////////////
 #pragma once
 
+#if RENDER == R_R4
+#include "ClaimedJobs.h"
+#endif
+
 namespace WallmarksEngine
 {
 	struct wm_slot;
@@ -46,7 +50,36 @@ private:
 	CDB::Collector sml_collector;
 	xr_vector<u32> sml_adjacency;
 
-	xrCriticalSection lock;
+	xrCriticalSection lock; // marks and static_pool
+	xrCriticalSection build_lock; // the sml_* scratch, taken before lock
+
+	// Counted while the visible marks are written, shown by rs_stats
+	u32 stat_static = 0;
+	u32 stat_skeleton = 0;
+	u32 stat_work = 0; // marks tested and vertices written
+#if RENDER == R_R4
+	// r2_mt_wallmarks: what a worker wrote for the render thread to draw
+	struct Batch
+	{
+		ref_shader shader;
+		u32 first;
+		u32 count;
+		BOOL suppress_cull;
+	};
+	class StreamSink;
+	class MemorySink;
+	xr_vector<FVF::LIT> gathered;
+	xr_vector<Batch> batches;
+	ClaimedJobs gather_job;
+	xr_task_group gather_task;
+	bool gather_started = false;
+
+	void draw_gathered();
+#else
+	class StreamSink;
+#endif
+	template <typename Sink>
+	void write_visible(Sink& sink);
 private:
 	wm_slot* FindSlot(ref_shader shader);
 	wm_slot* AppendSlot(ref_shader shader);
@@ -79,6 +112,11 @@ public:
     void UpdateWallmarks();
 
 	// render
+#if RENDER == R_R4
+	// Render thread, once the visible objects are known: a worker culls and writes the marks for Render()
+	void StartGather();
+	void FinishGather();
+#endif
 	void Render();
 
 	void clear();

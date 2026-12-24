@@ -110,9 +110,9 @@ CKinematics::CKinematics()
 
 CKinematics::~CKinematics()
 {
-	IBoneInstances_Destroy();
-	// wallmarks
+	// wallmarks: they are drawn with the bones
 	ClearWallmarks();
+	IBoneInstances_Destroy();
 
 	if (m_lod)
 	{
@@ -833,6 +833,7 @@ intrusive_ptr<CSkeletonWallmark> CKinematics::BuildWallmark(const Fmatrix* paren
 	IKinematics::pick_result r;
 	r.normal = normal;
 	r.dist = dist;
+	u16 bone = 0;
 	for (u16 k = 0; k < LL_BoneCount(); k++)
 	{
 		CBoneData& BD = LL_GetData(k);
@@ -846,6 +847,7 @@ intrusive_ptr<CSkeletonWallmark> CKinematics::BuildWallmark(const Fmatrix* paren
 					if (LL_GetChild(i)->PickBone(r, dist, S, D, k))
 					{
 						picked = TRUE;
+						bone = k;
 						dist = r.dist;
 						normal = r.normal;
 						//dynamics set wallmarks bug fix
@@ -880,6 +882,10 @@ intrusive_ptr<CSkeletonWallmark> CKinematics::BuildWallmark(const Fmatrix* paren
 	wm->m_LocalBounds.set(cp, size * 2.f);
 	wm->XFORM()->transform_tiny(wm->m_Bounds.P, cp);
 	wm->m_Bounds.R = wm->m_LocalBounds.R;
+	wm->m_Bone = bone;
+	Fmatrix to_bone;
+	to_bone.invert(LL_GetBoneInstance(bone).mTransform);
+	to_bone.transform_tiny(wm->m_BonePoint, cp);
 
 	Fvector tmp;
 	tmp.invert(D);
@@ -917,7 +923,33 @@ void CKinematics::KeepWallmark(const intrusive_ptr<CSkeletonWallmark>& mark)
 			break;
 		}
 	}
+	for (u32 wm_idx = 0; wm_idx < drawn_wallmarks.size();)
+	{
+		intrusive_ptr<CSkeletonWallmark>& wm = drawn_wallmarks[wm_idx];
+		const bool dropped = wm->intrusive_ref_count() == 1; // its time is over
+		if (!dropped)
+		{
+			if (!wm->Similar(shader, mark->ContactPoint(), 0.02f))
+			{
+				wm_idx++;
+				continue;
+			}
+			wm->m_Replaced = true;
+		}
+		if (wm_idx < drawn_wallmarks.size() - 1)
+			wm = drawn_wallmarks.back();
+		drawn_wallmarks.pop_back();
+	}
 	wallmarks.push_back(mark);
+}
+
+void CKinematics::PlaceWallmark(CSkeletonWallmark& wm) const
+{
+	if (!bone_instances)
+		return;
+	Fvector P;
+	bone_instances[wm.m_Bone].mTransform.transform_tiny(P, wm.m_BonePoint);
+	wm.XFORM()->transform_tiny(wm.m_Bounds.P, P);
 }
 
 struct zero_wm_pred
@@ -932,42 +964,37 @@ void CKinematics::CalculateWallmarks()
 	if (!wallmarks.empty() && (wm_frame != RDEVICE.dwFrame))
 	{
 		wm_frame = RDEVICE.dwFrame;
-		for (SkeletonWMVecIt it = wallmarks.begin(); it != wallmarks.end();)
+		u32 kept = 0;
+		for (u32 i = 0; i < wallmarks.size(); i++)
 		{
-			intrusive_ptr<CSkeletonWallmark>& wm = *it;
-
+			intrusive_ptr<CSkeletonWallmark>& wm = wallmarks[i];
 			if (wm == 0)
-			{
-				it = wallmarks.erase(it);
 				continue;
-			}
 
 			float w = wm->TimeEnd() == -1.f ? 0.f : (RDEVICE.fTimeGlobal - wm->TimeStart()) / wm->TimeEnd();
-			if (w < 1.f)
+			if (!(w < 1.f))
+				continue; // its time is over
+
+			PlaceWallmark(*wm);
+			if (::Render->ViewBase.testSphere_dirty(wm->m_Bounds.P, wm->m_Bounds.R))
 			{
 				// append wm to WallmarkEngine
-				if (::Render->ViewBase.testSphere_dirty(wm->m_Bounds.P, wm->m_Bounds.R))
-				{
-					::RImplementation.add_SkeletonWallmark(std::move(wm));
-					it = wallmarks.erase(it);
-				}
-				else
-				{
-					it++;
-				}
-				
+				::RImplementation.add_SkeletonWallmark(wm);
+				drawn_wallmarks.push_back(std::move(wm));
 			}
 			else
 			{
-				// remove wallmark				
-				it = wallmarks.erase(it);
+				if (kept != i)
+					wallmarks[kept] = std::move(wm);
+				kept++;
 			}
 		}
+		wallmarks.erase(wallmarks.begin() + kept, wallmarks.end());
 	}
 }
 
 // skins faces [first_face, first_face + faces) of the mark, three vertices each
-void CKinematics::RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT* & V, u32 first_face, u32 faces)
+void CKinematics::RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT* & V, u32 first_face, u32 faces)
 {
 	PROF_EVENT("CKinematics::RenderWallmark", PROF_CAT(VFX));
 	VERIFY(wm);
@@ -978,26 +1005,30 @@ void CKinematics::RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT* 
 	if ((wm == 0) || (0 == bones) || (0 == bone_instances)) return;
 
 	// skin vertices
+	const float w = wm->TimeEnd() == -1.f ? 0.f : (RDEVICE.fTimeGlobal - wm->TimeStart()) / wm->TimeEnd();
+	int aC = iFloor(w * 255.f);
+	clamp(aC, 0, 255);
+	const u32 color = color_rgba(128, 128, 128, aC);
+	const Fmatrix& xform = *wm->XFORM();
 	const u32 last_face = _min(first_face + faces, u32(wm->m_Faces.size()));
 	for (u32 f_idx = first_face; f_idx < last_face; f_idx++)
 	{
-		CSkeletonWallmark::WMFace F = wm->m_Faces[f_idx];
-		float w = wm->TimeEnd() == -1.f ? 0.f : (RDEVICE.fTimeGlobal - wm->TimeStart()) / wm->TimeEnd();
+		const CSkeletonWallmark::WMFace& F = wm->m_Faces[f_idx];
 		for (u32 k = 0; k < 3; k++)
 		{
 			Fvector P;
 			if (F.bone_id[k][0] == F.bone_id[k][1])
 			{
 				// 1-link
-				Fmatrix& xform0 = LL_GetBoneInstance(F.bone_id[k][0]).mRenderTransform;
+				const Fmatrix& xform0 = bone_instances[F.bone_id[k][0]].mRenderTransform;
 				xform0.transform_tiny(P, F.vert[k]);
 			}
 			else if (F.bone_id[k][1] == F.bone_id[k][2])
 			{
 				// 2-link
 				Fvector P0, P1;
-				Fmatrix& xform0 = LL_GetBoneInstance(F.bone_id[k][0]).mRenderTransform;
-				Fmatrix& xform1 = LL_GetBoneInstance(F.bone_id[k][1]).mRenderTransform;
+				const Fmatrix& xform0 = bone_instances[F.bone_id[k][0]].mRenderTransform;
+				const Fmatrix& xform1 = bone_instances[F.bone_id[k][1]].mRenderTransform;
 				xform0.transform_tiny(P0, F.vert[k]);
 				xform1.transform_tiny(P1, F.vert[k]);
 				P.lerp(P0, P1, F.weight[k][0]);
@@ -1006,9 +1037,9 @@ void CKinematics::RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT* 
 			{
 				// 3-link
 				Fvector P0, P1, P2;
-				Fmatrix& xform0 = LL_GetBoneInstance(F.bone_id[k][0]).mRenderTransform;
-				Fmatrix& xform1 = LL_GetBoneInstance(F.bone_id[k][1]).mRenderTransform;
-				Fmatrix& xform2 = LL_GetBoneInstance(F.bone_id[k][2]).mRenderTransform;
+				const Fmatrix& xform0 = bone_instances[F.bone_id[k][0]].mRenderTransform;
+				const Fmatrix& xform1 = bone_instances[F.bone_id[k][1]].mRenderTransform;
+				const Fmatrix& xform2 = bone_instances[F.bone_id[k][2]].mRenderTransform;
 				xform0.transform_tiny(P0, F.vert[k]);
 				xform1.transform_tiny(P1, F.vert[k]);
 				xform2.transform_tiny(P2, F.vert[k]);
@@ -1027,8 +1058,8 @@ void CKinematics::RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT* 
 				Fvector PB[4];
 				for (int i = 0; i < 4; ++i)
 				{
-					Fmatrix& xform = LL_GetBoneInstance(F.bone_id[k][i]).mRenderTransform;
-					xform.transform_tiny(PB[i], F.vert[k]);
+					const Fmatrix& bone = bone_instances[F.bone_id[k][i]].mRenderTransform;
+					bone.transform_tiny(PB[i], F.vert[k]);
 				}
 
 				float s = 0.f;
@@ -1043,15 +1074,12 @@ void CKinematics::RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT* 
 				for (int i = 1; i < 4; ++i)
 					P.add(PB[i]);
 			}
-			wm->XFORM()->transform_tiny(V->p, P);
+			xform.transform_tiny(V->p, P);
 			V->t.set(F.uv[k]);
-			int aC = iFloor(w * 255.f);
-			clamp(aC, 0, 255);
-			V->color = color_rgba(128, 128, 128, aC);
+			V->color = color;
 			V++;
 		}
 	}
-	wm->XFORM()->transform_tiny(wm->m_Bounds.P, wm->m_LocalBounds.P);
 }
 
 void CKinematics::ClearWallmarks()
@@ -1060,6 +1088,15 @@ void CKinematics::ClearWallmarks()
 	//	for (SkeletonWMVecIt it=wallmarks.begin(); it!=wallmarks.end(); it++)
 	//		xr_delete	(*it);
 	wallmarks.clear();
+	// CWallmarksEngine draws the others with bones that go away now or get another owner
+	for (const intrusive_ptr<CSkeletonWallmark>& wm : drawn_wallmarks)
+		if (wm->intrusive_ref_count() > 1)
+		{
+			if (::RImplementation.Wallmarks)
+				::RImplementation.remove_SkeletonWallmarksFromObject(this);
+			break;
+		}
+	drawn_wallmarks.clear();
 	// Made in this batch and not worked out yet: gone as well
 	wallmark_batch& batch = wallmark_batch::get();
 	if (batch.thread)

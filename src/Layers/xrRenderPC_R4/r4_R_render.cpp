@@ -219,6 +219,8 @@ void CRender::Render()
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 
 	wait_main_calculation();
+	if (Wallmarks)
+		Wallmarks->StartGather();
 	CBackend& cmd_list = RImplementation.get_imm_command_list();
 	Target->phase_bus(ShaderBus::stage_frame);
 
