@@ -343,9 +343,21 @@ static void ahead(int frames)
 
 		g_mt_hearing_ahead = 1;
 		const auto give = [&](size_t a, size_t b) { return [&, a, b] { for (size_t i = a; i < b; ++i) level.SoundEvent_Register(sounds[i], ranges[i]); }; };
-		the_sound.results = give(0, first);
 		const size_t draws = s_draws;
+		// Asked once or twice while the sound task is still at work, and again when its sounds are taken
+		for (unsigned vain = random() % 3; vain; --vain)
+		{
+			the_sound.results = [] {};
+			level.SoundEvent_Ahead();
+			CHECK(level.m_hearing->ahead.empty());
+		}
+		the_sound.results = give(0, first);
 		level.SoundEvent_Ahead();
+		if (!level.m_hearing->ahead.empty())
+		{
+			the_sound.results = [] { CHECK(!"asked for more sounds than one start can take"); };
+			level.SoundEvent_Ahead();
+		}
 		CHECK(level.snd_Events.empty() && s_draws == draws);
 
 		// The start of the frame
