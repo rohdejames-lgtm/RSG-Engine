@@ -6,6 +6,14 @@
 #include "property_evaluator.h"
 #include "npc_evaluator_rules.h"
 #include <luabind/adopt_policy.hpp>
+#include <luabind/raw_policy.hpp>
+#include "memory_manager.h"
+#include "enemy_manager.h"
+#include "danger_manager.h"
+#include "entity_alive.h"
+#include "InventoryOwner.h"
+#include "ai/stalker/ai_stalker.h"
+#include "stalker_movement_manager_smart_cover.h"
 
 using namespace luabind;
 
@@ -133,11 +141,59 @@ static CScriptPropertyEvaluator* property_evaluator_npc(LPCSTR name, double valu
 	return property_evaluator_npc(name, value, false);
 }
 
+// npc_script_flags(npc): what most scheme evaluators ask first, in one number. The values at the time of the call.
+static u32 npc_script_flags(lua_State* L, CScriptGameObject* npc)
+{
+	enum : u32
+	{
+		alive = 1,
+		has_enemy = 2,
+		has_danger = 4,
+		critically_wounded = 8,
+		in_smart_cover = 16,
+		talking = 32,
+		companion = 64,
+	};
+
+	// As npc:alive() with npc == nil
+	if (!npc)
+		return luaL_error(L, "npc_script_flags: npc is nil");
+
+	u32 flags = 0;
+	CAI_Stalker* stalker = smart_cast<CAI_Stalker*>(&npc->object());
+	if (!stalker)
+	{
+		// The calls themselves, with their messages and with what they say about a mutant
+		if (SAFE_WRAP(&CScriptGameObject::Alive)(npc)) flags |= alive;
+		if (npc->GetBestEnemy()) flags |= has_enemy;
+		if (npc->GetBestDanger()) flags |= has_danger;
+		if (SAFE_WRAP(&CScriptGameObject::critically_wounded)(npc)) flags |= critically_wounded;
+		if (SAFE_WRAP(&CScriptGameObject::in_smart_cover)(npc)) flags |= in_smart_cover;
+		if (npc->IsTalking()) flags |= talking;
+		if (npc->HasInfo("npcx_is_companion")) flags |= companion;
+		return flags;
+	}
+
+	static const shared_str companion_info = "npcx_is_companion";
+
+	if (stalker->g_Alive()) flags |= alive;
+	const CEntityAlive* enemy = stalker->memory().enemy().selected();
+	if (enemy && enemy->lua_game_object()) flags |= has_enemy;
+	if (stalker->memory().danger().selected()) flags |= has_danger;
+	if (stalker->critically_wounded()) flags |= critically_wounded;
+	if (stalker->movement().in_smart_cover()) flags |= in_smart_cover;
+	CInventoryOwner* owner = stalker;
+	if (owner->IsTalking()) flags |= talking;
+	if (owner->HasInfo(companion_info)) flags |= companion;
+	return flags;
+}
+
 #pragma optimize("s",on)
 void script_help_register(lua_State* L)
 {
 	module(L)
 	[
+		def("npc_script_flags", &npc_script_flags, raw<1>()),
 		// Belongs to Lua until add_evaluator takes it over, as one made by a constructor
 		def("property_evaluator_npc", (CScriptPropertyEvaluator* (*)(LPCSTR, double)) &property_evaluator_npc, adopt<0>()),
 		def("property_evaluator_npc", (CScriptPropertyEvaluator* (*)(LPCSTR, double, bool)) &property_evaluator_npc, adopt<0>())
