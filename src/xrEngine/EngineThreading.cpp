@@ -172,8 +172,9 @@ void XRay::Engine::CalculateBonesThread()
 	};
 
 #ifndef DEBUG
-	// mt_calc_bones 2: every skeleton is a job of its own
-	if (mt_calc_bones == 2 && spatialsSnapshot.size() >= 8)
+	// mt_calc_bones 2: every skeleton is a job of its own. So it is with mt_bones_no_wait too, because the settings GAMMA brings
+	// have "mt_calc_bones 1"
+	if ((mt_calc_bones == 2 || no_wait) && spatialsSnapshot.size() >= 8)
 	{
 		// The end of an animation can call Lua, move physics or replace the model, so tracks stay on one thread
 		static const auto skeleton = [](const SpatialSnapshot& snapshot) -> IKinematics*

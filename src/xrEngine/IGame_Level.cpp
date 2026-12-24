@@ -34,7 +34,7 @@ int g_mt_hearing = 2;
 // 1: who hears the sounds, the first of the steps above, is worked out beside the start of the frame (hearing_ahead.h), from
 // where everybody was when the sounds were taken over: at the end of the last frame, or after this frame's movement if the
 // sound task was not done before. Needs mt_hearing and snd_mt_update
-int g_mt_hearing_ahead = 0;
+int g_mt_hearing_ahead = 1;
 
 namespace
 {

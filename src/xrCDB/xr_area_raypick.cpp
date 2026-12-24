@@ -275,7 +275,7 @@ BOOL CObjectSpace::RayQueryWithStatic(collide::rq_results& dest, const collide::
 	return (_res);
 }
 
-int g_sight_rays = 0;
+int g_sight_rays = 1;
 
 // sight_rays 2: both lists must be the same up to the first opaque triangle, where every callback ends. Hits at the
 // same distance may change places, that is not counted

@@ -19,7 +19,7 @@
 
 namespace visible_rules
 {
-	int setting = 0;
+	int setting = 1;
 
 	static rules the_rules;
 	static u32 answered_count = 0, asked_count = 0, compared_count = 0, different_count = 0, light_count = 0;

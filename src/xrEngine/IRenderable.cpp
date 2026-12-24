@@ -7,7 +7,7 @@
 #include "../Include/xrRender/Kinematics.h"
 #include "../Include/xrRender/KinematicsAnimated.h"
 
-ENGINE_API int mt_bones_no_wait = 0;
+ENGINE_API int mt_bones_no_wait = 1;
 
 IRenderable::IRenderable()
 {

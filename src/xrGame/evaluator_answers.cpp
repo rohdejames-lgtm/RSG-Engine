@@ -268,7 +268,7 @@ namespace evaluator_answers
 
 namespace planner_answers
 {
-	int setting = 0;
+	int setting = 1;
 
 	static u32 known = 0, different = 0, lines = 0;
 
