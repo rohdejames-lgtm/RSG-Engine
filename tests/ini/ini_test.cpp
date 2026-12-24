@@ -53,6 +53,7 @@ public:
 
 	BOOL section_exist(LPCSTR S) const;
 	BOOL line_exist(LPCSTR S, LPCSTR L) const;
+	const shared_str* find_text(LPCSTR S, LPCSTR L) const;
 	const Sect& r_section(LPCSTR S) const;
 	BOOL old_line_exist(LPCSTR S, LPCSTR L) const;
 };
@@ -96,7 +97,7 @@ int main()
 		s.Name = n.c_str();
 		for (const char* l : lines)
 			if (random() % 2)
-				s.Data.push_back({l, "1"});
+				s.Data.push_back({l, (n + ":" + l).c_str()});
 		ini.m_data->push_back(s);
 	}
 	std::sort(ini.m_data->begin(), ini.m_data->end(),
@@ -119,6 +120,14 @@ int main()
 			if (before != after)
 			{
 				printf("[%.40s] %s: was %d, is %d\n", s.c_str(), l, before, after);
+				return 1;
+			}
+			// the text r_string gives, found in the same search (section names are looked up in lower case)
+			std::string section = s;
+			for (char& c : section) c = char(tolower((unsigned char)c));
+			if (after == 1 && ini.find_text(s.c_str(), l)->text != section + ":" + l)
+			{
+				printf("[%.40s] %s: wrong text\n", s.c_str(), l);
 				return 1;
 			}
 			++compared;

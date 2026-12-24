@@ -1569,19 +1569,24 @@ BOOL CInifile::section_exist(LPCSTR S) const
 
 BOOL CInifile::line_exist(LPCSTR S, LPCSTR L) const
 {
+	return find_text(S, L) != nullptr;
+}
+
+const shared_str* CInifile::find_text(LPCSTR S, LPCSTR L) const
+{
 	// section_exist() and r_section() each searched all sections for the same name. Every READ_IF_EXISTS
 	// and every script r_*_ex call comes through here, so the section found by the first search is kept.
 	// r_section() looks for the lower-cased name: where that is another string (or the name is empty,
 	// which r_section() refuses) it is still asked, so the answer cannot differ.
 	RootCIt found = std::lower_bound(data().begin(), data().end(), S, sect_pred);
-	if (!(found != data().end() && xr_strcmp(*(*found).Name, S) == 0)) return FALSE;
+	if (!(found != data().end() && xr_strcmp(*(*found).Name, S) == 0)) return nullptr;
 
 	char section[256];
 	xr_strcpy(section, sizeof(section), S);
 	strlwr(section);
 	const Sect& I = (!*S || xr_strcmp(section, S)) ? r_section(S) : *found;
 	auto A = std::lower_bound(I.Data.begin(), I.Data.end(), L, item_comparator());
-	return A != I.Data.end() && xr_strcmp(*A->first, L) == 0;
+	return (A != I.Data.end() && xr_strcmp(*A->first, L) == 0) ? &A->second : nullptr;
 }
 
 u32 CInifile::line_count(LPCSTR Sname) const

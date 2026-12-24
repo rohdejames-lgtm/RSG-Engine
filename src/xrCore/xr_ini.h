@@ -279,6 +279,7 @@ public:
 	const Sect& r_section(LPCSTR S) const;
 	const Sect& r_section(const shared_str& S) const;
 	BOOL line_exist(LPCSTR S, LPCSTR L) const;
+	const shared_str* find_text(LPCSTR S, LPCSTR L) const; // what is behind the "=", null if there is no such line
 	BOOL line_exist(const shared_str& S, const shared_str& L) const;
 	u32 line_count(LPCSTR S) const;
 	u32 line_count(const shared_str& S) const;
