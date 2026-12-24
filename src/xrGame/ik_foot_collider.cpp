@@ -3,6 +3,7 @@
 
 #include "../xrEngine/gamemtllib.h"
 #include "../xrEngine/cl_intersect.h"
+#include "../xrCDB/ISpatial.h"
 #include "../include/xrrender/Kinematics.h"
 
 #include "Level.h"
@@ -184,7 +185,8 @@ IC bool get_plane(ik_pick_result& r, Fvector& next_pos, float& next_range, const
 		return get_plane_dynamic(r, next_pos, next_range, R, pick_dist, pos, pick_v);
 }
 
-bool Pick(ik_pick_result& r, const ik_pick_query& q, CObject* ignore_object)
+// around, ray: the moving objects on q's ray, found already
+bool Pick(ik_pick_result& r, const ik_pick_query& q, CObject* ignore_object, const spatial_ray_answers& around, u32 ray)
 {
 	VERIFY(q.is_valid());
 
@@ -194,8 +196,12 @@ bool Pick(ik_pick_result& r, const ik_pick_query& q, CObject* ignore_object)
 	bool collided = false;
 	Fvector pos = q.pos();
 
-	while (g_pGameLevel->ObjectSpace.RayPick(pos, q.dir(), range, collide::rqtBoth, R, ignore_object))
+	bool first = true;
+	while (first
+		       ? g_pGameLevel->ObjectSpace.RayPickAmong(pos, q.dir(), range, collide::rqtBoth, R, ignore_object, around, ray)
+		       : g_pGameLevel->ObjectSpace.RayPick(pos, q.dir(), range, collide::rqtBoth, R, ignore_object))
 	{
+		first = false;
 		Fvector next_pos = pos;
 		float next_range = range;
 
@@ -275,8 +281,23 @@ void ik_foot_collider::collide(SIKCollideData& cld, const ik_foot_geom& foot_geo
 	previous_side_query = q_side;
 	previous_toe_query = q_toe;
 
+	// One search for the moving objects of the three rays, which are a foot apart
+	const u32 masks[2] = {CObjectSpace::spatial_types(collide::rqtBoth), 0};
+	const ik_pick_query* queries[3] = {&q_toe, &q_heel, &q_side};
+	spatial_ray rays[3];
+	for (u32 i = 0; i < 3; ++i)
+	{
+		rays[i].start = queries[i]->pos();
+		rays[i].dir = queries[i]->dir();
+		rays[i].range = queries[i]->range();
+		rays[i].wants = 1;
+		rays[i].skip = nullptr;
+		rays[i].skip_for = 0;
+	}
+	g_SpatialSpace->q_rays(around, masks, rays, 3, O ? O->SpatialComponent.get() : nullptr);
+
 	ik_pick_result r_toe(ik_foot_geom::toe);
-	cld.collided = Pick(r_toe, q_toe, O);
+	cld.collided = Pick(r_toe, q_toe, O, around, 0);
 	cld.m_plane = r_toe.p;
 	cld.m_collide_point = ik_foot_geom::toe;
 	//////////////////////////////////////////////////////////////////////////////////////
@@ -292,10 +313,11 @@ void ik_foot_collider::collide(SIKCollideData& cld, const ik_foot_geom& foot_geo
 #endif
 
 	ik_pick_result r_heel(ik_foot_geom::heel);
-	bool heel_collided = Pick(r_heel, q_heel, O);
+	bool heel_collided = Pick(r_heel, q_heel, O, around, 1);
 
 	ik_pick_result r_side(ik_foot_geom::side);
-	bool side_collided = Pick(r_side, q_side, O);
+	bool side_collided = Pick(r_side, q_side, O, around, 2);
+	around.clear();
 
 	bool toe_heel_compatible = cld.collided && heel_collided && Fvector()
 	                                                            .sub(r_heel.position, r_toe.position).magnitude() <

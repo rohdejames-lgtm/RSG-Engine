@@ -1,5 +1,6 @@
 #pragma once
 #include "ik_collide_data.h"
+#include "../xrCDB/ISpatial.h"
 class CGameObject;
 
 class ik_pick_query
@@ -67,6 +68,8 @@ class ik_foot_collider
 	ik_pick_query previous_side_query;
 
 	SIKCollideData previous_data;
+
+	spatial_ray_answers around; // while collide runs
 public:
 	ik_foot_collider();
 	void collide(SIKCollideData& cld, const ik_foot_geom& foot_geom, CGameObject* O, bool foot_step);
