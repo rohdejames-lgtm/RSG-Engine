@@ -3237,6 +3237,9 @@
     <ClInclude Include="alife_object_registry.h">
       <Filter>AI\ALife\simulator_base\registries\object_registry</Filter>
     </ClInclude>
+    <ClInclude Include="object_id_table.h">
+      <Filter>AI\ALife\simulator_base\registries\object_registry</Filter>
+    </ClInclude>
     <ClInclude Include="alife_object_registry_inline.h">
       <Filter>AI\ALife\simulator_base\registries\object_registry</Filter>
     </ClInclude>
