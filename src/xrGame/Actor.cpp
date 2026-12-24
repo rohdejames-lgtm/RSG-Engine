@@ -686,7 +686,7 @@ void CActor::Hit(SHit* pHDS)
 				::luabind::functor<bool> funct;
 				if (ai().script_engine().functor("_G.CActor__BeforeHitCallback", funct))
 				{
-					if (!funct(this->lua_game_object(), &tLuaHit, HDS.boneID))
+					if (!::luabind::answer_or(true, funct, this->lua_game_object(), &tLuaHit, HDS.boneID))
 						return;
 				}
 

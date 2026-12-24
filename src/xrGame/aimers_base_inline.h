@@ -19,6 +19,10 @@ inline void aimers::base::fill_bones(
 {
 	STATIC_CHECK(bone_count0 <= bone_count1, invalid_arrays_passed);
 
+	m_animated.UpdateTracks(); // may call back, so not under the lock
+	// The blends and the root callback below are only for this function: no other thread may calculate with them
+	xrCriticalSectionGuard guard(m_kinematics.UCalc_Mutex);
+
 	u16 const root_bone_id = m_kinematics.LL_GetBoneRoot();
 	CBoneInstance& root_bone = m_kinematics.LL_GetBoneInstance(root_bone_id);
 	BoneCallback callback = root_bone.callback();

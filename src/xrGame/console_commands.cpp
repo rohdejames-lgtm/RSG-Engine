@@ -11,10 +11,12 @@
 #include "ai_debug.h"
 #include "alife_simulator.h"
 #include "ai_counters.h"
+#include "npc_act.h"
 #include "npc_snapshot.h"
 #include "ai_priority.h"
 #include "ai_compare.h"
 #include "script_workers.h"
+#include "script_workers_lanes.h"
 #include "prof_lua.h"
 #include "alife_spawn_registry.h"
 #include "game_cl_base.h"
@@ -215,6 +217,7 @@ extern float psShedulerTargetMax;
 extern BOOL SchedulerBudgetMode;
 extern BOOL SchedulerPriority;
 extern float SchedulerPriorityTargetMs;
+extern float SchedulerPriorityThinkShare;
 extern float SchedulerBudgetMs;
 extern int SchedulerHeavyUs;
 extern int SchedulerMaxHeavy;
@@ -2922,6 +2925,10 @@ void CCC_RegisterCommands()
 	// Tables with objects as keys and fields set on objects then behave differently, see luabind/userdata_slot.hpp
 	CMD4(CCC_Integer, "lua_object_cache", &::luabind::userdata_slot::enabled, 0, 1);
 
+	// A script that uses a game object that is gone gets an error in Lua and that callback ends (1), or
+	// COnLuaBindFatalError saves and pauses the game and then the call goes on into nothing (0, as before)
+	CMD4(CCC_Integer, "lua_dead_object_error", &::luabind::dead_objects::raise, 0, 1);
+
 	CMD4(CCC_Integer, "lua_debug", &lua_debug, 0, 1);
 	CMD4(CCC_Integer, "lua_use_functor_cache", &lua_use_functor_cache, 0, 1);
 	CMD4(CCC_Integer, "lua_busy_hands_debug", &lua_busy_hands_debug, 0, 1);
@@ -3604,6 +3611,9 @@ void CCC_RegisterCommands()
 	// Trace the friend/enemy fire rays of NPCs as one batch on all cores at the start of the frame (0 = when asked, as before)
 	extern int g_mt_fire_rays;
 	CMD4(CCC_Integer, "mt_fire_rays", &g_mt_fire_rays, 0, 1);
+	// The per-frame update of the NPCs in phases, several of them on 2 to 8 cores: rays and objects around first, then moving and
+	// shooting in order, then looking and aiming. Includes mt_fire_rays and mt_npc_gather (0 = one NPC after the other, as before)
+	CMD4(CCC_Integer, "mt_npc_act", &npc_act::enabled, 0, 1);
 	// Look for the physics objects in the way of walking NPCs as one batch on all cores at the start of the frame (0 = when asked, as before)
 	extern int g_mt_npc_gather;
 	CMD4(CCC_Integer, "mt_npc_gather", &g_mt_npc_gather, 0, 1);
@@ -3620,6 +3630,9 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "mt_net_update", &g_mt_net_update, 0, 64);
 	// Vision of all NPCs due this frame as one batch on all cores, joined before their updates (0 = inside each update, as before)
 	CMD4(CCC_Integer, "ai_sense_batch", &SchedulerSenseBatch, 0, 1);
+	// The same switch under the name of the whole phase: what NPC updates only read (now: vision) is done for all NPCs due
+	// in the frame on 2 to 8 threads, before these updates (0 = inside each update, on one thread, as before)
+	CMD4(CCC_Integer, "ai_think_ahead", &SchedulerSenseBatch, 0, 1);
 	// Count and time the script calls of NPC thinking, averages to the log every ten seconds (measuring only)
 	CMD4(CCC_Integer, "ai_counters", &ai_counters::enabled, 0, 1);
 	// Insurance: when NPC thinking makes the game stutter, the important NPCs go first and the rest think later (0 = off, as before).
@@ -3627,6 +3640,9 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "ai_priority", &SchedulerPriority, 0, 1);
 	// Frame time above which it acts, ms (0 = automatic, 33.3)
 	CMD4(CCC_Float, "ai_priority_target_ms", &SchedulerPriorityTargetMs, 0.f, 100.f);
+	// Under overload NPC thinking gets what the rest of the frame leaves free of the target frame time, and at least this
+	// share of it; nobody waits longer than 0.9 s (1 = as before: always a whole target frame of thinking, try 0.3)
+	CMD4(CCC_Float, "ai_priority_think_share", &SchedulerPriorityThinkShare, 0.05f, 1.f);
 	// As the very last step the least important also leave out optional work (0 = never)
 	CMD4(CCC_Integer, "ai_priority_skip_optional", &ai_priority::skip_optional, 0, 1);
 	// The counters to the log every ten seconds
@@ -3650,6 +3666,10 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "lua_workers_jit", &script_workers::use_jit, 0, 1);
 	CMD4(CCC_Integer, "lua_workers_mem_mb", &script_workers::mem_mb, 1, 3);
 	CMD1(CCC_LuaWorkersDump, "lua_workers_dump");
+	// Script lanes: copies of hot script functions from gamedata/scripts_lanes/*.lua answer the engine in Lua states of
+	// their own, on whichever thread asks (0 = off, 1 = on, 2 = the scripts answer and the lanes are compared with them;
+	// numbers with lua_workers_dump)
+	CMD4(CCC_Integer, "lua_lanes", &script_workers::lanes::setting, 0, 2);
 	// Sampling profiler: prof_sample <samples per second>, prof_sample_all, prof_sample_dump
 	prof_register_commands();
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);

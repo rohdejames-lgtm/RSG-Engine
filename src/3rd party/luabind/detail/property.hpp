@@ -131,6 +131,9 @@ namespace luabind { namespace detail
 			else
 				raw_ptr = obj->ptr();
 
+			if (dead_objects::raise && (!raw_ptr || is_dead_argument<T>(L, 1) || is_dead_parameter<D, 1, Policies...>(L, 3)))
+				return dead_call;
+
 			T* ptr =  reinterpret_cast<T*>(static_cast<char*>(raw_ptr) + pointer_offset);
 
 			typedef typename find_conversion_policy<1, Policies...>::type converter_policy;
@@ -169,6 +172,9 @@ namespace luabind { namespace detail
 				raw_ptr = crep->extractor()(obj->ptr());
 			else
 				raw_ptr = obj->ptr();
+
+			if (dead_objects::raise && (!raw_ptr || is_dead_argument<T>(L, 1)))
+				return dead_call;
 
 			T* ptr =  reinterpret_cast<T*>(static_cast<char*>(raw_ptr) + pointer_offset);
 

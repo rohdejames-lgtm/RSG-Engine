@@ -794,6 +794,8 @@ class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject>
 		.def("skip_zero_hits", SAFE_WRAP(&CScriptGameObject::skip_zero_hits))
 		.def("set_state_goal", SAFE_WRAP(&CScriptGameObject::set_state_goal))
 		.def("best_enemy_id", &CScriptGameObject::best_enemy_id)
+		.def("enemy_answer_holds", &CScriptGameObject::enemy_answer_holds)
+		.def("enemy_answers_changed", &CScriptGameObject::enemy_answers_changed)
 		.def("active_item_id", SAFE_WRAP(&CScriptGameObject::active_item_id))
 		.def("distance_to_sqr", &npc_distance_to_sqr, raw<2>())
 		;

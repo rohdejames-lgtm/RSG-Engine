@@ -8,6 +8,7 @@
 
 #include "pch_script.h"
 #include "visual_memory_manager.h"
+#include "script_workers_lanes.h"
 #include "ai/stalker/ai_stalker.h"
 #include "memory_space_impl.h"
 #include "../Include/xrRender/Kinematics.h"
@@ -339,7 +340,7 @@ float CVisualMemoryManager::object_visible_distance(const CGameObject* game_obje
 
 float CVisualMemoryManager::object_luminocity(const CGameObject* game_object) const
 {
-	if (!smart_cast<CEntityAlive const*>(game_object)) //Alundaio
+	if (!const_cast<CGameObject*>(game_object)->cast_entity_alive()) //Alundaio
 		return (1.f);
 	float luminocity = const_cast<CGameObject*>(game_object)->ROS()->get_luminocity();
 	float power = log(luminocity > .001f ? luminocity : .001f) * current_state().m_luminocity_factor;
@@ -379,14 +380,31 @@ float CVisualMemoryManager::get_visible_value(const CGameObject* game_object, fl
 	if (distance <= always_visible_distance + EPS_L)
 		return (current_state().m_visibility_threshold);
 
+	// lua_lanes: the script's answer from a script lane (1), or the script itself (0), or both (2).
+	// A lane answers only while the scripts have said that the function is the one it is a copy of.
+	float lane_value = 0.f;
+	const int lane = script_workers::lanes::setting
+		? script_workers::lanes::visible_answer(m_object, game_object, time_delta, current_state().m_time_quant, luminocity,
+		                                        current_state().m_velocity_factor, object_velocity, distance, object_distance,
+		                                        always_visible_distance, lane_value)
+		: 0;
+	if (lane == 1)
+		return lane_value * g_ai_vision_speed_boost * m_vision_speed;
+
 	//Alundaio: hijack not_yet_visible_object to lua
 	::luabind::functor<float> funct;
 	if (ai().script_engine().functor("visual_memory_manager.get_visible_value", funct))
 	{
 		ai_counters::scope counter(ai_counters::visible_script);
-		return (funct(m_object ? m_object->lua_game_object() : 0, game_object ? game_object->lua_game_object() : 0,
-		              time_delta, current_state().m_time_quant, luminocity, current_state().m_velocity_factor,
-		              object_velocity, distance, object_distance, always_visible_distance)) * g_ai_vision_speed_boost * m_vision_speed;
+		const float value = funct(m_object ? m_object->lua_game_object() : 0, game_object ? game_object->lua_game_object() : 0,
+		                          time_delta, current_state().m_time_quant, luminocity, current_state().m_velocity_factor,
+		                          object_velocity, distance, object_distance, always_visible_distance);
+		if (!::luabind::dead_objects::last_call_failed)
+		{
+			if (lane == 2)
+				script_workers::lanes::visible_compare(m_object, game_object, value);
+			return value * g_ai_vision_speed_boost * m_vision_speed;
+		}
 	}
 	//-Alundaio
 
@@ -502,7 +520,7 @@ bool CVisualMemoryManager::visible(const CGameObject* game_object, float time_de
 	const float step = get_visible_value(game_object, distance, object_distance, time_delta,
 	                                     get_object_velocity(game_object, *object), object_luminocity(game_object));
 	object->m_value += step;
-	object->m_ask_time = (step >= 0.f && !smart_cast<const CActor*>(game_object))
+	object->m_ask_time = (step >= 0.f && !const_cast<CGameObject*>(game_object)->cast_actor())
 		? Device.dwTimeGlobal + visible_value_cache_time : 0;
 	clamp(object->m_value, 0.f, current_state().m_visibility_threshold + EPS_L);
 	object->m_prev_time = get_prev_time(game_object);
@@ -525,7 +543,8 @@ bool CVisualMemoryManager::should_ignore_object(CObject const* object) const
 	else
 #endif // MASTER_GOLD
 
-	if (CBaseMonster const* const monster = smart_cast<CBaseMonster const*>(object))
+	// The calls of the object itself instead of a search through its class tree; the answers are the same
+	if (CBaseMonster const* const monster = const_cast<CObject*>(object)->cast_base_monster())
 	{
 		if (!monster->can_be_seen())
 		{
@@ -548,7 +567,7 @@ void CVisualMemoryManager::add_visible_object(const CObject* object, float time_
 	const CGameObject* self;
 
 	//	START_PROFILE("Memory Manager/visuals/update/add_visibles/visible")
-	game_object = smart_cast<const CGameObject*>(object);
+	game_object = const_cast<CObject*>(object)->cast_game_object();
 	if (!game_object || (!fictitious && !visible(game_object, time_delta)))
 		return;
 	//	STOP_PROFILE
@@ -854,7 +873,7 @@ void CVisualMemoryManager::update(float time_delta)
 static inline bool is_object_valuable_to_save(CCustomMonster const* const self,
                                               MemorySpace::CVisibleObject const& object)
 {
-	CEntityAlive const* const entity_alive = smart_cast<CEntityAlive const*>(object.m_object);
+	CEntityAlive const* const entity_alive = const_cast<CGameObject*>(object.m_object)->cast_entity_alive();
 	if (!entity_alive)
 		return false;
 

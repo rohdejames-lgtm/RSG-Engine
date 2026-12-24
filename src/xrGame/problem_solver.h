@@ -163,6 +163,7 @@ public:
 	// evaluator interface
 	IC virtual void add_evaluator(const _condition_type& condition_id, _condition_evaluator_ptr evaluator);
 	IC virtual void remove_evaluator(const _condition_type& condition_id);
+	IC bool exchange_evaluator(const _condition_type& condition_id, _condition_evaluator_ptr evaluator);
 	IC _condition_evaluator_ptr evaluator(const _condition_type& condition_id) const;
 	IC const EVALUATORS& evaluators() const;
 	// Returns false without modifying the state or iterators if the evaluator is unavailable.

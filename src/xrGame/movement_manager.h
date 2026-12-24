@@ -196,6 +196,7 @@ public:
 	CCustomMonster* m_object;
 
 private:
+	void find_nearest_objects(CPHMovementControl* movement_control, const Fvector& position);
 	void process_game_path();
 	void process_level_path();
 	void process_patrol_path();
@@ -236,6 +237,8 @@ public:
 	IC const CBoneRotation& body_orientation() const;
 	void update_path();
 	virtual void move_along_path(CPHMovementControl* movement_control, Fvector& dest_position, float time_delta);
+	// mt_npc_act, on a worker before the NPC moves: the objects around the place it is about to go to
+	void find_nearest_objects_ahead(CPHMovementControl* movement_control, float time_delta);
 
 	IC float speed() const;
 	float speed(CPHMovementControl* movement_control) const;

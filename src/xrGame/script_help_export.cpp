@@ -14,6 +14,9 @@
 #include "InventoryOwner.h"
 #include "ai/stalker/ai_stalker.h"
 #include "stalker_movement_manager_smart_cover.h"
+#include "enemy_answer_zones.h"
+#include "ai_counters.h"
+#include "custommonster.h"
 
 using namespace luabind;
 
@@ -218,6 +221,80 @@ float npc_distance_to_sqr(CScriptGameObject* object, lua_State* L, CScriptGameOb
 	return object->Position().distance_to_sqr(other->Position());
 }
 
+// enemy_answer_zones.h
+namespace enemy_zones
+{
+	void frame(const ::luabind::functor<void>* function);
+}
+
+static CEnemyManager* enemy_manager_of(const CScriptGameObject* object, LPCSTR member)
+{
+	CCustomMonster* monster = smart_cast<CCustomMonster*>(&object->object());
+	if (!monster)
+	{
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "CCustomMonster : cannot access class member %s!", member);
+		return nullptr;
+	}
+	return &monster->memory().enemy();
+}
+
+// npc:enemy_answer_note(table): the table whose field enemy_id this NPC's enemy callback writes. Anything else: none
+static void enemy_answer_note(lua_State* L, CScriptGameObject* npc, const ::luabind::object& table)
+{
+	if (!npc)
+		return;
+	CEnemyManager* manager = enemy_manager_of(npc, "enemy_answer_note");
+	if (!manager)
+		return;
+	if (table.is_valid() && (table.type() == LUA_TTABLE))
+	{
+		table.pushvalue();
+		manager->answer_note(table.lua_state());
+		lua_pop(table.lua_state(), 1);
+	}
+	else
+		manager->answer_note(nullptr);
+}
+
+bool CScriptGameObject::enemy_answer_holds(CScriptGameObject* enemy, double true_upto, double false_beyond)
+{
+	CEnemyManager* manager = enemy ? enemy_manager_of(this, "enemy_answer_holds") : nullptr;
+	if (!manager)
+		return false;
+	return manager->answer_holds(smart_cast<const CEntityAlive*>(&enemy->object()), true_upto, false_beyond);
+}
+
+void CScriptGameObject::enemy_answers_changed()
+{
+	if (CEntityAlive* entity = smart_cast<CEntityAlive*>(&object()))
+	{
+		entity->m_enemy_answers = enemy_zones::next_serial();
+		++enemy_zones::count.object_changes;
+	}
+}
+
+static void enemy_answers_changed_all()
+{
+	enemy_zones::world().store(enemy_zones::next_serial(), std::memory_order_relaxed);
+	++enemy_zones::count.world_changes;
+}
+
+static void enemy_answers_frame(const ::luabind::functor<void>& function)
+{
+	enemy_zones::frame(&function);
+}
+
+static void enemy_answers_frame_none()
+{
+	enemy_zones::frame(nullptr);
+}
+
+static u32 enemy_answers_given() { return enemy_zones::given; }
+static u32 enemy_answers_asked() { return enemy_zones::asked; }
+// ai_counters 1: the scripts may count for the log why they claimed nothing
+static bool enemy_answers_counting() { return ai_counters::enabled != 0; }
+
 static u32 level_frame()
 {
 	return Device.dwFrame;
@@ -229,6 +306,13 @@ void script_help_register(lua_State* L)
 	module(L)
 	[
 		def("npc_script_flags", &npc_script_flags, raw<1>()),
+		def("enemy_answer_note", &enemy_answer_note, raw<1>()),
+		def("enemy_answers_changed", &enemy_answers_changed_all),
+		def("enemy_answers_frame", &enemy_answers_frame),
+		def("enemy_answers_frame", &enemy_answers_frame_none),
+		def("enemy_answers_given", &enemy_answers_given),
+		def("enemy_answers_asked", &enemy_answers_asked),
+		def("enemy_answers_counting", &enemy_answers_counting),
 		// Belongs to Lua until add_evaluator takes it over, as one made by a constructor
 		def("property_evaluator_npc", (CScriptPropertyEvaluator* (*)(LPCSTR, double)) &property_evaluator_npc, adopt<0>()),
 		def("property_evaluator_npc", (CScriptPropertyEvaluator* (*)(LPCSTR, double, bool)) &property_evaluator_npc, adopt<0>())

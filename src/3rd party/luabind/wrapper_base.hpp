@@ -95,5 +95,9 @@ namespace luabind
 				return b.m_self;
 			}
 		};
+
+		// For the destructor of a wrapper: if it belonged to C++, the Lua object does not point to it any longer, and
+		// using it is the error of dead_object.hpp
+		LUABIND_API void forget_userdata(const wrap_base& wrapper);
 	}
 }

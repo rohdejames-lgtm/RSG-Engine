@@ -173,6 +173,9 @@ DECLARE_SPECIALIZATION(CActor, CObject, cast_actor)
 DECLARE_SPECIALIZATION(CInventoryOwner, CObject, cast_inventory_owner)
 DECLARE_SPECIALIZATION(CCar, CObject, cast_car)
 DECLARE_SPECIALIZATION(CSpectator, CObject, cast_spectator)
+// Asked for every object in an NPC's view (feel_vision_isRelevant): every class with one of these bases overrides the call
+DECLARE_SPECIALIZATION(CEntityAlive, CObject, cast_entity_alive)
+DECLARE_SPECIALIZATION(CInventoryItem, CObject, cast_inventory_item)
 
 DECLARE_SPECIALIZATION(CHolderCustom, CPhysicsShellHolder, cast_holder_custom)
 DECLARE_SPECIALIZATION(CExplosiveRocket, CPhysicsShellHolder, cast_explosive_rocket)

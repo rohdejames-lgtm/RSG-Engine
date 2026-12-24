@@ -19,6 +19,7 @@
 #include "PHSimpleCalls.h"
 #include "../xrphysics/iphworld.h"
 #include "doors_manager.h"
+#include "dead_script_objects.h"
 
 void CScriptGameObject::SetTipText(LPCSTR tip_text)
 {
@@ -76,6 +77,31 @@ CScriptGameObject::~CScriptGameObject()
 		return;
 
 	unregister_door();
+}
+
+static dead_script_objects<CScriptGameObject> s_dead_objects;
+
+void CScriptGameObject::game_object_gone(CScriptGameObject*& object)
+{
+	if (!object)
+		return;
+	if (!object->luabind_userdata.empty())
+		object->luabind_userdata.release<CScriptGameObject>(ai().script_engine().lua());
+	if (object->m_door)
+		object->unregister_door();
+	object->luabind_userdata.set_dead();
+	object->m_game_object = 0;
+	s_dead_objects.add(object);
+	object = 0;
+}
+
+void CScriptGameObject::free_dead_objects()
+{
+	if (!s_dead_objects.size())
+		return;
+	Msg("* [script] freed the script objects of %u removed game objects (%u KB)", u32(s_dead_objects.size()),
+	    u32(s_dead_objects.size() * sizeof(CScriptGameObject) / 1024));
+	s_dead_objects.clear([](CScriptGameObject* object) { xr_delete(object); });
 }
 
 CScriptGameObject* CScriptGameObject::Parent() const
@@ -202,6 +228,7 @@ void CScriptGameObject::set_enemy_callback(const ::luabind::functor<bool>& funct
 	monster->memory().enemy().useful_callback().set(functor);
 	monster->memory().enemy().worker_route(false);
 	monster->memory().enemy().forget_useful();
+	monster->memory().enemy().answers_reset();
 }
 
 void CScriptGameObject::set_enemy_callback(const ::luabind::functor<bool>& functor, const ::luabind::object& object)
@@ -216,6 +243,7 @@ void CScriptGameObject::set_enemy_callback(const ::luabind::functor<bool>& funct
 	monster->memory().enemy().useful_callback().set(functor, object);
 	monster->memory().enemy().worker_route(false);
 	monster->memory().enemy().forget_useful();
+	monster->memory().enemy().answers_reset();
 }
 
 void CScriptGameObject::set_enemy_callback()
@@ -230,6 +258,7 @@ void CScriptGameObject::set_enemy_callback()
 	monster->memory().enemy().useful_callback().clear();
 	monster->memory().enemy().worker_route(false);
 	monster->memory().enemy().forget_useful();
+	monster->memory().enemy().answers_reset();
 }
 
 void CScriptGameObject::SetCallback(GameObject::ECallbackType type, const ::luabind::functor<void>& functor)

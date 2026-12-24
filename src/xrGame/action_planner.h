@@ -110,6 +110,7 @@ public:
 	IC virtual void remove_operator(const _edge_type& operator_id);
 	IC virtual void add_evaluator(const _condition_type& condition_id, _condition_evaluator_ptr evaluator);
 	IC virtual void remove_evaluator(const _condition_type& condition_id);
+	IC void replace_evaluator(const _condition_type& condition_id, _condition_evaluator_ptr evaluator);
 	IC _object_type& object() const;
 	virtual void save(NET_Packet& packet);
 	virtual void load(IReader& packet);

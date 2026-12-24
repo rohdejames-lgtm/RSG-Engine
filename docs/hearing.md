@@ -16,5 +16,41 @@ Console variables, off by default:
 
 | variable | |
 |---|---|
-| `mt_hearing` 0/1 | who hears the sounds of a frame is worked out for all sounds at once on the workers (`hearing_batch.h`). The game thread waits and works along. Same events in the same order. Only with `snd_mt_update 1`. |
+| `mt_hearing` 0/1 | 1 = hearing is a phase on several cores, 2 to 8 by the processor (1 on a single core, never more than `-max-threads`; `CPU::ParallelThreads`). 0 = the old path on the game thread. Same events, same order, same results for every number of threads. The first part needs `snd_mt_update 1`, the second does not. |
 | `g_heard_enemy_answer_ms` 0..3000 | a noise may be judged with an answer of the script's `is_enemy` up to this old. **Not the same behaviour**: an NPC may take a noise for that of an enemy, or not, by an older answer. Never for the actor; death and relation are always tested now, a hit forgets the answer, and sight and the choice of an enemy ask as often as before. |
+
+## The phase on several cores (`mt_hearing 1`)
+
+1. **Who hears what** (`hearing_batch.h`): boxes, distance, occlusion rays for all sounds of the frame at once.
+2. **What each listener can know without changing anything** (`hearing_judge.h`, `Feel::Sound::feel_sound_facts`): the
+   casts of the source and, for a stalker, the relation to it with everything the relation was worked out from
+   (rank, reputation, community of both, the table of communities, the number of changes of personal relations).
+   Runs of 64 events, each run one job, a pair that occurs twice in a run is worked out once: so the facts do not
+   depend on the number of threads.
+3. **Applying** on the game thread in the old order (`feel_sound_judged`, `CSoundMemoryManager::heard`): threshold,
+   memories, script callbacks. A fact is used only while what it was worked out from is still so
+   (`heard_relation`); a script that changed a rank in between gets the relation worked out anew. The relation is
+   worked out once per sound where the old path did so up to three times.
+
+What stays on the game thread and why: the threshold of a listener and its sound and hit memories are changed by every
+sound in order, and Lua runs in between (enemy callback, hit callback, sound callback).
+
+Tests: `tests/hearing` (events, order, 1 to 8 threads, thread sanitizer), `tests/hearing_mt` (the functions of
+`sound_memory_manager.cpp`, `hit_memory_manager.cpp`, `enemy_manager.cpp` as they are, old path against facts and
+applying, in a world where scripts change ranks, communities, relations, teams and lives in the middle of a frame).
+
+## The enemy question without the script (`enemy_answer_zones.h`)
+
+The enemy callback of the scripts is the largest single part of a heard shot. Whether its answer may be reused is known
+to the script only, so the script says it: after an answer about an enemy it may tell the engine "up to this distance
+I will say enemy, beyond that one no enemy, and all I do besides is write the enemy's id (or nil) to this table".
+The engine then answers by itself, with the same write, until the script says that something changed: for everybody
+or for one object. Between the two distances, and after any change, the callback is asked as before. Once per frame,
+before the first such answer, the engine calls a function of the script so that it can look for changes.
+Without a script that does this nothing is different. Script functions: `docs/script-help.md`; the script side for
+G.A.M.M.A. is the add-on's part `enemy_zones`. `enemy_answers_given()` and `enemy_answers_asked()` count both kinds.
+
+`ai_counters 1` writes every 10 s how many questions a zone answered, why the others went to the script, and the claims
+made, refused and dropped (`enemy zones:`); the add-on adds by which of its conditions it claimed nothing
+(`[gamma_perf] zones:`). "listener x.script:91" there means: a script the add-on does not stand in for listens to
+`on_enemy_eval`, so nobody has zones.

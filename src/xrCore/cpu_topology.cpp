@@ -121,6 +121,19 @@ unsigned CPU::GetProcessThreadCount()
 	return Detail::CountProcessors(processMask & systemMask);
 }
 
+// Threads a parallel phase may use, the caller among them: the processors the process may run on, not more than
+// -max-threads, not more than "most". 1 on a single processor
+static unsigned s_thread_limit = 0; // of -max-threads; 0 - none
+
+unsigned CPU::ParallelThreads(unsigned most)
+{
+	static const unsigned available = GetProcessThreadCount();
+	unsigned count = available ? available : 1;
+	if (s_thread_limit && s_thread_limit < count)
+		count = s_thread_limit;
+	return count < most ? count : (most ? most : 1);
+}
+
 // The pool behind xr_task_group and xr_parallel_for. Without -max-threads it uses every
 // logical processor the process is allowed to run on
 void CPU::LimitWorkers(const char* params)
@@ -130,20 +143,24 @@ void CPU::LimitWorkers(const char* params)
 	unsigned limit = 0;
 	if (!option || sscanf_s(option, "-max-threads %u", &limit) != 1 || limit < 1 || (available && limit >= available))
 	{
+		pool_threads = available ? available : (ID.n_threads ? ID.n_threads : 1);
 		Msg("* CPU workers: all %u allowed logical processors", available);
 		return;
 	}
 	// The main thread is not part of the pool
 	const unsigned workers = limit > 1 ? limit - 1 : 1;
+	pool_threads = limit;
 	try
 	{
 		concurrency::Scheduler::SetDefaultSchedulerPolicy(concurrency::SchedulerPolicy(2,
 			concurrency::MinConcurrency, 1u, concurrency::MaxConcurrency, workers));
+		s_thread_limit = limit;
 		Msg("* CPU workers: %u and the main thread, set by -max-threads", workers);
 	}
 	catch (const concurrency::default_scheduler_exists&)
 	{
 		Msg("! CPU workers: -max-threads ignored, the worker pool already runs");
+		pool_threads = available ? available : (ID.n_threads ? ID.n_threads : 1);
 	}
 }
 

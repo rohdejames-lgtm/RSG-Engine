@@ -3,6 +3,7 @@
 
 #include "PHScriptCall.h"
 #include "PHCommander.h"
+#include <luabind/dead_object.hpp>
 
 
 #include "../xrEngine/xr_object.h"
@@ -32,9 +33,13 @@ CPHScriptCondition::~CPHScriptCondition()
 
 bool CPHScriptCondition::is_true()
 {
-	return (*m_lua_function)();
+	::luabind::dead_objects::last_call_failed = false;
+	const bool result = (*m_lua_function)();
+	return result && !::luabind::dead_objects::last_call_failed;
 }
 
+// A condition whose script ended with an error is asked again in the next frame. It may be a loop of the game (time events,
+// emissions, simulation), which one removed object must not end
 bool CPHScriptCondition::obsolete() const
 {
 	return false;
@@ -130,7 +135,9 @@ bool CPHScriptObjectCondition::compare(const CPHScriptObjectCondition* v) const
 
 bool CPHScriptObjectCondition::is_true()
 {
-	return ::luabind::call_member<bool>(*m_lua_object, *m_method_name);
+	::luabind::dead_objects::last_call_failed = false;
+	const bool result = ::luabind::call_member<bool>(*m_lua_object, *m_method_name);
+	return result && !::luabind::dead_objects::last_call_failed;
 }
 
 bool CPHScriptObjectCondition::obsolete() const
@@ -174,7 +181,9 @@ CPHScriptObjectConditionN::~CPHScriptObjectConditionN()
 
 bool CPHScriptObjectConditionN::is_true()
 {
-	return m_callback();
+	::luabind::dead_objects::last_call_failed = false;
+	const bool result = m_callback();
+	return result && !::luabind::dead_objects::last_call_failed;
 }
 
 bool CPHScriptObjectConditionN::obsolete() const

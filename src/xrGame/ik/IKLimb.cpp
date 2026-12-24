@@ -1135,7 +1135,7 @@ u16 CIKLimb::foot_matrix_predict(Fmatrix& foot, Fmatrix& toe, float time, IKinem
 	cb3.restore();
 
 	for (u32 i = 0; i < blends_count; ++i)
-		*K->LL_PartBlend(0, i) = saved_blends[i];
+		K->LL_PartBlend(0, i)->undo_update(saved_blends[i]);
 
 	return ref_b;
 }

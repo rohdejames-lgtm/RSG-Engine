@@ -18,6 +18,8 @@ CScriptBinderObjectWrapper::CScriptBinderObjectWrapper(CScriptGameObject* object
 
 CScriptBinderObjectWrapper::~CScriptBinderObjectWrapper()
 {
+	// A timer or a listener may still hold the binder: binder.object is an error of that script then
+	::luabind::detail::forget_userdata(*this);
 }
 
 void CScriptBinderObjectWrapper::reinit()

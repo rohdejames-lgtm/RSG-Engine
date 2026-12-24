@@ -1,5 +1,6 @@
-// The SoundEvent functions of IGame_Level (real code) with mt_hearing off and on: same events, same order, same loudness
-// to the last bit, same use of the random numbers.
+// The SoundEvent functions of IGame_Level (real code) with mt_hearing off and on, on 1, 2, 3, 4, 6 and 8 threads: same
+// events, same order, same loudness to the last bit, same use of the random numbers, and the facts a listener gets with
+// its sound are the ones it would work out at that moment.
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -43,21 +44,50 @@ struct Fvector
 };
 static bool _valid(const Fvector&) { return true; }
 
+static size_t s_most_at_once;
 template <typename F> void xr_parallel_for(size_t begin, size_t end, F body)
 {
+	if (end - begin > s_most_at_once) s_most_at_once = end - begin;
 	std::atomic<size_t> next{begin};
 	auto work = [&] { for (size_t i; (i = next++) < end;) body(i); };
-	std::thread a(work), b(work);
+	std::vector<std::thread> others;
+	for (size_t i = begin + 1; i < end; ++i) others.emplace_back(work);
 	work();
-	a.join(); b.join();
+	for (auto& t : others) t.join();
 }
+static unsigned s_threads = 3;
+namespace CPU { unsigned ParallelThreads(unsigned most) { return s_threads < most ? s_threads : most; } }
 
 struct CObject { bool destroyed = false; bool getDestroy() const { return destroyed; } };
-namespace Feel { struct Sound
+namespace Feel
 {
-	int id;
-	void feel_sound_new(CObject* who, int type, int user, const Fvector& at, float power);
-}; }
+	struct sound_facts
+	{
+		const CObject* who; const void* p[3]; int v[8]; unsigned state;
+		sound_facts() : who(0), state(0) { p[0] = p[1] = p[2] = 0; for (int& i : v) i = 0; }
+	};
+	struct Sound
+	{
+		int id;
+		void feel_sound_new(CObject* who, int type, int user, const Fvector& at, float power);
+		// a listener without facts leaves them empty
+		void feel_sound_facts(const CObject* who, sound_facts& facts, const sound_facts* same_pair) const
+		{
+			if (id % 5 == 0 || !who) return;
+			if (same_pair) { CHECK(same_pair->who == who); facts = *same_pair; ++facts.state; return; }
+			facts.who = who; facts.p[0] = this; facts.v[0] = id * 7; facts.v[7] = int(size_t(who) % 1000);
+		}
+		void feel_sound_judged(CObject* who, int type, int user, const Fvector& at, float power, const sound_facts& facts)
+		{
+			if (id % 5 == 0 || !who) CHECK(!facts.who);
+			else CHECK(facts.who == who && facts.p[0] == this && facts.v[0] == id * 7 && facts.v[7] == int(size_t(who) % 1000));
+			++judged;
+			feel_sound_new(who, type, user, at, power);
+		}
+		static size_t judged;
+	};
+	size_t Sound::judged;
+}
 struct Fsphere { Fvector P; };
 struct ISpatial
 {
@@ -111,6 +141,7 @@ struct { Fvector vCameraPosition{1, 2, 3}; } Device;
 static bool g_bLoaded = true;
 
 #include "hearing_batch.h"
+#include "hearing_judge.h"
 struct IGame_Level
 {
 	struct _esound_delegate { Feel::Sound* dest; ref_sound_data_ptr source; float power; };
@@ -135,6 +166,7 @@ void Feel::Sound::feel_sound_new(CObject*, int type, int, const Fvector&, float 
 	heard h{id, type, 0}; memcpy(&h.power, &power, 4); s_heard.push_back(h);
 }
 
+static size_t s_judged;
 int main(int argc, char**)
 {
 	std::mt19937 random(21);
@@ -165,10 +197,13 @@ int main(int argc, char**)
 		for (size_t i = 0; i < emitters.size(); ++i)
 		{
 			emitters[i] = {{{float(random() % 200), 5, float(random() % 200)}, random() % 9 / 8.f, float(random() % 150 + 1)}, random() % 6 == 0};
-			sounds.push_back(std::make_shared<sound_data>(sound_data{random() % 15 ? &emitters[i] : nullptr, random() % 15 ? nullptr : &gone, int(i), 0, &file}));
+			CObject* from = random() % 15 == 0 ? &gone : (random() % 4 && !objects.empty() ? &objects[random() % objects.size()] : nullptr);
+			sounds.push_back(std::make_shared<sound_data>(sound_data{random() % 15 ? &emitters[i] : nullptr, from, int(i), 0, &file}));
 			ranges.push_back(float(random() % 700));
 			if (random() % 10 == 0) { sounds.push_back(sounds.back()); ranges.push_back(20.f); } // the same sound twice
 		}
+		static const unsigned counts[] = {1, 2, 3, 4, 6, 8};
+		s_threads = counts[frame % 6];
 		std::vector<heard> result[2];
 		size_t draws[2]; u32 next[2];
 		const auto objects_before = [&] { std::vector<CObject*> v; for (auto& s : sounds) v.push_back(s->g_object); return v; }();
@@ -188,7 +223,11 @@ int main(int argc, char**)
 				Random.seed(frame); s_draws = 0;
 			}
 			level.SoundEvent_Collected();
+			const size_t judged = Feel::Sound::judged;
+			const size_t waiting = level.snd_Events.size();
 			level.SoundEvent_Dispatch();
+			CHECK(Feel::Sound::judged - judged <= waiting && (on || Feel::Sound::judged == judged));
+			if (on) s_judged += Feel::Sound::judged - judged;
 			CHECK(level.snd_Events.empty());
 			result[on] = s_heard; draws[on] = s_draws; next[on] = Random();
 		}
@@ -198,6 +237,6 @@ int main(int argc, char**)
 		for (auto& s : the_space.all) CHECK(s.use_count() == 1);
 		events += result[0].size();
 	}
-	CHECK(events > 1000);
+	CHECK(events > 1000 && s_judged > 1000 && s_most_at_once == 8);
 	printf("sounds: %zu events equal\n", events);
 }

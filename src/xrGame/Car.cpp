@@ -678,7 +678,7 @@ void CCar::Hit(SHit* pHDS)
 		if (ai().script_engine().functor(m_on_before_hit_callback, lua_function))
 		{
 			CScriptHit tLuaHit(&HDS);
-			if (!lua_function(lua_game_object(), &tLuaHit, HDS.boneID))
+			if (!::luabind::answer_or(true, lua_function, lua_game_object(), &tLuaHit, HDS.boneID))
 			{
 				return;
 			}

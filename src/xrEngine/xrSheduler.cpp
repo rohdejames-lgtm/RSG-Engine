@@ -5,6 +5,7 @@
 
 #include "../xrCore/profiler.h"
 #include "../xrCore/_thread_types.h"
+#include "xrShedulerAhead.h"
 
 float psShedulerCurrent = 10.f;
 float psShedulerTarget = 10.f;
@@ -23,6 +24,9 @@ int SchedulerMaxHeavy = 3;
 // ai_priority: under real overload NPCs think in order of importance. See xrShedulerPriority.h
 BOOL SchedulerPriority = TRUE;
 float SchedulerPriorityTargetMs = 0.f; // frame time above which it acts, 0 - automatic
+// ai_priority_think_share: the least share of the target frame time NPC thinking gets under overload. 1 - always the
+// whole target, as before. See sheduler_priority::think_ceiling_ms
+float SchedulerPriorityThinkShare = 1.f;
 
 //-------------------------------------------------------------------------------------
 void CSheduler::Initialize()
@@ -341,8 +345,23 @@ void CSheduler::Pop()
 }
 
 int SchedulerBatchSize = 256;
-// ai_sense_batch: sensing (NPC vision) of all items due this frame on the worker pool, before their updates
+// ai_think_ahead (first name: ai_sense_batch): the parallel phase of all items due this frame on the worker pool,
+// before their updates. See xrShedulerAhead.h
 BOOL SchedulerSenseBatch = FALSE;
+// Lanes of that phase, 0 - by the processor: 2 to 8. Only tests set it
+int SchedulerAheadLanes = 0;
+
+template <class Body>
+static void think_ahead(size_t count, Body&& body)
+{
+	const unsigned lanes = SchedulerAheadLanes > 0
+		? sheduler_ahead::lanes(unsigned(SchedulerAheadLanes), count)
+		: sheduler_ahead::lanes(CPU::pool_threads, count);
+	sheduler_ahead::run(count, lanes, [](unsigned lane_count, const auto& lane)
+	{
+		xr_parallel_for(unsigned(0), lane_count, lane);
+	}, body);
+}
 BOOL SchedulerLog = FALSE;
 extern ENGINE_API IGame_Level* g_pGameLevel;
 
@@ -356,10 +375,37 @@ static float priority_target()
 	return SchedulerPriorityTargetMs > 0.f ? SchedulerPriorityTargetMs : sheduler_priority::automatic_target_ms;
 }
 
+bool CSheduler::FlushActive() const
+{
+	return g_pGameLevel && g_pGameLevel->schedulerFlush;
+}
+
+// level.scheduler_flush(true) switches off the batch limit and ai_priority while a level starts. The script that takes it
+// back does so by a time event, 8 s after the loading screen. If that event never comes (an error in another one can stop
+// the whole queue), every frame of the level updated everybody who was due. So it ends by itself
+static const u32 flush_longest_ms = 20000;
+
+void CSheduler::FlushLimit()
+{
+	if (!FlushActive() || Device.dwPrecacheFrame)
+	{
+		m_flush_since = 0;
+		return;
+	}
+	if (!m_flush_since)
+		m_flush_since = _max(Device.dwTimeGlobal, u32(1));
+	else if (Device.dwTimeGlobal - m_flush_since > flush_longest_ms)
+	{
+		g_pGameLevel->schedulerFlush = false;
+		m_flush_since = 0;
+		Msg("! scheduler_flush was still on after %u s and is switched off: no script has taken it back", flush_longest_ms / 1000);
+	}
+}
+
 bool CSheduler::PriorityActive() const
 {
 	return SchedulerPriority && priority.level > 0.f && Device.dwPrecacheFrame == 0
-		&& !(g_pGameLevel && g_pGameLevel->schedulerFlush);
+		&& !FlushActive();
 }
 
 // Before the pass: what the last frame cost
@@ -376,7 +422,10 @@ void CSheduler::PriorityFrame()
 	m_priority_frame_start = now;
 	m_priority_frame_time = Device.dwTimeGlobal;
 	m_priority_think_us = 0;
+	const float need = m_priority_need;
 	m_priority_behind = false;
+	m_priority_need = 0.f;
+	++priority_period.passes;
 	m_priority_held = true; // unless the game thread says otherwise at its end
 
 	if (!SchedulerPriority || Device.dwPrecacheFrame)
@@ -389,17 +438,20 @@ void CSheduler::PriorityFrame()
 		return;
 
 	m_priority_frame_length += (float(_min(length_game, u32(100))) - m_priority_frame_length) * 0.1f;
-	priority.frame(length_ms, think_ms, held, behind, priority_target());
+	priority.frame(length_ms, think_ms, held, behind, priority_target(), need);
 }
 
 void CSheduler::PriorityCount(const Item& T, u32 waited, u32 cost_us)
 {
 	const u8 tier = T.Object->shedule_tier;
 	m_priority_think_us += cost_us;
-	++priority_counters.updates[tier];
-	if (T.delayed)
-		++priority_counters.delayed[tier];
-	priority_counters.longest_wait[tier] = _max(priority_counters.longest_wait[tier], waited);
+	for (auto* c : {&priority_counters, &priority_period})
+	{
+		++c->updates[tier];
+		if (T.delayed)
+			++c->delayed[tier];
+		c->longest_wait[tier] = _max(c->longest_wait[tier], waited);
+	}
 }
 
 // The pass under overload, instead of ProcessStep. Everything that is not an NPC runs when it is due. NPCs run by
@@ -428,6 +480,11 @@ void CSheduler::PriorityStep()
 		return;
 
 	Run.assign(Batch.size(), 1);
+	const bool share_rule = SchedulerPriorityThinkShare < 1.f;
+	const u32 frame_time = u32(iCeil(m_priority_frame_length));
+	++priority_period.acted;
+	// With hard_wait_ms the background cannot give way any further after the first round, so the important must not either
+	const float squeeze = share_rule ? _min(priority.squeeze, sheduler_priority::squeeze_first_round) : priority.squeeze;
 	for (size_t it = 0; it < Batch.size(); ++it)
 	{
 		const Item& T = Batch[it];
@@ -436,20 +493,28 @@ void CSheduler::PriorityStep()
 			continue;
 		const u32 interval = T.dwTimeForExecute - T.dwTimeOfLastExecute;
 		// A newcomer has not waited for anything yet
-		const u32 wait = interval ? sheduler_priority::wait_limit(tier, interval, priority.level) : 0;
-		Requests.push_back({it, T.dwTimeOfLastExecute + wait, T.cost.predicted_us(), tier, false});
+		u32 wait = interval ? sheduler_priority::squeezed_limit(tier, T.Object->shedule_kept, interval, priority.level, squeeze) : 0;
+		if (share_rule) // everybody runs after hard_wait_ms anyway: due a little earlier, so that they do not all come at once
+			wait = _min(wait, sheduler_priority::hard_wait_ms - 50);
+		Requests.push_back({it, T.dwTimeOfLastExecute + wait, T.cost.predicted_us(), tier, false,
+			share_rule && interval ? T.dwTimeOfLastExecute + sheduler_priority::hard_wait_ms : u32(-1)});
 	}
 	if (!Requests.empty())
 		m_priority_behind = sheduler_priority::plan(&Requests.front(), &Requests.front() + Requests.size(), dwTime,
-			u32(iCeil(m_priority_frame_length)), u32(priority_target() * 1000.f));
+			frame_time, u32(sheduler_priority::think_ceiling_ms(priority_target(),
+				priority.rest_ms, SchedulerPriorityThinkShare) * 1000.f), &m_priority_need);
 	for (const auto& R : Requests)
+	{
 		Run[R.index] = R.run;
+		if (R.run && R.deadline <= dwTime + frame_time)
+			++priority_period.forced[R.level];
+	}
 
 	// ai_sense_batch, only for those who will use it. See ProcessStep for the rules
 	if (SchedulerSenseBatch && !m_bTerminating)
 	{
 		PROF_EVENT("Sheduler sense batch", PROF_CAT(AI));
-		xr_parallel_for(size_t(0), size_t(Batch.size()), [](size_t item)
+		think_ahead(Batch.size(), [](size_t item)
 		{
 			if (Run[item])
 				Batch[item].Object->shedule_Sense();
@@ -521,7 +586,7 @@ void CSheduler::ProcessStep()
 	u32 ItemsCount = Items.size();
 	float target = psShedulerTarget;
 
-    u32 batchSize = g_pGameLevel && g_pGameLevel->schedulerFlush ? 65536 : SchedulerBatchSize;
+    u32 batchSize = FlushActive() ? 65536 : SchedulerBatchSize;
 
 	{
 		xrSRWLockGuard g(ItemsLock);
@@ -554,16 +619,11 @@ void CSheduler::ProcessStep()
 	if (SchedulerSenseBatch && !m_bTerminating)
 	{
 		PROF_EVENT("Sheduler sense batch", PROF_CAT(AI));
-		if (ItemsBatch.size() > 1)
+		think_ahead(ItemsBatch.size(), [](size_t item)
 		{
-			xr_parallel_for(size_t(0), size_t(ItemsBatch.size()), [](size_t item)
-			{
-				if (ISheduled* object = ItemsBatch[item].Object)
-					object->shedule_Sense();
-			});
-		}
-		else if (ItemsBatch[0].Object)
-			ItemsBatch[0].Object->shedule_Sense();
+			if (ISheduled* object = ItemsBatch[item].Object)
+				object->shedule_Sense();
+		});
 	}
 
 	static xr_vector<Item> ItemsProcessed;
@@ -774,6 +834,7 @@ void CSheduler::UpdateDeferred()
 	PROF_EVENT(PROF_CAT(GameLogic));
 
 	cycles_start = CPU::QPC();
+	FlushLimit();
 	PriorityFrame();
 	if (SchedulerBudgetMode)
 		psShedulerCurrent = psShedulerTarget = SchedulerBudgetMs;

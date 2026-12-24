@@ -232,6 +232,10 @@ public:
 	virtual void Hit(SHit* pHDS);
 	virtual void PHHit(SHit& H);
 	virtual bool feel_vision_isRelevant(CObject* who);
+	// mt_hearing, see Feel::Sound
+	virtual void feel_sound_facts(const CObject* who, Feel::sound_facts& facts, const Feel::sound_facts* same_pair) const;
+	virtual void feel_sound_judged(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& Position,
+	                               float power, const Feel::sound_facts& facts);
 	virtual bool sense_query_safe();
 	virtual float Radius() const;
 
@@ -316,6 +320,21 @@ public:
 	u32 m_anomaly_detect_start_time;
 	u32 m_anomaly_detect_suppress_until;
 
+public:
+	// mt_npc_act, see npc_act_core.h. UpdateCL stops after moving then, the rest follows in act_look and act_commit
+	virtual bool UpdateCL_in_phases() const;
+	bool act_enlist(); // false: is in this frame's list already
+	void act_ahead(); // worker
+	bool act_look_begin(); // true: act_look may run on a worker
+	void act_look(); // worker
+	void act_commit(bool looked);
+
+private:
+	void update_look();
+	void update_after_look();
+	u32 m_act_frame; // the last frame it was in the list
+	bool m_act_moved; // it has moved in this frame and has to look around yet
+
 private:
 	bool unseen_update_can_wait();
 
@@ -338,6 +357,10 @@ public:
 	bool can_kill_enemy();
 	// mt_fire_rays 1: traces the fire rays of the NPCs that asked last frame, as one batch
 	static void trace_fire_rays();
+	// The same in pieces, for mt_npc_act: number of jobs; one job, on any thread; the answers
+	static size_t fire_rays_begin();
+	static void fire_rays_trace(size_t index);
+	static void fire_rays_end();
 	float pick_distance();
 	IC float start_pick_distance() const;
 	bool fire_make_sense();

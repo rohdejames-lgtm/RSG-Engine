@@ -277,7 +277,7 @@ u32 CTrade::GetItemPrice(PIItem pItem, bool b_buying, bool b_free)
 	else
 		R_ASSERT(ai().script_engine().functor("trade_manager.get_sell_discount", func));
 
-	result = iFloor(result * func(smart_cast<const CGameObject*>(pThis.inv_owner)->ID()));
+	result = iFloor(result * ::luabind::answer_or(1.f, func, smart_cast<const CGameObject*>(pThis.inv_owner)->ID()));
 	//if(result>500)
 	//	result		= iFloor(result/10+0.5f)*10;
 

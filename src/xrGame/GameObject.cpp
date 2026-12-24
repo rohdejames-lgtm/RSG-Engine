@@ -177,6 +177,7 @@ CGameObject::~CGameObject()
 	VERIFY(!m_ini_file);
 	VERIFY(!m_lua_game_object);
 	VERIFY(!m_spawned);
+	CScriptGameObject::game_object_gone(m_lua_game_object); // net_Spawn failed after scripts saw the object
 	xr_delete(m_ai_location);
 	xr_delete(m_callbacks);
 	xr_delete(m_ai_obstacle);
@@ -269,7 +270,7 @@ void CGameObject::net_Destroy()
 
 	CScriptBinder::net_Destroy();
 
-	xr_delete(m_lua_game_object);
+	CScriptGameObject::game_object_gone(m_lua_game_object);
 	m_spawned = false;
 }
 

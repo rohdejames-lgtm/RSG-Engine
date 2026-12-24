@@ -75,6 +75,10 @@ bool CAgentLocationManager::suitable(CAI_Stalker* object, const CCoverPoint* loc
 {
 	CAgentMemberManager::const_iterator I = this->object().member().members().begin();
 	CAgentMemberManager::const_iterator E = this->object().member().members().end();
+	// registered_in_combat(member) looks the member up in this very list to get its bit: once for every member
+	// without a cover, for every cover point of a search. The bit is the place in the list, which is known here
+	const MemorySpace::squad_mask_type combat_mask = this->object().member().combat_mask();
+	const CAgentMemberManager::const_iterator B = I;
 	for (; I != E; ++I)
 	{
 		if ((*I)->object().ID() == object->ID())
@@ -82,7 +86,7 @@ bool CAgentLocationManager::suitable(CAI_Stalker* object, const CCoverPoint* loc
 
 		if (!(*I)->cover())
 		{
-			if (this->object().member().registered_in_combat(&(*I)->object()))
+			if (combat_mask & (MemorySpace::squad_mask_type(1) << (I - B))) // as CAgentMemberManager::mask
 				continue;
 
 			if ((*I)->object().Position().distance_to_sqr(location->position()) <= _sqr(5.f))

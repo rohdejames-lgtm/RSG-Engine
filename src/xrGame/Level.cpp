@@ -65,6 +65,7 @@
 #include "ai_counters.h"
 #include "lua_gc_pace.h"
 #include "moving_objects.h"
+#include "npc_act.h"
 #include "npc_snapshot.h"
 #include "ai_priority.h"
 #include "ai_compare.h"
@@ -1107,6 +1108,11 @@ BOOL mt_TaskManager = FALSE;
 extern std::atomic<u32> g_prof_stalker_updates;
 extern std::atomic<u32> g_prof_binder_updates;
 #endif
+void CLevel::OnObjectsUpdate(const xr_vector<CObject*>& objects)
+{
+	npc_act::update(objects);
+}
+
 void CLevel::OnAfterFrameMove()
 {
 	ai_priority::on_frame_moved();
@@ -1191,9 +1197,13 @@ void CLevel::OnFrame()
 	}
 
 	// Fire rays of the NPCs that asked for them last frame (mt_fire_rays), before UpdateCL uses them
-	CAI_Stalker::trace_fire_rays();
-	// Obstacles around the NPCs that looked for them last frame (mt_npc_gather), likewise
-	moving_objects::gather_static();
+	// Obstacles around the NPCs that looked for them last frame (mt_npc_gather), likewise.
+	// With mt_npc_act both are part of its first phase
+	if (!npc_act::enabled)
+	{
+		CAI_Stalker::trace_fire_rays();
+		moving_objects::gather_static();
+	}
 	ai_counters::on_frame();
 	ai_compare::on_frame();
 

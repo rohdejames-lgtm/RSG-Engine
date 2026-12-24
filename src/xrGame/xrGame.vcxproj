@@ -955,6 +955,10 @@
     <ClInclude Include="script_workers_core.h" />
     <ClInclude Include="script_answers.h" />
     <ClInclude Include="script_workers.h" />
+    <ClInclude Include="script_workers_lanes.h" />
+    <ClInclude Include="script_own_ref.h" />
+    <ClInclude Include="script_workers_lanes_api.h" />
+    <ClInclude Include="script_workers_lanes_core.h" />
     <ClInclude Include="prof_lua.h" />
     <ClInclude Include="ai_compare_core.h" />
     <ClInclude Include="ai_compare.h" />
@@ -963,10 +967,13 @@
     <ClInclude Include="relation_cache.h" />
     <ClInclude Include="first_callbacks.h" />
     <ClInclude Include="heard_answer.h" />
+    <ClInclude Include="enemy_answer_zones.h" />
     <ClInclude Include="find_remembered.h" />
     <ClInclude Include="friend_fire_line.h" />
     <ClInclude Include="script_sound_filter.h" />
     <ClInclude Include="npc_evaluator_rules.h" />
+    <ClInclude Include="npc_act.h" />
+    <ClInclude Include="npc_act_core.h" />
     <ClInclude Include="npc_clear_sphere.h" />
     <ClInclude Include="npc_frame_parts.h" />
     <ClInclude Include="ai_counters_core.h" />
@@ -1643,6 +1650,7 @@
     <ClInclude Include="script_animation_action.h" />
     <ClInclude Include="script_animation_action_inline.h" />
     <ClInclude Include="script_binder.h" />
+    <ClInclude Include="dead_script_objects.h" />
     <ClInclude Include="script_binder_inline.h" />
     <ClInclude Include="script_binder_object.h" />
     <ClInclude Include="script_binder_object_wrapper.h" />
@@ -2660,6 +2668,10 @@
       <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
       <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
     </ClCompile>
+    <ClCompile Include="script_workers_lanes.cpp">
+      <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
     <ClCompile Include="ai_compare.cpp" />
     <ClCompile Include="npc_frame_build.cpp" />
     <ClCompile Include="ai_priority.cpp" />
@@ -3329,6 +3341,7 @@
     <ClCompile Include="moving_objects_dynamic.cpp" />
     <ClCompile Include="moving_objects_dynamic_collision.cpp" />
     <ClCompile Include="moving_objects_static.cpp" />
+    <ClCompile Include="npc_act.cpp" />
     <ClCompile Include="mpactor_dump_impl.cpp" />
     <ClCompile Include="MPPlayersBag.cpp" />
     <ClCompile Include="mp_config_sections.cpp" />

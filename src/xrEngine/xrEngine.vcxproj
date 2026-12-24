@@ -956,6 +956,7 @@
     <ClInclude Include="ICollidable.h" />
     <ClInclude Include="IGame_Level.h" />
     <ClInclude Include="hearing_batch.h" />
+    <ClInclude Include="hearing_judge.h" />
     <ClInclude Include="IGame_ObjectPool.h" />
     <ClInclude Include="IGame_Persistent.h" />
     <ClInclude Include="IInputReceiver.h" />
@@ -1009,6 +1010,7 @@
     <ClInclude Include="xrSheduler.h" />
     <ClInclude Include="xrShedulerPolicy.h" />
     <ClInclude Include="xrShedulerPriority.h" />
+    <ClInclude Include="xrShedulerAhead.h" />
     <ClInclude Include="xrTheora_Stream.h" />
     <ClInclude Include="xrTheora_Surface.h" />
     <ClInclude Include="xrTheora_Surface_mmx.h" />

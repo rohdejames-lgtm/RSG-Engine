@@ -49,6 +49,7 @@ public:
 	void* CallbackParam;
 
 	u32 dwFrame;
+	u32 starts; // counts the animations this slot was used for
 
 	u32 mem_usage() { return sizeof(*this); }
 	IC bool update_time(float dt);
@@ -60,6 +61,26 @@ public:
 	IC void set_accrue_state() { blend = eAccrue; }
 	IC void set_falloff_state() { blend = eFalloff; }
 	IC void set(const CBlend& r) { *this = r; }
+	IC void end_reached()
+	{
+		stop_at_end_callback = FALSE;
+
+		if (fall_at_end)
+		{
+			blend = eFalloff;
+			blendFalloff = 2.f;
+			//blendAccrue = timeCurrent;
+		}
+	}
+	// Puts back what update() changes and nothing else: speed and power may be set from another thread meanwhile
+	IC void undo_update(const CBlend& r)
+	{
+		blendAmount = r.blendAmount;
+		timeCurrent = r.timeCurrent;
+		blend = r.blend;
+		blendFalloff = r.blendFalloff;
+		stop_at_end_callback = r.stop_at_end_callback;
+	}
 #ifdef	DEBUG
 CBlend(  ):
 
@@ -80,7 +101,8 @@ CBlend(  ):
 	fall_at_end(0)			,
 	Callback(0)				,
 	CallbackParam(0)		,
-	dwFrame(0)
+	dwFrame(0),
+	starts(0)
 {
 
 }
@@ -111,6 +133,7 @@ const CBlend& operator=( const CBlend& r )
 	Callback			=	r.Callback				;
 	CallbackParam		=	r.CallbackParam			;
 	dwFrame				=	r.dwFrame				;
+	starts				=	r.starts				;
 	return *this; 
 }
 
@@ -143,14 +166,7 @@ IC void CBlend::update_play(float dt, PlayCallback _Callback)
 	if (_Callback && stop_at_end_callback)
 		_Callback(this); // callback only once
 
-	stop_at_end_callback = FALSE;
-
-	if (fall_at_end)
-	{
-		blend = eFalloff;
-		blendFalloff = 2.f;
-		//blendAccrue = timeCurrent;
-	}
+	end_reached();
 	return;
 }
 

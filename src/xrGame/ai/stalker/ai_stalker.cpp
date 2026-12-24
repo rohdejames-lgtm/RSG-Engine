@@ -48,6 +48,8 @@
 #include "ai_stalker_space.h"
 #include "../../mt_config.h"
 #include "../../ai_counters.h"
+#include "../../npc_act.h"
+#include "../../material_manager.h"
 #include "../../effectorshot.h"
 #include "../../visual_memory_manager.h"
 #include "../../danger_manager.h"
@@ -184,6 +186,8 @@ void CAI_Stalker::reinit()
 
 	m_can_kill_enemy = false;
 	m_can_kill_member = false;
+	m_act_frame = u32(-1);
+	m_act_moved = false;
 	m_pick_distance = 0.f;
 	m_pick_frame_id = 0;
 	m_pick_request_frame = 0;
@@ -1103,39 +1107,107 @@ void CAI_Stalker::UpdateCL()
 				m_pPhysics_support->in_UpdateCL();
 			}
 
-			if (g_Alive())
+			if (npc_act::moving() && (m_act_frame == Device.dwFrame))
+				m_act_moved = true; // act_look and act_commit follow
+			else if (g_Alive())
 			{
-				{
-					VERIFY(!m_pPhysicsShell);
-					ai_counters::scope sight_counter(ai_counters::npc_sight);
-					try
-					{
-						sight().update();
-					}
-					catch (...)
-					{
-						sight().setup(CSightAction(SightManager::eSightTypeCurrentDirection));
-						sight().update();
-					}
-
-					Exec_Look(client_update_fdelta());
-				}
-
-				{
-					ai_counters::scope steps_counter(ai_counters::npc_steps);
-					CStepManager::update(false);
-				}
-
-				{
-					if (weapon_shot_effector().IsActive())
-						weapon_shot_effector().Update();
-				}
+				update_look();
+				Exec_Look(client_update_fdelta());
+				update_after_look();
 			}
 #ifdef DEBUG
 	debug_text	();
 #endif
 		}
 	}
+}
+
+void CAI_Stalker::update_look()
+{
+	VERIFY(!m_pPhysicsShell);
+	ai_counters::scope sight_counter(ai_counters::npc_sight);
+	try
+	{
+		sight().update();
+	}
+	catch (...)
+	{
+		sight().setup(CSightAction(SightManager::eSightTypeCurrentDirection));
+		sight().update();
+	}
+}
+
+void CAI_Stalker::update_after_look()
+{
+	{
+		ai_counters::scope steps_counter(ai_counters::npc_steps);
+		CStepManager::update(false);
+	}
+
+	if (weapon_shot_effector().IsActive())
+		weapon_shot_effector().Update();
+}
+
+bool CAI_Stalker::UpdateCL_in_phases() const
+{
+	// Whoever is inside something is updated with it
+	return npc_act::enabled && g_Alive() && !H_Parent() && !getDestroy();
+}
+
+bool CAI_Stalker::act_enlist()
+{
+	if (m_act_frame == Device.dwFrame)
+		return false;
+
+	m_act_frame = Device.dwFrame;
+	m_act_moved = false;
+	return true;
+}
+
+// Reads the world as the last frame left it
+void CAI_Stalker::act_ahead()
+{
+	// As CCustomMonster::UpdateCL will work it out
+	const u32 delta = std::min(Device.dwTimeGlobal - last_client_update_time(), u32(100));
+	movement().find_nearest_objects_ahead(character_physics_support()->movement(), float(delta) / 1000.f);
+}
+
+bool CAI_Stalker::act_look_begin()
+{
+	return m_act_moved && g_Alive() && !getDestroy() && sight().begin_on_worker();
+}
+
+// All NPCs have moved and nobody moves now. Writes this NPC only, and of that not the matrix others read
+void CAI_Stalker::act_look()
+{
+	update_look();
+	{
+		ai_counters::scope sight_counter(ai_counters::npc_sight);
+		sight().turn(client_update_fdelta());
+	}
+
+	// The ground under a foot that comes down in this frame: act_commit finds it in the material manager
+	if (step_due())
+		material().get_current_pair();
+}
+
+void CAI_Stalker::act_commit(bool looked)
+{
+	if (!m_act_moved)
+		return;
+
+	m_act_moved = false;
+	if (!g_Alive())
+		return;
+
+	if (looked)
+		sight().turn_matrix();
+	else
+	{
+		update_look();
+		Exec_Look(client_update_fdelta());
+	}
+	update_after_look();
 }
 
 void CAI_Stalker::PHHit(SHit& H)

@@ -1350,7 +1350,7 @@ u32 CInventory::BeltWidth() const
 	::luabind::functor<int> funct;
 		if (ai().script_engine().functor("actor_menu_inventory.CInventory_BeltWidth", funct))
 		{
-			artefact_count = funct(artefact_count);
+			artefact_count = ::luabind::answer_or(artefact_count, funct, artefact_count);
 		}
 	return artefact_count; //m_iMaxBelt;
 }

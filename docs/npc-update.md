@@ -116,3 +116,36 @@ what the script sees later in the frame. The add-on is `examples/friend_in_fire_
 `evaluator_script` holds the friend-in-fire question.
 
 Tests: `tests/npc_update/run.sh`, `tests/friend_fire/run.sh`.
+
+## The scheduled update (thinking): what was changed on branch xray-mt/think
+
+Profile `gamma-200f` (200 NPCs, full GAMMA): 28.6 ms a frame in `CSheduler::UpdateDeferred`, 0.86 ms an update. About 20 ms
+of it is inside script calls (evaluators 6.3, visibility 3.9, heard sounds 4.1, binder 3.9, enemy question 2.0). 1.9 ms is
+engine work that depends on nothing the update's scripts do (vision). The rest (cover search 1.4, combat planner 0.8,
+memory about 1.5) is engine work that reads what the scripts of the same update have just changed.
+
+- Always on, same answers: the class of an object in view is asked from the object (`cast_entity_alive()` and the
+  like) instead of a search through its class tree; `CAgentLocationManager::suitable` takes a member's combat bit from
+  its place in the list instead of looking the member up for every cover point.
+- `ai_think_ahead` (the same variable as `ai_sense_batch`, default 0): the parallel phase. What the updates of a frame
+  only read runs for all NPCs due in that frame on 2 to 8 threads (by the processor and `-max-threads`), joined before
+  the first update; `src/xrEngine/xrShedulerAhead.h`. Today that is vision: the frustum query and the rays. A query
+  made ahead is used only if the update would look through the same matrix, bit by bit. Cover search, planners and
+  memory are not in it: their inputs are written by the scripts of the same update, so work done ahead would be thrown
+  away or give another answer.
+- `ai_priority_think_share` (default 1 = as before): under overload NPC thinking gets what the rest of the frame leaves
+  of `ai_priority_target_ms`, at least this share of it, and an NPC that has waited 0.9 s runs in any case. With 1 the
+  thinking alone may fill a whole target frame.
+- `ai_priority` when even the longest waits do not fit under the ceiling: the waits go on growing step by step, background
+  first (`squeeze_steps` in `xrShedulerPriority.h`): idle, low, normal out of sight to 0.9 s, then normal on screen (and
+  companions, and who fights the player without a place in a top tier) to 0.65 s, then high to 0.35 s; only then beyond a
+  second. Nothing changes as long as the work fits.
+- `level.scheduler_flush(true)` ends by itself after 20 s of game time (log: `scheduler_flush was still on`). It switches
+  `ai_priority` and the batch limit off; the script takes it back by a time event, and in the profile `q-1-zones` it was
+  still on in the fight: 11.1 fps, 79 updates a frame, none put off, all through `CSheduler::ProcessStep`.
+- `ai_counters 1` also writes a line `* ai_priority, ... frames` every 10 s: updates a frame, put off, overdue, longest wait
+  of each class, and whether the flush is on.
+- `planner:replace_evaluator` (docs/script-help.md), used by the script add-on for the state manager's evaluators.
+
+Tests: `tests/scheduler/run.sh` (1, 2, 3, 4, 6, 8 lanes with the thread sanitizer; the share rule with the real
+scheduler), `tests/ai_think_share/run.sh` (plan with share 1 against the plan before, random sets).

@@ -20,6 +20,7 @@ struct Fvector { float x = 0, y = 0, z = 0; float distance_to(const Fvector& o) 
 namespace ALife { using _STORY_ID = u32; }
 #include "../xrEngine/xrShedulerPriority.h"
 #include "ai_priority.h"
+namespace ai_counters { inline int enabled = 0; }
 
 class CObject { public: virtual ~CObject() {} };
 struct CEntityAlive : CObject {};
@@ -45,7 +46,7 @@ struct CMemoryManager
 class CCustomMonster : public CEntityAlive
 {
 public:
-	u8 shedule_tier = 0; ai_priority::state m_priority; mutable CMemoryManager mem; Fvector pos; bool alive = true; u16 id = 0; u32 story = u32(-1);
+	u8 shedule_tier = 0; bool shedule_kept = false; ai_priority::state m_priority; mutable CMemoryManager mem; Fvector pos; bool alive = true; u16 id = 0; u32 story = u32(-1);
 	bool g_Alive() const { return alive; } bool getDestroy() const { return false; }
 	CMemoryManager& memory() const { return mem; }
 	const Fvector& Position() const { return pos; } void Center(Fvector& c) const { c = pos; } float Radius() const { return 1.f; }
@@ -57,7 +58,7 @@ struct CBaseMonster : CCustomMonster { struct { const CEntityAlive* enemy = null
 
 struct CAgentManager { bool known = true; CAgentManager& member() { return *this; } void* get_member(u16) { return known ? this : nullptr; } };
 struct Hierarchy { CAgentManager manager; Hierarchy& team(int) { return *this; } Hierarchy& squad(int) { return *this; } Hierarchy& group(int) { return *this; } CAgentManager* get_agent_manager() { return &manager; } };
-struct IGame_Level { bool bReady = true; Hierarchy h; Hierarchy& seniority_holder() { return h; } };
+struct IGame_Level { bool bReady = true, schedulerFlush = false; Hierarchy h; Hierarchy& seniority_holder() { return h; } };
 inline IGame_Level level_object; inline IGame_Level* g_pGameLevel = &level_object;
 inline IGame_Level& Level() { return level_object; }
 
@@ -65,7 +66,7 @@ struct CRenderDevice { u32 dwTimeGlobal = 10000, dwTimeContinual = 0, dwTimeDelt
 inline CRenderDevice Device;
 struct IRender { struct { bool testSphere_dirty(const Fvector& p, float) { return p.z > 0.f; } } ViewBase; };
 inline IRender render_object; inline IRender* Render = &render_object;
-struct CSheduler { sheduler_priority::overload priority; sheduler_priority::counters priority_counters; };
+struct CSheduler { sheduler_priority::overload priority; sheduler_priority::counters priority_counters, priority_period; };
 struct CEngine { CSheduler Sheduler; };
 inline CEngine Engine;
 inline std::string last_log;

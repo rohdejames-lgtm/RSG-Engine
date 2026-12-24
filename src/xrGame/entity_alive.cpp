@@ -1,4 +1,5 @@
 #include "pch_script.h"
+#include "enemy_answer_zones.h"
 #include "entity_alive.h"
 #include "inventoryowner.h"
 #include "inventory.h"
@@ -55,6 +56,7 @@ STR_VECTOR* CEntityAlive::m_pFireParticlesVector = NULL;
 CEntityAlive::CEntityAlive() :
 	m_hit_bone_surface_areas_actual(false)
 {
+	m_enemy_answers = enemy_zones::next_serial();
 	m_bMobility = false;
 	m_fAccuracy = 0.0f;
 	m_fIntelligence = 0.0f;

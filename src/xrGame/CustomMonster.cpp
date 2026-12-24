@@ -683,6 +683,14 @@ void CCustomMonster::eye_pp_s1()
 
 void CCustomMonster::eye_pp_query()
 {
+	Fmatrix mFull;
+	eye_pp_matrix(mFull);
+	feel_vision_query(mFull);
+}
+
+// What the query of this turn looks through
+void CCustomMonster::eye_pp_matrix(Fmatrix& mFull)
+{
 	float new_range = eye_range, new_fov = eye_fov;
 	if (g_Alive())
 	{
@@ -693,12 +701,11 @@ void CCustomMonster::eye_pp_query()
 		                 eye_fov);
 #endif
 	}
-	Fmatrix mProject, mFull, mView;
+	Fmatrix mProject, mView;
 	mView.build_camera_dir(eye_matrix.c, eye_matrix.k, eye_matrix.j);
 	VERIFY(_valid(eye_matrix));
 	mProject.build_projection(deg2rad(new_fov), 1, 0.1f, new_range);
 	mFull.mul(mProject, mView);
-	feel_vision_query(mFull);
 }
 
 // ai_sense_batch: this turn's vision work, on a pool worker, before the updates of the scheduler's batch (see
@@ -723,7 +730,8 @@ void CCustomMonster::shedule_Sense()
 	{
 		if (!sense_query_safe())
 			return;
-		eye_pp_query();
+		eye_pp_matrix(m_sense_full);
+		feel_vision_query(m_sense_full);
 	}
 	m_sense.mark(eye_pp_stage, Device.dwFrame);
 }
@@ -756,7 +764,20 @@ void CCustomMonster::Exec_Visibility()
 
 	Device.Statistic->AI_Vis.Begin();
 	// ai_sense_batch: the turn may be done already (shedule_Sense)
-	if (!m_sense.take(eye_pp_stage, Device.dwFrame))
+	bool done = m_sense.take(eye_pp_stage, Device.dwFrame);
+	if (done && !ai_sense_stamp::rays(eye_pp_stage))
+	{
+		// The query made ahead counts only if this update would look through the very same matrix: a script of this
+		// update, or an update before it, may have changed where and how far this NPC looks
+		done = sense_query_safe(); // else the matrix asks a script, which the query below shall do once
+		if (done)
+		{
+			Fmatrix now;
+			eye_pp_matrix(now);
+			done = !memcmp(&now, &m_sense_full, sizeof(now));
+		}
+	}
+	if (!done)
 	{
 		switch (eye_pp_stage % 2)
 		{

@@ -43,6 +43,8 @@ public:
 	void on_animation_start(MotionID motion_id, CBlend* blend);
 	// call on updateCL
 	void update(bool b_hud_view);
+	// true: update() will ask for the ground under a foot now
+	bool step_due() const;
 
 	// process event
 	virtual void event_on_step()
@@ -56,5 +58,5 @@ private:
 	void reload_foot_bones();
 	void load_foot_bones(const CInifile::Sect& data);
 
-	float get_blend_time();
+	float get_blend_time() const;
 };

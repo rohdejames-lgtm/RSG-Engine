@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "ai_counters.h"
 #include "lua_counters.h"
+#include "enemy_answer_zones.h"
 #include "../xrEngine/device.h"
 
 namespace ai_counters
@@ -27,6 +28,7 @@ namespace ai_counters
 			totals unused;
 			counters.take(unused);
 			lua_counters::start();
+			enemy_zones::report(0);
 			period_start_ms = Device.dwTimeGlobal ? Device.dwTimeGlobal : 1;
 			period_frames = 0;
 			return;
@@ -45,6 +47,7 @@ namespace ai_counters
 			format(line, sizeof(line), k, t, CPU::qpc_freq, period_frames);
 			Msg("*   %s", line);
 		}
+		enemy_zones::report(period_frames);
 		lua_counters::report(period_frames);
 		period_start_ms = Device.dwTimeGlobal ? Device.dwTimeGlobal : 1;
 		period_frames = 0;

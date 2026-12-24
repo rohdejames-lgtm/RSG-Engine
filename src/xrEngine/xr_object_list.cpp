@@ -254,6 +254,7 @@ void CObjectList::Update(bool bForce)
 
 			{
 				PROF_EVENT("CObjectList::Update/SingleUpdate", PROF_CAT(GameLogic));
+				g_pGameLevel->OnObjectsUpdate(workload);
 				for (const auto obj : workload)
 				{
 					SingleUpdate(obj);

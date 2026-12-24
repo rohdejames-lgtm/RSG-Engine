@@ -3438,6 +3438,9 @@
     <ClInclude Include="script_binder.h">
       <Filter>AI\AMonsters\common\script\script_binder</Filter>
     </ClInclude>
+    <ClInclude Include="dead_script_objects.h">
+      <Filter>AI\AMonsters\common\script\script_binder</Filter>
+    </ClInclude>
     <ClInclude Include="script_binder_inline.h">
       <Filter>AI\AMonsters\common\script\script_binder</Filter>
     </ClInclude>
@@ -5277,6 +5280,18 @@
     <ClInclude Include="script_workers.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="script_own_ref.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="script_workers_lanes.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="script_workers_lanes_api.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="script_workers_lanes_core.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="ai_compare_core.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
@@ -5301,6 +5316,9 @@
     <ClInclude Include="heard_answer.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="enemy_answer_zones.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="find_remembered.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
@@ -5311,6 +5329,12 @@
       <Filter>AI\ASpace</Filter>
     </ClInclude>
     <ClInclude Include="friend_fire_line.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="npc_act.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="npc_act_core.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
     <ClInclude Include="npc_clear_sphere.h">
@@ -7657,6 +7681,9 @@
     <ClCompile Include="moving_objects_static.cpp">
       <Filter>AI\AComponents\moving_objects</Filter>
     </ClCompile>
+    <ClCompile Include="npc_act.cpp">
+      <Filter>AI\ASpace</Filter>
+    </ClCompile>
     <ClCompile Include="moving_object.cpp">
       <Filter>AI\AComponents\moving_objects\moving_object</Filter>
     </ClCompile>
@@ -8945,6 +8972,9 @@
       <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="script_workers.cpp">
+      <Filter>AI\ASpace</Filter>
+    </ClCompile>
+    <ClCompile Include="script_workers_lanes.cpp">
       <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="ai_compare.cpp">

@@ -35,6 +35,12 @@ less are not given to it; the engine's own memory of them does not change. Only 
 `value` is not used by the last two rows (give 0). An unknown kind gives nil. `add_evaluator` takes the evaluator over, as
 one made by a script class. It replaces a script's evaluator only if no mod has changed that class.
 
+    planner:replace_evaluator(id, evaluator)
+
+As `add_evaluator` for an id that has an evaluator already, but the planner keeps its plan and what it knows of the world
+(`remove_evaluator` and `add_evaluator` make it search again, which asks the evaluators in another order). Only for an
+evaluator that answers what the old one would. Without an old one it is `add_evaluator`.
+
     npc:set_state_goal(movement, mental, body)         -- numbers, or nil for "no demand"
 
 The goal is `state_lib.states[target_state]` with its `movement`, `mental` and `bodystate`. It is a copy: it has to be set
@@ -49,3 +55,22 @@ writes an error to the log and answers false.
 - `npc:best_enemy_id()`, `npc:active_item_id()`: 65535 for none.
 - `npc:distance_to_sqr(other)`: `npc:position():distance_to_sqr(other:position())`.
 - `level.frame()`: `device().frame`.
+
+## Enemy answers by distance
+
+For scripts whose enemy callback (`npc:set_enemy_callback`) answers by rules the script can state in advance.
+Engine side and reasons: `docs/hearing.md`.
+
+| call | what it does |
+|---|---|
+| `enemy_answer_note(npc, table)` | the table whose field `enemy_id` this NPC's callback writes: the enemy's id with "true" when `npc:relation(enemy)` is enemy, nil with "false". Must be a table without metatable. Anything else than a table: none. Forgotten with every `set_enemy_callback`. |
+| `npc:enemy_answer_holds(enemy, true_upto, false_beyond)` | only while the callback runs for this NPC about this enemy, and only with a noted table: from now on the engine answers true while both live and their distance is at most `true_upto`, false beyond `false_beyond`, and asks in between. Returns whether it was taken. A callback that returns without saying this again ends the zone. |
+| `obj:enemy_answers_changed()` | every zone with this object, as NPC or as enemy, ends |
+| `enemy_answers_changed()` | all zones end |
+| `enemy_answers_frame(f)` / `enemy_answers_frame()` | `f()` is called once per frame before the first answer from a zone, for the script to look for changes; none |
+| `enemy_answers_given()`, `enemy_answers_asked()` | answers from zones and calls of callbacks since the start |
+| `enemy_answers_counting()` | true with `ai_counters 1`: a script may count for the log why it claimed nothing |
+
+The distance is that of `enemy:position():distance_to(npc:position())`. Zones end by themselves when one of the two
+goes offline, on script reload, level change and load.
+

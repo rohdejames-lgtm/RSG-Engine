@@ -24,6 +24,7 @@
 
 #include <luabind/config.hpp>
 #include <luabind/userdata_slot.hpp>
+#include <luabind/dead_object.hpp>
 
 #include <typeinfo>
 
@@ -677,12 +678,6 @@ namespace luabind { namespace detail
 
 // ********** pointer converter ***********
 
-	template<class T, class = void>
-	struct has_userdata_slot : std::false_type {};
-
-	template<class T>
-	struct has_userdata_slot<T, std::void_t<decltype(std::declval<T&>().luabind_userdata)>> : std::true_type {};
-
 
 	template<Direction Dir> struct pointer_converter;
 
@@ -751,6 +746,11 @@ namespace luabind { namespace detail
 
 			if ((void*)ptr == (char*)target) destructor = detail::destruct_only_s<T>::apply;
 			assert(!destructor || sizeof(T) <= 32);
+
+			// Only what a script hands back to the engine gets here dead, calls of scripts were checked before
+			if constexpr (has_userdata_slot<T>::value)
+				if (dead_objects::raise && is_dead_pointer(ptr))
+					return nullptr;
 
 			return ptr;
 		}
@@ -1371,12 +1371,61 @@ namespace luabind { namespace detail
 }
 }
 
+#include <luabind/detail/calc_has_arg.hpp>
+
 namespace luabind
 {
+	namespace detail
+	{
+		// Does this converter read a pointer out of a userdata?
+		template<class Converter> struct reads_pointer : std::false_type {};
+		template<> struct reads_pointer<pointer_converter<Direction::lua_to_cpp>> : std::true_type {};
+		template<> struct reads_pointer<const_pointer_converter<Direction::lua_to_cpp>> : std::true_type {};
+		template<> struct reads_pointer<ref_converter<Direction::lua_to_cpp>> : std::true_type {};
+		template<> struct reads_pointer<const_ref_converter<Direction::lua_to_cpp>> : std::true_type {};
+
+		template<typename T, size_t PolicyIndex, typename... Policies>
+		bool is_dead_parameter(lua_State* L, int index)
+		{
+			using converter_policy = typename find_conversion_policy<PolicyIndex, Policies...>::type;
+			using converter = typename converter_policy::template generate_converter<T, Direction::lua_to_cpp>::type;
+			if constexpr (reads_pointer<converter>::value)
+				return is_dead_argument<std::remove_cv_t<std::remove_pointer_t<std::remove_cv_t<std::remove_reference_t<T>>>>>(L, index);
+			else
+				return false;
+		}
+
+		// Args: the parameters of a C++ function, the first of them is number Offset on the Lua stack
+		template<int Offset, typename... Policies, typename... Args, size_t... Indices>
+		bool dead_arguments(lua_State* L, const imdexlib::typelist<Args...>, const std::index_sequence<Indices...>)
+		{
+			return dead_objects::raise && (false || ... || is_dead_parameter<Args, Indices + Offset, Policies...>(
+				L, calcHasArg<Offset, Offset, Indices, Policies...>()));
+		}
+
+		// The result of a call into Lua, on top of the stack. nil is no value of a class and no text the game expects
+		template<typename Ret, typename Converter>
+		Ret take_answer(lua_State* L, Converter& converter)
+		{
+			if constexpr (std::is_same_v<Ret, const char*>)
+			{
+				if (dead_objects::last_call_failed)
+					return "";
+			}
+			else if constexpr (std::is_class_v<Ret> && !is_lua_functor<Ret>::value && !std::is_same_v<Ret, luabind::object>
+				&& std::is_default_constructible_v<Ret>)
+			{
+				if (dead_objects::last_call_failed)
+					return Ret();
+			}
+			return converter.apply(L, LUABIND_DECORATE_TYPE(Ret), -1);
+		}
+	}
+
 	template <class T>
 	void userdata_slot::release(lua_State* L)
 	{
-		detail::class_rep* crep = L && m_serial ? detail::get_class_rep<T>(L) : nullptr;
+		detail::class_rep* crep = L && m_serial && !dead() ? detail::get_class_rep<T>(L) : nullptr;
 		if (crep && crep->serial == m_serial)
 			detail::unref(L, m_ref);
 		m_serial = 0;

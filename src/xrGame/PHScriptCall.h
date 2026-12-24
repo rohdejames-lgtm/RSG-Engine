@@ -118,13 +118,13 @@ public:
 class CPHScriptGameObjectCondition :
 	public CPHScriptObjectConditionN
 {
-	CObject* m_obj;
+	xr_object_id m_id; // the object may be gone before the call
 	bool b_obsolete;
 public:
 	CPHScriptGameObjectCondition(const ::luabind::object& object, const ::luabind::functor<bool>& functor, CObject* gobj):
 		CPHScriptObjectConditionN(object, functor)
 	{
-		m_obj = gobj;
+		m_id = gobj->ID();
 		b_obsolete = false;
 	}
 
@@ -134,24 +134,24 @@ public:
 		return b_obsolete;
 	}
 
-	virtual bool compare(const CObject* v) const { return m_obj->ID() == v->ID(); }
+	virtual bool compare(const CObject* v) const { return m_id == v->ID(); }
 	virtual bool compare(const CPHReqComparerV* v) const { return v->compare(this); }
-	virtual bool obsolete() const { return b_obsolete; }
+	virtual bool obsolete() const { return b_obsolete || CPHScriptObjectConditionN::obsolete(); }
 };
 
 class CPHScriptGameObjectAction :
 	public CPHScriptObjectActionN
 {
-	CObject* m_obj;
+	xr_object_id m_id; // the object may be gone before the call
 public:
 	CPHScriptGameObjectAction(const ::luabind::object& object, const ::luabind::functor<void>& functor, CObject* gobj):
 		CPHScriptObjectActionN(object, functor)
 	{
-		m_obj = gobj;
+		m_id = gobj->ID();
 	}
 
 	virtual bool compare(const CPHReqComparerV* v) const { return v->compare(this); }
-	virtual bool compare(const CObject* v) const { return m_obj->ID() == v->ID(); }
+	virtual bool compare(const CObject* v) const { return m_id == v->ID(); }
 };
 
 class CPHSriptReqObjComparer :

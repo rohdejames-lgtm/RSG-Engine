@@ -80,6 +80,7 @@ public:
 	u32 eye_pp_timestamp;
 	// ai_sense_batch: the vision work of a turn done ahead by shedule_Sense
 	ai_sense_stamp m_sense;
+	Fmatrix m_sense_full; // what the query made ahead looked through
 	// ai_priority: how important this NPC is now
 	ai_priority::state m_priority;
 	Fvector m_tEyeShift;
@@ -139,6 +140,7 @@ public:
 	void eye_pp_s1();
 	void eye_pp_s2();
 	void eye_pp_query();
+	void eye_pp_matrix(Fmatrix& mFull);
 	// the frustum query of a turn may run on a worker: its relevance test and view range only read, no script
 	virtual bool sense_query_safe() { return false; }
 

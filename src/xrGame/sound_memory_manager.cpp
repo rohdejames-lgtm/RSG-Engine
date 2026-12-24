@@ -29,6 +29,10 @@
 #include "movement_manager_space.h"
 #include "stalker_planner.h"
 #include "ai_sounds.h"
+#include "relation_cache.h"
+#include "character_community.h"
+#include "InventoryOwner.h"
+#include "../xrEngine/feel_sound.h"
 
 #ifndef MASTER_GOLD
 #	include "actor.h"
@@ -342,6 +346,253 @@ void CSoundMemoryManager::add(const CObject* object, int sound_type, const Fvect
 			(*J).m_object_params.m_position = position;
 	}
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// mt_hearing 1. feel_sound_new and add above, written again for a sound that comes with facts. The steps, their order and
+// what they write are the same; the differences, none of which changes a result:
+//   * what kind of object the source is comes from the facts (a cast gives the same answer for the same object)
+//   * the relation to the source is worked out once per sound, on another core, and used while the ranks,
+//     reputations and communities of both, the table between their communities and the relation registry are as they
+//     were then (heard_relation). The old code works it out up to three times per sound
+//   * exp() is not called for a second sound in the same millisecond: it would return 1
+// ---------------------------------------------------------------------------------------------------------------------
+enum { heard_has_relation = 1 };
+
+void CSoundMemoryManager::facts(const CObject* object, Feel::sound_facts& F, const Feel::sound_facts* same_pair) const
+{
+	if (!object)
+		return;
+
+	if (same_pair)
+	{
+		F = *same_pair;
+		return;
+	}
+
+	const CEntityAlive* entity_alive = smart_cast<const CEntityAlive*>(object);
+	F.who = object;
+	F.p[0] = smart_cast<const CGameObject*>(object);
+	F.p[1] = entity_alive;
+	if (!entity_alive || !m_stalker)
+		return;
+
+	// The case CAI_Stalker::tfGetRelationType gives to the relation registry
+	const CInventoryOwner* other = smart_cast<const CInventoryOwner*>(entity_alive);
+	if (!other || const_cast<CEntityAlive*>(entity_alive)->cast_base_monster())
+		return;
+
+	const CInventoryOwner* self = m_stalker;
+	F.stamp = relation_cache::changes(); // before the registry is read
+	F.v[1] = int(self->Rank());
+	F.v[2] = int(self->Reputation());
+	F.v[3] = int(self->Community());
+	F.v[4] = int(other->Rank());
+	F.v[5] = int(other->Reputation());
+	F.v[6] = int(other->Community());
+	F.v[7] = int(CHARACTER_COMMUNITY::relation(self->Community(), other->Community()));
+	F.v[0] = int(m_stalker->tfGetRelationType(entity_alive));
+	F.p[2] = other;
+	F.state |= heard_has_relation;
+}
+
+ALife::ERelationType CSoundMemoryManager::heard_relation(const Feel::sound_facts& F, const CEntityAlive* who) const
+{
+	if ((F.state & heard_has_relation) && (F.p[1] == who) && m_stalker)
+	{
+		const CInventoryOwner* self = m_stalker;
+		const CInventoryOwner* other = static_cast<const CInventoryOwner*>(F.p[2]);
+		if (
+			(F.stamp == relation_cache::changes()) &&
+			(F.v[1] == int(self->Rank())) &&
+			(F.v[2] == int(self->Reputation())) &&
+			(F.v[3] == int(self->Community())) &&
+			(F.v[4] == int(other->Rank())) &&
+			(F.v[5] == int(other->Reputation())) &&
+			(F.v[6] == int(other->Community())) &&
+			(F.v[7] == int(CHARACTER_COMMUNITY::relation(self->Community(), other->Community())))
+		)
+			return (ALife::ERelationType(F.v[0]));
+	}
+	const CEntityAlive* me_entity_alive = m_object;
+	return (me_entity_alive->tfGetRelationType(who));
+}
+
+void CSoundMemoryManager::heard(CObject* object, int sound_type, CSound_UserDataPtr user_data, const Fvector& position,
+                                float sound_power, const Feel::sound_facts& F)
+{
+	PROF_EVENT("CSoundMemoryManager::heard", PROF_CAT(AI));
+	if (F.who != object)
+	{
+		feel_sound_new(object, sound_type, user_data, position, sound_power);
+		return;
+	}
+
+#ifndef MASTER_GOLD
+	if (object && smart_cast<CActor*>(object) && psAI_Flags.test(aiIgnoreActor))
+		return;
+#endif // MASTER_GOLD
+
+	VERIFY(_valid(sound_power));
+	if (!m_sounds)
+		return;
+
+	if (user_data)
+		user_data->accept(m_visitor);
+
+	CObject* self = m_object;
+	VERIFY(self);
+
+	m_object->sound_callback_known(!!F.p[0], object, sound_type, position, sound_power);
+
+	// t*f^0 is t, when f^0 can be worked out at all
+	if ((Device.dwTimeGlobal != m_last_sound_time) || !(m_decrease_factor > 0.f) || !m_sound_decrease_quant)
+		update_sound_threshold();
+	else
+		m_sound_threshold = _max(m_self_sound_factor * m_sound_threshold * 1.f, m_min_sound_threshold);
+
+	CEntityAlive* entity_alive = m_object;
+	if (!entity_alive->g_Alive())
+		return;
+
+	if (is_sound_type(sound_type, SOUND_TYPE_WEAPON))
+		sound_power *= m_weapon_factor;
+
+	if (is_sound_type(sound_type, SOUND_TYPE_ITEM))
+		sound_power *= m_item_factor;
+
+	if (is_sound_type(sound_type, SOUND_TYPE_MONSTER))
+		sound_power *= m_npc_factor;
+
+	if (is_sound_type(sound_type, SOUND_TYPE_ANOMALY))
+		sound_power *= m_anomaly_factor;
+
+	if (is_sound_type(sound_type, SOUND_TYPE_WORLD))
+		sound_power *= m_world_factor;
+
+	VERIFY(_valid(sound_power));
+	if (sound_power >= m_sound_threshold)
+	{
+		if (is_sound_type(sound_type, SOUND_TYPE_WEAPON_SHOOTING))
+		{
+			// this is fake!
+			const CEntityAlive* _entity_alive = static_cast<const CEntityAlive*>(F.p[1]);
+			if (_entity_alive && (self->ID() != _entity_alive->ID()) && (_entity_alive->g_Team() != entity_alive->
+				g_Team()))
+				m_object->memory().hit().add_heard(_entity_alive, F);
+		}
+		if (!m_stalker || !m_stalker->memory().enemy().selected())
+			add_heard(object, sound_type, position, sound_power, F);
+		else
+		{
+			if (object)
+				add_heard(object, sound_type, position, sound_power, F);
+		}
+	}
+
+	m_last_sound_time = Device.dwTimeGlobal;
+	VERIFY(_valid(m_sound_threshold));
+	m_sound_threshold = _max(m_sound_threshold, sound_power);
+	VERIFY(_valid(m_sound_threshold));
+}
+
+void CSoundMemoryManager::add_heard(const CObject* object, int sound_type, const Fvector& position, float sound_power,
+                                    const Feel::sound_facts& F)
+{
+	PROF_EVENT("SoundMemory::add_heard", PROF_CAT(AI));
+	// we do not want to save our own sounds
+	if (object && (m_object->ID() == object->ID()))
+		return;
+
+	// we do not want to save the sounds which was from the items we own
+	if (object && object->H_Parent() && (object->H_Parent()->ID() == m_object->ID()))
+		return;
+
+	const CEntityAlive* who_entity_alive = static_cast<const CEntityAlive*>(F.p[1]);
+	// we do not want to save sounds from the non-alive objects (?!)
+	if (object && !m_object->memory().enemy().selected() && !who_entity_alive)
+		return;
+
+	// we do not want to save sounds from the teammates and neutrals items
+	CEntityAlive* me_entity_alive = m_object;
+	if (object && object->H_Parent())
+	{
+		const CEntityAlive* parent_entity_alive = smart_cast<const CEntityAlive*>(object->H_Parent());
+		if (parent_entity_alive)
+		{
+			const ALife::ERelationType relation = me_entity_alive->tfGetRelationType(parent_entity_alive);
+			if (relation == ALife::eRelationTypeFriend || relation == ALife::eRelationTypeNeutral)
+				return;
+		}
+	}
+
+	// we do not want to save sounds from the teammates and neutrals
+	if (who_entity_alive && me_entity_alive)
+	{
+		const ALife::ERelationType relation = heard_relation(F, who_entity_alive);
+		if (relation == ALife::eRelationTypeFriend || relation == ALife::eRelationTypeNeutral)
+			return;
+	}
+
+	if (who_entity_alive && !m_object->memory().enemy().is_useful_heard(who_entity_alive, &F))
+		return;
+
+	const CGameObject* game_object = static_cast<const CGameObject*>(F.p[0]);
+	if (!game_object && object)
+		return;
+
+	bool heavy_sound = ((sound_type&SOUND_TYPE_WEAPON_SHOOTING) == SOUND_TYPE_WEAPON_SHOOTING ||
+					(sound_type&SOUND_TYPE_WEAPON_BULLET_HIT) == SOUND_TYPE_WEAPON_BULLET_HIT ||
+					(sound_type&SOUND_TYPE_WEAPON_EMPTY_CLICKING) == SOUND_TYPE_WEAPON_EMPTY_CLICKING ||
+					(sound_type&SOUND_TYPE_STEP) == SOUND_TYPE_STEP);
+
+	if(heavy_sound && sound_power >= 4.f)
+	{
+		if(CAI_Stalker *stalker = smart_cast<CAI_Stalker*>(m_object))
+		{
+			if(who_entity_alive && who_entity_alive->g_Alive() && !m_object->memory().visual().visible_now(who_entity_alive))
+			{
+				stalker->movement().set_mental_state(eMentalStateDanger);
+				CNotYetVisibleObject        new_object;
+				new_object.m_object         = game_object;
+				new_object.m_value          = 1.0f;
+				new_object.m_prev_time      = Device.dwTimeGlobal-1;
+				new_object.m_update_time    = Device.dwTimeGlobal;
+				m_object->memory().visual().add_not_yet_visible_object(new_object);
+				m_object->memory().visual().add_visible_object(object, Device.fTimeDelta);
+			}
+		}
+	}
+
+	const CGameObject* self = m_object;
+
+	xr_vector<CSoundObject>::iterator J = find_remembered(m_sounds->begin(), m_sounds->end(), game_object, object_id(object));
+	if (m_sounds->end() == J)
+	{
+		CSoundObject sound_object;
+
+		sound_object.fill(game_object, self, ESoundTypes(sound_type), sound_power,
+		                  !m_stalker ? squad_mask_type(-1) : m_stalker->agent_manager().member().mask(m_stalker));
+		if (!game_object)
+			sound_object.m_object_params.m_position = position;
+#ifdef USE_FIRST_GAME_TIME
+		sound_object.m_first_game_time	= Level().GetGameTime();
+#endif
+#ifdef USE_FIRST_LEVEL_TIME
+		sound_object.m_first_level_time	= Device.dwTimeGlobal;
+#endif
+		add(sound_object);
+	}
+	else
+	{
+		(*J).fill(game_object, self, ESoundTypes(sound_type), sound_power,
+		          (!m_stalker
+			           ? (*J).m_squad_mask.get()
+			           : ((*J).m_squad_mask.get() | m_stalker->agent_manager().member().mask(m_stalker))));
+		if (!game_object)
+			(*J).m_object_params.m_position = position;
+	}
+}
+// mt_hearing: end
 
 struct CRemoveOfflinePredicate
 {

@@ -227,6 +227,7 @@ public:
 	// Events
 	virtual void OnEvent(EVENT E, u64 P1, u64 P2);
 	virtual void _BCL OnFrame(void);
+	virtual void OnObjectsUpdate(const xr_vector<CObject*>& objects);
 	virtual void OnAfterFrameMove();
 	virtual void OnRender();
 

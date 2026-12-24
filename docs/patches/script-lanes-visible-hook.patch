@@ -1,0 +1,49 @@
+The call site of script lane kind "visible". visual_memory_manager.cpp belongs to the thinking agent,
+so this is not applied on branch xray-mt/lanes: apply it when the branches are merged
+(git apply docs/patches/script-lanes-visible-hook.patch), or copy the lines if the place has changed.
+Without it lua_lanes loads the lanes and syncs the scripts' tables, but nothing is asked.
+
+diff --git a/src/xrGame/visual_memory_manager.cpp b/src/xrGame/visual_memory_manager.cpp
+index df7b5cd3..a85f4a4f 100644
+--- a/src/xrGame/visual_memory_manager.cpp
++++ b/src/xrGame/visual_memory_manager.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include "pch_script.h"
+ #include "visual_memory_manager.h"
++#include "script_workers_lanes.h"
+ #include "ai/stalker/ai_stalker.h"
+ #include "memory_space_impl.h"
+ #include "../Include/xrRender/Kinematics.h"
+@@ -379,14 +380,28 @@ float CVisualMemoryManager::get_visible_value(const CGameObject* game_object, fl
+ 	if (distance <= always_visible_distance + EPS_L)
+ 		return (current_state().m_visibility_threshold);
+ 
++	// lua_lanes: the script's answer from a script lane (1), or the script itself (0), or both (2).
++	// A lane answers only while the scripts have said that the function is the one it is a copy of.
++	float lane_value = 0.f;
++	const int lane = script_workers::lanes::setting
++		? script_workers::lanes::visible_answer(m_object, game_object, time_delta, current_state().m_time_quant, luminocity,
++		                                        current_state().m_velocity_factor, object_velocity, distance, object_distance,
++		                                        always_visible_distance, lane_value)
++		: 0;
++	if (lane == 1)
++		return lane_value * g_ai_vision_speed_boost * m_vision_speed;
++
+ 	//Alundaio: hijack not_yet_visible_object to lua
+ 	::luabind::functor<float> funct;
+ 	if (ai().script_engine().functor("visual_memory_manager.get_visible_value", funct))
+ 	{
+ 		ai_counters::scope counter(ai_counters::visible_script);
+-		return (funct(m_object ? m_object->lua_game_object() : 0, game_object ? game_object->lua_game_object() : 0,
+-		              time_delta, current_state().m_time_quant, luminocity, current_state().m_velocity_factor,
+-		              object_velocity, distance, object_distance, always_visible_distance)) * g_ai_vision_speed_boost * m_vision_speed;
++		const float value = funct(m_object ? m_object->lua_game_object() : 0, game_object ? game_object->lua_game_object() : 0,
++		                          time_delta, current_state().m_time_quant, luminocity, current_state().m_velocity_factor,
++		                          object_velocity, distance, object_distance, always_visible_distance);
++		if (lane == 2)
++			script_workers::lanes::visible_compare(m_object, game_object, value);
++		return value * g_ai_vision_speed_boost * m_vision_speed;
+ 	}
+ 	//-Alundaio
+ 

@@ -24,6 +24,8 @@ private:
 	typedef CEntity inherited;
 	u32 m_used_time;
 public:
+	u32 m_enemy_answers; // enemy_answer_zones.h: raised when a script's answers about this object may have changed
+public:
 	virtual CEntityAlive* cast_entity_alive() { return this; }
 	virtual CActor* cast_actor() { return nullptr; }
 	virtual CAI_Stalker* cast_stalker() { return nullptr; }

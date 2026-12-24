@@ -14,6 +14,7 @@
 #include "moving_objects_impl.h"
 #include "ai/stalker/ai_stalker.h"
 #include "ai_counters.h"
+#include "npc_act.h"
 
 int g_ai_obstacle_clear_time = 0; // console variable ai_obstacle_clear_time, ms, 0 = off
 int g_mt_npc_gather = 0; // console variable mt_npc_gather, 0 = off
@@ -53,7 +54,7 @@ namespace
 		}
 	};
 
-	void gather_one(const gather_job& job)
+	void gather_list(const gather_job& job)
 	{
 		moving_object::gathered_obstacles& to = job.m_object->gathered();
 		Level().ObjectSpace.GetNearest(to.m_objects, job.m_position, job.m_radius,
@@ -72,8 +73,18 @@ void moving_objects::gather_static()
 		return;
 
 	ai_counters::scope counter(ai_counters::npc_gather);
+	const size_t count = gather_begin();
+	if (!count)
+		return;
+
+	PROF_EVENT("gather_static", PROF_CAT(AI));
+	xr_parallel_for(size_t(0), count, [](size_t i) { gather_one(i); });
+}
+
+size_t moving_objects::gather_begin()
+{
 	gather_jobs.clear();
-	if (g_mt_npc_gather && (gather_requests.size() >= gather_min_jobs))
+	if ((g_mt_npc_gather || npc_act::enabled) && (gather_requests.size() >= gather_min_jobs))
 	{
 		for (const gather_request& request : gather_requests)
 		{
@@ -99,15 +110,16 @@ void moving_objects::gather_static()
 	gather_requests.clear();
 
 	if (gather_jobs.size() < gather_min_jobs)
-		return;
+		return 0;
 
-	PROF_EVENT("gather_static", PROF_CAT(AI));
-	xr_parallel_for(size_t(0), size_t(gather_jobs.size()), [](size_t i)
-	{
-		PROF_EVENT("gather_one", PROF_CAT(AI));
-		gather_one(gather_jobs[i]);
-	});
-	gather_open = true;
+	gather_open = true; // the lists are filled before anybody asks for them
+	return gather_jobs.size();
+}
+
+void moving_objects::gather_one(size_t job)
+{
+	PROF_EVENT("gather_one", PROF_CAT(AI));
+	gather_list(gather_jobs[job]);
 }
 
 void moving_objects::gather_done()
@@ -351,7 +363,7 @@ void moving_objects::query_action_static(moving_object* object)
 	if (g_ai_obstacle_clear_time && known_clear(center, radius, object))
 		return;
 
-	if (g_mt_npc_gather)
+	if (g_mt_npc_gather || npc_act::enabled)
 	{
 		// Asked in this frame, so probably again in the next one: its batch will have the list ready
 		gather_request request;
