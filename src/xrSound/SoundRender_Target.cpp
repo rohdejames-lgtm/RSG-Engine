@@ -28,6 +28,7 @@ void CSoundRender_Target::_destroy()
 	m_pEmitter = nullptr;
 	rendering = FALSE;
 	wave = 0;
+	opened.reset();
 }
 
 void CSoundRender_Target::start(CSoundRender_Emitter* E)
@@ -40,7 +41,9 @@ void CSoundRender_Target::start(CSoundRender_Emitter* E)
 	// 5. Deferred-play-signal (emitter-exist, rendering-false)
 	m_pEmitter = E;
 	rendering = FALSE;
-	attach();
+	// snd_mt_update: opened when a block is not in the cache, see get_data
+	if (!SoundRender->is_async())
+		attach();
 }
 
 void CSoundRender_Target::render()
@@ -86,8 +89,16 @@ void CSoundRender_Target::attach()
 	VERIFY(0!=wave);
 }
 
+void CSoundRender_Target::attach_opened()
+{
+	const CSoundRender_AheadPtr& ahead = m_pEmitter->m_ahead;
+	if (!wave && !opened && ahead && ahead->ready() && ahead->wave)
+		opened = ahead;
+}
+
 void CSoundRender_Target::dettach()
 {
+	opened.reset();
 	if (wave)
 	{
 		ov_clear(&ovf);

@@ -35,8 +35,11 @@
 #include "sight_manager_space.h"
 #include "script_attachment_manager.h"
 #include "WeaponBinoculars.h"
+#include <luabind/raw_policy.hpp>
 
 using namespace luabind;
+
+float npc_distance_to_sqr(CScriptGameObject* object, lua_State* L, CScriptGameObject* other); // script_help_export.cpp
 
 class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject> &&instance)
 {
@@ -784,5 +787,14 @@ class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject>
 		.def("get_legs_shaders", SAFE_WRAP(&CScriptGameObject::GetLegsShaders))
 		.def("set_legs_shader", SAFE_WRAP(&CScriptGameObject::SetLegsShader))
 		.def("reset_legs_shader", SAFE_WRAP(&CScriptGameObject::ResetLegsShader))
+
+		// script_help_export.cpp
+		.def("set_script_sound_filter", SAFE_WRAP(&CScriptGameObject::set_script_sound_filter))
+		.def("set_script_sound_filter", SAFE_WRAP(&CScriptGameObject::clear_script_sound_filter))
+		.def("skip_zero_hits", SAFE_WRAP(&CScriptGameObject::skip_zero_hits))
+		.def("set_state_goal", SAFE_WRAP(&CScriptGameObject::set_state_goal))
+		.def("best_enemy_id", &CScriptGameObject::best_enemy_id)
+		.def("active_item_id", SAFE_WRAP(&CScriptGameObject::active_item_id))
+		.def("distance_to_sqr", &npc_distance_to_sqr, raw<2>())
 		;
 }

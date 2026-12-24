@@ -1178,6 +1178,8 @@ namespace luabind
 
 			o.set_constructor(&detail::construct_class<T, Policies...>::template apply<Ts...>);
 			o.set_needs_backref(false);
+			if constexpr (detail::is_plain_value<T>::value)
+				o.set_plain_constructor(&detail::construct_class<T, Policies...>::template apply_plain<Ts...>);
 			o.set_match_fun(&detail::constructor_match<2, Ts...>::template apply<Policies...>);
 
 #ifndef LUABIND_NO_ERROR_CHECKING

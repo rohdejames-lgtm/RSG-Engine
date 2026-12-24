@@ -179,10 +179,13 @@ CScriptEngine::~CScriptEngine()
 #endif
 }
 
+static void clear_absent_names(lua_State* L);
+
 void CScriptEngine::unload()
 {
 	lua_settop(lua(), m_stack_level);
 	m_no_files.clear();
+	clear_absent_names(lua());
 }
 
 int CScriptEngine::lua_panic(lua_State* L)
@@ -348,6 +351,28 @@ void CScriptEngine::lua_hook_call		(lua_State *L, lua_Debug *dbg)
 }
 #endif
 
+// Names that are in m_no_files, as a table of this Lua state: name -> true. It is the upvalue of auto_load, and
+// LuaJIT looks into it before it calls auto_load (luaJIT_setindex), so an unknown global name costs a table lookup.
+static const char absent_names_key = 0;
+
+static void clear_absent_names(lua_State* L)
+{
+	lua_pushlightuserdata(L, const_cast<char*>(&absent_names_key));
+	lua_rawget(L, LUA_REGISTRYINDEX);
+	if (lua_istable(L, -1))
+	{
+		lua_pushnil(L);
+		while (lua_next(L, -2))
+		{
+			lua_pop(L, 1);
+			lua_pushvalue(L, -1);
+			lua_pushnil(L);
+			lua_rawset(L, -4);
+		}
+	}
+	lua_pop(L, 1);
+}
+
 int auto_load(lua_State* L)
 {
 	if ((lua_gettop(L) < 2) || !lua_istable(L, 1) || !lua_isstring(L, 2))
@@ -356,7 +381,15 @@ int auto_load(lua_State* L)
 		return (1);
 	}
 
-	ai().script_engine().process_file_if_exists(lua_tostring(L, 2), false);
+	const bool is_name = lua_type(L, 2) == LUA_TSTRING; // lua_tostring turns a number into a string
+	CScriptEngine& engine = ai().script_engine();
+	engine.process_file_if_exists(lua_tostring(L, 2), false);
+	if (is_name && lua_istable(L, lua_upvalueindex(1)) && engine.no_file_exists(lua_tostring(L, 2)))
+	{
+		lua_pushvalue(L, 2);
+		lua_pushboolean(L, 1);
+		lua_rawset(L, lua_upvalueindex(1));
+	}
 	lua_rawget(L, 1);
 	return (1);
 }
@@ -365,7 +398,12 @@ void CScriptEngine::setup_auto_load()
 {
 	luaL_newmetatable(lua(), "XRAY_AutoLoadMetaTable");
 	lua_pushstring(lua(), "__index");
-	lua_pushcfunction(lua(), auto_load);
+	lua_newtable(lua());
+	lua_pushlightuserdata(lua(), const_cast<char*>(&absent_names_key));
+	lua_pushvalue(lua(), -2);
+	lua_rawset(lua(), LUA_REGISTRYINDEX);
+	lua_pushcclosure(lua(), auto_load, 1);
+	luaJIT_setindex(lua(), 3, auto_load, nullptr); // 0 to 2 belong to luabind
 	lua_settable(lua(), -3);
 	lua_pushstring(lua(), "_G");
 	lua_gettable(lua(), LUA_GLOBALSINDEX);

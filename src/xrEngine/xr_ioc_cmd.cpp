@@ -1164,6 +1164,9 @@ void CCC_Register()
 	CMD3(CCC_Mask, "mt_particles", &psDeviceFlags, mtParticles);
 	// Update the particle systems on several cores (0 = one by one, as before)
 	CMD4(CCC_Integer, "mt_particles_split", &mt_particles_split, 0, 1);
+	// Who hears the sounds of a frame, on several cores (0 = one sound after the other)
+	extern int g_mt_hearing;
+	CMD4(CCC_Integer, "mt_hearing", &g_mt_hearing, 0, 1);
 
 #ifdef DEBUG
     CMD1(CCC_MotionsStat, "stat_motions");
@@ -1269,6 +1272,7 @@ void CCC_Register()
 	CMD4(CCC_Integer, "snd_cache_size", &psSoundCacheSizeMB, 8, 256);
 	CMD4(CCC_Integer, "snd_occlusion_budget", &psSoundOcclusionBudget, 0, 1);
 	CMD4(CCC_Integer, "snd_decode_budget", &psSoundDecodeBudget, 0, 10);
+	CMD4(CCC_Integer, "snd_mt_update", &psSoundMTUpdate, 0, 1); // the sound update as a task beside the game thread
 
 	// Distance based delay power
 	CMD4(CCC_Float, "snd_distance_based_delay_power", &soundSmoothingParams::distanceBasedDelayPower, 0.f, 2.f);

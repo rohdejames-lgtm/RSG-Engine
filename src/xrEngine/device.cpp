@@ -643,6 +643,9 @@ void CRenderDevice::on_idle()
 		secondary_tasks.wait();
 	}
 	frame_log::mark(frame_log::current.joined);
+	// snd_mt_update: sounds that ended, if the sound task is done; not waited for
+	if (::Sound)
+		::Sound->update_results(false);
 	if (record)
 	{
 		frame_record.join[1] = CPU::QPC();

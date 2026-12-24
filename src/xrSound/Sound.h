@@ -42,6 +42,7 @@ XRSOUND_API extern float psSoundMaxAIDistanceMultiplier;
 XRSOUND_API extern float psSoundOcclusionScale;
 XRSOUND_API extern int psSoundOcclusionBudget;
 XRSOUND_API extern int psSoundDecodeBudget;
+XRSOUND_API extern int psSoundMTUpdate;
 XRSOUND_API extern Flags32 psSoundFlags;
 XRSOUND_API extern int psSoundTargets;
 XRSOUND_API extern float snd_efx_environment_change_time;
@@ -266,6 +267,8 @@ public:
 		{
 			position.set(0.0f, 0.0f, 0.0f);
 			velocity.set(0.0f, 0.0f, 0.0f);
+			curVelocity.set(0.0f, 0.0f, 0.0f); // was read uninitialised by the first update_velocity
+			prevVelocity.set(0.0f, 0.0f, 0.0f);
 			accVelocity.set(0.f, 0.f, 0.f);
 
 			// demonized: add pitch variation
@@ -437,12 +440,19 @@ public:
 
 	virtual float get_occlusion_to(const Fvector& hear_pt, const Fvector& snd_pt, float dispersion = 0.2f) = 0;
 	virtual float get_occlusion(Fvector& P, float R, Fvector* occ) = 0;
+	// The two halves of get_occlusion_to, for many rays at once: is there anything that dampens sound (if not, no
+	// random point is drawn), and one ray to a point already drawn, from any thread
+	virtual bool has_occluders() = 0;
+	virtual float get_occlusion_ray(const Fvector& hear_pt, const Fvector& point) = 0;
 
 	virtual void object_relcase(CObject* obj) = 0;
 	virtual const Fvector& listener_position() = 0;
 	// EBU R128 loudness of the final mix: momentary and short-term (LUFS), sample peak (dBFS).
 	// The first call starts the meter. It returns false until 3 s are measured, and with no device.
 	virtual bool get_output_loudness(float& momentary, float& short_term, float& peak) = 0;
+	// snd_mt_update: takes over what a finished sound task found out (sounds that ended, and with events also
+	// what the NPCs hear). Returns at once while the task is still at work, and when the switch is off
+	virtual void update_results(bool events) = 0;
 #ifdef __BORLANDC__
 	virtual SoundEnvironment_LIB*	get_env_library			()																						= 0;
 	virtual void					refresh_env_library		()																						= 0;

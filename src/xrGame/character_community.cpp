@@ -82,9 +82,8 @@ void CHARACTER_COMMUNITY::set_relation(CHARACTER_COMMUNITY_INDEX from, CHARACTER
 	if (from == NO_COMMUNITY_INDEX || to == NO_COMMUNITY_INDEX)
 		return;
 
-	npc_frame_space::relation_changed();
-
 	m_relation_table.table()[from][to] = goodwill;
+	npc_frame_space::relation_changed();
 }
 
 float CHARACTER_COMMUNITY::sympathy(CHARACTER_COMMUNITY_INDEX comm)

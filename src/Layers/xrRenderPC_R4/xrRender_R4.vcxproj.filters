@@ -273,6 +273,12 @@
     <ClInclude Include="..\xrRender\WallmarksEngine.h">
       <Filter>Wallmarks</Filter>
     </ClInclude>
+    <ClInclude Include="..\xrRender\ClaimedJobs.h">
+      <Filter>Wallmarks</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRender\ParticleVertices.h">
+      <Filter>Wallmarks</Filter>
+    </ClInclude>
     <ClInclude Include="blender_bloom_build.h">
       <Filter>Shading templates</Filter>
     </ClInclude>

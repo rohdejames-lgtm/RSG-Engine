@@ -12,6 +12,7 @@
 #include "hit_memory_manager.h"
 #include "visual_memory_manager.h"
 #include "enemy_manager.h"
+#include "find_remembered.h"
 #include "memory_space_impl.h"
 #include "custommonster.h"
 #include "ai_object_location.h"
@@ -281,7 +282,7 @@ void CSoundMemoryManager::add(const CObject* object, int sound_type, const Fvect
 			return;
 	}
 
-	if(who_entity_alive && !m_object->memory().enemy().is_useful(who_entity_alive))
+	if(who_entity_alive && !m_object->memory().enemy().is_useful_heard(who_entity_alive))
 		return;
 
 	const CGameObject* game_object = smart_cast<const CGameObject*>(object);
@@ -314,7 +315,7 @@ void CSoundMemoryManager::add(const CObject* object, int sound_type, const Fvect
 
 	const CGameObject* self = m_object;
 
-	xr_vector<CSoundObject>::iterator J = std::find(m_sounds->begin(), m_sounds->end(), object_id(object));
+	xr_vector<CSoundObject>::iterator J = find_remembered(m_sounds->begin(), m_sounds->end(), game_object, object_id(object));
 	if (m_sounds->end() == J)
 	{
 		CSoundObject sound_object;

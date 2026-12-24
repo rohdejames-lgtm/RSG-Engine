@@ -70,6 +70,8 @@ void CDetailManager::cache_Task(int gx, int gz, Slot* D)
 		// The slot moves to another place: its old blades must not be drawn again.
 		for (DetailSlotInstances& packed : D->G[i].packed)
 			packed.items.clear_not_free();
+		if (D->G[i].old)
+			D->G[i].old->clear();
 #endif
 	}
 

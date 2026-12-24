@@ -93,6 +93,9 @@ public: // deferred sound events
 	};
 
 	xr_vector<_esound_delegate> snd_Events;
+private:
+	struct hearing_state;
+	hearing_state* m_hearing; // mt_hearing
 public:
 	// Main, global functions
 	IGame_Level();
@@ -128,6 +131,10 @@ public:
 
 	void SoundEvent_Register(ref_sound_data_ptr S, float range);
 	void SoundEvent_Dispatch();
+	// mt_hearing: between the two, sounds registered by the calling thread are only collected; the second call works out
+	// who hears them, on several cores, and leaves the same events in the same order
+	void SoundEvent_Collect();
+	void SoundEvent_Collected();
 	void SoundEvent_OnDestDestroy(Feel::Sound*);
 
 	// Loader interface

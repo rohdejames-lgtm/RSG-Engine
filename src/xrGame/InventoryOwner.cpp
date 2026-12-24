@@ -442,6 +442,7 @@ void CInventoryOwner::SetCommunity(CHARACTER_COMMUNITY_INDEX new_community)
 	if (!e_entity) return;
 
 	CharacterInfo().SetCommunity(new_community);
+	npc_frame_space::relation_changed();
 	if (EA->g_Alive())
 	{
 		EA->ChangeTeam(CharacterInfo().Community().team(), EA->g_Squad(), EA->g_Group());

@@ -46,7 +46,7 @@ namespace luabind { namespace detail
 		, m_dependency_cnt(1)
 	{
 		// if the object is owned by lua, a valid destructor must be given
-		assert((((m_flags & owner) && dest) || !(m_flags & owner)) && "internal error, please report");
+		assert((((m_flags & owner) && (dest || (m_flags & plain))) || !(m_flags & owner)) && "internal error, please report");
 #ifdef TEST_GARBAGE_COLLECTOR
 		sprintf(debug_test_constructor,"%s %x %x",m_classrep->name(),m_object,this);
 		if (!sz_cmp(debug_class,m_classrep->name()))
@@ -109,12 +109,55 @@ namespace luabind { namespace detail
 		m_destructor = ptr;
 	}
 
-	void object_rep::add_dependency(lua_State* L, int index)
+	namespace
+	{
+		int release_anchor(lua_State* L)
+		{
+			unref(L, *static_cast<int*>(lua_touserdata(L, 1)));
+			return 0;
+		}
+	}
+
+	void object_rep::anchor_reference(lua_State* L, int self, detail::lua_reference const& ref)
+	{
+		// The anchors lie in the environment of the userdata, nothing else uses it
+		lua_pushvalue(L, self);
+		if (m_flags & has_anchors)
+			lua_getfenv(L, -1);
+		else
+		{
+			lua_newtable(L);
+			lua_pushvalue(L, -1);
+			lua_setfenv(L, -3);
+			m_flags |= has_anchors;
+		}
+
+		*static_cast<int*>(lua_newuserdata(L, sizeof(int))) = ref.get_ref();
+		lua_pushliteral(L, "__luabind_anchor");
+		lua_rawget(L, LUA_REGISTRYINDEX);
+		if (lua_isnil(L, -1))
+		{
+			lua_pop(L, 1);
+			lua_newtable(L);
+			lua_pushliteral(L, "__gc");
+			lua_pushcfunction(L, &release_anchor);
+			lua_rawset(L, -3);
+			lua_pushliteral(L, "__luabind_anchor");
+			lua_pushvalue(L, -2);
+			lua_rawset(L, LUA_REGISTRYINDEX);
+		}
+		lua_setmetatable(L, -2);
+		lua_rawseti(L, -2, int(lua_objlen(L, -2)) + 1);
+		lua_pop(L, 2);
+	}
+
+	void object_rep::add_dependency(lua_State* L, int self, int index)
 	{
 		if (!m_dependency_ref.is_valid())
 		{
 			lua_newtable(L);
 			m_dependency_ref.set(L);
+			keep_reference(L, self, m_dependency_ref);
 		}
 
 		m_dependency_ref.get(L);
@@ -128,8 +171,14 @@ namespace luabind { namespace detail
 	{
 		object_rep* obj = static_cast<object_rep*>(lua_touserdata(L, -1));
 
+		// Only a script that calls __gc itself gets here with one
+		if (obj->flags() & plain)
+			return 0;
+
 		finalize(L, obj->crep());
 
+		obj->m_lua_table_ref.use_state(L);
+		obj->m_dependency_ref.use_state(L);
 		obj->~object_rep();
 		return 0;
 	}

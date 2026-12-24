@@ -30,6 +30,7 @@
 #include "ai_compare.h"
 #include "npc_snapshot.h"
 #include "script_workers.h"
+#include "heard_answer.h"
 
 u32 ENEMY_INERTIA_TIME_TO_SOMEBODY = 3000;
 u32 ENEMY_INERTIA_TIME_TO_ACTOR = 0;
@@ -53,6 +54,7 @@ CEnemyManager::CEnemyManager(CCustomMonster* object)
 	m_stalker = smart_cast<CAI_Stalker*>(object);
 	m_enable_enemy_change = true;
 	m_worker_route = false;
+	m_heard = false;
 	m_smart_cover_enemy = 0;
 	m_visible_enemy_bias_actor = -1.f;
 	m_visible_enemy_bias_npc = -1.f;
@@ -76,6 +78,19 @@ void CEnemyManager::set_hit_redirect(float max, float falloff)
 bool CEnemyManager::is_useful(const CEntityAlive* entity_alive) const
 {
 	return (m_object->useful(this, entity_alive));
+}
+
+// How old the script's answer may be for a noise, 0 - as old as for everything else. The question is still asked as
+// often as before by sight, by the choice of the enemy and by the squad, and what they get counts here as well.
+// Never for the actor. Death and relation are tested before, and a hit forgets the answer
+int g_heard_enemy_answer_ms = 0;
+
+bool CEnemyManager::is_useful_heard(const CEntityAlive* entity_alive) const
+{
+	m_heard = (g_heard_enemy_answer_ms > 0) && !smart_cast<const CActor*>(entity_alive);
+	const bool result = is_useful(entity_alive);
+	m_heard = false;
+	return (result);
 }
 
 // The relation test in front of the script. ai_snapshot_relation 1: the answer
@@ -133,6 +148,8 @@ int enemy_manager_useful_cache_enemy_time = 0;
 bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 {
 	PROF_EVENT("CEnemyManager::useful", PROF_CAT(AI));
+	const bool heard = m_heard;
+	m_heard = false; // the script may ask about others
 	if (!entity_alive->g_Alive())
 		return (false);
 
@@ -169,6 +186,9 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
     const auto cached = m_useful_cache.find(entity_alive->ID());
     if (cached != m_useful_cache.end() && current_time < cached->second.check_time)
         return cached->second.result;
+    if (heard && cached != m_useful_cache.end() &&
+        heard_answer_usable(current_time, cached->second.asked, g_heard_enemy_answer_ms, m_object->ID(), entity_alive->ID()))
+        return cached->second.result;
 
     bool result = ask_script(entity_alive);
 
@@ -186,6 +206,7 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
     // Looked up again: the script may have changed the cache
     auto& cache = m_useful_cache[entity_alive->ID()];
     cache.result = result;
+    cache.asked = current_time;
     cache.check_time = current_time + _max(0, cache_time + jitter);
 
 	return result;

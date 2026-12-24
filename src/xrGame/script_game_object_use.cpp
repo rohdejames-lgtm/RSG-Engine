@@ -69,6 +69,9 @@ CScriptGameObject::CScriptGameObject(CGameObject* game_object) :
 
 CScriptGameObject::~CScriptGameObject()
 {
+	if (!luabind_userdata.empty())
+		luabind_userdata.release<CScriptGameObject>(ai().script_engine().lua());
+
 	if (!m_door)
 		return;
 

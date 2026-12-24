@@ -3,6 +3,7 @@
 #pragma once
 
 #include "SoundRender.h"
+#include "SoundRender_Ahead.h"
 
 class CSoundRender_Target
 {
@@ -14,11 +15,14 @@ public:
 protected:
 	OggVorbis_File ovf;
 	IReader* wave;
+	CSoundRender_AheadPtr opened; // snd_mt_update: a worker opened the file, used in place of ovf and wave
 	void attach();
+	void attach_opened();
 	void dettach();
 public:
 	OggVorbis_File* get_data()
 	{
+		if (opened) return &opened->ovf;
 		if (!wave) attach();
 		return &ovf;
 	}

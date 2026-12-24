@@ -3,6 +3,14 @@
 uniform float4 consts; // {1/quant,1/quant,diffusescale,ambient}
 
 #ifdef USE_DX11
+// Not v_detail: a mod's common_iostructs.h may still have the format from before the
+// structured buffer, and this file must compile with it.
+struct v_detail_instanced
+{
+	float4 pos : POSITION; // xyz, height for the wind
+	float2 tc : TEXCOORD0;
+};
+
 //LVutner: Has to match the CPU struct
 struct InstanceData
 {
@@ -35,7 +43,7 @@ float3x3 setMatrix (float3 hpb)
 };
 
 #ifdef USE_DX11
-v2p_flat main (v_detail v, uint instance_id : SV_InstanceID)
+v2p_flat main (v_detail_instanced v, uint instance_id : SV_InstanceID)
 {
   v2p_flat O;
 

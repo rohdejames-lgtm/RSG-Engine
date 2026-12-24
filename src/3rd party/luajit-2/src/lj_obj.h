@@ -12,6 +12,7 @@
 #include "lua.h"
 #include "lj_def.h"
 #include "lj_arch.h"
+#include "luajit.h"
 
 /* -- Memory references (32 bit address space) ---------------------------- */
 
@@ -539,6 +540,9 @@ typedef struct global_State {
   MRef jit_base;	/* Current JIT code L->base. */
   MRef ctype_state;	/* Pointer to C type state. */
   GCRef gcroot[GCROOT_MAX];  /* GC roots. */
+  /* Last, so the offsets used by the interpreter stay small. */
+  struct { lua_CFunction index; luaJIT_IndexFind find; } fastindex[LUAJIT_INDEX_SLOTS];
+  GCRef udatamark;	/* Fixed string, see luaJIT_setudatamark(). */
 } global_State;
 
 #define mainthread(g)	(&gcref(g->mainthref)->th)

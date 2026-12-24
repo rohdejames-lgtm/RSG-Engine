@@ -438,6 +438,9 @@ void CDetailManager::UpdateVisibleM()
 #ifdef USE_DX11
 						for (DetailSlotInstances& packed : sp.packed)
 							packed.reset(dist_sq);
+						DetailOldPart* old = sp.old.get();
+						if (old)
+							old->reset(S.vis.sphere.P, dist_sq);
 #else
 						sp.r_items[0].clear_not_free();
 						sp.r_items[1].clear_not_free();
@@ -497,6 +500,17 @@ void CDetailManager::UpdateVisibleM()
 							if (ssa > r_ssaCHEAP) vis_id = Item.vis_ID;
 
 #ifdef USE_DX11
+							if (old && objects[sp.id]->old_format[vis_id ? 0 : 1])
+							{
+								const u32 blade = u32(siIT - &(*sp.items.begin()));
+								if (S.hidden)
+								{
+									old->blades[blade].alpha = 0.f;
+									S.hidden = false;
+								}
+								old->add(vis_id, blade, scale);
+								continue;
+							}
 							// Keep the DX11 shader's opaque exdata.w and the unfaded scale.
 							sp.packed[vis_id].add({Item.hpb, scale, Item.pos, Item.c_hemi,
 								{Item.normal.x, Item.normal.y, Item.normal.z, 1.f}});
@@ -527,6 +541,10 @@ void CDetailManager::UpdateVisibleM()
 						if (!packed.items.empty())
 							m_visibles[variant][sp.id].push_back({&packed.items.front(), u32(packed.items.size()),
 								packed.distance, packed.min, packed.max});
+						// A variant of a model is drawn by one shader, so only one of the two holds blades.
+						else if (sp.old && !sp.old->packed[variant].items.empty())
+							m_visibles[variant][sp.id].push_back({nullptr, u32(sp.old->packed[variant].items.size()),
+								sp.old->distance, {}, {}, sp.old.get()});
 					}
 #else
 						m_visibles[variant][sp.id].add(sp.r_items[variant]);
@@ -553,8 +571,13 @@ void CDetailManager::FinalizeVisibleDetails()
 			u32 count = 0;
 			for (const DetailSlotRef& slot : slots)
 				count += slot.count;
-			if (count)
-				models.push_back({model, count, &slots, 0, 0, 0, 0});
+			if (!count)
+				continue;
+			const bool old_format = slots.front().old != nullptr;
+			if (old_format)
+				for (const DetailSlotRef& slot : slots)
+					slot.old->fade(variant, RDEVICE.fTimeDelta);
+			models.push_back({model, count, &slots, 0, 0, 0, 0, old_format});
 		}
 	}
 #else

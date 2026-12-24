@@ -1345,7 +1345,7 @@ void CGameObject::net_Relcase(CObject* O)
 
 CGameObject::CScriptCallbackExVoid& CGameObject::callback(GameObject::ECallbackType type) const
 {
-	return ((*m_callbacks)[type]);
+	return (m_first_callbacks.get(*m_callbacks, type));
 }
 
 LPCSTR CGameObject::visual_name(CSE_Abstract* server_entity)

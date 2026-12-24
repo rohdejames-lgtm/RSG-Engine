@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ai_counters.h"
+#include "lua_counters.h"
 #include "../xrEngine/device.h"
 
 namespace ai_counters
@@ -14,6 +15,8 @@ namespace ai_counters
 	{
 		if (!enabled)
 		{
+			if (period_start_ms)
+				lua_counters::stop();
 			period_start_ms = 0;
 			return;
 		}
@@ -23,6 +26,7 @@ namespace ai_counters
 			// Switched on: drop what a previous period left behind
 			totals unused;
 			counters.take(unused);
+			lua_counters::start();
 			period_start_ms = Device.dwTimeGlobal ? Device.dwTimeGlobal : 1;
 			period_frames = 0;
 			return;
@@ -41,6 +45,7 @@ namespace ai_counters
 			format(line, sizeof(line), k, t, CPU::qpc_freq, period_frames);
 			Msg("*   %s", line);
 		}
+		lua_counters::report(period_frames);
 		period_start_ms = Device.dwTimeGlobal ? Device.dwTimeGlobal : 1;
 		period_frames = 0;
 	}

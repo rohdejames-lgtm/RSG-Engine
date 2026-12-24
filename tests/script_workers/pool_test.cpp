@@ -118,6 +118,9 @@ static void run_tests(int threads)
 		auto frame = make_frame(1000, 60);
 		pool.post(frame, 1);
 		wait_done(pool, 1);
+		// The others may have finished the frame before a thread got its first turn on a busy PC
+		for (int i = 0; i < 20000 && started.load() < threads; ++i)
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
 		CHECK(started.load() == threads);
 		check_board(*frame, board, 1, false, 1000);
 		const uint64_t judged = pool.counters.judged.load();

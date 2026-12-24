@@ -456,6 +456,14 @@ protected: //	In DX10 we need input shader signature which is stored in ref_vs
 public:
 #endif	//	USE_DX10
 
+#ifdef USE_DX11
+	// A buffer in a slot that shader textures use as well: the next texture there must be bound again.
+	ICF void set_VS_Buffer(u32 slot, ID3D11ShaderResourceView* view)
+	{
+		SRVSManager.SetVSResource(slot, view);
+		textures_vs[slot] = nullptr;
+	}
+#endif
 	ICF void set_Vertices(ID3DVertexBuffer* _vb, u32 _vb_stride);
 	ICF void set_Indices(ID3DIndexBuffer* _ib);
 	ICF void set_Geometry(SGeometry* _geom);

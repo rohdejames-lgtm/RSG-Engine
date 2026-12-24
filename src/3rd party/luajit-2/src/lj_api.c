@@ -701,6 +701,18 @@ LUA_API void *lua_newuserdata(lua_State *L, size_t size)
   return uddata(ud);
 }
 
+LUA_API void *luaJIT_newuserdata_plain(lua_State *L, size_t size)
+{
+  GCudata *ud;
+  lj_gc_check(L);
+  if (size > LJ_MAX_UDATA)
+    lj_err_msg(L, LJ_ERR_UDATAOV);
+  ud = lj_udata_new_plain(L, (MSize)size, getcurrenv(L));
+  setudataV(L, L->top, ud);
+  incr_top(L);
+  return uddata(ud);
+}
+
 LUA_API void lua_concat(lua_State *L, int n)
 {
   api_checknelems(L, n);
@@ -841,7 +853,8 @@ LUA_API int lua_next(lua_State *L, int idx)
 LUA_API const char *lua_getupvalue(lua_State *L, int idx, int n)
 {
   TValue *val;
-  const char *name = lj_debug_uvnamev(index2adr(L, idx), (uint32_t)(n-1), &val);
+  GCobj *o;
+  const char *name = lj_debug_uvnamev(index2adr(L, idx), (uint32_t)(n-1), &val, &o);
   if (name) {
     copyTV(L, L->top, val);
     incr_top(L);
@@ -1014,13 +1027,14 @@ LUA_API const char *lua_setupvalue(lua_State *L, int idx, int n)
 {
   cTValue *f = index2adr(L, idx);
   TValue *val;
+  GCobj *o;
   const char *name;
   api_checknelems(L, 1);
-  name = lj_debug_uvnamev(f, (uint32_t)(n-1), &val);
+  name = lj_debug_uvnamev(f, (uint32_t)(n-1), &val, &o);
   if (name) {
     L->top--;
     copyTV(L, val, L->top);
-    lj_gc_barrier(L, funcV(f), L->top);
+    lj_gc_barrier(L, o, L->top);
   }
   return name;
 }
@@ -1152,7 +1166,13 @@ LUA_API int lua_gc(lua_State *L, int what, int data)
     g->gc.threshold = data == -1 ? (g->gc.total/100)*g->gc.pause : g->gc.total;
     break;
   case LUA_GCCOLLECT:
-    lj_gc_fullgc(L);
+    if (lj_gc_counted != NULL && lj_gc_counted_g == g) {
+      lj_gc_counted->asked = 1;
+      lj_gc_fullgc(L);
+      lj_gc_counted->asked = 0;
+    } else {
+      lj_gc_fullgc(L);
+    }
     break;
   case LUA_GCCOUNT:
     res = (int)(g->gc.total >> 10);
@@ -1162,12 +1182,15 @@ LUA_API int lua_gc(lua_State *L, int what, int data)
     break;
   case LUA_GCSTEP: {
     MSize a = (MSize)data << 10;
+    int counted = lj_gc_counted != NULL && lj_gc_counted_g == g;
+    if (counted) lj_gc_counted->asked = 1;
     g->gc.threshold = (a <= g->gc.total) ? (g->gc.total - a) : 0;
     while (g->gc.total >= g->gc.threshold)
       if (lj_gc_step(L) > 0) {
 	res = 1;
 	break;
       }
+    if (counted) lj_gc_counted->asked = 0;
     break;
   }
   case LUA_GCSETPAUSE:
@@ -1198,3 +1221,37 @@ LUA_API void lua_setallocf(lua_State *L, lua_Alloc f, void *ud)
   g->allocf = f;
 }
 
+
+/* -- Shortcuts for a binding library, see luajit.h ----------------------- */
+
+LUA_API void luaJIT_setindex(lua_State *L, int slot, lua_CFunction index,
+			     luaJIT_IndexFind find)
+{
+  global_State *g = G(L);
+  g->fastindex[slot].index = index;
+  g->fastindex[slot].find = find;
+}
+
+LUA_API void luaJIT_setudatamark(lua_State *L, const char *name)
+{
+  GCstr *s = lj_str_newz(L, name);
+  fixstring(s);  /* Never collected, so its address stands for the name. */
+  setgcref(G(L)->udatamark, obj2gco(s));
+}
+
+LUA_API int luaJIT_udatamark(lua_State *L, int idx)
+{
+  global_State *g = G(L);
+  cTValue *o = index2adr(L, idx);
+  GCtab *mt;
+  cTValue *tv;
+  if (!tvisudata(o) || !gcref(g->udatamark))
+    return -1;
+  mt = tabref(udataV(o)->metatable);
+  if (!mt)
+    return 0;
+  tv = lj_tab_getstr(mt, &gcref(g->udatamark)->str);
+  if (tv && !tvisnil(tv))
+    return tvistruecond(tv);
+  return tabref(mt->metatable) ? -1 : 0;
+}

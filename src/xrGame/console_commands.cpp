@@ -99,6 +99,7 @@ extern int psLua_ParallelGC_CallAmount;
 extern BOOL psLua_ParallelGC_debug;
 extern BOOL psLua_ParallelGC;
 extern int psLua_GCBudget;
+extern int psLua_GCPace;
 extern int g_alife_smart_cost_limit;
 extern BOOL lua_debug;
 BOOL lua_busy_hands_debug = TRUE;
@@ -247,6 +248,7 @@ extern BOOL r__actor_shadow_in_demo_record;
 
 extern int enemy_manager_useful_cache_time;
 extern int enemy_manager_useful_cache_enemy_time;
+extern int g_heard_enemy_answer_ms;
 extern int visible_value_cache_time;
 extern int g_ai_best_weapon_frame_cache;
 
@@ -2876,6 +2878,10 @@ void CCC_RegisterCommands()
 	// The first ray of every bullet against the level mesh on all cores before the bullet pass (0 = inside the pass, as before)
 	extern int g_mt_bullets_rays;
 	CMD4(CCC_Integer, "mt_bullets_rays", &g_mt_bullets_rays, 0, 1);
+	// Sight, fire and crosshair rays stop at the first opaque surface instead of collecting all behind it. Same answers.
+	// 0 = off, 1 = on, 2 = on and compared with the full ray (differences in the log)
+	extern int g_sight_rays;
+	CMD4(CCC_Integer, "sight_rays", &g_sight_rays, 0, 2);
 
 #ifndef MASTER_GOLD
 	// ai
@@ -2909,6 +2915,12 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "lua_parallel_gc", &psLua_ParallelGC, 0, 1);
 	// With lua_parallel_gc 1: clean up script memory for this many microseconds a frame, right after the scripts (0 = as before)
 	CMD4(CCC_Integer, "lua_gc_budget_us", &psLua_GCBudget, 0, 10000);
+	// Clean up script memory after the scripts of a frame and not inside them, see lua_gc_pace.h. Replaces the
+	// lua_parallel_gc commands and lua_gc_budget_us while it is on (0 = as before)
+	CMD4(CCC_Integer, "lua_gc_pace", &psLua_GCPace, 0, 1);
+	// Scripts get the same userdata for a game object every time, not a new one (0 = as before).
+	// Tables with objects as keys and fields set on objects then behave differently, see luabind/userdata_slot.hpp
+	CMD4(CCC_Integer, "lua_object_cache", &::luabind::userdata_slot::enabled, 0, 1);
 
 	CMD4(CCC_Integer, "lua_debug", &lua_debug, 0, 1);
 	CMD4(CCC_Integer, "lua_use_functor_cache", &lua_use_functor_cache, 0, 1);
@@ -3058,6 +3070,7 @@ void CCC_RegisterCommands()
 
     CMD4(CCC_Integer, "g_enemy_manager_useful_cache_time", &enemy_manager_useful_cache_time, -1, 2000);
     CMD4(CCC_Integer, "g_enemy_manager_useful_cache_enemy_time", &enemy_manager_useful_cache_enemy_time, 0, 3000);
+    CMD4(CCC_Integer, "g_heard_enemy_answer_ms", &g_heard_enemy_answer_ms, 0, 3000);
     CMD4(CCC_Integer, "g_visible_value_cache_time", &visible_value_cache_time, 0, 2000);
     CMD4(CCC_Integer, "ai_best_weapon_frame_cache", &g_ai_best_weapon_frame_cache, 0, 1);
 

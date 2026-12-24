@@ -63,6 +63,7 @@
 
 #include "ai/stalker/ai_stalker.h"
 #include "ai_counters.h"
+#include "lua_gc_pace.h"
 #include "moving_objects.h"
 #include "npc_snapshot.h"
 #include "ai_priority.h"
@@ -1355,6 +1356,7 @@ int psLUA_GCSTEP = 300;
 int psLua_ParallelGCStep = 75;
 extern BOOL psLua_ParallelGC;
 extern BOOL psLua_ParallelGC_debug;
+extern int psLua_GCPace;
 
 void CLevel::script_gc()
 {
@@ -1373,7 +1375,7 @@ void CLevel::script_gc()
 			m_ph_commander_scripts->update();
 		}
 	}
-	if (!(psLua_ParallelGC && Device.LuaGC))
+	if (!(psLua_ParallelGC && Device.LuaGC) && !(psLua_GCPace && Device.LuaGCPace))
 	{
 		PROF_EVENT("CLevel::script_gc", PROF_CAT(Script));
 		lua_gc(ai().script_engine().lua(), LUA_GCSTEP, psLUA_GCSTEP);
@@ -1389,6 +1391,7 @@ bool CLevel::Load(u32 dwNum)
     Msg("Device.LuaGC bind");
     Device.LuaGC.bind(&CLevel::LuaGC);
     Device.LuaGCDebug.bind(&CLevel::LuaGCDebug);
+    Device.LuaGCPace.bind(&CLevel::LuaGCPace);
     return true;
 }
 
@@ -1396,6 +1399,14 @@ bool CLevel::Load(u32 dwNum)
 int CLevel::LuaGC()
 {
     return lua_gc(ai().script_engine().lua(), LUA_GCSTEP, psLua_ParallelGCStep);
+}
+void CLevel::LuaGCPace(float scripts_us)
+{
+    static lua_gc_pacer pacer;
+    const u64 start = CPU::QPC();
+    pacer.frame(ai().script_engine().lua(), lua_gc_pacer::settings(),
+        [start] { return double(CPU::QPC() - start) * 1000000.0 / double(CPU::qpc_freq); },
+        [] { return Device.isRendering; }, scripts_us);
 }
 void CLevel::LuaGCDebug()
 {

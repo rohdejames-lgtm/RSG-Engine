@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <luabind/userdata_slot.hpp>
 #include "script_space_forward.h"
 #include "script_bind_macroses.h"
 #include "script_export_space.h"
@@ -185,6 +186,8 @@ public:
 
 	CScriptGameObject(CGameObject* tpGameObject);
 	virtual ~CScriptGameObject();
+
+	::luabind::userdata_slot luabind_userdata; // lua_object_cache
 	operator CObject*();
 
     IC bool is_valid() const
@@ -1352,6 +1355,14 @@ public:
 	void RemoveAttachment(script_attachment* child);
 	void IterateAttachments(::luabind::functor<bool> functor);
 	void memory_remove_links(const CScriptGameObject* tpLuaGameObject);
+
+	// script_help_export.cpp
+	void set_script_sound_filter(u32 kinds, double max_distance);
+	void skip_zero_hits(bool skip);
+	void clear_script_sound_filter();
+	void set_state_goal(const ::luabind::object& movement, const ::luabind::object& mental, const ::luabind::object& body);
+	xr_object_id best_enemy_id();
+	xr_object_id active_item_id();
 
 	doors::door* m_door;
 

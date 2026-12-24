@@ -23,6 +23,7 @@
 #include <luabind/lua_include.hpp>
 #include <luabind/detail/stack_utils.hpp>
 #include <luabind/luabind.hpp>
+#include <atomic>
 #include <utility>
 #include <luabind/detail/find_best_match.hpp>
 
@@ -60,6 +61,34 @@ namespace luabind { namespace detail
 
 #endif
 
+
+bool luabind::detail::class_rep::counting = false;
+
+unsigned luabind::detail::class_rep::next_serial()
+{
+	static std::atomic<unsigned> last(0);
+	return ++last;
+}
+
+int luabind::userdata_slot::enabled = 0;
+
+bool luabind::userdata_slot::push(lua_State* L, unsigned serial) const
+{
+	if (!enabled || m_serial != serial)
+		return false;
+	detail::getref(L, m_ref);
+	return true;
+}
+
+void luabind::userdata_slot::store(lua_State* L, unsigned serial)
+{
+	// Filled already (switched off in between), or left over from a state that is gone
+	if (!enabled || m_serial == serial)
+		return;
+	lua_pushvalue(L, -1);
+	m_ref = detail::ref(L);
+	m_serial = serial;
+}
 
 luabind::detail::class_rep::class_rep(LUABIND_TYPE_INFO type
 	, const char* name
@@ -186,6 +215,134 @@ void luabind::detail::class_rep::adopt(bool const_obj, void* obj)
 	}
 }
 
+int luabind::detail::class_rep::garbage_collector(lua_State* L)
+{
+	class_rep* crep = static_cast<class_rep*>(lua_touserdata(L, -1));
+	for (detail::lua_reference* ref : {&crep->m_self_ref, &crep->m_table_ref, &crep->m_default_table_ref,
+			&crep->m_getter_table_ref, &crep->m_constant_table_ref})
+		ref->use_state(L);
+	crep->~class_rep();
+	return 0;
+}
+
+int luabind::detail::class_rep::property_getter(lua_State* L)
+{
+	callback* c = static_cast<callback*>(lua_touserdata(L, lua_upvalueindex(1)));
+	return c->func(L, c->pointer_offset);
+}
+
+void luabind::detail::class_rep::make_getter_table(lua_State* L)
+{
+	lua_newtable(L);
+	for (map_class<const char*, callback, ltstr>::iterator i = m_getters.begin(); i != m_getters.end(); ++i)
+	{
+		lua_pushstring(L, i->first);
+		lua_pushlightuserdata(L, &i->second); // entries of a std::map stay where they are
+		lua_pushcclosure(L, &property_getter, 1);
+		lua_rawset(L, -3);
+	}
+	m_getter_table_ref.set(L);
+	m_getter_count = m_getters.size();
+}
+
+void luabind::detail::class_rep::make_constant_table(lua_State* L)
+{
+	lua_newtable(L);
+	for (map_class<const char*, int, ltstr>::const_iterator i = m_static_constants.begin(); i != m_static_constants.end(); ++i)
+	{
+		lua_pushstring(L, i->first);
+		lua_pushnumber(L, i->second);
+		lua_rawset(L, -3);
+	}
+	m_constant_table_ref.set(L);
+	m_constant_count = m_static_constants.size();
+}
+
+// The same places in the same order as gettable and lua_class_gettable
+int luabind::detail::class_rep::find_instance_index(const void* ud, const char* key, size_t len, luaJIT_IndexPlan* plan)
+{
+#ifdef LUABIND_NO_ERROR_CHECKING
+	const object_rep* obj = static_cast<const object_rep*>(ud);
+	if (len >= 4 && !std::strcmp(key, "__ok"))
+		return 0;
+
+	const class_rep* crep = obj->crep();
+	plan->nref = 0;
+	if (obj->get_lua_table().is_valid())
+		plan->ref[plan->nref++] = obj->get_lua_table().get_ref();
+	plan->ref[plan->nref++] = crep->m_table_ref.get_ref();
+	plan->getters = plan->complete = 0;
+	if (crep->getter_table_valid())
+	{
+		plan->getters = crep->m_getter_table_ref.get_ref();
+		plan->complete = 1;
+	}
+	return 1;
+#else
+	return 0; // the functions check more than they look up
+#endif
+}
+
+// The same places in the same order as static_class_gettable
+int luabind::detail::class_rep::find_static_index(const void* ud, const char*, size_t, luaJIT_IndexPlan* plan)
+{
+	const class_rep* crep = static_cast<const class_rep*>(ud);
+	plan->nref = 0;
+	plan->ref[plan->nref++] = crep->m_default_table_ref.get_ref();
+	plan->getters = plan->complete = 0;
+	if (crep->constant_table_valid())
+	{
+		plan->ref[plan->nref++] = crep->m_constant_table_ref.get_ref();
+#ifdef LUABIND_NO_ERROR_CHECKING
+		plan->complete = 1; // otherwise an unknown name is an error
+#endif
+	}
+	return 1;
+}
+
+int luabind::detail::class_rep::cast_to(LUABIND_TYPE_INFO target_type, ptrdiff_t& pointer_offset) const
+{
+	if (m_type == target_type)
+		return 0;
+
+	cast_answer& c = m_casts[(reinterpret_cast<size_t>(target_type) >> 4) & 3];
+	if (c.target != target_type)
+	{
+		ptrdiff_t offset = 0;
+		c.steps = implicit_cast(this, target_type, offset);
+		c.offset = offset;
+		c.target = target_type;
+	}
+	pointer_offset = c.offset;
+	return c.steps;
+}
+
+void luabind::detail::class_rep::make_direct_calls()
+{
+	free_direct_calls();
+#if defined(LUABIND_NO_ERROR_CHECKING) && defined(LUABIND_NO_EXCEPTIONS)
+	size_t count = 0;
+	for (list_class<method_rep>::const_iterator m = m_methods.begin(); m != m_methods.end(); ++m)
+		if (m->overloads().size() == 1)
+			count += m->overloads()[0].has_static() ? 2 : 1;
+	if (!count)
+		return;
+	m_direct_memory = call_allocator(nullptr, count * direct_call_size + 63);
+	m_direct_calls = reinterpret_cast<char*>((reinterpret_cast<size_t>(m_direct_memory) + 63) & ~size_t(63));
+#endif
+}
+
+void luabind::detail::class_rep::free_direct_calls()
+{
+	for (size_t i = 0; i < m_direct_count; ++i)
+		direct_call_at(i)->~direct_call();
+	if (m_direct_memory)
+		call_allocator(m_direct_memory, 0);
+	m_direct_memory = nullptr;
+	m_direct_calls = nullptr;
+	m_direct_count = 0;
+}
+
 // lua stack: userdata, key
 int luabind::detail::class_rep::gettable(lua_State* L)
 {
@@ -197,6 +354,10 @@ int luabind::detail::class_rep::gettable(lua_State* L)
 	}
 
 	object_rep* obj = static_cast<object_rep*>(lua_touserdata(L, 1));
+
+	// From the next time on find_instance_index can answer
+	if (!obj->crep()->getter_table_valid())
+		obj->crep()->make_getter_table(L);
 
 	// we have to ignore the first argument since this may point to
 	// a method that is not present in this class (but in a subclass)
@@ -256,7 +417,8 @@ int luabind::detail::class_rep::gettable(lua_State* L)
 	}
 	lua_pop(L, 2);
 
-	map_class<const char*, callback, ltstr>::iterator j = m_getters.find(key);
+	// a table, an object or a boolean as key names no property (key is null)
+	map_class<const char*, callback, ltstr>::iterator j = key ? m_getters.find(key) : m_getters.end();
 	if (j != m_getters.end())
 	{
 		// the name is a data member
@@ -280,7 +442,7 @@ bool luabind::detail::class_rep::settable(lua_State* L)
 
 	const char* key = lua_tostring(L, 2);
 
-	if (std::strlen(key) == lua_strlen(L, 2))
+	if (key && std::strlen(key) == lua_strlen(L, 2))
 	{
 		map_class<const char*, callback, ltstr>::iterator j = m_setters.find(key);
 		if (j != m_setters.end())
@@ -347,6 +509,7 @@ bool luabind::detail::class_rep::settable(lua_State* L)
 		lua_newtable(L);
 		lua_pushvalue(L, -1);
 		tbl.set(L);
+		obj->keep_reference(L, 1, tbl);
 	}
 	else
 	{
@@ -528,9 +691,18 @@ int luabind::detail::class_rep::constructor_dispatcher(lua_State* L)
 		void* obj_rep;
 		void* held;
 
+		crep->count_made(class_rep::made_by_script);
+		const construct_rep::overload_t& overload = rep->overloads[match_index];
+		if (overload.has_plain_construct() && !crep->has_holder())
+		{
+			finish_plain_value(overload.construct_plain(L), crep);
+			detail::getref(L, crep->m_instance_metatable);
+			lua_setmetatable(L, -2);
+			return 1;
+		}
+
 		std::tie(obj_rep,held) = crep->allocate(L);
 
-		const construct_rep::overload_t& overload = rep->overloads[match_index];
 		// the weak ref costs an allocation and registry/table writes; only wrapped constructors use it
 		void* object_ptr = overload.needs_backref()
 			? overload.construct(L, weak_ref(L, -1))
@@ -586,6 +758,8 @@ int luabind::detail::class_rep::constructor_dispatcher(lua_State* L)
 	1: method_rep* method, points to the method_rep that this dispatcher is to call
 	2: boolean force_static, is true if this is to be a static call
        and false if it is a normal call (= virtual if possible).
+	3: 0x1337, tells such a function from others
+	4: direct_call*, the function to call if there is no choice of overloads, or null
 
 	stack:
 	1: object_rep* self, points to the object the call is being made on
@@ -607,6 +781,24 @@ int luabind::detail::class_rep::function_dispatcher(lua_State* L)
 
 //	assert(lua_type(L, 1) == LUA_TUSERDATA);
 
+#endif
+
+#if defined(LUABIND_NO_ERROR_CHECKING) && defined(LUABIND_NO_EXCEPTIONS)
+	// The only overload of a method is called without a look at the arguments. Same steps as at the end of this function
+	if (const direct_call* call = static_cast<const direct_call*>(lua_touserdata(L, lua_upvalueindex(4))))
+	{
+		try
+		{
+			return (*call)(L);
+		}
+		catch (...)
+		{
+			auto cb = get_error_callback_not_crash();
+			if (cb)
+				cb(L);
+		}
+		return (*call)(L);
+	}
 #endif
 
 	method_rep* rep = static_cast<method_rep*>(lua_touserdata(L, lua_upvalueindex(1)));
@@ -857,6 +1049,7 @@ void luabind::detail::class_rep::add_base_class(const luabind::detail::class_rep
 
 	// also, save the baseclass info to be used for typecasts
 	m_bases.push_back(binfo);
+	forget_casts();
 }
 
 int luabind::detail::class_rep::super_callback(lua_State* L)
@@ -1126,6 +1319,7 @@ int luabind::detail::class_rep::construct_lua_class_callback(lua_State* L)
 	void* obj_ptr;
 	void* held_storage;
 
+	crep->count_made(class_rep::made_by_script);
 	std::tie(obj_ptr, held_storage) = crep->allocate(L);
 	(new(obj_ptr) object_rep(crep, flags, ref))->set_object(held_storage);
 
@@ -1217,6 +1411,10 @@ int luabind::detail::class_rep::lua_class_gettable(lua_State* L)
 	// we have to ignore the first argument since this may point to
 	// a method that is not present in this class (but in a subclass)
 
+	// From the next time on find_instance_index can answer
+	if (!crep->getter_table_valid())
+		crep->make_getter_table(L);
+
 	// BUG: This might catch members called "__ok\0foobar"
 	const char* key		= lua_tostring(L, 2);
 	const char* _ok_	= "__ok";
@@ -1264,7 +1462,8 @@ int luabind::detail::class_rep::lua_class_gettable(lua_State* L)
 		return 1;
 	}
 
-	map_class<const char*, class_rep::callback, ltstr>::iterator j = crep->m_getters.find(key);
+	// a table, an object or a boolean as key names no property (key is null)
+	map_class<const char*, class_rep::callback, ltstr>::iterator j = key ? crep->m_getters.find(key) : crep->m_getters.end();
 	if (j != crep->m_getters.end())
 	{
 		// the name is a data member
@@ -1305,7 +1504,7 @@ int luabind::detail::class_rep::lua_class_settable(lua_State* L)
 	const char* key = lua_tostring(L, 2);
 
 
-	map_class<const char*, class_rep::callback, ltstr>::iterator j = crep->m_setters.find(key);
+	map_class<const char*, class_rep::callback, ltstr>::iterator j = key ? crep->m_setters.find(key) : crep->m_setters.end();
 
 	// if the strlen(key) is not the true length,
 	// it means that the member-name contains
@@ -1356,6 +1555,10 @@ int luabind::detail::class_rep::static_class_gettable(lua_State* L)
 {
 	class_rep* crep = static_cast<class_rep*>(lua_touserdata(L, 1));
 
+	// From the next time on find_static_index can answer
+	if (!crep->constant_table_valid())
+		crep->make_constant_table(L);
+
 	// look in the static function table
 	crep->get_default_table(L);
 	lua_pushvalue(L, 2);
@@ -1365,7 +1568,7 @@ int luabind::detail::class_rep::static_class_gettable(lua_State* L)
 
 	const char* key = lua_tostring(L, 2);
 
-	if (std::strlen(key) != lua_strlen(L, 2))
+	if (!key || std::strlen(key) != lua_strlen(L, 2))
 	{
 		lua_pushnil(L);
 		return 1;
@@ -1459,12 +1662,20 @@ void* luabind::detail::class_rep::convert_to(
 
 	assert(obj == 0 || obj->crep() == this);
 
+	// Without a holder both holder types are the invalid type, which is never asked for
+	if (!has_holder())
+	{
+		ptrdiff_t offset = 0;
+		cast_to(target_type, offset);
+		return static_cast<char*>(obj ? obj->ptr() : nullptr) + offset;
+	}
+
 	int steps = 0;
 	ptrdiff_t offset = 0;
 	if (!(LUABIND_TYPE_INFO_EQUAL(holder_type(), target_type))
 		&& !(LUABIND_TYPE_INFO_EQUAL(const_holder_type(), target_type)))
 	{
-		steps = implicit_cast(this, target_type, offset);
+		steps = cast_to(target_type, offset);
 	}
 
 	// should never be called with a type that can't be cast
@@ -1595,6 +1806,15 @@ void luabind::detail::class_rep::register_methods(lua_State* L)
 	// pops the tables
 	detail::stack_pop pop_tables(L, 2);
 
+	make_direct_calls();
+	const auto push_direct_call = [&](const method_rep& m, bool force_static)
+	{
+		direct_call* call = nullptr;
+		if (m_direct_calls && m.overloads().size() == 1 && (!force_static || m.overloads()[0].has_static()))
+			call = new(direct_call_at(m_direct_count++)) direct_call(m.overloads()[0].function(force_static));
+		lua_pushlightuserdata(L, call);
+	};
+
 	for (list_class<method_rep>::const_iterator m = m_methods.begin();
 		m != m_methods.end(); ++m)
 	{
@@ -1603,7 +1823,8 @@ void luabind::detail::class_rep::register_methods(lua_State* L)
 		lua_pushlightuserdata(L, const_cast<void*>((const void*)&(*m)));
 		lua_pushboolean(L, 0);
 		lua_pushlightuserdata(L, reinterpret_cast<void*>(0x1337));
-		lua_pushcclosure(L, function_dispatcher, 3);
+		push_direct_call(*m, false);
+		lua_pushcclosure(L, function_dispatcher, 4);
 		lua_settable(L, -3);
 
 		// create the function closure in m_default_table_ref
@@ -1611,7 +1832,8 @@ void luabind::detail::class_rep::register_methods(lua_State* L)
 		lua_pushlightuserdata(L, const_cast<void*>((const void*)&(*m)));
 		lua_pushboolean(L, 1);
 		lua_pushlightuserdata(L, reinterpret_cast<void*>(0x1337));
-		lua_pushcclosure(L, function_dispatcher, 3);
+		push_direct_call(*m, true);
+		lua_pushcclosure(L, function_dispatcher, 4);
 		lua_settable(L, -4);
 	}
 }

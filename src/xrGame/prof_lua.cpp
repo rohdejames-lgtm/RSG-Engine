@@ -95,6 +95,28 @@ public:
 		xr_strcpy(I, "writes the samples since prof_sample or the last dump to logs\\prof_<time>.prof");
 	}
 };
+
+// Why the scripts are not compiled: what LuaJIT's trace recorder did since the start of the game
+class CCC_LuaTraceStats : public IConsole_Command
+{
+public:
+	CCC_LuaTraceStats(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; };
+	virtual void	Execute(LPCSTR args)
+	{
+		CScriptEngine* const engine = ai().get_script_engine();
+		lua_State* const L = engine ? engine->lua() : nullptr;
+		if (!L)
+			return;
+		unsigned int count;
+		for (int i = -3; const char* name = luaJIT_tracestat(L, i, &count); ++i)
+			if (count || i < 0)
+				Msg("* lua traces: %8u %s%s", count, i < 0 ? "" : "given up: ", name);
+	}
+	virtual void	Info(TInfo& I)
+	{
+		xr_strcpy(I, "counts of LuaJIT's trace recorder: started, compiled, blacklisted, reasons to give up");
+	}
+};
 }
 
 void prof_register_commands()
@@ -103,4 +125,5 @@ void prof_register_commands()
 	CMD4(CCC_ProfInteger, "prof_sample", &prof_sampler::rate, 0, 2000);
 	CMD4(CCC_ProfInteger, "prof_sample_all", &prof_sampler::all_threads, 0, 1);
 	CMD1(CCC_ProfDump, "prof_sample_dump");
+	CMD1(CCC_LuaTraceStats, "lua_trace_stats");
 }

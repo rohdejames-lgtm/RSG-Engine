@@ -46,6 +46,12 @@ void CParticlesAsync::Start()
 	}
 
 	Instance.IsStarted = false;
+	Instance.FinishedFrame.store(Device.dwFrame, std::memory_order_release);
+}
+
+bool CParticlesAsync::Finished()
+{
+	return Instance.FinishedFrame.load(std::memory_order_acquire) == Device.dwFrame;
 }
 
 void CParticlesAsync::Wait()

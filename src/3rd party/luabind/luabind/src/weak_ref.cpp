@@ -26,6 +26,7 @@
 
 #include <luabind/config.hpp>
 #include <luabind/weak_ref.hpp>
+#include <luabind/detail/ref.hpp>
 #include <cassert>
 
 namespace luabind {
@@ -58,6 +59,7 @@ namespace luabind {
 
         enum
         {
+            table_ref = 0, // where the registry has the table itself
             freelist_ref = 1, count_ref = 2
         };
         
@@ -81,6 +83,9 @@ namespace luabind {
                 lua_rawseti(L, -2, freelist_ref);
                 lua_pushnumber(L, 2);
                 lua_rawseti(L, -2, count_ref);
+                lua_pushvalue(L, -1);
+                lua_pushnumber(L, detail::ref(L));
+                lua_rawseti(L, -2, table_ref);
 
                 lua_pushliteral(L, "__luabind_weak_refs");
                 lua_pushvalue(L, -2);
@@ -96,9 +101,14 @@ namespace luabind {
             : count(0)
             , state(s)
             , ref(0)
+            , table(0)
         {
             lua_pushvalue(s, index);
             get_weak_table(s);
+
+            lua_rawgeti(s, -1, table_ref);
+            table = (int)lua_tonumber(s, -1);
+            lua_pop(s, 1);
 
             lua_rawgeti(s, -1, freelist_ref);
             ref = (int)lua_tonumber(s, -1);
@@ -136,6 +146,7 @@ namespace luabind {
         int count;
         lua_State* state;
         int ref;
+        int table; // the weak table in the registry
     };
 
     weak_ref::weak_ref()
@@ -188,9 +199,9 @@ namespace luabind {
     {
         assert(m_impl);
 		assert(L);
-        get_weak_table(L);
+        detail::getref(L, m_impl->table);
         lua_rawgeti(L, -1, m_impl->ref);
-        lua_remove(L, -2);
+        lua_replace(L, -2);
     }
 
     lua_State* weak_ref::state() const

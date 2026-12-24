@@ -64,6 +64,8 @@ public:
 
 private:
 	CHARACTER_GOODWILL GetRankRelation(CHARACTER_RANK_VALUE, CHARACTER_RANK_VALUE) const;
+	// GetGoodwill(from, to) + GetCommunityGoodwill(from_community, to), remembered (relation_cache.h)
+	CHARACTER_GOODWILL GetStoredGoodwill(xr_object_id from, CHARACTER_COMMUNITY_INDEX from_community, xr_object_id to) const;
 	CHARACTER_GOODWILL GetReputationRelation(CHARACTER_REPUTATION_VALUE, CHARACTER_REPUTATION_VALUE) const;
 
 

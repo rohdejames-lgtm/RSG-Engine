@@ -83,7 +83,7 @@ void CSoundRender_Emitter::update(float dt)
 			float speedOfSound = 343.f;
 			float oldDelay = starting_delay;
 			auto oldState = m_current_state;
-			auto delay = CalculateSmoothSoundDelay(p_source.position.distance_to(SoundRender->listener_position()), speedOfSound, soundSmoothingParams::distanceBasedDelayMinDistance, 60);
+			auto delay = CalculateSmoothSoundDelay(p_source.position.distance_to(SoundRender->listener_now()), speedOfSound, soundSmoothingParams::distanceBasedDelayMinDistance, 60);
 
 			// clamp delay in case of strange result
 			delay = std::clamp(delay, 0.f, 3.5f);
@@ -107,7 +107,7 @@ void CSoundRender_Emitter::update(float dt)
 				/*Msg("CSoundRender_Emitter::update, file %s, state %s, need_preplay_update, distance %.2f, old delay %.2f, delay %.2f",
 					owner_data && source() && source()->file_name() ? source()->file_name() : "null",
 					magic_enum::enum_name(oldState).data(),
-					p_source.position.distance_to(SoundRender->listener_position()),
+					p_source.position.distance_to(SoundRender->listener_now()),
 					oldDelay,
 					starting_delay
 				);*/
@@ -362,7 +362,7 @@ BOOL CSoundRender_Emitter::update_culling(float dt)
 	else
 	{
 		// Check range
-		float dist = SoundRender->listener_position().distance_to(p_source.position);
+		float dist = SoundRender->listener_now().distance_to(p_source.position);
 		if (dist > p_source.max_distance)
 		{
 			smooth_volume = 0;
@@ -436,7 +436,7 @@ float CSoundRender_Emitter::priority()
 {
 	float volume_att = 1.f;
 
-	float dist = SoundRender->listener_position().distance_to(p_source.position);
+	float dist = SoundRender->listener_now().distance_to(p_source.position);
 
 	if (b2D)
 	{

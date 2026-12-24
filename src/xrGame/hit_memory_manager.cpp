@@ -22,6 +22,7 @@
 #include "client_spawn_manager.h"
 #include "memory_manager.h"
 #include "enemy_manager.h"
+#include "find_remembered.h"
 #include "../xrEngine/IGame_Persistent.h"
 
 #ifndef MASTER_GOLD
@@ -117,13 +118,16 @@ void CHitMemoryManager::add(float amount, const Fvector& vLocalDir, const CObjec
 		m_object->memory().enemy().forget_useful(who->ID());
 	}
 
-	object().callback(GameObject::eHit)(
-		m_object->lua_game_object(),
-		amount,
-		vLocalDir,
-		smart_cast<const CGameObject*>(who)->lua_game_object(),
-		element
-	);
+	// Every shot an NPC hears from another team arrives here as a hit of 0. The scripts of the game return at once
+	// for "amount <= 0"; one that says so (game_object:skip_zero_hits) is not called for it
+	if (!(amount <= 0.f) || !m_object->m_script_skip_zero_hits)
+		object().callback(GameObject::eHit)(
+			m_object->lua_game_object(),
+			amount,
+			vLocalDir,
+			smart_cast<const CGameObject*>(who)->lua_game_object(),
+			element
+		);
 
 	Fvector direction;
 	m_object->XFORM().transform_dir(direction, vLocalDir);
@@ -132,7 +136,7 @@ void CHitMemoryManager::add(float amount, const Fvector& vLocalDir, const CObjec
 	if (!entity_alive || (m_object->tfGetRelationType(entity_alive) == ALife::eRelationTypeFriend))
 		return;
 
-	HITS::iterator J = std::find(m_hits->begin(), m_hits->end(), object_id(who));
+	HITS::iterator J = find_remembered(m_hits->begin(), m_hits->end(), entity_alive, object_id(who));
 	if (m_hits->end() == J)
 	{
 		CHitObject hit_object;

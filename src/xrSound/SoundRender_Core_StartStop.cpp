@@ -36,7 +36,7 @@ void CSoundRender_Core::i_start(CSoundRender_Emitter* E)
 	//v2v3v4 in
 	if (E->target->get_emitter())
 	{
-		float dist = SoundRender->listener_position().distance_to(E->target->get_emitter()->p_source.position);
+		float dist = SoundRender->listener_now().distance_to(E->target->get_emitter()->p_source.position);
 		if (dist > E->target->get_emitter()->p_source.max_distance && !E->target->get_emitter()->b2D)
 			E->target->get_emitter()->cancel();
 	}

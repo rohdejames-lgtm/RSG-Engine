@@ -215,6 +215,7 @@ void XRay::Engine::CalculateBonesThread()
 extern BOOL psLua_ParallelGC;
 int psLua_ParallelGC_CallAmount = 25;
 int psLua_GCBudget = 0; // lua_gc_budget_us, 0 = off
+int psLua_GCPace = 0; // lua_gc_pace
 void XRay::Engine::GameThread()
 {
 	PROF_THREAD("Secondary Task 2")
@@ -225,6 +226,8 @@ void XRay::Engine::GameThread()
 	frame_log::mark(marks[stamps::game_begin]);
 	if (frame_log::on)
 		frame_log::current.game_cache = CPU::CurrentCache();
+	CTimer worked;
+	worked.Start();
 		
 	// we has granted permission to execute
 	if (g_hud)
@@ -232,6 +235,15 @@ void XRay::Engine::GameThread()
 		PROF_EVENT("g_hud OnFrameMT", PROF_CAT(UI));
 		g_hud->OnFrameMT();
 	}
+
+	// snd_mt_update: what the sound task of the last frame found, so the NPCs hear it in this frame as before
+	IGame_Level* const hearing_level = g_pGameLevel;
+	if (hearing_level)
+		hearing_level->SoundEvent_Collect();
+	if (::Sound)
+		::Sound->update_results(true);
+	if (hearing_level)
+		hearing_level->SoundEvent_Collected();
 
 	if (g_pGameLevel && g_pGameLevel->bReady)
 	{
@@ -300,7 +312,13 @@ void XRay::Engine::GameThread()
 
         } while (Device.isRendering && Device.LuaGCCount < psLua_ParallelGC_CallAmount);
     };
-    if (psLua_ParallelGC && Device.LuaGC)
+    if (psLua_GCPace && Device.LuaGCPace)
+    {
+        // On this thread, after its last script call: see xrGame/lua_gc_pace.h
+        PROF_EVENT("LuaGC pace", PROF_CAT(Script));
+        Device.LuaGCPace(worked.GetElapsed_sec() * 1000000.f);
+    }
+    else if (psLua_ParallelGC && Device.LuaGC)
     {
         if (psLua_GCBudget > 0)
         {

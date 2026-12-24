@@ -43,6 +43,14 @@ namespace luabind { namespace detail
 		// bumped when any registry is created, destroyed or gets a class; invalidates the get_class_rep caches
 		static std::atomic<unsigned> epoch;
 
+		template<class F> void for_each_class(F f)
+		{
+			// a type and its holders can share one class_rep
+			for (auto& i : m_classes)
+				if (LUABIND_TYPE_INFO_EQUAL(i.first, i.second->type()))
+					f(*i.second);
+		}
+
 		int cpp_instance() const { return m_cpp_instance_metatable; }
 		int cpp_class() const { return m_cpp_class_metatable; }
 

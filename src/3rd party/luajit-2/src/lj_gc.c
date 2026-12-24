@@ -110,6 +110,22 @@ static void gc_mark_uv(global_State *g)
   }
 }
 
+/* -- Counting ------------------------------------------------------------ */
+
+luaJIT_GCCount *lj_gc_counted = NULL;
+global_State *lj_gc_counted_g = NULL;
+static unsigned long long (*gc_count_clock)(void);
+
+#define gc_counts(g)	(LJ_UNLIKELY(lj_gc_counted != NULL) && lj_gc_counted_g == (g))
+
+LUA_API void luaJIT_gc_count(lua_State *L, luaJIT_GCCount *count,
+			     unsigned long long (*clock)(void))
+{
+  lj_gc_counted_g = count ? G(L) : NULL;
+  gc_count_clock = clock;
+  lj_gc_counted = count;
+}
+
 /* -- Userdata walk prefetch hints --------------------------------------- */
 
 #if defined(_MSC_VER) && defined(_M_X64)
@@ -192,7 +208,7 @@ static void gc_mark_mmudata(global_State *g)
 /* Separate userdata objects to be finalized to mmudata list. */
 size_t lj_gc_separateudata(global_State *g, int all)
 {
-  size_t m = 0;
+  size_t m = 0, walked = 0;
   GCRef *p = &mainthread(g)->nextgc;
   GCobj *o;
 #if LJ_GC_UDHINT
@@ -210,6 +226,7 @@ size_t lj_gc_separateudata(global_State *g, int all)
   }
 #endif
   while ((o = gcref(*p)) != NULL) {
+    walked++;
 #if LJ_GC_UDHINT
     if (own) {
       /* List = [new nodes] + [survivors of the last walk, same order]. */
@@ -265,6 +282,7 @@ size_t lj_gc_separateudata(global_State *g, int all)
     gc_udh_mv = hm; gc_udh_szmv = szm; gc_udh_nmv = recm ? nm : 0;
   }
 #endif
+  if (gc_counts(g)) lj_gc_counted->walked += walked;
   return m;
 }
 
@@ -750,7 +768,17 @@ static size_t gc_onestep(lua_State *L)
   case GCSatomic:
     if (gcref(g->jit_L))  /* Don't run atomic phase on trace. */
       return LJ_MAX_MEM;
-    atomic(g, L);
+    if (gc_counts(g)) {
+      unsigned long long t = gc_count_clock();
+      int i = lj_gc_counted->asked;
+      atomic(g, L);
+      t = gc_count_clock() - t;
+      lj_gc_counted->atomics[i]++;
+      lj_gc_counted->atomic_ticks[i] += t;
+      if (t > lj_gc_counted->atomic_max[i]) lj_gc_counted->atomic_max[i] = t;
+    } else {
+      atomic(g, L);
+    }
     g->gc.state = GCSsweepstring;  /* Start of sweep phase. */
     g->gc.sweepstr = 0;
     return 0;
@@ -779,6 +807,7 @@ static size_t gc_onestep(lua_State *L)
 	g->gc.state = GCSpause;  /* End of GC cycle. */
 	g->gc.debt = 0;
 	lj_gc_cycles++;
+	if (gc_counts(g)) lj_gc_counted->cycles++;
       }
     }
     return GCSWEEPMAX*GCSWEEPCOST;
@@ -798,6 +827,7 @@ static size_t gc_onestep(lua_State *L)
     g->gc.state = GCSpause;  /* End of GC cycle. */
     g->gc.debt = 0;
     lj_gc_cycles++;
+    if (gc_counts(g)) lj_gc_counted->cycles++;
     return 0;
   default:
     lua_assert(0);
@@ -806,7 +836,7 @@ static size_t gc_onestep(lua_State *L)
 }
 
 /* Perform a limited amount of incremental GC steps. */
-int LJ_FASTCALL lj_gc_step(lua_State *L)
+static int gc_step(lua_State *L)
 {
   global_State *g = G(L);
   MSize lim;
@@ -837,11 +867,70 @@ int LJ_FASTCALL lj_gc_step(lua_State *L)
   }
 }
 
+int LJ_FASTCALL lj_gc_step(lua_State *L)
+{
+  if (gc_counts(G(L))) {
+    unsigned long long t = gc_count_clock();
+    int i = lj_gc_counted->asked, res = gc_step(L);
+    t = gc_count_clock() - t;
+    lj_gc_counted->steps[i]++;
+    lj_gc_counted->step_ticks[i] += t;
+    if (t > lj_gc_counted->step_max[i]) lj_gc_counted->step_max[i] = t;
+    return res;
+  }
+  return gc_step(L);
+}
+
 /* Ditto, but fix the stack top first. */
 void LJ_FASTCALL lj_gc_step_fixtop(lua_State *L)
 {
   if (curr_funcisL(L)) L->top = curr_topL(L);
   lj_gc_step(L);
+}
+
+LUA_API int luaJIT_gc_work(lua_State *L, unsigned int work, int flags)
+{
+  global_State *g = G(L);
+  int32_t ostate = g->vmstate;
+  int res = 0, counted = gc_counts(g);
+  size_t done = 0;
+  unsigned long long t = 0;
+  if (g->gc.state == GCSpause && !(flags & 1))
+    return 1;
+  if (counted) { lj_gc_counted->asked = 1; t = gc_count_clock(); }
+  setvmstate(g, GC);
+  while (done < work) {
+    if (g->gc.state == GCSatomic && !(flags & 2)) {
+      res = 2;
+      break;
+    }
+    done += gc_onestep(L) + 1;
+    if (g->gc.state == GCSpause) {
+      res = 1;
+      break;
+    }
+  }
+  g->vmstate = ostate;
+  if (counted) {
+    t = gc_count_clock() - t;
+    lj_gc_counted->asked = 0;
+    lj_gc_counted->steps[1]++;
+    lj_gc_counted->step_ticks[1] += t;
+    if (t > lj_gc_counted->step_max[1]) lj_gc_counted->step_max[1] = t;
+  }
+  return res;
+}
+
+LUA_API unsigned int luaJIT_gc_live(lua_State *L)
+{
+  return G(L)->gc.estimate >> 10;
+}
+
+LUA_API void luaJIT_gc_headroom(lua_State *L, unsigned int bytes)
+{
+  global_State *g = G(L);
+  g->gc.threshold = bytes < LJ_MAX_MEM - g->gc.total ? g->gc.total + bytes : LJ_MAX_MEM;
+  g->gc.debt = 0;
 }
 
 #if LJ_HASJIT
@@ -953,6 +1042,7 @@ void *lj_mem_realloc(lua_State *L, void *p, MSize osz, MSize nsz)
   lua_assert((nsz == 0) == (p == NULL));
   lua_assert(checkptr32(p));
   g->gc.total = (g->gc.total - osz) + nsz;
+  if (gc_counts(g) && nsz > osz) lj_gc_counted->bytes += nsz - osz;
 #if LJ_HASPROFILE
   if (lj_allocprof_active && nsz > osz)
     lj_allocprof_pending += (uint64_t)(nsz - osz);
@@ -972,6 +1062,7 @@ void * LJ_FASTCALL lj_mem_newgco(lua_State *L, MSize size)
   setgcrefr(o->gch.nextgc, g->gc.root);
   setgcref(g->gc.root, o);
   newwhite(g, o);
+  if (gc_counts(g)) lj_gc_counted->bytes += size;
 #if LJ_HASPROFILE
   if (lj_allocprof_active)
     lj_allocprof_pending += (uint64_t)size;

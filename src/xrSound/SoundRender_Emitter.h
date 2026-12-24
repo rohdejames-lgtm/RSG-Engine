@@ -5,6 +5,9 @@
 #include "soundrender.h"
 #include "SoundRender_Core.h"
 #include "soundrender_environment.h"
+#include "SoundRender_Ahead.h"
+
+class CSoundRender_Front;
 
 class CSoundRender_Emitter : public CSound_emitter
 {
@@ -68,6 +71,14 @@ public:
 	float fTimeToPropagade;
 
 	u32 marker;
+
+	// snd_mt_update
+	CSoundRender_Front* front; // what the game holds, 0 = the game holds this emitter itself
+	bool m_stop_requested;
+	u32 m_sources_done; // tails that became the source
+	CSoundRender_AheadPtr m_ahead;
+	void prepare_ahead(xr_task_group& tasks);
+
 	void i_stop();
 
 	void set_cursor(u32 p);

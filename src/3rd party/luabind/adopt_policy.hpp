@@ -48,6 +48,7 @@ namespace luabind { namespace detail
 			(void)steps;
 
 			assert((steps >= 0) && "adopt_pointer used with type that cannot be converted");
+			static_assert(!is_plain_value<T>::value, "lies inside the userdata, nobody else can take it over");
 			obj->remove_ownership();
 			T* ptr = reinterpret_cast<T*>(obj->ptr(offset));
 

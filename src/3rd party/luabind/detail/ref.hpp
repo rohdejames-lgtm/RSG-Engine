@@ -59,6 +59,9 @@ namespace luabind { namespace detail
 
 		lua_State* state() const { return L; }
 
+		// For finalizers: the reference may have been made in a coroutine that is collected already
+		void use_state(lua_State* L_) { L = L_; }
+
 		void operator=(lua_reference const& r)
 		{
 			// TODO: self assignment problems

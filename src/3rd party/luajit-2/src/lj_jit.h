@@ -262,7 +262,12 @@ typedef struct HotPenalty {
   uint16_t reason;	/* Abort reason (really TraceErr). */
 } HotPenalty;
 
-#define PENALTY_SLOTS	64	/* Penalty cache slot. Must be a power of 2. */
+/* 64 slots in the original. The scripts of the game have thousands of functions that call C functions, which cannot
+** be recorded: each lost its slot before the penalty was high enough, so recording started over and over again.
+** Only the PENALTY_WAYS slots of a set are searched. Both must be powers of 2. */
+#define PENALTY_SLOTS	2048
+#define PENALTY_WAYS	8
+#define LJ_TRERR_COUNTERS	64	/* More than there are reasons to abort a trace. */
 #define PENALTY_MIN	(36*2)	/* Minimum penalty value. */
 #define PENALTY_MAX	60000	/* Maximum penalty value. */
 #define PENALTY_RNDBITS	4	/* # of random bits to add to penalty value. */
@@ -400,11 +405,22 @@ typedef struct jit_State {
   size_t szallmcarea;	/* Total size of all allocated mcode areas. */
 
   TValue errinfo;	/* Additional info element for trace errors. */
+
+  /* Counters for luaJIT_tracestat(). */
+  uint32_t nstart, nstop, nblacklist;
+  uint32_t nabort[LJ_TRERR_COUNTERS];
 }
 #if LJ_TARGET_ARM
 LJ_ALIGN(16)		/* For DISPATCH-relative addresses in assembler part. */
 #endif
 jit_State;
+
+/* First penalty slot of the set for a bytecode. */
+static LJ_AINLINE uint32_t lj_penalty_set(const BCIns *pc)
+{
+  uint32_t h = u32ptr(pc) >> 2;
+  return ((h * 2654435761u) >> 16) & (PENALTY_SLOTS - PENALTY_WAYS);
+}
 
 /* Trivial PRNG e.g. used for penalty randomization. */
 static LJ_AINLINE uint32_t LJ_PRNG_BITS(jit_State *J, int bits)

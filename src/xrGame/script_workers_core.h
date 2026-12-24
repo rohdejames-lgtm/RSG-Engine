@@ -374,6 +374,14 @@ namespace script_workers
 				// This thread has done what it could of that frame (what is left of it, if anything,
 				// another thread is doing). A newer frame has another serial and wakes it again.
 				m_done[index] = mine_serial;
+				// Switched off meanwhile (set_threads): a shard this thread held for an older frame was passed over by
+				// the others and this thread does not come back for it, so they look once more
+				if (index >= m_active && !m_parked.load(std::memory_order_relaxed) && m_job && !m_job->finished())
+				{
+					for (int i = 0; i < m_active; ++i)
+						m_done[i] = 0;
+					m_wake.notify_all();
+				}
 				if (--m_busy == 0)
 					m_idle.notify_all();
 			}
