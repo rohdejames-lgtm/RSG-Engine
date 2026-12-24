@@ -27,7 +27,7 @@ out += skin[a:skin.index("#if defined(USE_DX10)", a)]
 out += cut(custom, "void BuildMatrix(")
 for first in ("struct CKinematics::wallmark_job", "struct CKinematics::wallmark_batch", "void CKinematics::begin_wallmark_batch",
               "void CKinematics::end_wallmark_batch", "intrusive_ptr<CSkeletonWallmark> CKinematics::BuildWallmark",
-              "void CKinematics::KeepWallmark"):
+              "void CKinematics::KeepWallmark", "void CKinematics::ForgetWallmark"):
     out += cut(custom, first, False)
 out += cut(custom, "void CKinematics::AddWallmark(")
 out += cut(custom, "void CKinematics::ClearWallmarks(")

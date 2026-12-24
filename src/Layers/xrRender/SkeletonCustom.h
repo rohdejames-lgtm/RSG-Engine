@@ -185,6 +185,8 @@ public:
 	static void begin_wallmark_batch();
 	static void end_wallmark_batch();
 	void CalculateWallmarks();
+	// The time of a drawn mark is over: CWallmarksEngine drops it, and so does its body
+	void ForgetWallmark(const CSkeletonWallmark& mark);
 	// Works out m_Bounds for the pose of now
 	void PlaceWallmark(CSkeletonWallmark& wm) const;
 	void RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT* & verts, u32 first_face, u32 faces);

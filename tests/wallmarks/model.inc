@@ -30,6 +30,7 @@ struct CSkeletonWallmark : std::enable_shared_from_this<CSkeletonWallmark>
 	const Fmatrix* XFORM() { return xform; }
 	const Fvector3& ContactPoint() { return contact; }
 	ref_shader Shader() { return shader; }
+	CKinematics* Parent() { return parent; }
 };
 
 struct CSkeletonX
@@ -71,6 +72,7 @@ struct CKinematics
 	void CalculateWallmarks();
 #ifdef NOW
 	void PlaceWallmark(CSkeletonWallmark& wm) const;
+	void ForgetWallmark(const CSkeletonWallmark& mark);
 	void RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT*& verts, u32 first_face, u32 faces);
 	static void begin_wallmark_batch();
 	static void end_wallmark_batch();

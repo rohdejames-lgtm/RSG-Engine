@@ -130,6 +130,7 @@ class CKinematics
 public:
 	void AddWallmark(const Fmatrix*, const Fvector&, const Fvector&, ref_shader&, float, float) {}
 	float at = 0; // where the body is now
+	void ForgetWallmark(const CSkeletonWallmark&) {} // tested in tests/wallmarks
 	void PlaceWallmark(CSkeletonWallmark& wm) const;
 	void RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT*& V, u32 first, u32 faces);
 };
