@@ -61,6 +61,19 @@ class CWeapon;
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 
+bool custom_monster_is_turning(CCustomMonster* monster)
+{
+	CAI_Stalker* stalker = smart_cast<CAI_Stalker*>(monster);
+	if (!stalker)
+		return (!fis_zero(angle_difference(monster->movement().body_orientation().target.yaw,
+		                                   monster->movement().body_orientation().current.yaw)));
+	else
+		return (!fis_zero(angle_difference(stalker->movement().head_orientation().target.yaw,
+		                                   stalker->movement().head_orientation().current.yaw)) || !fis_zero(
+			angle_difference(monster->movement().body_orientation().target.yaw,
+			                 monster->movement().body_orientation().current.yaw)));
+}
+
 bool CScriptGameObject::is_body_turning() const
 {
 	CCustomMonster* monster = smart_cast<CCustomMonster*>(&object());
@@ -71,15 +84,7 @@ bool CScriptGameObject::is_body_turning() const
 		return (false);
 	}
 
-	CAI_Stalker* stalker = smart_cast<CAI_Stalker*>(monster);
-	if (!stalker)
-		return (!fis_zero(angle_difference(monster->movement().body_orientation().target.yaw,
-		                                   monster->movement().body_orientation().current.yaw)));
-	else
-		return (!fis_zero(angle_difference(stalker->movement().head_orientation().target.yaw,
-		                                   stalker->movement().head_orientation().current.yaw)) || !fis_zero(
-			angle_difference(monster->movement().body_orientation().target.yaw,
-			                 monster->movement().body_orientation().current.yaw)));
+	return (custom_monster_is_turning(monster));
 }
 
 ////////////////////////////////////////////////////////////////////////////

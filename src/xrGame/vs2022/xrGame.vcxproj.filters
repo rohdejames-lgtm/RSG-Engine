@@ -8948,6 +8948,9 @@
     <ClCompile Include="..\ai_space.cpp">
       <Filter>AI\ASpace</Filter>
     </ClCompile>
+    <ClCompile Include="..\script_trace_calls.cpp">
+      <Filter>AI\ASpace</Filter>
+    </ClCompile>
     <ClCompile Include="..\script_help_export.cpp">
       <Filter>AI\ASpace</Filter>
     </ClCompile>

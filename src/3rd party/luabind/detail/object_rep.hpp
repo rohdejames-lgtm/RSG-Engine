@@ -82,6 +82,16 @@ namespace luabind { namespace detail
 
 		static int garbage_collector(lua_State* L);
 
+		// Where compiled Lua code finds object, class and own table in the userdata
+		static void describe_to(luaJIT_Host& host)
+		{
+			host.object_ofs = int(offsetof(object_rep, m_object));
+			host.class_ofs = int(offsetof(object_rep, m_classrep));
+			host.table_ofs = int(offsetof(object_rep, m_lua_table_ref) + detail::lua_reference::ref_offset());
+			host.no_table = LUA_NOREF;
+			host.object_slots = 1 << 0 | 1 << 1; // class_registry: the slots with find_instance_index
+		}
+
 	private:
 
 		void anchor_reference(lua_State* L, int self, detail::lua_reference const& ref);

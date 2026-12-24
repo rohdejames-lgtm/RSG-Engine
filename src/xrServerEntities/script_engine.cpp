@@ -446,6 +446,12 @@ void CScriptEngine::setup_auto_load()
 }
 
 extern void export_classes(lua_State* L);
+#ifdef XRGAME_EXPORTS
+namespace script_trace_calls // xrGame/script_trace_calls.h
+{
+	void opened();
+}
+#endif
 extern xr_unordered_map<xr_string, xr_set<xr_string>> unlocalizers;
 extern bool unlocalizerPassed;
 
@@ -487,6 +493,9 @@ void CScriptEngine::init()
 	setup_callbacks();
 	export_classes(lua());
 	setup_auto_load();
+#ifdef XRGAME_EXPORTS
+	script_trace_calls::opened();
+#endif
 
 #ifdef DEBUG
     m_stack_is_ready					= true;

@@ -104,6 +104,7 @@ extern BOOL psLua_ParallelGC_debug;
 extern BOOL psLua_ParallelGC;
 extern int psLua_GCBudget;
 extern int psLua_GCPace;
+extern int lua_trace_engine_calls;
 extern int g_alife_smart_cost_limit;
 extern BOOL lua_debug;
 BOOL lua_busy_hands_debug = TRUE;
@@ -2925,6 +2926,10 @@ void CCC_RegisterCommands()
 	// A script that uses a game object that is gone gets an error in Lua and that callback ends (1), or
 	// COnLuaBindFatalError saves and pauses the game and then the call goes on into nothing (0, as before)
 	CMD4(CCC_Integer, "lua_dead_object_error", &::luabind::dead_objects::raise, 0, 1);
+
+	// Compiled Lua code calls the engine functions of the table in script_trace_calls.cpp by itself (0 = as before, the
+	// interpreter does). 2 = the interpreter does, and the answers of the direct calls are compared: lua_trace_stats
+	CMD4(CCC_Integer, "lua_trace_engine_calls", &lua_trace_engine_calls, 0, 2);
 
 	CMD4(CCC_Integer, "lua_debug", &lua_debug, 0, 1);
 	CMD4(CCC_Integer, "lua_use_functor_cache", &lua_use_functor_cache, 0, 1);

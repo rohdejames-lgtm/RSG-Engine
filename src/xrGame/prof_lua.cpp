@@ -2,12 +2,18 @@
 #include "prof_lua.h"
 #include "ai_space.h"
 #include "script_engine.h"
+#include "script_trace_selftest.h"
 #include "../xrEngine/prof_sampler.h"
 #include "../xrEngine/xr_ioconsole.h"
 #include "../xrEngine/xr_ioc_cmd.h"
 #include <mutex>
 #include <string>
 #include <unordered_map>
+
+namespace script_trace_calls // script_trace_calls.h
+{
+	void report();
+}
 
 extern "C"
 {
@@ -138,13 +144,31 @@ public:
 		if (!L)
 			return;
 		unsigned int count;
-		for (int i = -3; const char* name = luaJIT_tracestat(L, i, &count); ++i)
+		for (int i = -5; const char* name = luaJIT_tracestat(L, i, &count); ++i)
 			if (count || i < 0)
 				Msg("* lua traces: %8u %s%s", count, i < 0 ? "" : "given up: ", name);
+		script_trace_calls::report();
 	}
 	virtual void	Info(TInfo& I)
 	{
 		xr_strcpy(I, "counts of LuaJIT's trace recorder: started, compiled, blacklisted, reasons to give up");
+	}
+};
+
+// Do direct calls out of compiled Lua code work in this build? Not in the game's Lua state
+class CCC_LuaTraceSelftest : public IConsole_Command
+{
+public:
+	CCC_LuaTraceSelftest(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; };
+	virtual void	Execute(LPCSTR args)
+	{
+		char message[512];
+		const bool ok = script_trace_selftest::run(message);
+		Msg("%c lua_trace_selftest: %s", ok ? '*' : '!', message);
+	}
+	virtual void	Info(TInfo& I)
+	{
+		xr_strcpy(I, "tries the direct calls of lua_trace_engine_calls in a Lua state of its own");
 	}
 };
 }
@@ -156,4 +180,5 @@ void prof_register_commands()
 	CMD4(CCC_ProfInteger, "prof_sample_all", &prof_sampler::all_threads, 0, 1);
 	CMD1(CCC_ProfDump, "prof_sample_dump");
 	CMD1(CCC_LuaTraceStats, "lua_trace_stats");
+	CMD1(CCC_LuaTraceSelftest, "lua_trace_selftest");
 }

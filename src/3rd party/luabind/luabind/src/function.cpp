@@ -155,7 +155,10 @@ namespace luabind { namespace detail { namespace free_functions {
         try
         {
 #endif
-            return check_dead(L, ov_rep.call(L, ov_rep.fun), nullptr, rep->name());
+            const int results = ov_rep.call(L, ov_rep.fun);
+            if (after_call)
+                after_call(L, rep, results);
+            return check_dead(L, results, nullptr, rep->name());
 #ifndef LUABIND_NO_EXCEPTIONS
         }
         catch(const luabind::error&)

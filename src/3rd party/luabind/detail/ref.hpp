@@ -28,6 +28,8 @@
 #include <luabind/config.hpp>
 #include <luabind/lua_include.hpp>
 
+#include <cstddef>
+
 struct lua_State;
 
 namespace luabind { namespace detail
@@ -110,6 +112,7 @@ namespace luabind { namespace detail
 		}
 
 		int get_ref() const { return m_ref; }
+		static constexpr size_t ref_offset() { return offsetof(lua_reference, m_ref); }
 
 	private:
 		lua_State* L;

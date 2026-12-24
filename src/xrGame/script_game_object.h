@@ -206,6 +206,12 @@ public:
         return true;
     }
 
+	// The game object if scripts may use it, else null. Unlike object() and is_valid() it never logs
+	CGameObject* live_object() const
+	{
+		return !luabind_userdata.dead() && m_game_object && m_game_object->has_script_object(this) ? m_game_object : nullptr;
+	}
+
 	CGameObject& object() const;
 	CScriptGameObject* Parent() const;
 	void Hit(CScriptHit* tLuaHit);
