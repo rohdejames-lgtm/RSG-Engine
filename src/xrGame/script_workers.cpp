@@ -1,5 +1,6 @@
 #include "pch_script.h"
 #include "script_workers.h"
+#include "script_workers_lanes.h"
 #include "script_workers_core.h"
 #include "script_worker_state.h"
 #include "script_workers_auto.h"
@@ -484,6 +485,7 @@ namespace script_workers
 
 	void on_frame_moved()
 	{
+		lanes::on_frame_moved();
 		if (broken)
 			return;
 		// Found here, without waiting, so that a level change, a load or the exit does not have to wait for it
@@ -561,6 +563,7 @@ namespace script_workers
 
 	void on_level_unload()
 	{
+		lanes::on_level_unload();
 		// What the functions with memory remember belongs to the level that ends: the states
 		// are made again with the first frame of the next one
 		if (park())
@@ -573,12 +576,14 @@ namespace script_workers
 
 	void before_script_reload()
 	{
+		lanes::before_script_reload();
 		for (int k = 0; k < max_kinds; ++k)
 			xr_delete(finish[k]);
 	}
 
 	void on_script_reload()
 	{
+		lanes::on_script_reload();
 		if (park())
 			close_states();
 		failed = false;
@@ -590,6 +595,7 @@ namespace script_workers
 
 	void shutdown()
 	{
+		lanes::shutdown();
 		before_script_reload();
 		closing.store(true);
 		if (broken)
@@ -604,6 +610,7 @@ namespace script_workers
 
 	void dump()
 	{
+		lanes::dump();
 		int used_kb = 0;
 		const int arena_kb = XR_WORKER_ARENA_KB(&used_kb);
 		Msg("* lua_workers %s: %s, %d threads, %d kinds, worker arena %d of %d KB used",

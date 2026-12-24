@@ -5277,6 +5277,15 @@
     <ClInclude Include="script_workers.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="script_workers_lanes.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="script_workers_lanes_api.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="script_workers_lanes_core.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="ai_compare_core.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
@@ -8945,6 +8954,9 @@
       <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="script_workers.cpp">
+      <Filter>AI\ASpace</Filter>
+    </ClCompile>
+    <ClCompile Include="script_workers_lanes.cpp">
       <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="ai_compare.cpp">

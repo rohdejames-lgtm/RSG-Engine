@@ -387,6 +387,7 @@ namespace script_lanes
 				m_frame_has[i] = false;
 			m_regs.clear();
 			m_unknown.clear();
+			++m_epoch;
 			m_pending.clear();
 			m_pending_index.clear();
 			m_blobs.clear();
@@ -466,6 +467,12 @@ namespace script_lanes
 		void begin_sync()
 		{
 			m_unknown.clear();
+		}
+
+		// Counts forget_all(): whoever publishes must tell everything again when it has changed
+		uint32_t epoch() const
+		{
+			return m_epoch;
 		}
 
 		// The scripts' table "reg" holds value under key (has = false: nothing)
@@ -585,6 +592,16 @@ namespace script_lanes
 		{
 			if (!a.hit)
 				return false;
+			// The original has answered for this observer since the answer was made (a row of a
+			// phase, an earlier answer of which was refused): it was made from tables that are no more
+			if (a.kind >= 0 && a.kind < max_kinds)
+				for (uint32_t reg : m_kinds[a.kind].miss_regs)
+					if (m_unknown.count(reg_key(reg, a.observer)))
+					{
+						m_refused[a.kind].fetch_add(1, std::memory_order_relaxed);
+						a.hit = false;
+						return false;
+					}
 			if (a.add)
 			{
 				const uint64_t k = reg_key(a.add_reg, a.add_key);
@@ -1135,6 +1152,7 @@ namespace script_lanes
 		bool m_frame_has[frame_slots];
 		std::unordered_map<uint64_t, double> m_regs;
 		std::unordered_set<uint64_t> m_unknown;
+		uint32_t m_epoch = 0;
 		std::vector<write> m_pending;
 		std::unordered_map<uint64_t, size_t> m_pending_index;
 		std::vector<blob> m_blobs;

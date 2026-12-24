@@ -35,5 +35,10 @@ namespace luabind { namespace detail
 	typedef void (*pcall_observer_fun)(lua_State *L, int nargs);
 	extern LUABIND_API pcall_observer_fun pcall_observer;
 
+	// lua_lanes: called in front of every pcall and resume while set; it puts what script lanes have
+	// written into the scripts' tables and takes itself away. Null = nothing waits
+	typedef void (*pcall_before_fun)(lua_State *L);
+	extern LUABIND_API pcall_before_fun pcall_before;
+
 	LUABIND_API int resume_impl(lua_State *L, int nargs, int nresults);
 }}

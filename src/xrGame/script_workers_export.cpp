@@ -1,5 +1,6 @@
 #include "pch_script.h"
 #include "script_workers.h"
+#include "script_workers_lanes.h"
 #include "ai_compare.h"
 #include "script_game_object.h"
 #include "GameObject.h"
@@ -121,4 +122,6 @@ void script_workers_register(lua_State* L)
 		def("loaded", &lw_loaded),
 		def("comparing", &lw_comparing)
 	];
+	// The table lua_lanes
+	script_workers::lanes::register_script_table(L);
 }

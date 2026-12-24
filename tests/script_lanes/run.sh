@@ -1,7 +1,8 @@
 #!/bin/sh
 # Script lanes without the game: the lane set with the tree's LuaJIT built for Linux, with address and
-# undefined-behaviour checks and under ThreadSanitizer. Not covered here: the Windows memory arena and
-# the engine side (script_workers_lanes.cpp).
+# undefined-behaviour checks and under ThreadSanitizer. Then the engine side, script_workers_lanes.cpp,
+# compiled against stand-ins for the engine (glue/). Not covered here: the Windows memory arena, the real
+# engine functions behind the accessors, the call site in visual_memory_manager.cpp.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root="$here/../.."
@@ -32,3 +33,17 @@ $CXX $flags -fsanitize=address,undefined lanes_test.cpp -o lanes "$out/libluajit
 # The states themselves are not instrumented; this watches what the threads share around them
 $CXX $flags -fsanitize=thread lanes_test.cpp -o lanes_tsan "$out/libluajit.a" -pthread -ldl -lm
 ./lanes_tsan "$out"
+
+# The engine side
+mkdir "$out/xrGame"
+# ../xrEngine and ../xrCore of the includes: beside xrGame, as in src/
+mkdir "$out/xrEngine" "$out/xrCore"
+touch "$out/xrEngine/device.h" "$out/xrEngine/Render.h" "$out/xrCore/FS.h" "$out/xrCore/LocatorAPI.h"
+cp -r "$here"/glue/. "$out/xrGame/"
+cp "$root"/src/xrGame/script_workers_lanes.cpp "$root"/src/xrGame/script_workers_lanes.h "$root"/src/xrGame/script_workers_lanes_api.h \
+   "$root"/src/xrGame/script_workers_lanes_core.h "$out/xrGame/"
+cd "$out/xrGame"
+$CXX $flags -I. -fsanitize=address,undefined glue_test.cpp script_workers_lanes.cpp -o glue "$out/libluajit.a" -pthread -ldl -lm
+./glue "$out/xrGame"
+$CXX $flags -I. -fsanitize=thread glue_test.cpp script_workers_lanes.cpp -o glue_tsan "$out/libluajit.a" -pthread -ldl -lm
+./glue_tsan "$out/xrGame"

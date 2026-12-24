@@ -870,6 +870,9 @@
     <ClInclude Include="..\script_workers_core.h" />
     <ClInclude Include="..\script_answers.h" />
     <ClInclude Include="..\script_workers.h" />
+    <ClInclude Include="..\script_workers_lanes.h" />
+    <ClInclude Include="..\script_workers_lanes_api.h" />
+    <ClInclude Include="..\script_workers_lanes_core.h" />
     <ClInclude Include="..\ai_compare_core.h" />
     <ClInclude Include="..\ai_compare.h" />
     <ClInclude Include="..\npc_snapshot.h" />
@@ -2560,6 +2563,10 @@
       <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
     </ClCompile>
     <ClCompile Include="..\script_workers.cpp">
+      <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="..\script_workers_lanes.cpp">
       <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
       <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
     </ClCompile>
