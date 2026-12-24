@@ -306,6 +306,7 @@ float GetMonitorRefresh()
 }
 
 extern int ps_framelimiter;
+extern int ps_framelimiter_sleep;
 extern u32 g_screenmode;
 
 CTimer FreezeTimer;
@@ -585,9 +586,16 @@ void CRenderDevice::on_idle()
 		else
 			rr = refresh_rate;
 
+		tcurrentf = std::chrono::high_resolution_clock::now(); // it is still the time of the frame before
 		time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
+		// In the menu and in pause the wait is slept through, but for the last two milliseconds: Windows wakes a thread up to
+		// one too late (timeBeginPeriod(1) is set in xrCore). In the game only with r__framelimit_sleep
+		const bool sleep = ps_framelimiter_sleep || Device.Paused() || IsMainMenuActive();
 		while (time_span.count() < rr)
 		{
+			const float left_ms = (rr - time_span.count()) * 1000.f;
+			if (sleep && left_ms >= 3.f)
+				Sleep(DWORD(left_ms - 2.f));
 			tcurrentf = std::chrono::high_resolution_clock::now();
 			time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
 		}
