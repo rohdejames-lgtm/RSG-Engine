@@ -52,7 +52,7 @@ namespace luabind { namespace detail {
             lua_rawset(L, -3);
 
             lua_pushstring(L, "__gc");
-            lua_pushcclosure(L, &garbage_collector_s<detail::class_rep>::apply, 0);
+            lua_pushcclosure(L, &class_rep::garbage_collector, 0);
 
             lua_rawset(L, -3);
 
@@ -120,7 +120,7 @@ namespace luabind { namespace detail {
             lua_rawset(L, -3);
 
             lua_pushstring(L, "__gc");
-            lua_pushcclosure(L, &detail::garbage_collector_s<detail::class_rep>::apply, 0);
+            lua_pushcclosure(L, &class_rep::garbage_collector, 0);
 
             lua_rawset(L, -3);
 

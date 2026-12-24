@@ -115,6 +115,9 @@ namespace luabind { namespace detail
 
 		~class_rep() { free_direct_calls(); }
 
+		// __gc of the userdata a class_rep lies in
+		static int garbage_collector(lua_State* L);
+
 		// called from the metamethod for __index
 		// the object pointer is passed on the lua stack
 		int gettable(lua_State* L);

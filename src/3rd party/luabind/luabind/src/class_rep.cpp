@@ -215,6 +215,16 @@ void luabind::detail::class_rep::adopt(bool const_obj, void* obj)
 	}
 }
 
+int luabind::detail::class_rep::garbage_collector(lua_State* L)
+{
+	class_rep* crep = static_cast<class_rep*>(lua_touserdata(L, -1));
+	for (detail::lua_reference* ref : {&crep->m_self_ref, &crep->m_table_ref, &crep->m_default_table_ref,
+			&crep->m_getter_table_ref, &crep->m_constant_table_ref})
+		ref->use_state(L);
+	crep->~class_rep();
+	return 0;
+}
+
 int luabind::detail::class_rep::property_getter(lua_State* L)
 {
 	callback* c = static_cast<callback*>(lua_touserdata(L, lua_upvalueindex(1)));
@@ -407,7 +417,8 @@ int luabind::detail::class_rep::gettable(lua_State* L)
 	}
 	lua_pop(L, 2);
 
-	map_class<const char*, callback, ltstr>::iterator j = m_getters.find(key);
+	// a table, an object or a boolean as key names no property (key is null)
+	map_class<const char*, callback, ltstr>::iterator j = key ? m_getters.find(key) : m_getters.end();
 	if (j != m_getters.end())
 	{
 		// the name is a data member
@@ -431,7 +442,7 @@ bool luabind::detail::class_rep::settable(lua_State* L)
 
 	const char* key = lua_tostring(L, 2);
 
-	if (std::strlen(key) == lua_strlen(L, 2))
+	if (key && std::strlen(key) == lua_strlen(L, 2))
 	{
 		map_class<const char*, callback, ltstr>::iterator j = m_setters.find(key);
 		if (j != m_setters.end())
@@ -1451,7 +1462,8 @@ int luabind::detail::class_rep::lua_class_gettable(lua_State* L)
 		return 1;
 	}
 
-	map_class<const char*, class_rep::callback, ltstr>::iterator j = crep->m_getters.find(key);
+	// a table, an object or a boolean as key names no property (key is null)
+	map_class<const char*, class_rep::callback, ltstr>::iterator j = key ? crep->m_getters.find(key) : crep->m_getters.end();
 	if (j != crep->m_getters.end())
 	{
 		// the name is a data member
@@ -1492,7 +1504,7 @@ int luabind::detail::class_rep::lua_class_settable(lua_State* L)
 	const char* key = lua_tostring(L, 2);
 
 
-	map_class<const char*, class_rep::callback, ltstr>::iterator j = crep->m_setters.find(key);
+	map_class<const char*, class_rep::callback, ltstr>::iterator j = key ? crep->m_setters.find(key) : crep->m_setters.end();
 
 	// if the strlen(key) is not the true length,
 	// it means that the member-name contains
@@ -1556,7 +1568,7 @@ int luabind::detail::class_rep::static_class_gettable(lua_State* L)
 
 	const char* key = lua_tostring(L, 2);
 
-	if (std::strlen(key) != lua_strlen(L, 2))
+	if (!key || std::strlen(key) != lua_strlen(L, 2))
 	{
 		lua_pushnil(L);
 		return 1;

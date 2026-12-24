@@ -177,6 +177,8 @@ namespace luabind { namespace detail
 
 		finalize(L, obj->crep());
 
+		obj->m_lua_table_ref.use_state(L);
+		obj->m_dependency_ref.use_state(L);
 		obj->~object_rep();
 		return 0;
 	}
