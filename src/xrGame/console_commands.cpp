@@ -1199,10 +1199,8 @@ public:
 		S[0] = 0;
 		strncpy_s(S, sizeof(S), args, _MAX_PATH - 1);
 
-#ifdef DEBUG
-		CTimer					timer;
+		CTimer timer;
 		timer.Start();
-#endif
 		if (!xr_strlen(S))
 		{
 			strconcat(sizeof(S), S, Core.UserName, " - ", "quicksave");
@@ -1226,28 +1224,22 @@ public:
 			net_packet.w_u8(1);
 			Level().Send(net_packet, net_flags(TRUE));
 		}
-#ifdef DEBUG
-		Msg("Game save overhead  : %f milliseconds", timer.GetElapsed_sec()*1000.f);
-#endif
+		const float saved_ms = timer.GetElapsed_ms_f();
 		StaticDrawableWrapper* _s = CurrentGameUI()->AddCustomStatic("game_saved", true);
 		LPSTR save_name;
-		STRCONCAT(save_name, CStringTable().translate("st_game_saved").c_str(), ": ", S);
+		STRCONCAT(save_name, CALifeStorageManager::last_save_failed() ? "! NOT saved, see the log" : CStringTable().translate("st_game_saved").c_str(), ": ", S);
 		_s->wnd()->TextItemControl()->SetText(save_name);
 
 		xr_strcat(S, ".dds");
 		FS.update_path(S1, "$game_saves$", S);
 
-#ifdef DEBUG
-		timer.Start();
-#endif
 		MainMenu()->Screenshot(IRender_interface::SM_FOR_GAMESAVE, S1);
-
-#ifdef DEBUG
-		Msg("Screenshot overhead : %f milliseconds", timer.GetElapsed_sec()*1000.f);
-#endif
+		const float shot_ms = timer.GetElapsed_ms_f();
 		// Keep "save"/"load" autocomplete current right after saving.
 		xr_vector<shared_str> refreshed_saves;
 		get_files_list(refreshed_saves, "$game_saves$", SAVE_EXTENSION, true);
+		Msg("* Save command, ms: game %.1f, picture %.1f, list of saves %.1f",
+		    saved_ms, shot_ms - saved_ms, timer.GetElapsed_ms_f() - shot_ms);
 	} //virtual void Execute
 
 	virtual void fill_tips(vecTips& tips, u32 mode)
