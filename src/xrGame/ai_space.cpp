@@ -23,6 +23,7 @@
 #include "../xrEngine/dedicated_server_only.h"
 #include "../xrEngine/no_single.h"
 #include "npc_snapshot.h"
+#include "script_workers.h"
 
 extern ENGINE_API bool g_dedicated_server;
 
@@ -78,6 +79,8 @@ void CAI_Space::init()
 
 CAI_Space::~CAI_Space()
 {
+	// Worker threads end and the game's functions they were given are let go before its Lua state closes
+	script_workers::shutdown();
 	unload();
 
 	try

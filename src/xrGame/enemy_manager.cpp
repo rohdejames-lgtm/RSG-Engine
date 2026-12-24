@@ -52,6 +52,7 @@ CEnemyManager::CEnemyManager(CCustomMonster* object)
 	m_last_enemy_change = 0;
 	m_stalker = smart_cast<CAI_Stalker*>(object);
 	m_enable_enemy_change = true;
+	m_worker_route = false;
 	m_smart_cover_enemy = 0;
 	m_visible_enemy_bias_actor = -1.f;
 	m_visible_enemy_bias_npc = -1.f;
@@ -110,7 +111,12 @@ bool CEnemyManager::ask_script(const CEntityAlive* entity_alive) const
 	if (!m_useful_callback)
 		return (true);
 
+	// lua_workers: a finished worker answer in place of the callback, for NPCs whose script asked for
+	// that. In compare mode the callback decides as always.
 	bool result;
+	if (m_worker_route && !ai_compare::enabled && script_workers::enemy_answer(m_object, entity_alive, result))
+		return (result);
+
 	{
 		ai_counters::scope counter(ai_counters::enemy_script);
 		result = m_useful_callback(m_object->lua_game_object(), entity_alive->lua_game_object());
@@ -292,6 +298,7 @@ void CEnemyManager::reload(LPCSTR section)
 	m_last_enemy = 0;
 	m_last_enemy_change = 0;
 	m_useful_callback.clear();
+	m_worker_route = false;
 	forget_useful();
 	VERIFY(m_ready_to_save);
 }

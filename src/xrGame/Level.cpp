@@ -65,6 +65,7 @@
 #include "ai_counters.h"
 #include "npc_snapshot.h"
 #include "ai_compare.h"
+#include "script_workers.h"
 #ifdef DEBUG
 #include "level_debug.h"
 #include "PhysicObject.h"
@@ -1102,6 +1103,7 @@ extern std::atomic<u32> g_prof_binder_updates;
 void CLevel::OnAfterFrameMove()
 {
 	npc_snapshot::on_frame_moved();
+	script_workers::on_frame_moved();
 }
 
 void CLevel::OnFrame()

@@ -3191,6 +3191,8 @@ bool get_arm_ik_enabled(u8 hand)
 	return table;
 }
 
+extern void script_workers_register(lua_State* L); // script_workers_export.cpp: table lua_workers
+
 void CLevel::script_register(lua_State* L)
 {
 	module(L)
@@ -3708,4 +3710,6 @@ void CLevel::script_register(lua_State* L)
 
         def("get_actor_alcohol", &GetActorAlcohol)
 	];
+
+	script_workers_register(L);
 }

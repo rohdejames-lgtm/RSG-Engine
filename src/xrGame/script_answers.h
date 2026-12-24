@@ -62,6 +62,10 @@ namespace script_answers
 				}
 				if (uint32_t(tag >> 32) != generation)
 				{
+					// A writer that is still at work from before a level unload or a
+					// script reload must not take cells from the answers of now
+					if (uint32_t(tag >> 32) > generation)
+						return false;
 					// Empty, and the end of this key's run of cells: it is not further on
 					if (!reusable)
 					{

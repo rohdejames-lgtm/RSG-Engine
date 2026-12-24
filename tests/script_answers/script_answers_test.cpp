@@ -47,6 +47,9 @@ int main()
 		CHECK(b.write(key, 2, make(key, 50), 50));
 		CHECK(b.read(key, 2, a) && a.time_ms == 50);
 		CHECK(!b.read(key, 1, a));
+		// A late writer of the old generation changes nothing
+		CHECK(!b.write(key, 1, make(key, 60), 60));
+		CHECK(b.read(key, 2, a) && a.time_ms == 50);
 
 		// usable: age and owners
 		a = make(key, 1000);

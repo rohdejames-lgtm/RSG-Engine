@@ -188,6 +188,7 @@ namespace npc_snapshot
 		frame->head.frame = Device.dwFrame;
 		frame->head.time_ms = Device.dwTimeGlobal;
 		frame->head.script_generation = script_generation;
+		script_workers::fill_frame_facts(frame->head);
 		// Read before the tests: a change during the build then spoils the frame, as it must
 		frame->head.relation_counter = relation_changes().load(std::memory_order_relaxed);
 
@@ -204,6 +205,7 @@ namespace npc_snapshot
 				continue;
 			npc_row row;
 			fill_row(row, entity);
+			script_workers::fill_facts(row);
 			frame->rows.push_back(row);
 			objects.push_back(entity);
 		}

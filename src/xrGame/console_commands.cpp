@@ -13,6 +13,7 @@
 #include "ai_counters.h"
 #include "npc_snapshot.h"
 #include "ai_compare.h"
+#include "script_workers.h"
 #include "alife_spawn_registry.h"
 #include "game_cl_base.h"
 #include "game_cl_single.h"
@@ -1620,6 +1621,19 @@ public:
 	virtual void	Info(TInfo& I)
 	{
 		xr_strcpy(I, "writes the newest ai_snapshot frame to the log");
+	}
+};
+class CCC_LuaWorkersDump : public IConsole_Command
+{
+public:
+	CCC_LuaWorkersDump(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; };
+	virtual void	Execute(LPCSTR args)
+	{
+		script_workers::dump();
+	}
+	virtual void	Info(TInfo& I)
+	{
+		xr_strcpy(I, "writes the state of the script workers to the log");
 	}
 };
 class CCC_DumpTasks : public IConsole_Command
@@ -3497,6 +3511,14 @@ void CCC_RegisterCommands()
 	// The old path decides and the new answers are only compared with it; differences to logs/ai_compare_*.csv
 	CMD4(CCC_Integer, "ai_compare", &ai_compare::enabled, 0, 1);
 	CMD4(CCC_Integer, "ai_compare_log_max", &ai_compare::log_max, 0, 10000);
+	// Script workers: worker functions from gamedata/scripts_worker/*.lua answer questions about pairs of NPCs
+	// ahead of time on a thread of their own (0 = off)
+	CMD4(CCC_Integer, "lua_workers", &script_workers::setting, 0, 1);
+	CMD4(CCC_Integer, "lua_workers_actor", &script_workers::actor_pairs, 0, 1);
+	CMD4(CCC_Integer, "lua_workers_max_age_enemy", &script_workers::max_age_enemy_ms, 1, 5000);
+	CMD4(CCC_Integer, "lua_workers_max_age_script", &script_workers::max_age_script_ms, 1, 5000);
+	CMD4(CCC_Integer, "lua_workers_jit", &script_workers::use_jit, 0, 1);
+	CMD1(CCC_LuaWorkersDump, "lua_workers_dump");
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);
 
 	// Timestamps in log
