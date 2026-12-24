@@ -22,6 +22,8 @@
 #include "string_table.h"
 #include "../xrEngine/igame_persistent.h"
 #include "autosave_manager.h"
+#include "UIGameCustom.h"
+#include "ui/UIStatic.h"
 //Alundaio
 #ifdef ENGINE_LUA_ALIFE_STORAGE_MANAGER_CALLBACKS
 #include "pch_script.h"
@@ -44,6 +46,15 @@ static float s_prepare_ms = 0.f; // of prepare_objects_for_save, for the times s
 bool CALifeStorageManager::last_save_failed()
 {
 	return s_last_save_failed;
+}
+
+void CALifeStorageManager::show_save_text(LPCSTR text, LPCSTR save_name)
+{
+	StaticDrawableWrapper* place = CurrentGameUI() ? CurrentGameUI()->AddCustomStatic("game_saved", true) : nullptr;
+	if (!place)
+		return;
+	string1024 line;
+	place->wnd()->TextItemControl()->SetText(strconcat(sizeof(line), line, text, ": ", save_name));
 }
 
 CALifeStorageManager::~CALifeStorageManager()

@@ -1226,10 +1226,8 @@ public:
 			Level().Send(net_packet, net_flags(TRUE));
 		}
 		const float saved_ms = timer.GetElapsed_ms_f();
-		StaticDrawableWrapper* _s = CurrentGameUI()->AddCustomStatic("game_saved", true);
-		LPSTR save_name;
-		STRCONCAT(save_name, CALifeStorageManager::last_save_failed() ? "! NOT saved, see the log" : CStringTable().translate("st_game_saved").c_str(), ": ", S);
-		_s->wnd()->TextItemControl()->SetText(save_name);
+		CALifeStorageManager::show_save_text(CALifeStorageManager::last_save_failed()
+			? "! NOT saved, see the log" : CStringTable().translate("st_game_saved").c_str(), S);
 
 		xr_strcat(S, ".dds");
 		FS.update_path(S1, "$game_saves$", S);
