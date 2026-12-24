@@ -1,5 +1,7 @@
-// The waiting loop of the frame limiter on the real clock: how long the frames are and how much of the wait is slept. Only
-// printed, because it depends on what else this PC does; what must hold is checked in limiter_clock_test.cpp.
+// The waiting loop of the frame limiter on the real clock: how long the frames are and how much of the wait is slept.
+// No frame may go early. That is judged by the limiter's own time stamps: this test's reading of the clock comes late when the
+// thread is taken off its core after the wait, and the next frame then only looks too short. The rest depends on what else
+// this PC does and is printed; what must hold for it is checked in limiter_clock_test.cpp.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -28,7 +30,9 @@ int main()
 		for (int i = 0; i < 100; ++i)
 		{
 			std::this_thread::sleep_for(std::chrono::milliseconds(i % 7)); // the frame's work
-			const double c = cpu(); wait_part(); spent += cpu() - c;
+			const auto before = tlastf; const double c = cpu(); wait_part(); spent += cpu() - c;
+			const double own = std::chrono::duration<double, std::milli>(tlastf - before).count();
+			if (own < want - 0.05) { std::printf("%s: a frame went after only %.3f ms\n", r.name, own); return 1; }
 			const auto now = watch::now(); const double ms = std::chrono::duration<double, std::milli>(now - last).count(); last = now;
 			if (ms < shortest) shortest = ms;
 			if (ms > longest) longest = ms;
