@@ -86,6 +86,9 @@ between two questions.
 | smallest check, 0 | 127, 129 | 265, 262 | 579, 580 |
 | smallest check, 1 | 81, 84 | 215, 200 | 452, 474 |
 
+Switched off, against the tree before this change (0311117b), six runs each, caches warm: visible value 716 to 734
+(before: 726 to 740), smallest check 121 to 123 (before: 124 to 129). So it costs nothing that can be measured.
+
 This is the script and the calls, with engine functions that do next to nothing. What it brings in the game is not measured.
 
 ## Does it pay in the game?
