@@ -7,6 +7,9 @@
 #include "detailformat.h"
 #include "detailmodel.h"
 #include "light.h"
+#ifdef USE_DX11
+#include "DetailInstances.h"
+#endif
 
 class CDSGraphManager;
 class CBackend;
@@ -77,15 +80,18 @@ public:
 	{
 		// один кустик
 		Fvector hpb;
-		float scale_calculated;
 		Fvector pos;
 		float c_hemi;
 		float c_sun;
+		Fvector normal;
+#ifndef USE_DX11
+		// DX11 keeps per-frame values in the slot's packed instances.
+		float scale_calculated;
 		float distance;
 		Fvector position;
-		Fvector normal;
 		float alpha;
 		float alpha_target;
+#endif
 #if RENDER==R_R1
 		Fvector c_rgb;
 #endif
@@ -96,6 +102,7 @@ public:
 
 	DEFINE_VECTOR(SlotItem*, SlotItemVec, SlotItemVecIt);
 
+#ifndef USE_DX11
 	class VisibleSlotList
 	{
 		xr_vector<const SlotItemVec*> m_slots;
@@ -122,13 +129,18 @@ public:
 		auto begin() const { return m_slots.begin(); }
 		auto end() const { return m_slots.end(); }
 	};
+#endif
 
 	struct SlotPart
 	{
 		// 
 		u32 id; // ID модельки
 		SlotItemVec items; // список кустиков
+#ifdef USE_DX11
+		DetailSlotInstances packed[3]; // visible blades by variant, rebuilt when the slot is refreshed
+#else
 		SlotItemVec r_items[3]; // список кустиков for render
+#endif
 	};
 
 	enum SlotType
@@ -179,7 +191,11 @@ public:
 		}
 	};
 
+#ifdef USE_DX11
+	typedef xr_vector<DetailSlotRefs> vis_list;
+#else
 	typedef xr_vector<VisibleSlotList> vis_list;
+#endif
 	typedef xr_vector<CDetail*> DetailVec; // dynamic; 14-bit id range enforced at Load()
 	typedef DetailVec::iterator DetailIt;
 	typedef poolSS<SlotItem, 4096> PSS;
@@ -284,44 +300,41 @@ public:
 #ifdef USE_DX11
 	bool BeginFrame();
 	bool CanRecordAsync() const;
-	bool PrepareFrame();
+	bool PrepareFrame(CBackend& cmd_list);
 	u32 Render(CBackend& cmd_list, u32 phase, float fade_distance = 99999.f,
 		light* L = nullptr, CDSGraphManager* shadow_graph = nullptr) const;
 
 private:
-	struct InstanceData
-	{
-		Fvector hpb;
-		float scale;
-		Fvector pos;
-		float hemi;
-		Fvector4 exdata;
-	};
-	static_assert(sizeof(InstanceData) == 48, "DX11 detail instances must match the shader structured-buffer stride");
-
-	struct VisibleInstance
-	{
-		InstanceData data;
-		float distance; // Squared camera distance used for sun shadow fade.
-	};
-
-	struct ModelRange
-	{
-		u32 model, first, count, slots;
-	};
-
-	// MT_CALC packs the visible instances. The main pass completes the snapshot
-	// before scene end publishes it to the sun workers.
+	// MT_CALC lists the visible slots. The main pass fills the shared buffer and
+	// completes the snapshot before scene end publishes it to the sun workers.
 	struct DetailFrame
 	{
-		xr_vector<VisibleInstance> instances;
-		xr_vector<ModelRange> models[3];
+		xr_vector<DetailModelRange> models[3];
+		bool share = false;  // r2_detail_shared at the start of the frame
+		bool shared = false; // the shared buffer holds this frame's instances
+		bool sun = false;    // ... and the ranges for sun cascades that fade from sun_fade_distance
+		float sun_fade_distance = 0.f;
 		Fvector4 blender_mode, bender_setup, wave_consts;
 		Fvector4 wave[2], prev_wave[2], wind[2];
 		Fvector4 wind_anim, wind_anim_prev, wind_setup, wind_params;
 		int grass_align;
 		bool outdoor_visible = false;
 	} m_detail_frame;
+
+	// One GPU buffer for all passes of a frame. The main pass records its upload,
+	// and its command list is executed before every shadow list that reads it.
+	struct SharedInstances
+	{
+		ID3D11Buffer* upload = nullptr;
+		ID3D11Buffer* buffer = nullptr;
+		u32 capacity = 0;
+		xr_vector<ID3D11ShaderResourceView*> views; // by first element / DetailViewStep
+	} m_shared_instances;
+
+	bool ShareInstances(CBackend& cmd_list);
+	bool ReserveSharedInstances(u32 count);
+	bool CreateSharedView(u32 first);
+	void ReleaseSharedInstances();
 
 	struct DetailPass
 	{

@@ -9,6 +9,9 @@
 
 const int quant = 16384;
 extern int r2_detail_instancing_buffer_size;
+#ifdef USE_DX11
+extern int ps_r2_detail_shared;
+#endif
 #ifndef USE_DX11
 const int c_hdr = 10;
 const int c_size = 4;
@@ -66,7 +69,7 @@ void CDetailManager::hw_Load_Shaders()
 	bufferDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 	bufferDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
 	bufferDesc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
-	bufferDesc.StructureByteStride = sizeof(InstanceData);
+	bufferDesc.StructureByteStride = sizeof(DetailInstance);
 
 	D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
 	srvDesc.Format = DXGI_FORMAT_UNKNOWN;
@@ -81,7 +84,7 @@ void CDetailManager::hw_Load_Shaders()
 
 		for (u32 size : bufferSizes)
 		{
-			bufferDesc.ByteWidth = size * sizeof(InstanceData);
+			bufferDesc.ByteWidth = size * sizeof(DetailInstance);
 			ID3D11Buffer* buffer = nullptr;
 			R_CHK(HW.pDevice->CreateBuffer(&bufferDesc, nullptr, &buffer));
 			if (buffer)
@@ -126,6 +129,7 @@ bool CDetailManager::BeginFrame()
 	// owns the separate instance/model arrays until PrepareFrame joins it.
 	auto& frame = m_detail_frame;
 	frame.outdoor_visible = false;
+	frame.shared = false;
 	if (!dtSlots || !psDeviceFlags.is(rsDetails))
 		return false;
 
@@ -138,6 +142,10 @@ bool CDetailManager::BeginFrame()
 	frame.wind_params.set(env.CurrentEnv->wind_direction, env.CurrentEnv->wind_velocity, 0.f, 0.f);
 	frame.grass_align = ps_ssfx_terrain_grass_align;
 	frame.bender_setup = ps_ssfx_int_grass_params_1;
+	frame.share = ps_r2_detail_shared != 0;
+	// The same condition and distance as in CRender::calculate_sun_cascades.
+	frame.sun = psDeviceFlags2.test(rsGrassShadow) && ps_ssfx_grass_shadows.x > 0.f;
+	frame.sun_fade_distance = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
 	frame.outdoor_visible = RImplementation.GMBase.is_sector_visible(RImplementation.pOutdoorSector);
 	return true;
 }
@@ -167,7 +175,105 @@ bool CDetailManager::CanRecordAsync() const
 	return true;
 }
 
-bool CDetailManager::PrepareFrame()
+void CDetailManager::ReleaseSharedInstances()
+{
+	for (auto& view : m_shared_instances.views)
+		_RELEASE(view);
+	m_shared_instances.views.clear();
+	_RELEASE(m_shared_instances.buffer);
+	_RELEASE(m_shared_instances.upload);
+	m_shared_instances.capacity = 0;
+}
+
+bool CDetailManager::ReserveSharedInstances(u32 count)
+{
+	auto& shared = m_shared_instances;
+	if (count <= shared.capacity)
+		return true;
+
+	// Room to grow, so that walking into denser grass does not reallocate every time.
+	// Lists of earlier frames keep their own references to the old buffers.
+	const u32 capacity = detail_align(_max(count + count / 2, 16384u));
+	ReleaseSharedInstances();
+
+	D3D11_BUFFER_DESC desc = {};
+	desc.ByteWidth = capacity * sizeof(DetailInstance);
+	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+	desc.StructureByteStride = sizeof(DetailInstance);
+	desc.Usage = D3D11_USAGE_DEFAULT;
+	HRESULT result = HW.pDevice->CreateBuffer(&desc, nullptr, &shared.buffer);
+	if (SUCCEEDED(result))
+	{
+		desc.Usage = D3D11_USAGE_DYNAMIC;
+		desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+		result = HW.pDevice->CreateBuffer(&desc, nullptr, &shared.upload);
+	}
+	if (FAILED(result))
+	{
+		Msg("! Shared grass buffer for %u blades failed: 0x%08x", capacity, static_cast<u32>(result));
+		ReleaseSharedInstances();
+		return false;
+	}
+	shared.capacity = capacity;
+	shared.views.resize(capacity / DetailViewStep, nullptr);
+	return true;
+}
+
+bool CDetailManager::CreateSharedView(u32 first)
+{
+	auto& shared = m_shared_instances;
+	ID3D11ShaderResourceView*& view = shared.views[first / DetailViewStep];
+	if (view)
+		return true;
+
+	D3D11_SHADER_RESOURCE_VIEW_DESC desc = {};
+	desc.Format = DXGI_FORMAT_UNKNOWN;
+	desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+	desc.Buffer.FirstElement = first;
+	desc.Buffer.NumElements = shared.capacity - first;
+	return SUCCEEDED(HW.pDevice->CreateShaderResourceView(shared.buffer, &desc, &view));
+}
+
+// Fills the buffer that the main view and the sun cascades draw from. On failure
+// every pass copies its own instances, as local lights always do.
+bool CDetailManager::ShareInstances(CBackend& cmd_list)
+{
+	PROF_EVENT("Share grass instances", PROF_CAT(Rendering));
+	auto& frame = m_detail_frame;
+	u32 end = 0;
+	for (auto& models : frame.models)
+		for (DetailModelRange& range : models)
+			end = detail_layout(range, detail_align(end), frame.sun, frame.sun_fade_distance);
+	PROF_TAG("Grass shared elements", end);
+	if (!end || !ReserveSharedInstances(end))
+		return false;
+	for (const auto& models : frame.models)
+		for (const DetailModelRange& range : models)
+			if (!CreateSharedView(range.first) || (range.sun_faded_count && !CreateSharedView(range.sun_faded_first)))
+				return false;
+
+	auto* context = HW.get_context(cmd_list.context_id);
+	D3D11_MAPPED_SUBRESOURCE mapped = {};
+	const HRESULT result = context->Map(m_shared_instances.upload, 0, D3D_MAP_WRITE_DISCARD, 0, &mapped);
+	if (FAILED(result))
+	{
+		Msg("! Shared grass buffer Map failed: 0x%08x", static_cast<u32>(result));
+		return false;
+	}
+	for (const auto& models : frame.models)
+		for (const DetailModelRange& range : models)
+			detail_fill(static_cast<DetailInstance*>(mapped.pData), range, frame.sun, frame.sun_fade_distance);
+	context->Unmap(m_shared_instances.upload, 0);
+
+	// Shadow lists are recorded on other contexts. They read a default buffer, whose
+	// contents do not depend on which context mapped it.
+	const D3D11_BOX box = {0, 0, 0, end * u32(sizeof(DetailInstance)), 1, 1};
+	context->CopySubresourceRegion(m_shared_instances.buffer, 0, 0, 0, 0, m_shared_instances.upload, 0, &box);
+	return true;
+}
+
+bool CDetailManager::PrepareFrame(CBackend& cmd_list)
 {
 	PROF_EVENT("Prepare grass frame", PROF_CAT(Rendering));
 	auto& frame = m_detail_frame;
@@ -191,7 +297,10 @@ bool CDetailManager::PrepareFrame()
 
 	constexpr float scale = 1.f / quant;
 	frame.wave_consts.set(scale, scale, ps_r__Detail_l_aniso, ps_r__Detail_l_ambient);
-	return frame.outdoor_visible && !frame.instances.empty();
+	if (!frame.outdoor_visible || (frame.models[0].empty() && frame.models[1].empty() && frame.models[2].empty()))
+		return false;
+	frame.shared = frame.share && ShareInstances(cmd_list);
+	return true;
 }
 
 u32 CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
@@ -426,20 +535,56 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
         }
     }
 
+    u32 submitted = 0;
+    const auto draw = [&](CDetail& Object, u32 instanceCount)
+    {
+        PROF_EVENT("Grass draw submission", PROF_CAT(Rendering));
+        cmd_list.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices,
+            0, Object.number_indices / 3, instanceCount, 0);
+        cmd_list.stat.r.s_details.add(Object.number_vertices * instanceCount);
+        submitted += instanceCount;
+    };
+
+    if (frame.shared && !pass.local_light &&
+        (!pass.shadow || (frame.sun && pass.fade_distance == frame.sun_fade_distance)))
+    {
+        const auto& views = m_shared_instances.views;
+        for (const DetailModelRange& range : models)
+        {
+            CDetail& Object = *objects[range.model];
+            const u32 count = pass.shadow ? range.sun_count : range.count;
+            const u32 faded = pass.shadow ? range.sun_faded_count : 0;
+            if (!count && !faded)
+                continue;
+            cmd_list.set_Geometry(Object.hw_Geom);
+            if (count)
+            {
+                cmd_list.SRVSManager.SetVSResource(0, views[range.first / DetailViewStep]);
+                draw(Object, count);
+            }
+            if (faded)
+            {
+                cmd_list.SRVSManager.SetVSResource(0, views[range.sun_faded_first / DetailViewStep]);
+                draw(Object, faded);
+            }
+        }
+        return submitted;
+    }
+
+    // Local lights shrink and drop blades on their own terms and touch few of them.
     const auto& buffers = detailBuffer_map[cmd_list.context_id];
     u32 largestBufferSize = buffers.rbegin()->first;
     auto it = buffers.lower_bound(static_cast<u32>(r2_detail_instancing_buffer_size));
     if (it != buffers.end())
         largestBufferSize = it->first;
 
-    u32 submitted = 0;
-    for (const ModelRange& model : models)
+    for (const DetailModelRange& model : models)
     {
         CDetail& Object = *objects[model.model];
         PROF_EVENT("Grass model", PROF_CAT(Rendering));
         PROF_TAG("Grass model index", model.model);
         PROF_TAG("Grass candidates", model.count);
-        PROF_TAG("Grass slot lists", model.slots);
+        PROF_TAG("Grass slot lists", model.slots->size());
 
         const u32 candidates = _min(model.count, largestBufferSize);
         const auto buffer = buffers.lower_bound(candidates);
@@ -447,72 +592,68 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
         ID3D11Buffer* currentBuffer = buffer->second;
         PROF_TAG("Grass buffer capacity", currentSize);
 
-        {
-            PROF_EVENT("Grass geometry binding", PROF_CAT(Rendering));
-            cmd_list.SRVSManager.SetVSResource(0, detailSRV_map[cmd_list.context_id].find(currentSize)->second);
-
-            //Set IB, VB and decls
-            cmd_list.set_Geometry(Object.hw_Geom);
-        }
-
         u32 instanceCount = 0;
         [[maybe_unused]] const u32 before = submitted;
-        InstanceData* storage = nullptr;
+        DetailInstance* storage = nullptr;
         const auto flush = [&]()
         {
             {
                 PROF_EVENT("Grass instance Unmap", PROF_CAT(Rendering));
                 HW.get_context(cmd_list.context_id)->Unmap(currentBuffer, 0);
             }
-            {
-                PROF_EVENT("Grass draw submission", PROF_CAT(Rendering));
-                cmd_list.RenderInstancedIndexed(D3DPT_TRIANGLELIST, 0, 0, Object.number_vertices,
-                    0, Object.number_indices / 3, instanceCount, 0);
-                cmd_list.stat.r.s_details.add(Object.number_vertices * instanceCount);
-            }
-            submitted += instanceCount;
+            // Set here, so that a model without a single blade in the pass binds nothing.
+            cmd_list.SRVSManager.SetVSResource(0, detailSRV_map[cmd_list.context_id].find(currentSize)->second);
+            cmd_list.set_Geometry(Object.hw_Geom);
+            draw(Object, instanceCount);
             instanceCount = 0;
             storage = nullptr;
         };
 
         {
             PROF_EVENT("Grass cull and fill", PROF_CAT(Rendering));
-            for (u32 i = model.first; i < model.first + model.count; ++i)
+            bool map_failed = false;
+            for (const DetailSlotRef& slot : *model.slots)
             {
-                const VisibleInstance& instance = frame.instances[i];
-                float shadow_scale = 1.f;
-                if (pass.local_light)
-                {
-                    if (pass.light_position.distance_to_sqr(instance.data.pos) >= pass.range_sqr)
-                        continue;
-                    shadow_scale -= instance.data.pos.distance_to_xz_sqr(pass.light_position) * 0.005f;
-                }
-                else if (pass.shadow && instance.distance > pass.fade_distance)
-                    shadow_scale -= (instance.distance - pass.fade_distance) * 0.005f;
-
+                if (pass.local_light && detail_slot_unlit(slot, pass.light_position, pass.range_sqr))
+                    continue;
+                float shadow_scale = pass.shadow && !pass.local_light
+                    ? detail_sun_scale(slot.distance, pass.fade_distance) : 1.f;
                 if (shadow_scale <= 0.f)
                     continue;
 
-                if (!storage)
+                for (u32 i = 0; i < slot.count; ++i)
                 {
-                    PROF_EVENT("Grass instance Map", PROF_CAT(Rendering));
-                    D3D11_MAPPED_SUBRESOURCE mapped = {};
-                    const HRESULT result = HW.get_context(cmd_list.context_id)->Map(currentBuffer, 0,
-                        D3D_MAP_WRITE_DISCARD, 0, &mapped);
-                    if (FAILED(result))
+                    if (pass.local_light)
                     {
-                        Msg("! Detail instance buffer Map failed: 0x%08x", static_cast<u32>(result));
-                        PROF_TAG("Grass Map failure", static_cast<u32>(result));
-                        break;
+                        shadow_scale = detail_light_scale(slot.items[i].pos, pass.light_position, pass.range_sqr);
+                        if (shadow_scale <= 0.f)
+                            continue;
                     }
-                    storage = static_cast<InstanceData*>(mapped.pData);
-                }
 
-                InstanceData data = instance.data;
-                data.scale *= shadow_scale;
-                storage[instanceCount++] = data;
-                if (instanceCount == currentSize)
-                    flush();
+                    if (!storage)
+                    {
+                        PROF_EVENT("Grass instance Map", PROF_CAT(Rendering));
+                        D3D11_MAPPED_SUBRESOURCE mapped = {};
+                        const HRESULT result = HW.get_context(cmd_list.context_id)->Map(currentBuffer, 0,
+                            D3D_MAP_WRITE_DISCARD, 0, &mapped);
+                        if (FAILED(result))
+                        {
+                            Msg("! Detail instance buffer Map failed: 0x%08x", static_cast<u32>(result));
+                            PROF_TAG("Grass Map failure", static_cast<u32>(result));
+                            map_failed = true;
+                            break;
+                        }
+                        storage = static_cast<DetailInstance*>(mapped.pData);
+                    }
+
+                    DetailInstance data = slot.items[i];
+                    data.scale *= shadow_scale;
+                    storage[instanceCount++] = data;
+                    if (instanceCount == currentSize)
+                        flush();
+                }
+                if (map_failed)
+                    break;
             }
         }
         if (instanceCount)

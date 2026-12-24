@@ -66,6 +66,11 @@ void CDetailManager::cache_Task(int gx, int gz, Slot* D)
 		for (u32 clr = 0; clr < D->G[i].items.size(); clr++)
 			poolSI.destroy(D->G[i].items[clr]);
 		D->G[i].items.clear();
+#ifdef USE_DX11
+		// The slot moves to another place: its old blades must not be drawn again.
+		for (DetailSlotInstances& packed : D->G[i].packed)
+			packed.items.clear_not_free();
+#endif
 	}
 
 	if (old_type != stPending)
