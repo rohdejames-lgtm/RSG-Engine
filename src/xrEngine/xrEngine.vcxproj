@@ -935,6 +935,9 @@
     <ClInclude Include="EffectorPP.h" />
     <ClInclude Include="EngineThreading.h" />
     <ClInclude Include="prof_sampler.h" />
+    <ClInclude Include="frame_log.h" />
+    <ClInclude Include="frame_log_core.h" />
+    <ClInclude Include="job_thread.h" />
     <ClInclude Include="prof_unwind.h" />
     <ClInclude Include="Engine.h" />
     <ClInclude Include="EngineAPI.h" />
@@ -1056,6 +1059,7 @@
     <ClCompile Include="EffectorPP.cpp" />
     <ClCompile Include="EngineThreading.cpp" />
     <ClCompile Include="prof_sampler.cpp" />
+    <ClCompile Include="frame_log.cpp" />
     <ClCompile Include="Engine.cpp" />
     <ClCompile Include="EngineAPI.cpp" />
     <ClCompile Include="Envelope.cpp" />

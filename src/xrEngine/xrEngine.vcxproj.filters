@@ -512,6 +512,9 @@
     </ClInclude>
     <ClInclude Include="EngineThreading.h" />
     <ClInclude Include="prof_sampler.h" />
+    <ClInclude Include="frame_log.h" />
+    <ClInclude Include="frame_log_core.h" />
+    <ClInclude Include="job_thread.h" />
     <ClInclude Include="prof_unwind.h" />
   </ItemGroup>
   <ItemGroup>
@@ -835,6 +838,7 @@
     </ClCompile>
     <ClCompile Include="EngineThreading.cpp" />
     <ClCompile Include="prof_sampler.cpp" />
+    <ClCompile Include="frame_log.cpp" />
   </ItemGroup>
   <ItemGroup>
     <Image Include="splash_xrcs_en.bmp">

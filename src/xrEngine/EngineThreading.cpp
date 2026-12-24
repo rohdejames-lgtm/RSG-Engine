@@ -1,6 +1,10 @@
 #include "stdafx.h"
 #include "EngineThreading.h"
 #include "prof_sampler.h"
+#include "frame_log.h"
+#include "job_thread.h"
+#include "../xrCore/thread_placement.h"
+#include <atomic>
 #include "CustomHUD.h"
 #include "IGame_Persistent.h"
 #include "IGame_Level.h"
@@ -40,6 +44,7 @@ void XRay::Engine::PreRenderThread()
 {
 	PROF_THREAD("Secondary Task 1");
 	task_stamp stamp(CRenderDevice::FrameRecord::task_pre_render);
+	frame_log::span logged(frame_log::stamps::pre_render);
 
 	if (g_pGamePersistent && g_pGamePersistent->pEnvironment && g_pGamePersistent->pEnvironment->eff_Rain)
 	{
@@ -52,6 +57,7 @@ void XRay::Engine::ParticleThread()
 {
 	PROF_THREAD("Particle Task");
 	task_stamp stamp(CRenderDevice::FrameRecord::task_particles);
+	frame_log::span logged(frame_log::stamps::particles);
 
 	if (g_pGamePersistent && Device.ParticleWorkerCallback)
 	{
@@ -64,6 +70,7 @@ void XRay::Engine::PreRenderPostTransformsThread()
 {
     PROF_THREAD("Secondary Task 1.1");
     task_stamp stamp(CRenderDevice::FrameRecord::task_parallel_render);
+    frame_log::span logged(frame_log::stamps::parallel_render);
     {
         PROF_EVENT("seqParallelRender", PROF_CAT(Rendering));
         for (auto& it : Device.seqParallelRender)
@@ -87,6 +94,7 @@ void XRay::Engine::CalculateBonesThread()
 {
 	PROF_THREAD("Secondary Task 3");
 	task_stamp stamp(CRenderDevice::FrameRecord::task_bones);
+	frame_log::span logged(frame_log::stamps::bones);
 
 	PROF_EVENT("CalculateBones", PROF_CAT(Animation));
 
@@ -212,6 +220,11 @@ void XRay::Engine::GameThread()
 	PROF_THREAD("Secondary Task 2")
 	task_stamp stamp(CRenderDevice::FrameRecord::task_game);
 	prof_sampler::game_scope sampled;
+	using frame_log::stamps;
+	auto& marks = frame_log::current.game;
+	frame_log::mark(marks[stamps::game_begin]);
+	if (frame_log::on)
+		frame_log::current.game_cache = CPU::CurrentCache();
 		
 	// we has granted permission to execute
 	if (g_hud)
@@ -226,6 +239,7 @@ void XRay::Engine::GameThread()
 		g_pGameLevel->SoundEvent_Dispatch();
 	}
 
+	frame_log::mark(marks[stamps::game_scheduler]);
 	if (!Device.Paused())
 	{
 		if (mt_Scheduler)
@@ -243,6 +257,7 @@ void XRay::Engine::GameThread()
 		}
 	}
 
+	frame_log::mark(marks[stamps::game_parallel]);
 	{
 		PROF_EVENT("seqParallel", PROF_CAT(GameLogic));
 		for (u32 pit = 0; pit < Device.seqParallel.size(); pit++)
@@ -256,10 +271,12 @@ void XRay::Engine::GameThread()
 	}
 
 	// Physics contact callbacks in seqFrameMT can enter Lua. Do before GC
+	frame_log::mark(marks[stamps::game_frame_mt]);
 	{
 		PROF_EVENT("seqFrameMT", PROF_CAT(GameLogic));
 		Device.seqFrameMT.Process(rp_Frame);
 	}
+	frame_log::mark(marks[stamps::game_gc]);
 
 	// ai_priority: only if the picture was done before this thread can fewer NPC updates make the frame shorter
 	if (mt_Scheduler)
@@ -301,4 +318,79 @@ void XRay::Engine::GameThread()
         else
             Device.secondary_tasks.run(LuaGC);
     }
+	frame_log::mark(marks[stamps::game_end]);
+}
+
+int mt_game_thread = 0; // 1: GameThread has a thread of its own and does not wait for a free pool worker
+int mt_ccd = 0; // 1: main and game thread on different L3 caches (CCDs), 2: on the same one
+
+namespace
+{
+job_thread* game_worker = nullptr; // never deleted, its thread may outlive the statics
+bool game_worker_runs = false; // this frame's GameThread is on it
+int placed = 0; // main thread: the mt_ccd value in force
+std::atomic<u64> game_mask = {0};
+
+// On the game thread, before each job
+void place_game_thread()
+{
+	static u64 now = 0;
+	const u64 wanted = game_mask.load(std::memory_order_relaxed);
+	if (wanted == now)
+		return;
+	now = wanted;
+	CPU::PlaceThread(wanted, "game");
+}
+
+void game_worker_entry(void* worker)
+{
+	static_cast<job_thread*>(worker)->loop(&place_game_thread);
+}
+}
+
+void XRay::Engine::StartGameThread()
+{
+	game_worker_runs = mt_game_thread || mt_ccd;
+	if (!game_worker_runs)
+	{
+		Device.secondary_tasks.run(&GameThread);
+		return;
+	}
+	if (!game_worker)
+	{
+		game_worker = xr_new<job_thread>();
+		thread_spawn(game_worker_entry, "X-RAY Game thread", 0, game_worker);
+	}
+	game_worker->run(&GameThread);
+}
+
+void XRay::Engine::WaitGameThread()
+{
+	if (game_worker_runs)
+		game_worker->wait();
+	game_worker_runs = false;
+}
+
+void XRay::Engine::StopGameThread()
+{
+	if (game_worker)
+		game_worker->stop();
+	game_worker = nullptr;
+}
+
+void XRay::Engine::PlaceThreads()
+{
+	if (placed == mt_ccd)
+		return;
+	placed = mt_ccd;
+	const CPU::ThreadPair pair = CPU::PlanThreads(mt_ccd);
+	if (mt_ccd == 1 && !pair.separate)
+		Msg("* mt_ccd 1: only one L3 cache to use, both threads stay together");
+	else if (mt_ccd)
+		Msg("* mt_ccd %d: %u L3 caches", mt_ccd, pair.domains);
+	static u64 main_mask = 0;
+	if (pair.main != main_mask)
+		CPU::PlaceThread(pair.main, "main");
+	main_mask = pair.main;
+	game_mask = pair.game;
 }
