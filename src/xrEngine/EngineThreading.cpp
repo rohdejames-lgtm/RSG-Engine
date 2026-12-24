@@ -181,6 +181,7 @@ void XRay::Engine::CalculateBonesThread()
 
 extern BOOL psLua_ParallelGC;
 int psLua_ParallelGC_CallAmount = 25;
+int psLua_GCBudget = 0; // lua_gc_budget_us, 0 = off
 void XRay::Engine::GameThread()
 {
 	PROF_THREAD("Secondary Task 2")
@@ -253,5 +254,21 @@ void XRay::Engine::GameThread()
         } while (Device.isRendering && Device.LuaGCCount < psLua_ParallelGC_CallAmount);
     };
     if (psLua_ParallelGC && Device.LuaGC)
-        Device.secondary_tasks.run(LuaGC);
+    {
+        if (psLua_GCBudget > 0)
+        {
+            // On this thread, after its last script call, and for a limited time.
+            // Same purpose as LUA_GCTIMEOUT in OpenXRay's LuaJIT, but automatic GC stays on
+            PROF_EVENT("LuaGC budget", PROF_CAT(Script));
+            CTimer timer;
+            timer.Start();
+            do
+            {
+                Device.LuaGCCount++;
+                Device.LuaGCDone = Device.LuaGC() == 1;
+            } while (!Device.LuaGCDone && timer.GetElapsed_sec() * 1000000.f < float(psLua_GCBudget));
+        }
+        else
+            Device.secondary_tasks.run(LuaGC);
+    }
 }
