@@ -11,6 +11,13 @@ programs (`tests/luajit_fixes/random.lua`) 2.0.4 crashed in 10 of 12 processes a
 them around `string.sub` with a start behind the end. With the fixes: none. Endless recursion in compiled code could leave
 2.0.4 hanging for ever; now it is an error message.
 
+Before `lua_trace_engine_calls 1` may become a default, this merge has to be in. The fixes are not to be picked one by one: they
+build on each other, and the random programs showed several faults at once. Those that matter most for compiled scripts here:
+string.byte/sub/find (af9763a5, 89f268b3), select (1c6fd13d, 6ca58015, 92b89d00), variable arguments (e0388e6c, 2801500a, 62e362af and
+others), new tables and their keys (d4c0c6e1, c7db8255, 9f452bbe, 7f9907b4, 1761fd2e, 64472364), exits patched in the wrong place
+(73680a5f, f05280e4, e8ec6fe9), `__call` (d133d67c), stack overflow in compiled code (defe61a5, 811c5322, 86e7123b), keys lost by the
+collector (046129db, de48d000).
+
 ## What stays as in 2.0.4 on purpose
 
 Upstream also changed results. A mod that relies on the old one must not notice, so these stay, each with a comment in the code:
