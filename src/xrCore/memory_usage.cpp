@@ -58,11 +58,17 @@ size_t xrMemory::mem_usage(bool assert)
 	_HEAPINFO hinfo = {};
 	int status;
 	size_t bytesUsed = 0;
+	// Other threads allocate and free while a level loads. Without the lock over the whole walk the entry it goes on
+	// from can be gone, which reads as a bad node in a healthy heap (upstream pull request 966)
+	const HANDLE crt_heap = (HANDLE)_get_heap_handle();
+	const BOOL heap_locked = HeapLock(crt_heap);
 	while ((status = _heapwalk(&hinfo)) == _HEAPOK)
 	{
 		if (hinfo._useflag == _USEDENTRY)
 			bytesUsed += hinfo._size;
 	}
+	if (heap_locked)
+		HeapUnlock(crt_heap);
 	switch (status)
 	{
 	case _HEAPEMPTY:
