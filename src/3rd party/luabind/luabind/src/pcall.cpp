@@ -35,7 +35,18 @@ namespace luabind { namespace detail
 		if ( e )
 		{
 			int base = lua_gettop(L) - nargs;
-			lua_pushcfunction(L, e);
+			// One closure per handler for the life of the state instead of a new one per call
+			lua_pushlightuserdata(L, reinterpret_cast<void*>(e));
+			lua_rawget(L, LUA_REGISTRYINDEX);
+			if (lua_isnil(L, -1))
+			{
+				lua_pop(L, 1);
+				lua_pushlightuserdata(L, reinterpret_cast<void*>(e));
+				lua_pushcfunction(L, e);
+				lua_pushvalue(L, -1);
+				lua_insert(L, -3);
+				lua_rawset(L, LUA_REGISTRYINDEX);
+			}
 			lua_insert(L, base);  // push pcall_callback under chunk and args
 			en = base;
   		}
