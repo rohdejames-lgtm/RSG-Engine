@@ -25,6 +25,9 @@
 
 static const float check_time_delta = 1.f;
 
+// Most searches one path request may run to get around obstacles, 0 = no limit (NextRay stops at 3)
+int g_ai_obstacle_path_rounds = 0;
+
 bool stalker_movement_manager_obstacles::simulate_path_navigation()
 {
 	Fvector current_position = object().Position();
@@ -146,6 +149,7 @@ void stalker_movement_manager_obstacles::finish_level_path()
 	bool computed = true; // the first search is done already
 	bool pure_search_tried = false;
 	bool pure_search_result = false;
+	u32 rounds = 0;
 
 	do
 	{
@@ -182,6 +186,10 @@ void stalker_movement_manager_obstacles::finish_level_path()
 				break;
 			}
 		}
+
+		// Keep the last path instead of searching again (NextRay stalker_movement_manager_obstacles_path.cpp)
+		if ((g_ai_obstacle_path_rounds > 0) && (++rounds >= u32(g_ai_obstacle_path_rounds)))
+			break;
 	}
 	while (!simulate_path_navigation());
 

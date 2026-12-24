@@ -110,9 +110,17 @@ namespace CDB
 		// Builds the OPCODE tree over the arrays published by build_arrays. This is
 		// the expensive half and the only part worth moving to a background task.
 		void build_tree();
+		// build_tree() with the tree kept in a file between runs (command line -cdb_cache).
+		// The file is used only if it was written from the same vertices and triangles by
+		// the same file version; anything else builds the tree as before and rewrites it.
+		void build_tree_cached(LPCSTR cache_file);
 		void build_internal(Fvector* V, int Vcnt, TRI* T, int Tcnt, build_callback* bc = NULL, void* bcp = NULL);
 		void build(Fvector* V, int Vcnt, TRI* T, int Tcnt, build_callback* bc = NULL, void* bcp = NULL);
 		u32 memory();
+
+	private:
+		bool load_tree(LPCSTR cache_file, u32 source_crc);
+		void save_tree(LPCSTR cache_file, u32 source_crc) const;
 	};
 
 	// Collider result

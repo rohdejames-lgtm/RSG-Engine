@@ -14,6 +14,29 @@ __declspec(thread) CPathContext* g_path_context = nullptr;
 namespace path_batch
 {
 	int workers = 0;
+	int level_path_max_per_frame = 0;
+
+	// Limit of searches started per frame (Quark movement_manager.cpp, level_path_builder.h).
+	// Counted where a search is asked for, so it holds for a batch and for one by one.
+	bool admit()
+	{
+		if (level_path_max_per_frame <= 0)
+			return true;
+
+		static u32 frame = u32(-1);
+		static u32 admitted = 0;
+		if (frame != Device.dwFrame)
+		{
+			frame = Device.dwFrame;
+			admitted = 0;
+		}
+
+		if (admitted >= u32(level_path_max_per_frame))
+			return false;
+
+		++admitted;
+		return true;
+	}
 
 	static xr_vector<CLevelPathBuilder*> queued;
 	static xr_vector<CLevelPathBuilder*> running;

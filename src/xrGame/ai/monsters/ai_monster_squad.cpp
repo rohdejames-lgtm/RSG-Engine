@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ai_monster_squad.h"
+#include "ai_monster_squad_manager.h"
 #include "../../entity.h"
 #include "../../entity_alive.h"
 #include "../../memory_manager.h"
@@ -92,6 +93,7 @@ void CMonsterSquad::UpdateGoal(CEntity* pE, const SMemberGoal& goal)
 	VERIFY(it != m_goals.end());
 
 	it->second = goal;
+	if (g_monster_squad) g_monster_squad->links_changed();
 }
 
 void CMonsterSquad::InformSquadAboutEnemy(CEntityAlive const* const enemy)
@@ -116,6 +118,7 @@ void CMonsterSquad::UpdateCommand(const CEntity* pE, const SSquadCommand& com)
 	VERIFY(it != m_commands.end());
 
 	it->second = com;
+	if (g_monster_squad) g_monster_squad->links_changed();
 }
 
 SMemberGoal& CMonsterSquad::GetGoal(CEntity* pE)

@@ -213,6 +213,7 @@ void ISpatial_NODE::_init(ISpatial_NODE* _parent)
 void ISpatial_NODE::_insert(ISpatialShared S)
 {
 	S->spatial.node_ptr = this;
+	S->spatial.items_idx = u32(items.size());
 	items.push_back(S);
 	S->spatial.space->stat_objects ++;
 }
@@ -220,9 +221,18 @@ void ISpatial_NODE::_insert(ISpatialShared S)
 void ISpatial_NODE::_remove(ISpatialShared S)
 {
 	S->spatial.node_ptr = nullptr;
-	auto it = std::find(items.begin(),items.end(),S);
+	// Removal by stored slot instead of a search (AOE Remade xrCDB/ISpatial.cpp, 8771d6ac).
+	// Same swap with the last item as erase_fast, so the order of items does not change.
+	const u32 index = S->spatial.items_idx;
+	auto it = (index < items.size() && items[index] == S)
+		? items.begin() + index
+		: std::find(items.begin(), items.end(), S); // slot not valid: search as before
 	VERIFY(it!=items.end());
+	const u32 slot = u32(it - items.begin());
 	items.erase_fast(it);
+	if (slot < items.size())
+		items[slot]->spatial.items_idx = slot;
+	S->spatial.items_idx = u32(-1);
 	S->spatial.space->stat_objects --;
 }
 

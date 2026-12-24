@@ -6,6 +6,7 @@
 
 #include "xrCDB.h"
 #include "profiler.h"
+#include "cdb_tree_cache.h"
 
 #ifdef USE_ARENA_ALLOCATOR
 static const u32	s_arena_size = (128+16)*1024*1024;
@@ -55,6 +56,7 @@ MODEL::MODEL()
 MODEL::~MODEL()
 {
 	syncronize(); // maybe model still in building
+	async_cform_load.wait(); // a ready model's task may still be writing the tree cache
 	status = S_INIT;
 	CDELETE(tree);
 	CFREE(tris);
@@ -137,6 +139,98 @@ void MODEL::build_tree()
 	CFREE(temp_tris);
 
 	status = S_READY;
+}
+
+// Collision tree cache on disk. Idea from OpenXRay xrCDB.cpp (PR #1881) and IX-Ray
+// Collision/xrCDB.cpp; file layout and checks in cdb_tree_cache.h.
+
+static u32 tree_cache_crc(const void* data, size_t bytes, u32 start)
+{
+	return crc32(data, u32(bytes), start);
+}
+
+// Checksum of everything build_tree() reads
+static u32 tree_source_crc(const Fvector* verts, int verts_count, const TRI* tris, int tris_count)
+{
+	u32 crc = tree_cache_crc(verts, size_t(verts_count) * sizeof(Fvector), 0);
+	return tree_cache_crc(tris, size_t(tris_count) * sizeof(TRI), crc);
+}
+
+bool MODEL::load_tree(LPCSTR cache_file, u32 source_crc)
+{
+	FILE* file = fopen(cache_file, "rb");
+	if (!file)
+		return false;
+
+	// A complete tree without leaf nodes has one node less than triangles
+	const u32 nodes_count = u32(tris_count) - 1;
+	const cdb_tree_cache::header expected = cdb_tree_cache::make_header<AABBNoLeafNode>(
+		u32(verts_count), u32(tris_count), source_crc, nodes_count);
+
+	cdb_tree_cache::header H;
+	AABBNoLeafNode* nodes = 0;
+	bool result = cdb_tree_cache::read_header(file, expected, H);
+	if (result)
+	{
+		nodes = CALLOC(AABBNoLeafNode, nodes_count);
+		result = nodes && cdb_tree_cache::read_nodes(file, H, nodes, &tree_cache_crc);
+	}
+	fclose(file);
+
+	OPCODE_Model* loaded = result ? CNEW(OPCODE_Model)() : 0;
+	if (!loaded || !loaded->Adopt(nodes, nodes_count))
+	{
+		CDELETE(loaded);
+		CFREE(nodes);
+		return false;
+	}
+
+	tree = loaded;
+	status = S_READY;
+	return true;
+}
+
+void MODEL::save_tree(LPCSTR cache_file, u32 source_crc) const
+{
+	if (tree->HasLeafNodes() || tree->IsQuantized() || (tree->GetNbNodes() != u32(tris_count) - 1))
+		return;
+
+	// Written beside the cache and renamed when complete, so a half-written file is never read
+	string_path temp_file;
+	if (xr_strlen(cache_file) + 5 > sizeof(temp_file))
+		return;
+	strconcat(sizeof(temp_file), temp_file, cache_file, ".tmp");
+
+	FILE* file = fopen(temp_file, "wb");
+	if (!file)
+		return;
+
+	const cdb_tree_cache::header H = cdb_tree_cache::make_header<AABBNoLeafNode>(
+		u32(verts_count), u32(tris_count), source_crc, tree->GetNbNodes());
+	const AABBNoLeafNode* nodes = ((const AABBNoLeafTree*)tree->GetTree())->GetNodes();
+	bool result = cdb_tree_cache::write(file, H, nodes, &tree_cache_crc);
+	if (fclose(file))
+		result = false;
+
+	if (!result || !MoveFileExA(temp_file, cache_file, MOVEFILE_REPLACE_EXISTING))
+	{
+		DeleteFileA(temp_file);
+		Msg("! xrCDB: cannot write collision tree cache [%s]", cache_file);
+	}
+}
+
+void MODEL::build_tree_cached(LPCSTR cache_file)
+{
+	const u32 source_crc = tree_source_crc(verts, verts_count, tris, tris_count);
+	if (load_tree(cache_file, source_crc))
+	{
+		Msg("* xrCDB: collision tree read from cache [%s]", cache_file);
+		return;
+	}
+
+	build_tree();
+	if (S_READY == status)
+		save_tree(cache_file, source_crc);
 }
 
 u32 MODEL::memory()

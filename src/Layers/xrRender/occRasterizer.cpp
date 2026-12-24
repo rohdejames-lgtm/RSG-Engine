@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "occRasterizer.h"
+#include <emmintrin.h>
 
 #if DEBUG
 #include "dxRenderDeviceRender.h"
@@ -23,26 +24,37 @@ void __stdcall fillDW_8x(void* _p, u32 size, u32 value)
 	}
 }
 
-IC void propagade_depth(LPVOID p_dest, LPVOID p_src, int dim)
+// SSE2 has no signed 32-bit maximum
+IC __m128i max_s32(__m128i left, __m128i right)
 {
-	occD* dest = (occD*)p_dest;
-	occD* src = (occD*)p_src;
+	const __m128i mask = _mm_cmpgt_epi32(left, right);
+	return _mm_or_si128(_mm_and_si128(mask, left), _mm_andnot_si128(mask, right));
+}
 
+// Each cell is the largest of its 2x2 cells one level down, four cells at a time.
+// SSE2 version from AOE Remade occRasterizer.cpp (3bd6b024); dim is 32, 16 or 8.
+IC void propagade_depth(occD* dest, const occD* src, int dim)
+{
 	for (int y = 0; y < dim; y++)
 	{
-		for (int x = 0; x < dim; x++)
+		const occD* row0 = src + y * 2 * dim * 2;
+		const occD* row1 = row0 + dim * 2;
+		occD* output = dest + y * dim;
+		for (int x = 0; x < dim; x += 4)
 		{
-			occD* base0 = src + (y * 2 + 0) * (dim * 2) + (x * 2);
-			occD* base1 = src + (y * 2 + 1) * (dim * 2) + (x * 2);
-			occD f1 = base0[0];
-			occD f2 = base0[1];
-			occD f3 = base1[0];
-			occD f4 = base1[1];
-			occD f = f1;
-			if (f2 > f) f = f2;
-			if (f3 > f) f = f3;
-			if (f4 > f) f = f4;
-			dest[y * dim + x] = f;
+			const int source_x = x * 2;
+			__m128i first = max_s32(
+				_mm_loadu_si128((const __m128i*)(row0 + source_x)),
+				_mm_loadu_si128((const __m128i*)(row1 + source_x)));
+			__m128i second = max_s32(
+				_mm_loadu_si128((const __m128i*)(row0 + source_x + 4)),
+				_mm_loadu_si128((const __m128i*)(row1 + source_x + 4)));
+
+			first = max_s32(first, _mm_shuffle_epi32(first, _MM_SHUFFLE(2, 3, 0, 1)));
+			second = max_s32(second, _mm_shuffle_epi32(second, _MM_SHUFFLE(2, 3, 0, 1)));
+			first = _mm_shuffle_epi32(first, _MM_SHUFFLE(2, 0, 2, 0));
+			second = _mm_shuffle_epi32(second, _MM_SHUFFLE(2, 0, 2, 0));
+			_mm_storeu_si128((__m128i*)(output + x), _mm_unpacklo_epi64(first, second));
 		}
 	}
 }
@@ -133,9 +145,9 @@ void occRasterizer::propagade()
 	}
 
 	// Propagate other levels
-	propagade_depth(bufDepth_1, bufDepth_0, occ_dim_1);
-	propagade_depth(bufDepth_2, bufDepth_1, occ_dim_2);
-	propagade_depth(bufDepth_3, bufDepth_2, occ_dim_3);
+	propagade_depth(&bufDepth_1[0][0], &bufDepth_0[0][0], occ_dim_1);
+	propagade_depth(&bufDepth_2[0][0], &bufDepth_1[0][0], occ_dim_2);
+	propagade_depth(&bufDepth_3[0][0], &bufDepth_2[0][0], occ_dim_3);
 }
 
 void occRasterizer::on_dbg_render()
@@ -197,13 +209,10 @@ void occRasterizer::on_dbg_render()
 }
 
 
-IC BOOL test_Level(occD* depth, int dim, float _x0, float _y0, float _x1, float _y1, occD z)
+// The rectangle is rounded once, at level zero; a cell of a coarser level covers exactly
+// the fine cells it was built from (AOE Remade occRasterizer.cpp, 3bd6b024)
+IC BOOL test_Level(occD* depth, int dim, int x0, int y0, int x1, int y1, occD z)
 {
-	int x0 = iFloor(_x0 * dim + .5f); clamp(x0, 0, dim - 1);
-	int x1 = iFloor(_x1 * dim + .5f); clamp(x1, x0, dim - 1);
-	int y0 = iFloor(_y0 * dim + .5f); clamp(y0, 0, dim - 1);
-	int y1 = iFloor(_y1 * dim + .5f); clamp(y1, y0, dim - 1);
-
 	for (int y = y0; y <= y1; y++)
 	{
 		occD* base = depth + y * dim;
@@ -219,13 +228,27 @@ IC BOOL test_Level(occD* depth, int dim, float _x0, float _y0, float _x1, float 
 BOOL occRasterizer::test(float _x0, float _y0, float _x1, float _y1, float _z)
 {
 	occD z = df_2_s32up(_z) + 1;
-	return test_Level(get_depth_level(0), occ_dim_0, _x0, _y0, _x1, _y1, z);
-	/*
-	if	(test_Level(get_depth_level(2),occ_dim_2,_x0,_y0,_x1,_y1,z))
+	int x0 = iFloor(_x0 * occ_dim_0 + .5f); clamp(x0, 0, occ_dim_0 - 1);
+	int x1 = iFloor(_x1 * occ_dim_0 + .5f); clamp(x1, x0, occ_dim_0 - 1);
+	int y0 = iFloor(_y0 * occ_dim_0 + .5f); clamp(y0, 0, occ_dim_0 - 1);
+	int y1 = iFloor(_y1 * occ_dim_0 + .5f); clamp(y1, y0, occ_dim_0 - 1);
+
+	// Start at the level where the rectangle is about 4 cells wide. A coarse cell holds the
+	// largest depth below it, so "hidden" there is "hidden" at level zero; anything else is
+	// decided by level zero as before. Same answer, fewer cells read.
+	int span = _max(x1 - x0 + 1, y1 - y0 + 1);
+	int first = 0;
+	while (first < 3 && span > 4)
 	{
-		// Visbible on level 2 - test level 0
-		return test_Level(get_depth_level(0),occ_dim_0,_x0,_y0,_x1,_y1,z);
+		span = (span + 1) / 2;
+		++first;
 	}
-	return FALSE;
-	*/
+
+	for (int level = first; level >= 0; --level)
+	{
+		if (!test_Level(get_depth_level(level), occ_dim_0 >> level,
+		                x0 >> level, y0 >> level, x1 >> level, y1 >> level, z))
+			return FALSE;
+	}
+	return TRUE;
 }

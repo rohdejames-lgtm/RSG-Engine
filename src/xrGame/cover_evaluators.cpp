@@ -285,6 +285,12 @@ void CCoverEvaluatorAngle::initialize(const Fvector& start_position, bool fake_c
 	m_best_alpha = -1.f;
 	m_direction.sub(m_start_position, m_enemy_position);
 	m_direction.normalize_safe();
+
+	// The scan of 360 directions depends only on the level vertex: keep its result for the
+	// near and far searches and for repeated calls (NextRay cover_evaluators.cpp).
+	if ((m_level_vertex_id != u32(-1)) && (m_scanned_vertex_id == m_level_vertex_id))
+		return;
+
 	float best_value = -1.f;
 	float m_best_angle = 0.f;
 	for (float alpha = 0.f, step = PI_MUL_2 / 360.f; alpha < PI_MUL_2; alpha += step)
@@ -299,6 +305,7 @@ void CCoverEvaluatorAngle::initialize(const Fvector& start_position, bool fake_c
 		}
 	}
 	m_best_direction.setHP(m_best_angle, 0.f);
+	m_scanned_vertex_id = m_level_vertex_id;
 }
 
 void CCoverEvaluatorAngle::evaluate_cover(const CCoverPoint* cover_point, float weight)

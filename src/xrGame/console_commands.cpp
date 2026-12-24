@@ -3463,6 +3463,11 @@ void CCC_RegisterCommands()
 	// Monster Stuck Fix
 	// Build the paths of several NPCs at once on up to this many cores (0 = one by one, as before)
 	CMD4(CCC_Integer, "mt_paths", &path_batch::workers, 0, 16);
+	// Level path searches started per frame; the rest ask again on their next update (0 = no limit, as before)
+	CMD4(CCC_Integer, "ai_level_path_max_per_frame", &path_batch::level_path_max_per_frame, 0, 64);
+	// Searches one stalker path request may run to get around obstacles (0 = no limit, as before)
+	extern int g_ai_obstacle_path_rounds;
+	CMD4(CCC_Integer, "ai_obstacle_path_rounds", &g_ai_obstacle_path_rounds, 0, 16);
 	// Trace the friend/enemy fire rays of NPCs as one batch on all cores at the start of the frame (0 = when asked, as before)
 	extern int g_mt_fire_rays;
 	CMD4(CCC_Integer, "mt_fire_rays", &g_mt_fire_rays, 0, 1);

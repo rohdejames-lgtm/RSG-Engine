@@ -154,6 +154,14 @@ IMPLEMENT_COLLISION_TREE(AABBCollisionTree, AABBCollisionNode)
 class OPCODE_API AABBNoLeafTree : public AABBOptimizedTree
 {
 IMPLEMENT_COLLISION_TREE(AABBNoLeafTree, AABBNoLeafNode)
+
+public:
+	// Collision tree cache: an empty tree takes over nodes made with CALLOC
+	inline_ void AdoptNodes(AABBNoLeafNode* nodes, udword count)
+	{
+		mNodes = nodes;
+		mNbNodes = count;
+	}
 };
 
 class OPCODE_API AABBQuantizedTree : public AABBOptimizedTree

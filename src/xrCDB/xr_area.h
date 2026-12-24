@@ -51,7 +51,8 @@ public:
 
 	void Load(CDB::build_callback build_callback);
 	void Load(LPCSTR path, LPCSTR fname, CDB::build_callback build_callback);
-	void Load(IReader* R, CDB::build_callback build_callback);
+	// tree_cache: file to keep the collision tree in between runs, 0 = build it every time
+	void Load(IReader* R, CDB::build_callback build_callback, LPCSTR tree_cache = 0);
 	void Create(Fvector* verts, CDB::TRI* tris, const hdrCFORM& H, CDB::build_callback build_callback, bool init_bounds = true);
 	// Occluded/No
 	BOOL RayTest(const Fvector& start, const Fvector& dir, float range, collide::rq_target tgt,

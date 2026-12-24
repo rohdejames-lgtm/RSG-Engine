@@ -34,6 +34,10 @@ extern __declspec(thread) CPathContext* g_path_context;
 namespace path_batch
 {
 	extern int workers; // console variable mt_paths, 0 = off
+	extern int level_path_max_per_frame; // console variable ai_level_path_max_per_frame, 0 = no limit
+
+	// False when this frame's level path searches are used up: the NPC asks again on its next update
+	bool admit();
 
 	void add(CLevelPathBuilder* builder);
 	void remove(CLevelPathBuilder* builder);

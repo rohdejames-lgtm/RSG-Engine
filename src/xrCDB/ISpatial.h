@@ -111,6 +111,9 @@ public:
 
 		// allow different spaces
 		ISpatial_DB* space = nullptr;
+
+		// Slot in node_ptr->items, kept by ISpatial_NODE (AOE Remade, 8771d6ac)
+		u32 items_idx = u32(-1);
 	};
 
 	SpatialData spatial;

@@ -265,3 +265,18 @@ bool OPCODE_Model::Build(const OPCODECREATE& create)
 #endif // __MESHMERIZER_H__
 	return true;
 }
+
+// Collision tree cache: see OPC_Model.h
+bool OPCODE_Model::Adopt(AABBNoLeafNode* nodes, udword count)
+{
+	if (mTree || mSource || !nodes || !count) return false;
+
+	AABBNoLeafTree* Tree = CNEW(AABBNoLeafTree)();
+	CHECKALLOC(Tree);
+	Tree->AdoptNodes(nodes, count);
+
+	mNoLeaf = true;
+	mQuantized = false;
+	mTree = Tree;
+	return true;
+}
