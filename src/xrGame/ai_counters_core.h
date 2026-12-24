@@ -16,13 +16,29 @@ namespace ai_counters
 		relation, // is_relation_enemy in CEnemyManager::useful
 		planner_search, // graph search in CProblemSolver::solve
 		snapshot_build, // ai_snapshot: rows and pairs
+		// The per-frame update, main thread. Times include what is nested: level_objects holds all
+		// the others, npc_update the npc_* ones, npc_move npc_doors and npc_obstacles
+		level_objects, // IGame_Level::OnFrame: every object's UpdateCL
+		npc_update, // CAI_Stalker::UpdateCL
+		npc_handler, // weapon planner (script callbacks, firing)
+		npc_move, // CMovementManager::on_frame, monsters included
+		npc_doors, // doors near the NPC
+		npc_obstacles, // physics objects in the way
+		npc_animation, // choice of the animations, monsters included
+		npc_physics, // CCharacterPhysicsSupport::in_UpdateCL
+		npc_sight, // where to look
+		npc_cover_look, // SetLessCoverLook, part of npc_sight
+		npc_steps, // foot steps
+		npc_gather, // mt_npc_gather: the batch before the updates
 		kind_count
 	};
 
 	inline const char* name(int k)
 	{
 		static const char* const names[kind_count] = {
-			"enemy_script", "visible_script", "evaluator_script", "relation", "planner_search", "snapshot_build"
+			"enemy_script", "visible_script", "evaluator_script", "relation", "planner_search", "snapshot_build",
+			"level_objects", "npc_update", "npc_handler", "npc_move", "npc_doors", "npc_obstacles",
+			"npc_animation", "npc_physics", "npc_sight", "npc_cover_look", "npc_steps", "npc_gather"
 		};
 		return (k >= 0 && k < kind_count) ? names[k] : "?";
 	}

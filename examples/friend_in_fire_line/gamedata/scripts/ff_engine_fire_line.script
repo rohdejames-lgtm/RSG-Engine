@@ -1,0 +1,47 @@
+-- "Is a friend in my line of fire" (rx_ff.script) answered by the engine function
+-- npc_friend_in_fire_line in place of a loop over all online stalkers in Lua. An engine without
+-- the function runs the old loop: then this file changes nothing.
+
+-- true: run both, use the old answer and write every difference to the log
+local COMPARE = false
+
+local compared, different = 0, 0
+
+function on_game_start()
+	local engine = _G.npc_friend_in_fire_line
+	local class = rx_ff and rx_ff.evaluator_dont_shoot
+	if not (engine and class and class.check_all_in_los) then
+		return
+	end
+
+	local old = class.check_all_in_los
+
+	class.check_all_in_los = function(self)
+		local npc = self.object
+		local be = npc:best_enemy()
+		if not be then
+			return old(self)
+		end
+
+		local id = engine(npc, be, db.actor, db.OnlineStalkers)
+
+		if COMPARE then
+			local result = old(self)
+			local old_id = result and self.st.friend_id or -1
+			compared = compared + 1
+			if old_id ~= id then
+				different = different + 1
+			end
+			if old_id ~= id or compared % 10000 == 0 then
+				printf("ff_engine_fire_line: %s script %s engine %s, %s different of %s", npc:name(), old_id, id, different, compared)
+			end
+			return result
+		end
+
+		if id < 0 then
+			return false
+		end
+		self.st.friend_id = id
+		return true
+	end
+end

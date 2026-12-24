@@ -117,6 +117,17 @@ public:
 	void query_action_static(moving_object* object);
 	IC const COLLISIONS& collisions() const;
 	void clear();
+
+public:
+	// mt_npc_gather 1: the obstacles around the NPCs that asked last frame, found on all cores.
+	// Main thread, before the object updates, while no task of the frame runs yet
+	static void gather_static();
+	// After the object updates: objects may have been destroyed, the lists must not be used any more
+	static void gather_done();
+
+private:
+	bool fill_from_gathered(const Fvector& position, const float& radius, moving_object* object);
+	bool known_clear(const Fvector& position, const float& radius, moving_object* object);
 };
 
 #include "moving_objects_inline.h"

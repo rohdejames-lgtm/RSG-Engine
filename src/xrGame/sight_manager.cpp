@@ -29,7 +29,8 @@ CSightManager::CSightManager(CAI_Stalker* object) :
 	inherited(object),
 	m_enabled(true),
 	m_turning_in_place(false),
-	m_aiming_type(aiming_none)
+	m_aiming_type(aiming_none),
+	m_cover_look_valid(false)
 {
 }
 
@@ -42,6 +43,7 @@ void CSightManager::reinit()
 	inherited::reinit();
 	m_enabled = true;
 	m_turning_in_place = false;
+	m_cover_look_valid = false;
 
 	VERIFY(_valid(s_free_factors));
 	m_current.m_head.m_factor = s_free_factors.x;

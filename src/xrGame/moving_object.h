@@ -11,6 +11,7 @@
 
 #include "entity_alive.h"
 #include "obstacles_query.h"
+#include "npc_clear_sphere.h"
 
 class moving_object
 {
@@ -32,6 +33,21 @@ private:
 	Fvector m_position;
 	obstacles_query m_static_query;
 	obstacles_query m_dynamic_query;
+
+public:
+	// AI obstacles met by one wide query, taken by moving_objects::gather_static at the start of
+	// frame m_frame. Written by the one worker that has this object, read later by the main thread
+	struct gathered_obstacles
+	{
+		xr_vector<CObject*> m_objects;
+		Fvector m_position;
+		float m_radius;
+		u32 m_frame;
+	};
+
+private:
+	gathered_obstacles m_gathered;
+	npc_clear_sphere m_clear_sphere; // ai_obstacle_clear_time
 
 private:
 	action_type m_action;
@@ -60,6 +76,8 @@ public:
 	IC const u32& action_time() const;
 	IC obstacles_query& static_query();
 	IC obstacles_query& dynamic_query();
+	IC gathered_obstacles& gathered() { return m_gathered; }
+	IC npc_clear_sphere& clear_sphere() { return m_clear_sphere; }
 };
 
 #include "moving_object_inline.h"

@@ -78,6 +78,23 @@ private:
 	bool m_turning_in_place;
 
 private:
+	// Everything the search in SetLessCoverLook depends on; the same input gives the same angle.
+	// Compared as bits, so no padding: four floats, two pointers
+	struct cover_look_input
+	{
+		float m_body_yaw;
+		float m_head_yaw;
+		float m_field_of_view;
+		float m_max_head_turn;
+		const void* m_node;
+		const void* m_next_node;
+	};
+
+	cover_look_input m_cover_look_input;
+	float m_cover_look_angle;
+	bool m_cover_look_valid;
+
+private:
 	bool aim_target(Fvector& my_position, Fvector& aim_target, const CGameObject* object) const;
 	void process_action(float const time_delta);
 

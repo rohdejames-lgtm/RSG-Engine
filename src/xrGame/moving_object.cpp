@@ -21,6 +21,10 @@ moving_object::moving_object(const CEntityAlive* object)
 	m_action_frame = 0;
 	m_action_time = 0;
 
+	m_gathered.m_position.set(0.f, 0.f, 0.f);
+	m_gathered.m_radius = 0.f;
+	m_gathered.m_frame = u32(-1);
+
 	update_position();
 
 	ai().moving_objects().register_object(this);
