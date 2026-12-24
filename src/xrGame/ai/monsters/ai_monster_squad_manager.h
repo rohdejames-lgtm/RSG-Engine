@@ -18,6 +18,9 @@ class CMonsterSquadManager
 
 	MONSTER_TEAM_VEC team;
 
+	// Object the squads were last cleaned of; 0 after any goal or command was written
+	CObject* m_relcase_last = nullptr;
+
 public:
 	CMonsterSquadManager();
 	~CMonsterSquadManager();
@@ -31,6 +34,7 @@ public:
 	void update(CEntity* entity);
 
 	void remove_links(CObject* O);
+	void links_changed() { m_relcase_last = nullptr; }
 };
 
 

@@ -113,6 +113,12 @@ void CMonsterSquadManager::update(CEntity* entity)
 
 void CMonsterSquadManager::remove_links(CObject* O)
 {
+	// Every living monster calls this for each destroyed object. The squads hold no link
+	// to O after one pass until a goal or command is written again, so repeats are skipped.
+	// Idea from NextRay ai_monster_squad_manager.cpp, which skips per frame and object id.
+	if (O && (m_relcase_last == O))
+		return;
+
 	for (u32 team_id = 0; team_id < team.size(); team_id++)
 	{
 		for (u32 squad_id = 0; squad_id < team[team_id].size(); squad_id++)
@@ -124,4 +130,6 @@ void CMonsterSquadManager::remove_links(CObject* O)
 			}
 		}
 	}
+
+	m_relcase_last = O;
 }

@@ -143,6 +143,7 @@ protected:
 	Fvector m_best_direction;
 	float m_best_alpha;
 	u32 m_level_vertex_id;
+	u32 m_scanned_vertex_id; // vertex m_best_direction was computed for (NextRay)
 
 public:
 	IC CCoverEvaluatorAngle(CRestrictedObject* object);
