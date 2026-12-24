@@ -26,10 +26,39 @@
 #include <luabind/detail/stack_utils.hpp>
 #include <luabind/detail/object_rep.hpp>
 #include <luabind/detail/method_rep.hpp>
+#include <luabind/wrapper_base.hpp>
 
+
+bool luabind::wrap_base::find_virtual(unsigned slot, const char* name, void (*default_)()) const
+{
+	lua_State* L = m_self.state();
+	m_self.get(L);
+	detail::object_rep* obj = static_cast<detail::object_rep*>(lua_touserdata(L, -1));
+	lua_pop(L, 1);
+	if (!obj)
+		return false; // Lua has given it up; the call goes the old way
+	detail::class_rep* crep = obj->crep();
+	if (!(crep->virtuals.looked & 1u << slot))
+		crep->find_virtual(L, slot, name, default_);
+	m_virtuals = &crep->virtuals;
+	return true;
+}
 
 namespace luabind { namespace detail
 {
+	unsigned virtual_slot(const char* name)
+	{
+		static const char* names[32];
+		static unsigned count = 0;
+		for (unsigned i = 0; i < count; ++i)
+			if (!strcmp(names[i], name))
+				return i;
+		if (count == 32)
+			return 32;
+		names[count] = name;
+		return count++;
+	}
+
 	LUABIND_API void do_call_member_selection(lua_State* L, char const* name)
 	{
 		object_rep* obj = static_cast<object_rep*>(lua_touserdata(L, -1));

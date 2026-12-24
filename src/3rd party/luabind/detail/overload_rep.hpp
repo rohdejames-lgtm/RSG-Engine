@@ -86,6 +86,9 @@ namespace luabind::detail
 
 		bool has_static() const { return static_cast<bool>(call_fun_static); }
 
+		// The C++ function behind call_fun_static, to compare with (wrap_base::left_to_cpp)
+		void (*default_function)() = nullptr;
+
 
 		// the types of the parameter it takes
 #pragma warning(push)

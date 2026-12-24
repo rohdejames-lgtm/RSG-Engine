@@ -1158,6 +1158,8 @@ namespace luabind
 
 			o.set_fun_static(
 				detail::mem_fn_callback<Default, T, Policies...>(default_));
+			if constexpr (std::is_pointer_v<Default> && std::is_function_v<std::remove_pointer_t<Default>>)
+				o.default_function = reinterpret_cast<void(*)()>(default_);
 
 #ifndef LUABIND_NO_ERROR_CHECKING
 			o.set_sig_fun(&detail::get_member_signature<F>::apply);

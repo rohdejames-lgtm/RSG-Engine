@@ -24,6 +24,7 @@
 
 #include <luabind/config.hpp>
 #include <luabind/weak_ref.hpp>
+#include <luabind/detail/primitives.hpp>
 #include <luabind/detail/ref.hpp>
 #include <luabind/detail/call_member.hpp>
 
@@ -40,6 +41,9 @@ namespace luabind
 		// on the top of the stack (the input self reference will
 		// be popped)
 		LUABIND_API void do_call_member_selection(lua_State* L, char const* name);
+
+		// A number below 32 for the name of a virtual function, 32 if there are none left
+		LUABIND_API unsigned virtual_slot(const char* name);
 	}
 
 	struct wrapped_self_t: weak_ref
@@ -71,8 +75,23 @@ namespace luabind
 			return proxy_type(L, std::make_tuple(&args...));
 		}
 
+		// True if no script has replaced the function in the class of this object, so that call(name) would do nothing but
+		// go through Lua to "default_": the caller can call that itself. slot: virtual_slot(name). Looked up once for a
+		// class, and again when a script changes the class
+		bool left_to_cpp(unsigned slot, const char* name, void (*default_)()) const
+		{
+			const unsigned bit = slot < 32 ? 1u << slot : 0;
+			if (!m_virtuals || !(m_virtuals->looked & bit))
+				if (!bit || !find_virtual(slot, name, default_))
+					return false;
+			return (m_virtuals->kept & bit) != 0;
+		}
+
 	private:
+		LUABIND_API bool find_virtual(unsigned slot, const char* name, void (*default_)()) const;
+
 		wrapped_self_t m_self;
+		mutable const detail::kept_virtuals* m_virtuals = nullptr; // of the class
 	};
 
     template<typename R , typename... Args>

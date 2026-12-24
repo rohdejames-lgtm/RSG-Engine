@@ -58,10 +58,20 @@
 #	define CAST_FAILED(v_func_name,ret_type)
 #endif
 
+// A class without a script's version of the function: what the call through Lua ends in is called at once
+#define LUA_WRAPPER_LEFT_TO_CPP(v_func_name)											\
+	this->left_to_cpp(v_func_name##_slot, #v_func_name, reinterpret_cast<void(*)()>(&self_type::v_func_name##_static))
+
+#define DEFINE_LUA_WRAPPER_SLOT(v_func_name)											\
+		static inline const unsigned v_func_name##_slot = ::luabind::detail::virtual_slot(#v_func_name);
+
 #define DEFINE_LUA_WRAPPER_CONST_METHOD_0(v_func_name,ret_type)							\
+		DEFINE_LUA_WRAPPER_SLOT(v_func_name)											\
 		virtual ret_type v_func_name() const											\
 		{																				\
 			try {																		\
+				if (LUA_WRAPPER_LEFT_TO_CPP(v_func_name))								\
+					return inherited::v_func_name();									\
 				return call_member<ret_type>(this,#v_func_name);						\
 			}																			\
 			CAST_FAILED(v_func_name,ret_type)											\
@@ -103,9 +113,12 @@
 #endif // DEBUG
 
 #define DEFINE_LUA_WRAPPER_METHOD_V0(v_func_name)										\
+		DEFINE_LUA_WRAPPER_SLOT(v_func_name)											\
 		virtual void v_func_name()														\
 		{																				\
 			try {																		\
+				if (LUA_WRAPPER_LEFT_TO_CPP(v_func_name))								\
+					return inherited::v_func_name();									\
 				call_member<void>(this,#v_func_name);									\
 			}																			\
 			catch(...) {																\
@@ -258,9 +271,12 @@
 //////////////////////////////////////////////////////////////////////////
 
 #define DEFINE_LUA_WRAPPER_METHOD_R2P1_V1(v_func_name,t1)								\
+		DEFINE_LUA_WRAPPER_SLOT(v_func_name)											\
 		virtual void v_func_name(t1& p1)												\
 		{																				\
 			try {																		\
+				if (LUA_WRAPPER_LEFT_TO_CPP(v_func_name))								\
+					return inherited::v_func_name(p1);									\
 				call<void>(#v_func_name,&p1);											\
 			}																			\
 			catch(...) {																\
