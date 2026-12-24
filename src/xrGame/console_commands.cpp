@@ -17,6 +17,7 @@
 #include "ai_compare.h"
 #include "script_workers.h"
 #include "script_workers_lanes.h"
+#include "evaluator_answers.h"
 #include "prof_lua.h"
 #include "alife_spawn_registry.h"
 #include "game_cl_base.h"
@@ -3679,6 +3680,9 @@ void CCC_RegisterCommands()
 	// their own, on whichever thread asks (0 = off, 1 = on, 2 = the scripts answer and the lanes are compared with them;
 	// numbers with lua_workers_dump)
 	CMD4(CCC_Integer, "lua_lanes", &script_workers::lanes::setting, 0, 2);
+	// NPC decision checks written in Lua are answered by rules the script add-on gives, where those decide (0 = off, 1 = on,
+	// 2 = the script is asked, too, and differences go to the log; numbers with ai_counters 1)
+	CMD4(CCC_Integer, "ai_evaluator_rules", &evaluator_answers::setting, 0, 2);
 	// Sampling profiler: prof_sample <samples per second>, prof_sample_all, prof_sample_dump
 	prof_register_commands();
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);

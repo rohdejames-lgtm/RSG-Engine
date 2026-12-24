@@ -149,3 +149,11 @@ memory about 1.5) is engine work that reads what the scripts of the same update 
 
 Tests: `tests/scheduler/run.sh` (1, 2, 3, 4, 6, 8 lanes with the thread sanitizer; the share rule with the real
 scheduler), `tests/ai_think_share/run.sh` (plan with share 1 against the plan before, random sets).
+
+## Thinking less (branch xray-mt/think-less)
+
+`ai_evaluator_rules 1` answers script evaluators from rules the add-on gives (docs/script-help.md, "Answers without a call"). 1986 evaluator calls
+a frame with 200 NPCs (`ai_counters 1`). A call from the engine into Lua is cheap by itself, about 0.1 us in `tests/answer_rules/run.sh bench`, as
+much as a rule set with two fields; what is saved are the engine calls and objects of the function: "weapon as wanted"
+0.46 us by the script, 0.30 us by rules, on Linux with warm caches. Not measured in the game yet.
+The loop "is a friend in my line of fire" can be one engine call (same file, "A friend in the line of fire").
