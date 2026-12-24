@@ -197,6 +197,7 @@ void CScriptGameObject::set_enemy_callback(const ::luabind::functor<bool>& funct
 		return;
 	}
 	monster->memory().enemy().useful_callback().set(functor);
+	monster->memory().enemy().worker_route(false);
 	monster->memory().enemy().forget_useful();
 }
 
@@ -210,6 +211,7 @@ void CScriptGameObject::set_enemy_callback(const ::luabind::functor<bool>& funct
 		return;
 	}
 	monster->memory().enemy().useful_callback().set(functor, object);
+	monster->memory().enemy().worker_route(false);
 	monster->memory().enemy().forget_useful();
 }
 
@@ -223,6 +225,7 @@ void CScriptGameObject::set_enemy_callback()
 		return;
 	}
 	monster->memory().enemy().useful_callback().clear();
+	monster->memory().enemy().worker_route(false);
 	monster->memory().enemy().forget_useful();
 }
 

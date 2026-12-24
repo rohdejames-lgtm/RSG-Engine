@@ -1,0 +1,330 @@
+-- lua_workers example add-on for G.A.M.M.A.: replaces visual_memory_manager.script.
+--
+-- This is the file of "290- Atmospherics Shaders Weathers and Reshade Latest - Hippobot" (the same
+-- as the one of "G.A.M.M.A. Stealth Crash Fix" and of "45- Stealth Overhaul - xcvb" except for the
+-- two numbers below), with one change: get_visible_value works out once per frame what is the same
+-- for every pair of that frame. See the comment above frame_facts. Everything after
+-- get_visible_value is the original, untouched. It has to be a replacement and cannot be a patch
+-- from outside because the function's memory (vision_memory, marked) is local to this file.
+--
+-- It needs no script workers and no new engine; it is here because it is the part of this function
+-- that can be saved without changing its answers. What stays per call is what differs per pair.
+-- Differences to the original that can show:
+--   * a setting changed, a torch switched or a stance changed in the middle of a frame counts from
+--     the next frame on for all NPCs, not from the NPC that happens to be updated next;
+--   * the debug print (stealth/debugx) is unchanged, but reads the setting once per frame.
+--
+-- Atmospherics: 2.35 and 4. Stealth Crash Fix and Stealth Overhaul: 3.02 and 2. Use the pair of the
+-- file that wins in your load order.
+local LUMIN_DIVISOR = 2.35
+local NIGHT_FACTOR = 4
+
+-- Visual Memory Manager exports
+-- by Alundaio
+
+-- called from engine
+-- This occurs during the visible check. If value >= visiblity_threshold then object is considered visible
+-- warning npc and who can be nil sometimes
+
+-- luminocity rewritten from scratch by Andruxa
+
+local jacket_t = {
+	["o_medium"] = 2,
+	["o_sci"] = 2,
+	["o_light"] = 1.35,
+	["o_heavy"] = 4.5,
+}
+
+local jacketmult = 1
+local summ = 0
+local renderer = get_console_cmd(0,"renderer")
+local dxeight = 'renderer_r1'
+local is_r1 = (renderer == dxeight)
+local pewpewmult = 0
+local get_camo_k = 0
+local vision_memory = {}
+local marked = {}
+local actor_marked = 0
+
+-- lua_workers example: facts that are the same for every pair of one frame (settings, time of day,
+-- weather, the player's torch, weight and stance) are worked out once per frame here, not once per
+-- call. The original read them on every call: nine settings look-ups, two weather vectors, two
+-- inventory slots and the player's total weight for each pair of each NPC.
+local F = {}
+local frame_time = -1
+
+local function frame_facts(tg)
+	frame_time = tg
+	local get = stealth_mcm.get_config
+	F.michiko_patch = get("michiko_patch")
+	local hrs = level.get_time_hours() + level.get_time_minutes() / 60
+	local is_night = (hrs > 21 or hrs < 4)
+	local is_night_michiko = (hrs > 21 or hrs < 5)
+	F.is_night = F.michiko_patch and is_night_michiko or is_night
+	F.lights_lum = lights_lum()
+	F.lum_inc = camp_lum.luminocity_inc
+	F.underground = level_weathers.bLevelUnderground
+	F.actor_id = db.actor:id()
+	F.actor_light = nil -- looked up when the first pair with the player asks
+	F.wei = math.exp(db.actor:get_total_weight()/100)
+	local cr = IsMoveState('mcCrouch')
+	local acc = IsMoveState('mcAccel')
+	local crouch = (cr and (not acc)) and (get("crouch")) or 1
+	F.crouch = (cr and acc) and (get("low_crouch")) or crouch
+	F.memory = get("memory")
+	F.distance = get("distance")
+	F.velocity = get("velocity")
+	F.weight = get("weight")
+	F.luminocity = get("luminocity")
+	F.debugx = get("debugx")
+end
+
+-- true/false: the player's head torch or hand flashlight is on
+local function actor_light()
+	local on = F.actor_light
+	if on == nil then
+		local torch = db.actor:item_in_slot(10)
+		local flash = db.actor:item_in_slot(9)
+		on = ((torch and torch:torch_enabled()) or (flash and (flash:section() == "device_flashlight") and db.actor:active_detector())) and true or false
+		F.actor_light = on
+	end
+	return on
+end
+
+function get_visible_value(npc,who,time_delta,time_quant,luminocity,velocity_factor,velocity,distance,object_distance,always_visible_distance)
+	distance = distance <= 0 and 0.00001 or distance
+
+	local tg = time_global()
+	if tg ~= frame_time then
+		frame_facts(tg)
+	end
+
+--============= luminosity =============
+	-- main
+	local who_lum = who:get_luminocity()
+	local lumin_r1 = luminocity <= 0 and 0.0001 or luminocity
+	local lumin_r2 = (who_lum + who_lum^0.5 + F.lights_lum) / LUMIN_DIVISOR
+
+	if F.is_night then
+		lumin_r2 = F.michiko_patch and clamp(((lumin_r2 * 7)^3), 0.01, 0.99) or clamp((lumin_r2 * NIGHT_FACTOR)^1.6, 0.01, 0.99)
+	end
+
+	luminocity = is_r1 and lumin_r1 or lumin_r2
+
+	-- campfire/underground
+	luminocity = luminocity + F.lum_inc
+
+	if F.underground then
+		luminocity = luminocity + 0.35
+	end
+
+	-- flashlights. (The original also looks for the target's torch, but only uses it when its
+	-- constant npcxnpc_flash is true, and that is false.)
+	if not is_r1 then
+		local luminocity_flash_r2 = luminocity
+		if (who:id() == F.actor_id) and actor_light() then
+			luminocity_flash_r2 = luminocity + 20 / object_distance
+		end
+		-- the observer's own torch only counts in this range, so it is only looked for in this range
+		if (object_distance <= 25 and distance > 90) then
+			local npc_torch = (npc and IsStalker(npc) and npc:object("device_torch"))
+			if npc_torch and npc_torch:attachable_item_enabled() then
+				luminocity_flash_r2 = luminocity + 10 / object_distance
+			end
+		end
+		luminocity = luminocity_flash_r2
+	end
+
+--======== camo/weight ====================
+	local camo_checks = get_camo_k > 0 and velocity == 0 and object_distance >= 30
+	local camo_dist = 1 - object_distance * 0.01
+	local camo_tot = get_camo_k / 20 * camo_dist
+	camo_tot = clamp(camo_tot, 0.02, 1.0)
+	local camo_x = camo_checks and camo_tot or 1
+
+	local wei = F.wei
+	local odw = 1.1 - 0.02 * object_distance
+	local obj_dist_w = odw > 0.01 and odw or 0.01
+
+--====== crouch/danger_mult/scheme_mult ===========
+	local crouch = F.crouch
+
+	local npc_alive = npc and npc:alive()
+	local is_mutant = npc_alive and IsMonster(npc)
+	local is_stalker = npc_alive and IsStalker(npc)
+	local danger_mult = is_mutant and (0.003 / time_quant) or 1
+	danger_mult = is_stalker and (time_quant * 2) or danger_mult
+
+	local scheme_mult = 1
+	if npc_alive then
+		local st = db.storage[npc:id()]
+		if st then
+			scheme_mult = (st and (st.active_scheme == "guard" or st.active_scheme == "sniper")) and 0.5 or 1
+		end
+	end
+
+--============ memory ====================
+	local memory_factor = 0
+	local mcm_memory = F.memory
+
+	if npc_alive and who and (IsStalker(who) or IsMonster(who)) and who:alive() then
+		local see = npc:see(who)
+		local vis_memory_t = vision_memory[npc:id()] and vision_memory[npc:id()][who:id()] or nil
+		if (see) and (not (vis_memory_t)) then
+			vision_memory[npc:id()] = {}
+			vision_memory[npc:id()][who:id()] = true
+		elseif (not (see)) and (vis_memory_t) then
+			local mem_time = (tg - npc:memory_time(who)) * 0.001
+			local mem_time_factor =  7.5 * (1 / mem_time)^2
+			local vis_threshold = npc:visibility_threshold()
+			memory_factor = mcm_memory * mem_time_factor * vis_threshold			-- 35 threshold:  100 sec = 0.025 ; 80 sec = 0.04 ; 60 sec = 0.08 ; 40 sec = 0.17 ; 20 sec = 0.66 ; 10 sec = 2.6
+		end
+
+		-- (as in the original, actor_marked keeps its last value for calls that do not get here)
+		if marked[npc:id()] then
+			actor_marked = 50000
+		else
+			actor_marked = 0
+		end
+	end
+
+	memory_factor = (memory_factor > 0.01) and memory_factor or 0
+
+--============== total =============================
+	local shot_mult = pewpewmult
+	local eq_dist = ((distance - object_distance / 1.15) / distance) * F.distance
+	local lum_dist = (distance - object_distance / 1.35) / distance
+	local Velocity = (1 + velocity_factor * velocity) * F.velocity
+	local wnj = wei * jacketmult * obj_dist_w * F.weight
+	local weight = wnj > 1 and wnj or 1
+	local Luminocity = (33 * luminocity * lum_dist + shot_mult) * F.luminocity
+	local step_incr = Luminocity * Velocity * eq_dist * weight * crouch * danger_mult * camo_x * scheme_mult + memory_factor + actor_marked
+--===============================================
+
+
+-- ==== dbg ==========
+	if (F.debugx) then
+		local wthrs = level_weathers.get_weather_manager():get_curr_weather_preset()
+		local obj = level.get_target_obj()
+		local r = round_idp
+
+		if (obj and (obj:alive()) and (who and (who:id() == db.actor:id() or who:id() == obj:id() ) and npc and (npc:id() == db.actor:id() or npc:id() == obj:id() ))) and (not obj:see(db.actor)) then
+			summ = summ + step_incr
+		elseif obj and obj:see(db.actor) then
+			summ = 0
+			news_manager.send_tip(db.actor, "Spotted", 0, nil, 1500)
+		end
+
+		if obj and (obj:alive()) and (who and (who:id() == db.actor:id() or who:id() == obj:id() ) and npc and (npc:id() == db.actor:id() or npc:id() == obj:id() )) then
+			printf('---------------------------------------------------------------')
+			printf("Weather is: " .. (wthrs))
+			printf("1. Luminocity  ---------- %s", Luminocity)
+			printf("1.a) luminocity --------- %s", luminocity)
+			printf("1.b) lights_lum() ------- %s", lights_lum())
+			printf("1.c) who:get_lum() ---- %s", who:get_luminocity())
+			printf("2. Velocity ------------- %s", Velocity)
+			printf("3. dist_original --------- %s", distance)
+			printf("4. weight&outfit ------- %s", weight)
+			printf("5. crouch ------------- %s", crouch)
+			printf("6.a) shot_mult --------- %s", shot_mult)
+			printf("6.b) danger ------------ %s", danger_mult)
+			printf("6.c) camo ------------- %s", camo_x)
+			printf("6.d) ai scheme --------- %s", scheme_mult)
+			printf("6.e) get_camo_k ------ %s", get_camo_k)
+			printf("6.f) jacketmult --------- %s", jacketmult)
+			printf("7. memory ------------- %s", memory_factor)
+			printf("8. Step incr --- %s", step_incr)
+			actor_menu.set_msg(1, strformat("Threshold: %s/%s || (Lumin: %s | Veloc: %s | Dist: %s | Weight: %s | Memory: %s || Total per update: %s)", r(summ,2), obj:visibility_threshold(), r(Luminocity,2), r(Velocity,2), r(eq_dist,2), r(weight,2), r(memory_factor,2), r(step_incr,2) ))
+		end
+
+		if obj == nil then
+			summ = 0
+		end
+
+	end
+--===============================================
+
+
+	return step_incr
+end
+
+--======== luminosity extra ====================
+function andruxa(animegif)
+	return 0.21 * animegif.x + 0.72 * animegif.y + 0.07 * animegif.z
+end
+
+function lights_lum(andre)
+	local andlum = andre
+	local andsun =  andruxa(weather.get_value_vector("sun_color"))
+	local andhem = andruxa(weather.get_value_vector("hemisphere_color"))
+	andlum = (math.max(andhem, andsun))
+
+	return andlum
+end
+
+function actor_on_weapon_fired()
+	local wpn = db.actor:active_item()
+	if not (wpn) then return end
+	if not (IsWeapon(wpn)) or IsMelee(wpn) or wpn:weapon_is_silencer() then return end
+
+	pewpewmult = 7
+	CreateTimeEvent("xcvb", "wpn_fired_stop", 0.16, wpn_fired_stop)
+
+end
+
+function wpn_fired_stop()
+		pewpewmult = 0
+    return true
+end
+
+function icon_lum()
+	local act_lum = db.actor:get_luminocity()
+	local dblum = (act_lum + act_lum^0.5 + lights_lum()) / 3 + camp_lum.luminocity_inc
+	local luminocity_icon = is_r1 and (act_lum)^0.7 or dblum
+
+	return luminocity_icon
+end
+
+--========== outfit/camo =================
+function slot_in_out(obj)
+	if not IsOutfit(obj) then return end
+	local outfit = db.actor:item_in_slot(7)
+	local kind = outfit and ini_sys:r_string_ex(outfit:section(),"kind")
+	local get_camo_get_line = outfit and ini_sys:line_exist(outfit:section(), "npc_blindness_koeff")
+	get_camo_k = get_camo_get_line and ini_sys:r_float(outfit:section(), "npc_blindness_koeff") or 0
+	jacketmult = kind and jacket_t[kind] or 1
+
+end
+
+function actor_on_first_update()
+	for i=1,13 do
+		local obj = db.actor:item_in_slot(i)
+		slot_in_out(obj)
+	end
+
+end
+
+function npc_on_before_hit(npc,shit,bone_id,flags)
+    if shit.draftsman:id() == db.actor:id() then
+        marked[npc:id()] = marked[npc:id()] or true
+        local squad = get_object_squad(npc)
+        if squad and squad.commander_id then
+            for m in squad:squad_members() do
+				local member = level.object_by_id(m.id)
+				if member and member.alive and member:alive() then
+					marked[member:id()] = marked[member:id()] or true
+				end
+			end
+        end
+    end
+end
+
+--===================================
+function on_game_start()
+	RegisterScriptCallback("actor_on_weapon_fired", actor_on_weapon_fired)
+	RegisterScriptCallback("actor_item_to_slot", slot_in_out)
+	RegisterScriptCallback("actor_item_to_ruck", slot_in_out)
+	RegisterScriptCallback("actor_on_item_drop", slot_in_out)
+	RegisterScriptCallback("actor_on_first_update", actor_on_first_update)
+	RegisterScriptCallback("npc_on_before_hit", npc_on_before_hit)
+end

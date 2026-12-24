@@ -17,6 +17,8 @@
 #include "alife_object_registry.h"
 #include "../xrEngine/xr_ioconsole.h"
 #include "specific_character.h"
+#include "npc_snapshot.h"
+#include "script_workers.h"
 
 #ifdef DEBUG
 #	include "moving_objects.h"
@@ -35,7 +37,9 @@ void restart_all()
 	destroy_lua_wpn_params();
 	MainMenu()->DestroyInternal(true);
 	xr_delete(g_object_factory);
+	script_workers::before_script_reload();
 	ai().script_engine().init();
+	npc_snapshot::on_script_reload();
 
 #ifdef DEBUG
 	ai().moving_objects().clear	();

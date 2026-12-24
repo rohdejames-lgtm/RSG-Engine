@@ -26,6 +26,10 @@
 #include "movement_manager.h"
 #include "agent_manager.h"
 #include "agent_enemy_manager.h"
+#include "ai_counters.h"
+#include "ai_compare.h"
+#include "npc_snapshot.h"
+#include "script_workers.h"
 
 u32 ENEMY_INERTIA_TIME_TO_SOMEBODY = 3000;
 u32 ENEMY_INERTIA_TIME_TO_ACTOR = 0;
@@ -48,6 +52,7 @@ CEnemyManager::CEnemyManager(CCustomMonster* object)
 	m_last_enemy_change = 0;
 	m_stalker = smart_cast<CAI_Stalker*>(object);
 	m_enable_enemy_change = true;
+	m_worker_route = false;
 	m_smart_cover_enemy = 0;
 	m_visible_enemy_bias_actor = -1.f;
 	m_visible_enemy_bias_npc = -1.f;
@@ -73,6 +78,54 @@ bool CEnemyManager::is_useful(const CEntityAlive* entity_alive) const
 	return (m_object->useful(this, entity_alive));
 }
 
+// The relation test in front of the script. ai_snapshot_relation 1: the answer
+// stored in this frame's snapshot, as long as no relation changed since it was
+// built; the live test otherwise. ai_compare 1: the live test decides and the
+// stored answer is only compared with it.
+bool CEnemyManager::relation_enemy(const CEntityAlive* entity_alive) const
+{
+	if (!npc_snapshot::use_relation && !ai_compare::enabled)
+		return (m_object->is_relation_enemy(entity_alive));
+
+	const std::shared_ptr<const npc_frame> frame = npc_snapshot::current();
+	const int stored = npc_frame_space::stored_relation_enemy(
+		frame.get(), npc_frame_space::relation_changes().load(std::memory_order_relaxed),
+		m_object->ID(), m_object->spawn_time(), entity_alive->ID(), entity_alive->spawn_time());
+
+	if (!ai_compare::enabled)
+		return ((stored >= 0) ? (stored == 1) : m_object->is_relation_enemy(entity_alive));
+
+	const bool live = m_object->is_relation_enemy(entity_alive);
+	// Without a snapshot there is nothing to compare, and nothing to count either
+	if (frame)
+		ai_compare::add(ai_compare::kind_relation, nullptr, m_object, entity_alive, live ? 1.f : 0.f,
+		                (stored == 1) ? 1.f : 0.f, stored >= 0, (stored < 0) || ((stored == 1) == live),
+		                Device.dwTimeGlobal - frame->head.time_ms,
+		                m_object->Position().distance_to(entity_alive->Position()), stored, 0);
+	return (live);
+}
+
+// The script's answer to "is this my enemy"; true when no script asked to be called
+bool CEnemyManager::ask_script(const CEntityAlive* entity_alive) const
+{
+	if (!m_useful_callback)
+		return (true);
+
+	// lua_workers: a finished worker answer in place of the callback, for NPCs whose script asked for
+	// that. In compare mode the callback decides as always.
+	bool result;
+	if (m_worker_route && !ai_compare::enabled && script_workers::enemy_answer(m_object, entity_alive, result))
+		return (result);
+
+	{
+		ai_counters::scope counter(ai_counters::enemy_script);
+		result = m_useful_callback(m_object->lua_game_object(), entity_alive->lua_game_object());
+	}
+	if (ai_compare::enabled)
+		script_workers::compare_enemy(m_object, entity_alive, result);
+	return (result);
+}
+
 int enemy_manager_useful_cache_time = 200;
 // Lifetime of a "yes, an enemy" answer about anyone but the actor, 0 - same as the others.
 // Death and relation changes are checked before the cache, so they are never late
@@ -86,8 +139,14 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 	if ((entity_alive->SpatialComponent->spatial.type & STYPE_VISIBLEFORAI) != STYPE_VISIBLEFORAI)
 		return (false);
 
-	if ((m_object->ID() == entity_alive->ID()) || !m_object->is_relation_enemy(entity_alive))
+	if (m_object->ID() == entity_alive->ID())
 		return (false);
+
+	{
+		ai_counters::scope counter(ai_counters::relation);
+		if (!relation_enemy(entity_alive))
+			return (false);
+	}
 
 	if (!ai().get_level_graph() || !ai().level_graph().valid_vertex_id(entity_alive->ai_location().level_vertex_id()))
 		return (false);
@@ -103,7 +162,7 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 
     // Disable caching if time is negative for testing
     if (enemy_manager_useful_cache_time < 0)
-        return (m_useful_callback ? m_useful_callback(m_object->lua_game_object(), entity_alive->lua_game_object()) : true);
+        return ask_script(entity_alive);
 
     // demonized: Cache useful checks to avoid expensive Lua calls
     u32 current_time = Device.dwTimeGlobal;
@@ -111,7 +170,7 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
     if (cached != m_useful_cache.end() && current_time < cached->second.check_time)
         return cached->second.result;
 
-    bool result = (m_useful_callback ? m_useful_callback(m_object->lua_game_object(), entity_alive->lua_game_object()) : true);
+    bool result = ask_script(entity_alive);
 
     // Add id based jitter so that next updates will be spread between frames for different entities
     int jitter = (entity_alive->ID() % 97 + 1) * (entity_alive->ID() & 1 ? -1 : 1);
@@ -239,6 +298,7 @@ void CEnemyManager::reload(LPCSTR section)
 	m_last_enemy = 0;
 	m_last_enemy_change = 0;
 	m_useful_callback.clear();
+	m_worker_route = false;
 	forget_useful();
 	VERIFY(m_ready_to_save);
 }

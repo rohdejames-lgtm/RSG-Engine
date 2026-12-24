@@ -10,6 +10,10 @@
 #include "script_debugger.h"
 #include "ai_debug.h"
 #include "alife_simulator.h"
+#include "ai_counters.h"
+#include "npc_snapshot.h"
+#include "ai_compare.h"
+#include "script_workers.h"
 #include "alife_spawn_registry.h"
 #include "game_cl_base.h"
 #include "game_cl_single.h"
@@ -1606,6 +1610,72 @@ public:
 	virtual void	Info(TInfo& I)
 	{
 		xr_strcpy(I, "dumps all infoportions that actor have");
+	}
+};
+class CCC_AISnapshotDump : public IConsole_Command
+{
+public:
+	CCC_AISnapshotDump(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; };
+	virtual void	Execute(LPCSTR args)
+	{
+		npc_snapshot::dump();
+	}
+	virtual void	Info(TInfo& I)
+	{
+		xr_strcpy(I, "writes the newest ai_snapshot frame to the log");
+	}
+};
+// lua_workers 0..8 | auto. Kept as a number, auto as -1.
+class CCC_LuaWorkers : public IConsole_Command
+{
+public:
+	CCC_LuaWorkers(LPCSTR N) : IConsole_Command(N)
+	{
+	};
+	virtual void	Execute(LPCSTR args)
+	{
+		string64 word;
+		word[0] = 0;
+		sscanf(args, "%63s", word);
+		if (!stricmp(word, "auto"))
+			script_workers::setting = -1;
+		else if (word[0] >= '0' && word[0] <= '8' && !word[1])
+			script_workers::setting = word[0] - '0';
+		else
+			InvalidSyntax();
+	}
+	virtual void	Status(TStatus& S)
+	{
+		if (script_workers::setting < 0)
+			xr_strcpy(S, "auto");
+		else
+			xr_sprintf(S, sizeof(S), "%d", script_workers::setting);
+	}
+	virtual void	Info(TInfo& I)
+	{
+		xr_strcpy(I, "0 (off), 1 to 8 worker threads, or auto");
+	}
+	virtual void	fill_tips(vecTips& tips, u32 mode)
+	{
+		TStatus current;
+		Status(current);
+		string128 line;
+		xr_sprintf(line, sizeof(line), "%s (current) [0,8] or auto", current);
+		tips.push_back(line);
+		IConsole_Command::fill_tips(tips, mode);
+	}
+};
+class CCC_LuaWorkersDump : public IConsole_Command
+{
+public:
+	CCC_LuaWorkersDump(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; };
+	virtual void	Execute(LPCSTR args)
+	{
+		script_workers::dump();
+	}
+	virtual void	Info(TInfo& I)
+	{
+		xr_strcpy(I, "writes the state of the script workers to the log");
 	}
 };
 class CCC_DumpTasks : public IConsole_Command
@@ -3496,6 +3566,25 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "mt_fire_rays", &g_mt_fire_rays, 0, 1);
 	// Vision of all NPCs due this frame as one batch on all cores, joined before their updates (0 = inside each update, as before)
 	CMD4(CCC_Integer, "ai_sense_batch", &SchedulerSenseBatch, 0, 1);
+	// Count and time the script calls of NPC thinking, averages to the log every ten seconds (measuring only)
+	CMD4(CCC_Integer, "ai_counters", &ai_counters::enabled, 0, 1);
+	// Write all living objects and who may ask about whom down as plain data once a frame (0 = off; 2 = with the vision pairs)
+	CMD4(CCC_Integer, "ai_snapshot", &npc_snapshot::enabled, 0, 2);
+	CMD1(CCC_AISnapshotDump, "ai_snapshot_dump");
+	// The enemy manager takes "enemy by relation" from the snapshot while no relation has changed since it was built (0 = always the live test)
+	CMD4(CCC_Integer, "ai_snapshot_relation", &npc_snapshot::use_relation, 0, 1);
+	// The old path decides and the new answers are only compared with it; differences to logs/ai_compare_*.csv
+	CMD4(CCC_Integer, "ai_compare", &ai_compare::enabled, 0, 1);
+	CMD4(CCC_Integer, "ai_compare_log_max", &ai_compare::log_max, 0, 10000);
+	// Script workers: worker functions from gamedata/scripts_worker/*.lua answer questions about pairs of NPCs
+	// ahead of time on threads of their own (0 = off, 1 to 8 = that many threads, auto = as many as it takes)
+	CMD1(CCC_LuaWorkers, "lua_workers");
+	CMD4(CCC_Integer, "lua_workers_actor", &script_workers::actor_pairs, 0, 1);
+	CMD4(CCC_Integer, "lua_workers_max_age_enemy", &script_workers::max_age_enemy_ms, 1, 5000);
+	CMD4(CCC_Integer, "lua_workers_max_age_script", &script_workers::max_age_script_ms, 1, 5000);
+	CMD4(CCC_Integer, "lua_workers_jit", &script_workers::use_jit, 0, 1);
+	CMD4(CCC_Integer, "lua_workers_mem_mb", &script_workers::mem_mb, 1, 48);
+	CMD1(CCC_LuaWorkersDump, "lua_workers_dump");
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);
 
 	// Timestamps in log

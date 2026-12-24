@@ -22,6 +22,8 @@
 #include "doors_manager.h"
 #include "../xrEngine/dedicated_server_only.h"
 #include "../xrEngine/no_single.h"
+#include "npc_snapshot.h"
+#include "script_workers.h"
 
 extern ENGINE_API bool g_dedicated_server;
 
@@ -67,6 +69,7 @@ void CAI_Space::init()
 	VERIFY(!m_script_engine);
 	m_script_engine = xr_new<CScriptEngine>();
 	script_engine().init();
+	npc_snapshot::on_script_reload();
 
 #ifndef NO_SINGLE
 	extern string4096 g_ca_stdout;
@@ -76,6 +79,8 @@ void CAI_Space::init()
 
 CAI_Space::~CAI_Space()
 {
+	// Worker threads end and the game's functions they were given are let go before its Lua state closes
+	script_workers::shutdown();
 	unload();
 
 	try
@@ -155,6 +160,7 @@ void CAI_Space::unload(bool reload)
 	script_engine().unload();
 
 	xr_delete(m_doors_manager);
+	npc_snapshot::drop();
 	path_batch::free_contexts();
 	xr_delete(m_graph_engine);
 	xr_delete(m_level_graph);

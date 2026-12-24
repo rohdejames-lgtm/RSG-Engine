@@ -7,6 +7,7 @@
 #include "inventory.h"
 #include "xrserver_objects_alife_items.h"
 #include "character_info.h"
+#include "npc_frame.h"
 #include "script_game_object.h"
 #include "script_engine.h"
 #include "AI_PhraseDialogManager.h"
@@ -465,6 +466,7 @@ void CInventoryOwner::SetRank(CHARACTER_RANK_VALUE rank)
 	if (!trader) return;
 
 	CharacterInfo().m_CurrentRank.set(rank);
+	npc_frame_space::relation_changed();
 	trader->m_rank = rank;
 
 	if (EA->ID() == Actor()->ID())
@@ -487,6 +489,7 @@ void CInventoryOwner::SetReputation(CHARACTER_REPUTATION_VALUE reputation)
 	if (!trader) return;
 
 	CharacterInfo().m_CurrentReputation.set(reputation);
+	npc_frame_space::relation_changed();
 	trader->m_reputation = reputation;
 
 	if (EA->ID() == Actor()->ID())

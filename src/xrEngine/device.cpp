@@ -446,6 +446,9 @@ void CRenderDevice::on_idle()
 	FrameMove();
 	const bool record = frame_record_on;
 
+	if (g_pGameLevel)
+		g_pGameLevel->OnAfterFrameMove();
+
     if (g_pGamePersistent != nullptr)
     {
         PROF_EVENT("Update Particles", PROF_CAT(VFX));

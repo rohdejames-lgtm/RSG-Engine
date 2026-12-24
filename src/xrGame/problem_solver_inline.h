@@ -412,6 +412,7 @@ IC void CProblemSolverAbstract::solve()
 	// A failed replan must not leave the previous action sequence executable.
 	m_solution.clear();
 
+	ai_counters::scope counter(ai_counters::planner_search);
 	m_failed = !
 		ai().graph_engine().search(
 			*this,

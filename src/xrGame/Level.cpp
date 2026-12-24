@@ -62,6 +62,10 @@
 #include "alife_object_registry.h"
 
 #include "ai/stalker/ai_stalker.h"
+#include "ai_counters.h"
+#include "npc_snapshot.h"
+#include "ai_compare.h"
+#include "script_workers.h"
 #ifdef DEBUG
 #include "level_debug.h"
 #include "PhysicObject.h"
@@ -1098,6 +1102,12 @@ BOOL mt_TaskManager = FALSE;
 extern std::atomic<u32> g_prof_stalker_updates;
 extern std::atomic<u32> g_prof_binder_updates;
 #endif
+void CLevel::OnAfterFrameMove()
+{
+	npc_snapshot::on_frame_moved();
+	script_workers::on_frame_moved();
+}
+
 void CLevel::OnFrame()
 {
 	PROF_EVENT("CLevel::OnFrame()", PROF_CAT(GameLogic));
@@ -1176,6 +1186,8 @@ void CLevel::OnFrame()
 
 	// Fire rays of the NPCs that asked for them last frame (mt_fire_rays), before UpdateCL uses them
 	CAI_Stalker::trace_fire_rays();
+	ai_counters::on_frame();
+	ai_compare::on_frame();
 
 	// Inherited update
 	inherited::OnFrame();

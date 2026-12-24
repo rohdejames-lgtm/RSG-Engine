@@ -10,6 +10,7 @@
 #	include "ui/xrUIXmlParser.h"
 #	include "PhraseDialog.h"
 #	include "xrServer_Objects_ALife_Monsters.h"
+#	include "npc_frame.h"
 #else // XRGAME_EXPORTS
 #	include "xrUIXmlParser.h"
 #endif // XRGAME_EXPORTS
@@ -180,16 +181,19 @@ shared_str CCharacterInfo::Bio() const
 void CCharacterInfo::SetRank(CHARACTER_RANK_VALUE rank)
 {
 	m_CurrentRank.set(rank);
+	npc_frame_space::relation_changed();
 }
 
 void CCharacterInfo::SetReputation(CHARACTER_REPUTATION_VALUE reputation)
 {
 	m_CurrentReputation.set(reputation);
+	npc_frame_space::relation_changed();
 }
 
 void CCharacterInfo::SetCommunity(CHARACTER_COMMUNITY_INDEX community)
 {
 	m_CurrentCommunity.set(community);
+	npc_frame_space::relation_changed();
 	m_Sympathy = m_CurrentCommunity.sympathy(m_CurrentCommunity.index());
 }
 
