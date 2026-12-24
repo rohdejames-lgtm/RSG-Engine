@@ -26,6 +26,11 @@ Upstream also changed results. A mod that relies on the old one must not notice,
 | `string.dump`: tables written in the source with values that are not constant | keys not written | keys written: other bytecode in 484 of 1174 scripts, other order of `pairs` after loading |
 | text of a stack overflow | "file:line: stack overflow" | without file and line |
 
+Not visible, but slower: upstream gives empty memory segments back after a collection. On Linux building 50,000 tables after
+each collection then took 6 ms instead of 2.5 (fetching the memory again). `lj_alloc.c` keeps them, as 2.0.4 does. The
+collector counts tables without a hash part a little smaller than before, so its steps do slightly more; `lua_gc_pace` goes by time
+and does not notice.
+
 The order of `pairs`, hashes of strings, the length of tables and the sizes of Lua's objects are the same in both.
 
 What does differ from 2.0.4, all of it broken before: a table that lost a key after a collection (upstream 046129d, de48d00)

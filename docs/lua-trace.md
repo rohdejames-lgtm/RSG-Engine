@@ -125,7 +125,7 @@ be 3.7 % (0.19 ms). In the game's own count "NYI: bytecode" is 7 % of all stops,
 
 What each would take:
 
-- **`pairs` and `next` as LuaJIT 2.1 has them**: upstream c6f5ef64 and bb0f2410 (27 files, 781 new lines, a third of it for x86 and all
+- **`pairs` and `next` as LuaJIT 2.1 has them**: upstream c6f5ef64 and bb0f2410 (27 files, 781 new lines, 345 of them for x86 or all
   processors) and twelve corrections from September 2021 to November 2026 (28440544, 1aa4af0b, 191d87f5, 05f1984e,
   4077f0c3, 1cdff194, d4b6bb80, 32984282, dad04f17, 119fd1fa, 27f169c6, 0c28742b). It changes interpreter, recorder, snapshots and
   trace exits. The order of `pairs` would stay, both use the same walk through the table. One to two weeks with tests.

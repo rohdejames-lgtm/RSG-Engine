@@ -981,8 +981,11 @@ static size_t release_unused_segments(mstate m)
     {
       mchunkptr p = align_as_chunk(base);
       size_t psize = chunksize(p);
-      /* Can unmap if first chunk holds entire segment and not pinned */
-      if (!cinuse(p) && (char *)p + psize == (char *)mem2chunk(sp)) {
+      /* Can unmap if first chunk holds entire segment and not pinned.
+      ** As in 2.0.4 on purpose: this is practically never true, so Lua keeps the memory it once had. Upstream
+      ** (9b5e837a) repaired it; then memory goes back after a collection and is fetched again right away.
+      */
+      if (!cinuse(p) && (char *)p + psize >= base + size - TOP_FOOT_SIZE) {
 	tchunkptr tp = (tchunkptr)p;
 	if (p == m->dv) {
 	  m->dv = 0;
