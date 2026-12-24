@@ -508,6 +508,7 @@ public:
 
 	// Multi-threading
 	xr_task_group secondary_tasks;
+	xr_task_group calculate_bones_tasks;
 	// On its own so the renderer can wait for the particles alone
 	xr_task_group particle_task;
 

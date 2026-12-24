@@ -75,10 +75,12 @@ extern BOOL mt_calc_bones;
 struct SpatialSnapshot
 {
 	ISpatialShared ptr;
-    IKinematics* pKin;
-    float distSq;
+	IRenderable* pRenderable;
+	IKinematics* pKin;
+	float distSq;
 
-    SpatialSnapshot(ISpatialShared _ptr, IKinematics* _pKin, float _distSq) : ptr(_ptr), pKin(_pKin), distSq(_distSq) {};
+	SpatialSnapshot(ISpatialShared _ptr, IRenderable* _pRenderable, IKinematics* _pKin, float _distSq) :
+		ptr(_ptr), pRenderable(_pRenderable), pKin(_pKin), distSq(_distSq) {};
 };
 void XRay::Engine::CalculateBonesThread()
 {
@@ -109,12 +111,12 @@ void XRay::Engine::CalculateBonesThread()
 	static xr_vector<SpatialSnapshot> spatialsSnapshot;
 	spatialsSnapshot.clear();
 	{
-		for (ISpatialShared spatial : spatials)
+		for (const ISpatialShared& spatial : spatials)
 		{
 			if (!spatial)
 				continue;
 
-            float distSq = Device.vCameraPosition_saved.distance_to_sqr(spatial->spatial.sphere.P);
+			float distSq = Device.vCameraPosition_saved.distance_to_sqr(spatial->spatial.sphere.P);
 			if (!ViewBase.testSphere_dirty(spatial->spatial.sphere.P, spatial->spatial.sphere.R))
 			{
 				if (distSq > 62500.f)//250 m
@@ -123,22 +125,22 @@ void XRay::Engine::CalculateBonesThread()
 				
 			spatial->spatial_updatesector();
 
-            if
-            (
-                (spatial->spatial.type & (STYPE_PARTICLE | STYPE_LIGHTSOURCE)) ||
-                !(spatial->spatial.type & (STYPE_RENDERABLE | STYPE_RENDERABLESHADOW))
-            )
-                continue;
+			if
+			(
+				(spatial->spatial.type & (STYPE_PARTICLE | STYPE_LIGHTSOURCE)) ||
+				!(spatial->spatial.type & (STYPE_RENDERABLE | STYPE_RENDERABLESHADOW))
+			)
+				continue;
 
-            auto renderable = spatial->dcast_Renderable();
-            if (!(renderable && renderable->renderable.visual))
-                continue;
+			auto renderable = spatial->dcast_Renderable();
+			if (!(renderable && renderable->renderable.visual))
+				continue;
 
-            IKinematics* pKin = renderable->renderable.visual->dcast_PKinematics();
-            if (!pKin)
-                continue;
+			IKinematics* pKin = renderable->renderable.visual->dcast_PKinematics();
+			if (!pKin)
+				continue;
 
-			spatialsSnapshot.emplace_back(spatial, pKin, distSq);
+			spatialsSnapshot.emplace_back(spatial, renderable, pKin, distSq);
 		}
 	}
 
@@ -162,6 +164,7 @@ void XRay::Engine::CalculateBonesThread()
 		};
 		for (auto& snapshot : spatialsSnapshot)
 		{
+			xrCriticalSectionGuard guard(&snapshot.pRenderable->renderable_lock);
 			IKinematics* pKin = skeleton(snapshot);
 			IKinematicsAnimated* animated = pKin ? pKin->dcast_PKinematicsAnimated() : nullptr;
 			if (!animated)
@@ -185,6 +188,7 @@ void XRay::Engine::CalculateBonesThread()
 		{
 			if (!spatialsSnapshot[i].pKin)
 				return;
+			xrCriticalSectionGuard guard(&spatialsSnapshot[i].pRenderable->renderable_lock);
 			if (IKinematics* pKin = skeleton(spatialsSnapshot[i]))
 				pKin->CalculateBones(TRUE);
 		});
@@ -192,8 +196,11 @@ void XRay::Engine::CalculateBonesThread()
 	}
 #endif
 
-    for (const auto& snapshot : spatialsSnapshot)
-        snapshot.pKin->CalculateBones(TRUE);
+	for (const auto& snapshot : spatialsSnapshot)
+	{
+		xrCriticalSectionGuard guard(&snapshot.pRenderable->renderable_lock);
+		snapshot.pKin->CalculateBones(TRUE);
+	}
 }
 
 extern BOOL psLua_ParallelGC;

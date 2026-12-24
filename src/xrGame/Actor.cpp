@@ -1477,6 +1477,8 @@ void CActor::RPC_UpdateReputation()
 }
 
 #include "../xrphysics/actorcameracollision.h"
+#include "../xrphysics/ActorCameraCollisionAnchoredSweep.h"
+#include "../xrphysics/ActorCameraCollisionPushOut.h"
 
 #ifdef HOLDERCUSTOM_NEW
 bool CActor::use_HolderEx(CHolderCustom *object, bool bForce)
@@ -1514,6 +1516,8 @@ bool CActor::attach_Vehicle(CHolderCustom *object, bool bForce)
 
 			if (actor_camera_shell)
 				destroy_physics_shell(actor_camera_shell);
+			destroy_actor_camera_probe_shell(NULL);
+			destroy_actor_camera_pushout_shell(NULL);
 
 			IKinematics *K = smart_cast<IKinematics *>(Visual());
 			K->LL_GetBoneInstance(K->LL_BoneID("bip01_spine")).reset_callback();
@@ -1694,6 +1698,8 @@ bool CActor::use_HolderEx(CHolderCustom* object, bool bForce)
 
 				if (actor_camera_shell)
 					destroy_physics_shell(actor_camera_shell);
+				destroy_actor_camera_probe_shell(NULL);
+				destroy_actor_camera_pushout_shell(NULL);
 
 				IKinematics* pK = smart_cast<IKinematics*>(Visual());
 				u16 head_bone = pK->LL_BoneID("bip01_head");
@@ -2184,7 +2190,7 @@ void CActor::SetVisibilityFromObject(u16 who_id, float value)
 
 void CActor::RenderCamAttached(IDSGraphManager* DM)
 {
-	if (cam_active == eacFirstEye && ::Render->active_phase() == 0)
+	if (cam_active == eacFirstEye && DM->get_phase() == IRender_interface::PHASE_NORMAL)
 	{
 		if (GetAttachments()->size())
 		{
@@ -2256,7 +2262,7 @@ void CActor::renderable_Render(IDSGraphManager* DM)
 
 	if (cam_active == eacFirstEye)
 	{
-		if (::Render->active_phase() == 0) // can render first person body here
+		if (DM->get_phase() == IRender_interface::PHASE_NORMAL) // can render first person body here
 		{
 			if (canRenderLegs(this, m_holder))
 			{
@@ -2308,7 +2314,7 @@ void CActor::renderable_Render(IDSGraphManager* DM)
                         auto& v = pItem->object();
                         if (needAdjust)
                             v.XFORM().c.mad(diff, m);
-                        v.renderable_Render(DM);
+                        v.renderable_Render_safed(DM);
                     }
 
                     // Move torch
@@ -2319,7 +2325,7 @@ void CActor::renderable_Render(IDSGraphManager* DM)
                             auto& v = I->object();
                             if (needAdjust)
                                 v.XFORM().c.mad(diff, m);
-                            v.renderable_Render(DM);
+                            v.renderable_Render_safed(DM);
                         }
                     }
 

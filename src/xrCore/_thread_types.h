@@ -53,6 +53,7 @@ public:
 	}
 };
 #endif
+using xr_concurrency_event = concurrency::event;
 
 template <typename T, typename U>
 using xr_concurrent_unordered_map = concurrency::concurrent_unordered_map<T, U>;
