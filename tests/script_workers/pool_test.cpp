@@ -500,10 +500,36 @@ static void run_overload_test()
 	CHECK(pool.stop());
 }
 
+// A thread that gets going only after park() has returned touches no state
+static void run_late_start_test()
+{
+	fake_state state;
+	worker_pool<fake_state> pool;
+	std::atomic<bool> hold(true);
+	std::atomic<int> started(0);
+	pool.set_hooks([&](int)
+	{
+		started.fetch_add(1);
+		while (hold.load())
+			std::this_thread::yield();
+	}, nullptr);
+	pool.set_state(0, &state);
+	pool.set_threads(1);
+	pool.post(make_frame(1000, 60), 1);
+	while (!started.load())
+		std::this_thread::yield();
+	CHECK(pool.park(20000));
+	hold.store(false); // from here on the states may be closed
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	CHECK(state.runs.load() == 0 && state.collects.load() == 0 && state.full_collects.load() == 0);
+	CHECK(pool.stop());
+}
+
 int main(int argc, char** argv)
 {
 	const int most = (argc > 1) ? atoi(argv[1]) : 1;
 	run_overload_test();
+	run_late_start_test();
 	for (int threads = 1; threads <= most; threads = (threads < 2) ? 2 : threads * 2)
 	{
 		run_tests(threads);

@@ -294,13 +294,16 @@ namespace script_workers
 				bool waited = false;
 				while (!m_stop && !(index < m_active && !m_parked.load(std::memory_order_relaxed) && m_job && m_job->serial != m_done[index]))
 				{
-					if (!waited && m_states[index])
+					// Not while parked: a thread that only starts now was not there for park() to
+					// wait for, and the caller may be closing the states already
+					State* const own = m_parked.load(std::memory_order_relaxed) ? nullptr : m_states[index];
+					if (!waited && own)
 					{
 						// Nothing to do: the time for a full clean-up of this thread's own state
 						waited = true;
 						++m_busy;
 						guard.unlock();
-						m_states[index]->collect(true);
+						own->collect(true);
 						guard.lock();
 						if (--m_busy == 0)
 							m_idle.notify_all();
