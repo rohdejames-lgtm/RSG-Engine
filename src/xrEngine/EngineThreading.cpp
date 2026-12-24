@@ -45,6 +45,12 @@ void XRay::Engine::PreRenderThread()
 		PROF_EVENT("CEffect_Rain::UpdateItems", PROF_CAT(VFX));
 		g_pGamePersistent->pEnvironment->eff_Rain->UpdateItems();
 	}
+}
+
+void XRay::Engine::ParticleThread()
+{
+	PROF_THREAD("Particle Task");
+	task_stamp stamp(CRenderDevice::FrameRecord::task_particles);
 
 	if (g_pGamePersistent && Device.ParticleWorkerCallback)
 	{

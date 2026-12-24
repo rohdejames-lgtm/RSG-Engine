@@ -179,10 +179,11 @@ void CParticleEffect::OnFrame(u32 frame_dt)
 				{
 					vis.box.invalidate();
 					float p_size = 0.f;
+					const BOOL visible = RImplementation.ViewBase.testSphere_dirty(vis.sphere.P, vis.sphere.R);
 					for (u32 i = 0; i < p_cnt; i++)
 					{
 						Particle& m = particles[i];
-						if(!RImplementation.ViewBase.testSphere_dirty(vis.sphere.P, vis.sphere.R))
+						if (!visible)
 						{
 							m.posI.set(m.pos);
 							m.rotI.set(m.rot);
@@ -366,15 +367,9 @@ IC void FillSprite_fpu(FVF::LIT*& pv, const Fvector& T, const Fvector& R, const 
 	pv++;
 }
 
-#include "../../xrCore/Lock.hpp"
-
-Lock m_sprite_section;
-
 IC void FillSprite(FVF::LIT*& pv, const Fvector& T, const Fvector& R, const Fvector& pos, const Fvector2& lt,
                    const Fvector2& rb, float r1, float r2, u32 clr, float sina, float cosa)
 {
-	m_sprite_section.Enter();
-
 	__m128 Vr, Vt, _T, _R, _pos, _zz, _sa, _ca, a, b, c, d;
 
 	_sa = _mm_set1_ps(sina);
@@ -427,8 +422,6 @@ IC void FillSprite(FVF::LIT*& pv, const Fvector& T, const Fvector& R, const Fvec
 	pv->color = clr;
 	pv->t.set(rb.x, lt.y);
 	pv++;
-
-	m_sprite_section.Leave();
 }
 
 IC void FillSprite(FVF::LIT*& pv, const Fvector& pos, const Fvector& dir, const Fvector2& lt, const Fvector2& rb,

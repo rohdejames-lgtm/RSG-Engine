@@ -1162,6 +1162,8 @@ void CCC_Register()
 	CMD1(CCC_RenderDocOverlay, "rdoc_overlay");
 
 	CMD3(CCC_Mask, "mt_particles", &psDeviceFlags, mtParticles);
+	// Update the particle systems on several cores (0 = one by one, as before)
+	CMD4(CCC_Integer, "mt_particles_split", &mt_particles_split, 0, 1);
 
 #ifdef DEBUG
     CMD1(CCC_MotionsStat, "stat_motions");

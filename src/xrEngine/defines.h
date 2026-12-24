@@ -50,6 +50,7 @@ enum
 ENGINE_API extern u32 psCurrentVidMode[];
 ENGINE_API extern u32 psCurrentBPP;
 ENGINE_API extern Flags32 psDeviceFlags;
+ENGINE_API extern int mt_particles_split;
 extern Flags32 psDeviceFlags2;
 
 enum
