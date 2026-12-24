@@ -13,6 +13,18 @@ function get_game_version()
 	return GAME_VERSION and table_of_strings_to_number(str_explode(GAME_VERSION, "%.")) or {0, 0, 0}
 end
 
+-- Object ids go up to 1048575 now: utils_data.w_stpk wrote 0 for those above 65535, so camps forgot their NPCs in a save
+do
+	local w_stpk = utils_data.w_stpk
+	function utils_data.w_stpk(stpk, typ, n, info)
+		if typ == "u16" and type(n) == "number" and n > 65535 and n <= 1048575 then
+			stpk:w_u16(n)
+			return
+		end
+		return w_stpk(stpk, typ, n, info)
+	end
+end
+
 -- Correct behaviour of actor_on_item_before_pickup callback
 function bind_stalker_ext.actor_on_item_before_pickup(item) -- called from engine!
 	-- Called when actor is pressing use key to pick up an item

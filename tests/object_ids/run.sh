@@ -60,6 +60,8 @@ cut_planner() { tr -d '\r' < "$root/src/xrGame/$1" | awk -v s="$2" 'index($0, s)
 	cut_planner object_handler_planner.cpp 'CObjectHandlerPlanner::_condition_type CObjectHandlerPlanner::uid('
 	cut_planner object_handler_planner_impl.h 'IC bool CObjectHandlerPlanner::object_action('
 	cut_planner object_handler_planner_impl.h 'IC xr_object_id CObjectHandlerPlanner::action_object_id('
+	cut_planner problem_solver_inline.h 'IC typename CProblemSolverAbstract::_operator_ptr CProblemSolverAbstract::get_operator(' | sed 's/CProblemSolverAbstract/CObjectHandlerPlanner/g'
+	cut_planner action_planner_inline.h 'IC typename CPlanner::COperator&CPlanner::current_action(' | sed 's/CPlanner/CObjectHandlerPlanner/g'
 } > "$out/planner.inc"
 $cxx $flags $san -D_GLIBCXX_DEBUG -Wno-unknown-pragmas "$here/planner_test.cpp" -o "$out/planner"
 "$out/planner"
