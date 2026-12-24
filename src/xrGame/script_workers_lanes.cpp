@@ -26,7 +26,7 @@ namespace script_workers
 {
 	namespace lanes
 	{
-		int setting = 0;
+		int setting = 1;
 
 		// Never destroyed: the keeper thread may still be in it while the game's static objects go at exit
 		static script_lanes::lanes& lane_set = *new script_lanes::lanes();
