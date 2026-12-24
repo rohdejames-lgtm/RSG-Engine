@@ -252,6 +252,14 @@ void CAI_Stalker::update_best_cover_actuality(const Fvector& position_to_cover_f
 	if (m_best_cover_advance_cover == m_best_cover)
 		return;
 
+	// The held cover has just passed every test; looking for a still better one can wait (ai_priority).
+	// Nothing is marked as done, so the search is made as soon as there is time
+	if (ai_priority::trim(*this))
+	{
+		ai_priority::trimmed(*this);
+		return;
+	}
+
 	m_best_cover_advance_cover = m_best_cover;
 	m_best_cover_can_try_advance = false;
 

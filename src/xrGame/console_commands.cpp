@@ -12,6 +12,7 @@
 #include "alife_simulator.h"
 #include "ai_counters.h"
 #include "npc_snapshot.h"
+#include "ai_priority.h"
 #include "ai_compare.h"
 #include "script_workers.h"
 #include "prof_lua.h"
@@ -208,6 +209,8 @@ extern BOOL SchedulerLog;
 extern float psShedulerTargetMin;
 extern float psShedulerTargetMax;
 extern BOOL SchedulerBudgetMode;
+extern BOOL SchedulerPriority;
+extern float SchedulerPriorityTargetMs;
 extern float SchedulerBudgetMs;
 extern int SchedulerHeavyUs;
 extern int SchedulerMaxHeavy;
@@ -1468,6 +1471,22 @@ public:
 		{
 			g_dwInputUpdateDelta = 1000 / (*value_blin);
 		};
+	}
+};
+
+class CCC_AIPriorityStats : public IConsole_Command
+{
+public:
+	CCC_AIPriorityStats(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; };
+	virtual void	Execute(LPCSTR args)
+	{
+		ai_priority::dump();
+		if (args && !xr_strcmp(args, "reset"))
+			ai_priority::reset();
+	}
+	virtual void	Info(TInfo& I)
+	{
+		xr_strcpy(I, "writes the ai_priority counters to the log; reset: and starts them again");
 	}
 };
 
@@ -3581,6 +3600,16 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "ai_sense_batch", &SchedulerSenseBatch, 0, 1);
 	// Count and time the script calls of NPC thinking, averages to the log every ten seconds (measuring only)
 	CMD4(CCC_Integer, "ai_counters", &ai_counters::enabled, 0, 1);
+	// Insurance: when NPC thinking makes the game stutter, the important NPCs go first and the rest think later (0 = off, as before).
+	// On by default by the user's decision; without overload the order and timing of updates are the old ones
+	CMD4(CCC_Integer, "ai_priority", &SchedulerPriority, 0, 1);
+	// Frame time above which it acts, ms (0 = automatic, 33.3)
+	CMD4(CCC_Float, "ai_priority_target_ms", &SchedulerPriorityTargetMs, 0.f, 100.f);
+	// As the very last step the least important also leave out optional work (0 = never)
+	CMD4(CCC_Integer, "ai_priority_skip_optional", &ai_priority::skip_optional, 0, 1);
+	// The counters to the log every ten seconds
+	CMD4(CCC_Integer, "ai_priority_log", &ai_priority::log, 0, 1);
+	CMD1(CCC_AIPriorityStats, "ai_priority_stats");
 	// Write all living objects and who may ask about whom down as plain data once a frame (0 = off; 2 = with the vision pairs)
 	CMD4(CCC_Integer, "ai_snapshot", &npc_snapshot::enabled, 0, 2);
 	CMD1(CCC_AISnapshotDump, "ai_snapshot_dump");

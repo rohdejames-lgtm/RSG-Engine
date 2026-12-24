@@ -65,6 +65,7 @@
 #include "ai_counters.h"
 #include "moving_objects.h"
 #include "npc_snapshot.h"
+#include "ai_priority.h"
 #include "ai_compare.h"
 #include "script_workers.h"
 #ifdef DEBUG
@@ -1105,6 +1106,7 @@ extern std::atomic<u32> g_prof_binder_updates;
 #endif
 void CLevel::OnAfterFrameMove()
 {
+	ai_priority::on_frame_moved();
 	npc_snapshot::on_frame_moved();
 	script_workers::on_frame_moved();
 }

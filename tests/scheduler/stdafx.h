@@ -20,7 +20,7 @@
 #define R_ASSERT(x) do { if (!(x)) { printf("R_ASSERT %s\n", #x); std::abort(); } } while (0)
 #define PROF_EVENT(...)
 #define PROF_CAT(x)
-using u16 = uint16_t; using u32 = uint32_t; using u64 = uint64_t; using BOOL = int; using LPCSTR = const char*;
+using u8 = uint8_t; using u16 = uint16_t; using u32 = uint32_t; using u64 = uint64_t; using BOOL = int; using LPCSTR = const char*;
 template <class T> using xr_vector = std::vector<T>;
 template <class K, class V> using xr_unordered_flat_map = std::unordered_map<K, V>;
 template <class T> T _max(T a, T b) { return a > b ? a : b; }

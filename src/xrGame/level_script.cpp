@@ -58,6 +58,8 @@
 #include "script_ini_file.h"
 #include "EffectorBobbing.h"
 #include "LevelDebugScript.h"
+#include "ai_priority.h"
+#include "../xrEngine/Engine.h"
 #include "script_attachment_manager.h"
 
 #include "ui\UIPdaMsgListItem.h"
@@ -273,6 +275,25 @@ void set_time_factor(float time_factor)
 
 	Level().Server->game->SetGameTimeFactor(time_factor);
 }
+
+// ai_priority, read only. tier: 1 critical .. 5 idle, 0 - all together
+float ai_priority_load() { return ai_priority::load(); }
+u32 ai_priority_triggers() { return ::Engine.Sheduler.priority.triggers; }
+float ai_priority_active_time() { return float(::Engine.Sheduler.priority.active_ms / 1000.0); }
+
+static u32 ai_priority_sum(const unsigned (&values)[sheduler_priority::tier_count], u32 tier)
+{
+	if (tier)
+		return tier < sheduler_priority::tier_count ? values[tier] : 0;
+	u32 sum = 0;
+	for (u32 i = sheduler_priority::tier_critical; i < sheduler_priority::tier_count; ++i)
+		sum += values[i];
+	return sum;
+}
+
+u32 ai_priority_updates(u32 tier) { return ai_priority_sum(::Engine.Sheduler.priority_counters.updates, tier); }
+u32 ai_priority_delayed(u32 tier) { return ai_priority_sum(::Engine.Sheduler.priority_counters.delayed, tier); }
+u32 ai_priority_skipped(u32 tier) { return ai_priority_sum(::Engine.Sheduler.priority_counters.trimmed, tier); }
 
 float get_time_factor()
 {
@@ -3356,6 +3377,13 @@ void CLevel::script_register(lua_State* L)
 
 			def("set_time_factor", set_time_factor),
 			def("get_time_factor", get_time_factor),
+
+			def("ai_priority_load", ai_priority_load),
+			def("ai_priority_triggers", ai_priority_triggers),
+			def("ai_priority_active_time", ai_priority_active_time),
+			def("ai_priority_updates", ai_priority_updates),
+			def("ai_priority_delayed", ai_priority_delayed),
+			def("ai_priority_skipped", ai_priority_skipped),
 
 			def("set_game_difficulty", set_game_difficulty),
 			def("get_game_difficulty", get_game_difficulty),

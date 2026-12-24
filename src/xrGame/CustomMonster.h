@@ -13,6 +13,7 @@
 #include "associative_vector.h"
 #include "trajectories.h"
 #include "ai_sense_stamp.h"
+#include "ai_priority.h"
 
 
 namespace MonsterSpace
@@ -79,6 +80,8 @@ public:
 	u32 eye_pp_timestamp;
 	// ai_sense_batch: the vision work of a turn done ahead by shedule_Sense
 	ai_sense_stamp m_sense;
+	// ai_priority: how important this NPC is now
+	ai_priority::state m_priority;
 	Fvector m_tEyeShift;
 	float m_fEyeShiftYaw;
 	BOOL NET_WasExtrapolating;
