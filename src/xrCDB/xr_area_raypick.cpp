@@ -125,31 +125,21 @@ BOOL CObjectSpace::_RayTest(const Fvector& start, const Fvector& dir, float rang
 BOOL CObjectSpace::RayPick(const Fvector& start, const Fvector& dir, float range, rq_target tgt, rq_result& R,
                            CObject* ignore_object)
 {
-	xr_vector<CObject*> ignore_objects;
-	if (ignore_object)
-		ignore_objects.push_back(ignore_object);
-	return RayPick(start, dir, range, tgt, R, ignore_objects);
+	BOOL _res = _RayPick(start, dir, range, tgt, R, &ignore_object, ignore_object ? 1 : 0);
+	CObjectSpaceThreadData::r_spatial.clear();
+	return _res;
 }
 
 BOOL CObjectSpace::RayPick(const Fvector& start, const Fvector& dir, float range, rq_target tgt, rq_result& R,
 	xr_vector<CObject*>& ignore_objects)
 {
-	BOOL _res = _RayPick(start, dir, range, tgt, R, ignore_objects);
+	BOOL _res = _RayPick(start, dir, range, tgt, R, ignore_objects.data(), u32(ignore_objects.size()));
 	CObjectSpaceThreadData::r_spatial.clear();
 	return _res;
 }
 
 BOOL CObjectSpace::_RayPick(const Fvector& start, const Fvector& dir, float range, rq_target tgt, rq_result& R,
-                            CObject* ignore_object)
-{
-	xr_vector<CObject*> ignore_objects;
-	if (ignore_object)
-		ignore_objects.push_back(ignore_object);
-	return _RayPick(start, dir, range, tgt, R, ignore_objects);
-}
-
-BOOL CObjectSpace::_RayPick(const Fvector& start, const Fvector& dir, float range, rq_target tgt, rq_result& R,
-	xr_vector<CObject*>& ignore_objects)
+                            CObject* const* ignore_objects, u32 ignore_count)
 {
 	CObjectSpaceThreadData::r_temp.r_clear();
 	R.O = 0;
@@ -178,8 +168,8 @@ BOOL CObjectSpace::_RayPick(const Fvector& start, const Fvector& dir, float rang
 
 			// demonized: support for multiple objects
 			bool ignore = false;
-			for (const auto& it : ignore_objects) {
-				if (cobject == it) {
+			for (u32 it = 0; it < ignore_count; ++it) {
+				if (cobject == ignore_objects[it]) {
 					ignore = true;
 					break;
 				}

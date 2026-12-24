@@ -38,9 +38,7 @@ private:
 	BOOL _RayTest(const Fvector& start, const Fvector& dir, float range, collide::rq_target tgt,
 	              collide::ray_cache* cache, CObject* ignore_object);
 	BOOL _RayPick(const Fvector& start, const Fvector& dir, float range, collide::rq_target tgt, collide::rq_result& R,
-	              CObject* ignore_object);
-	BOOL _RayPick(const Fvector& start, const Fvector& dir, float range, collide::rq_target tgt, collide::rq_result& R,
-				  xr_vector<CObject*>& ignore_objects);
+	              CObject* const* ignore_objects, u32 ignore_count);
 	BOOL _RayQuery(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
 	               collide::test_callback* tb, CObject* ignore_object);
 	BOOL _RayQuery2(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
