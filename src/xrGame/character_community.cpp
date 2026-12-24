@@ -6,6 +6,7 @@
 #include "stdafx.h"
 #include "character_community.h"
 #include "npc_frame.h"
+#include "relation_cache.h"
 
 //////////////////////////////////////////////////////////////////////////
 COMMUNITY_DATA::COMMUNITY_DATA(CHARACTER_COMMUNITY_INDEX idx, CHARACTER_COMMUNITY_ID idn, LPCSTR team_str)
@@ -84,6 +85,7 @@ void CHARACTER_COMMUNITY::set_relation(CHARACTER_COMMUNITY_INDEX from, CHARACTER
 
 	m_relation_table.table()[from][to] = goodwill;
 	npc_frame_space::relation_changed();
+	relation_cache::changed(); // mt_hearing 2 looks at this number, too
 }
 
 float CHARACTER_COMMUNITY::sympathy(CHARACTER_COMMUNITY_INDEX comm)

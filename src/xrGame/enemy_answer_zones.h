@@ -53,6 +53,12 @@ namespace enemy_zones
 	// from a zone, 0 - none. scripts_closing: before the scripts' state is closed, nothing of it may be kept
 	// (luabind's functor is not named here: this file is also compiled without the engine)
 	void scripts_closing();
+	// Before the listeners judge (mt_hearing 2), game thread: the look of this frame, which else comes with the first answer
+	void before_judging();
+	// The script promises that the enemy callback of an NPC with a table (enemy_answer_note) changes nothing that a
+	// judgement depends on, whoever it is asked about, besides that table and what it reports (enemy_answers_quiet).
+	// Without the promise only an answer with a claim is trusted. Over with every enemy_answers_frame
+	extern bool quiet;
 	extern uint32_t scripts_generation;
 	extern uint32_t given, asked;
 

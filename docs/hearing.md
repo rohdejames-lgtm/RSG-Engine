@@ -15,7 +15,7 @@ Console variables, off by default:
 
 | variable | |
 |---|---|
-| `mt_hearing` 0/1 | 1 = hearing is a phase on several cores, 2 to 8 by the processor (1 on a single core, never more than `-max-threads`; `CPU::ParallelThreads`). 0 = the old path on the game thread. Same events, same order, same results for every number of threads. The first part needs `snd_mt_update 1`, the second does not. |
+| `mt_hearing` 0/1/2 | 2: see "Judged beforehand" below. 1 = hearing is a phase on several cores, 2 to 8 by the processor (1 on a single core, never more than `-max-threads`; `CPU::ParallelThreads`). 0 = the old path on the game thread. Same events, same order, same results for every number of threads. The first part needs `snd_mt_update 1`, the second does not. |
 | `g_heard_enemy_answer_ms` 0..3000 | a noise may be judged with an answer of the script's `is_enemy` up to this old. **Not the same behaviour**: an NPC may take a noise for that of an enemy, or not, by an older answer. Never for the actor; death and relation are always tested now, a hit forgets the answer, and sight and the choice of an enemy ask as often as before. |
 
 ## The phase on several cores (`mt_hearing 1`)
@@ -37,6 +37,34 @@ sound in order, and Lua runs in between (enemy callback, hit callback, sound cal
 Tests: `tests/hearing` (events, order, 1 to 8 threads, thread sanitizer), `tests/hearing_mt` (the functions of
 `sound_memory_manager.cpp`, `hit_memory_manager.cpp`, `enemy_manager.cpp` as they are, old path against facts and
 applying, in a world where scripts change ranks, communities, relations, teams and lives in the middle of a frame).
+
+## Judged beforehand (`mt_hearing 2`)
+
+With 1 the game thread still decides about every sound. With 2 each listener decides about all its sounds of the frame
+in the parallel phase, one listener per job, in the order they will be given out (`hearing_listeners`,
+`CSoundMemoryManager::judge`, `decide`). Deciding writes nothing but the sound's facts: threshold, relation, the
+remembered answer to "is this my enemy" or a zone's, where the source is. The game thread then goes through the sounds
+in the old order and stores what was decided (`commit`). Memories are shared by a group, so the order must stay the old
+one. What a listener will remember from an earlier sound of the same source is carried on inside the frame.
+
+A decision is used only while it cannot be out of date:
+
+- no script has run since that may have changed something (`hearing_state::turn`). Whoever adds a call into Lua, or a
+  write that others' decisions read, on the way of `feel_sound_judged` has to do `++hearing_scripts::ran()`;
+- the listener is in the state the decision started from (`facts.order`, `m_run.next`).
+
+Otherwise the same function decides again on the game thread. What needs a script (an enemy answer nobody remembers,
+hit callback, voice data, mutants as enemies) goes the way of `mt_hearing 1` (`heard_in_full`).
+
+The enemy callback itself would make everything out of date each time. An answer with a claim (zones, below) does not,
+and neither does one while the script has said `enemy_answers_quiet(true)`: "a callback with a noted table changes
+nothing others depend on". The add-on says so once per frame, and takes it back for the rest of the frame before it runs
+a condition list, ends a safe zone, or when the answer about the player changes who fights the player.
+
+**Difference to 1**: the once-per-frame look of the zones is taken before the first sound, not before the first answer
+of a zone. A change a script makes while sounds are given out, without telling the engine, counts one frame later.
+
+`ai_counters 1`, every 10 s: `hearing: ... judged beforehand N, judged again N, in full N`. Most should be beforehand.
 
 ## The enemy question without the script (`enemy_answer_zones.h`)
 

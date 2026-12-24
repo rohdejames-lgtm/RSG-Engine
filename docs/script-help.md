@@ -75,6 +75,8 @@ Engine side and reasons: `docs/hearing.md`.
 | `obj:enemy_answers_changed()` | every zone with this object, as NPC or as enemy, ends |
 | `enemy_answers_changed()` | all zones end |
 | `enemy_answers_frame(f)` / `enemy_answers_frame()` | `f()` is called once per frame before the first answer from a zone, for the script to look for changes; none |
+| `enemy_answers_quiet(bool)` | true: from now on the enemy callback of an NPC with a noted table changes nothing that the answer or the hearing of *another* NPC depends on, unless it calls `enemy_answers_quiet(false)` before it returns. Only `mt_hearing 2` uses it, to keep what it has judged beforehand. Wrong promises give answers one frame old. False after every `enemy_answers_frame` and script reload. |
+| `enemy_answers_facts(ids, count, facts)` | for `ids[i]`, from `facts[i*5-4]` on: is `alife():object(id)` there; its `group_id` or false; is that object there; `alife():has_info(id, "npcx_is_companion")`; `character_community()` of the online object or false. False, nothing written, without a simulator. For a script's look at many NPCs per frame. |
 | `enemy_answers_given()`, `enemy_answers_asked()` | answers from zones and calls of callbacks since the start |
 | `enemy_answers_counting()` | true with `ai_counters 1`: a script may count for the log why it claimed nothing |
 

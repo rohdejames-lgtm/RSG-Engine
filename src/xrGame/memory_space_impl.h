@@ -85,6 +85,32 @@ IC void CMemoryObject<T>::fill(const T* game_object, const T* self, const squad_
 }
 
 template <typename T>
+IC void CMemoryObject<T>::fill_known(const T* game_object, const SObjectParams& object_params,
+                                     const SObjectParams& self_params, const squad_mask_type& mask)
+{
+#ifdef USE_UPDATE_COUNT
+	++m_update_count;
+#endif
+#ifdef USE_LAST_GAME_TIME
+	m_last_game_time		= m_game_time;
+#endif
+#ifdef USE_LAST_LEVEL_TIME
+	m_last_level_time = m_level_time;
+#endif
+#ifdef USE_GAME_TIME
+	m_game_time				= Level().GetGameTime();
+#endif
+#ifdef USE_LEVEL_TIME
+	m_level_time = Device.dwTimeGlobal;
+#endif
+	m_object = game_object;
+	static_cast<SObjectParams&>(m_object_params) = object_params;
+	static_cast<SObjectParams&>(m_self_params) = self_params;
+	m_squad_mask.assign(mask);
+	SMemoryObject::fill();
+}
+
+template <typename T>
 IC u16 object_id(const T* object)
 {
 	return (object ? u16(object->ID()) : u16(0xffff));

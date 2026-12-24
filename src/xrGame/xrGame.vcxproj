@@ -968,6 +968,7 @@
     <ClInclude Include="first_callbacks.h" />
     <ClInclude Include="heard_answer.h" />
     <ClInclude Include="enemy_answer_zones.h" />
+    <ClInclude Include="hearing_scripts.h" />
     <ClInclude Include="find_remembered.h" />
     <ClInclude Include="friend_fire_line.h" />
     <ClInclude Include="script_sound_filter.h" />

@@ -229,6 +229,7 @@ public:
 	virtual void _BCL OnFrame(void);
 	virtual void OnObjectsUpdate(const xr_vector<CObject*>& objects);
 	virtual void OnAfterFrameMove();
+	virtual void SoundEvent_BeforeJudging();
 	virtual void OnRender();
 
 	enum DBG_RENDER_FLAGS

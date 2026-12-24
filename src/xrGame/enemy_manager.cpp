@@ -33,6 +33,7 @@
 #include "script_own_ref.h"
 #include "heard_answer.h"
 #include "sound_memory_manager.h"
+#include "hearing_scripts.h"
 #include "../xrEngine/feel_sound.h"
 
 u32 ENEMY_INERTIA_TIME_TO_SOMEBODY = 3000;
@@ -63,6 +64,9 @@ CEnemyManager::CEnemyManager(CCustomMonster* object)
 	m_answer_generation = 0;
 	m_asking = 0;
 	m_asking_claimed = false;
+	m_note_turn = 0;
+	m_note_set = false;
+	m_note_id = 0;
 	m_smart_cover_enemy = 0;
 	m_visible_enemy_bias_actor = -1.f;
 	m_visible_enemy_bias_npc = -1.f;
@@ -88,11 +92,13 @@ namespace enemy_zones
 	uint32_t asked = 0; // answers of the callback
 	counts count = {};
 	uint32_t scripts_generation = 1; // tables of an older state of the scripts are gone with it
+	bool quiet = false;
 
 	void scripts_closing()
 	{
 		xr_delete(frame_function);
 		++scripts_generation;
+		quiet = false;
 	}
 
 	void frame(const ::luabind::functor<void>* function)
@@ -100,6 +106,7 @@ namespace enemy_zones
 		xr_delete(frame_function);
 		if (function)
 			frame_function = xr_new<::luabind::functor<void>>(*function);
+		quiet = false;
 		frame_looked = u32(-1);
 	}
 
@@ -112,6 +119,12 @@ namespace enemy_zones
 		++count.looks;
 		if (frame_function)
 			(*frame_function)();
+	}
+
+	void before_judging()
+	{
+		if (frame_function)
+			look();
 	}
 
 	void report(uint32_t frames)
@@ -184,6 +197,7 @@ bool CEnemyManager::answer_holds(const CEntityAlive* enemy, double true_upto, do
 // is not such a one, the callback has to do it
 bool CEnemyManager::write_note(bool set, u16 id) const
 {
+	m_note_turn = 0;
 	lua_State* const L = ai().script_engine().lua();
 	if (!L || !lua_checkstack(L, 4))
 		return (false);
@@ -267,6 +281,38 @@ int CEnemyManager::zone_answer(const CEntityAlive* entity_alive) const
 
 	++enemy_zones::given;
 	return (answer);
+}
+
+// zone_answer without the write, on any thread. The look of this frame has been taken before (before_judging)
+int CEnemyManager::zone_judged(const CEntityAlive* entity_alive, ALife::ERelationType relation, heard_enemy& answer) const
+{
+	if ((m_answer_note < 0) || (m_answer_generation != enemy_zones::scripts_generation))
+		return (enemy_zones::ask);
+	const auto zone = m_answer_zones.find(entity_alive->ID());
+	if ((zone == m_answer_zones.end()) || !m_object->g_Alive() || !entity_alive->g_Alive())
+		return (enemy_zones::ask);
+	if (enemy_zones::frame_looked != Device.dwFrame)
+		return (enemy_zones::ask);
+
+	const int result = enemy_zones::decide(zone->second, enemy_zones::world().load(std::memory_order_relaxed),
+	                                       m_object->m_enemy_answers, entity_alive->m_enemy_answers,
+	                                       entity_alive->Position().distance_to(m_object->Position()));
+	if (result == enemy_zones::ask)
+		return (result);
+	if (result == enemy_zones::yes)
+	{
+		if ((relation == ALife::eRelationTypeEnemy) || (relation == ALife::eRelationTypeWorstEnemy))
+			answer.note = answer.note_id = true;
+		else if (relation != ALife::eRelationTypeFriend && relation != ALife::eRelationTypeNeutral)
+			return (enemy_zones::ask);
+	}
+	else
+	{
+		answer.note = true;
+		answer.note_id = false;
+	}
+	answer.given = true;
+	return (result);
 }
 
 void CEnemyManager::set_visible_enemy_bias(float actor_bias, float npc_bias)
@@ -359,6 +405,9 @@ bool CEnemyManager::ask_script(const CEntityAlive* entity_alive) const
 		result = m_useful_callback(m_object->lua_game_object(), entity_alive->lua_game_object());
 		if (!m_asking_claimed)
 			m_answer_zones.erase(id);
+		m_note_turn = 0; // the table is not as take_judged left it
+		if (!m_asking_claimed && !(enemy_zones::quiet && (m_answer_note >= 0) && (m_answer_generation == enemy_zones::scripts_generation)))
+			++hearing_scripts::ran();
 		m_asking = asking_before;
 		m_asking_claimed = claimed_before;
 		++enemy_zones::asked;
@@ -372,6 +421,21 @@ int enemy_manager_useful_cache_time = 200;
 // Lifetime of a "yes, an enemy" answer about anyone but the actor, 0 - same as the others.
 // Death and relation changes are checked before the cache, so they are never late
 int enemy_manager_useful_cache_enemy_time = 0;
+u32 CEnemyManager::useful_until(const CEntityAlive* entity_alive, bool result) const
+{
+	// Add id based jitter so that next updates will be spread between frames for different entities
+	int jitter = (entity_alive->ID() % 97 + 1) * (entity_alive->ID() & 1 ? -1 : 1);
+	int cache_time = enemy_manager_useful_cache_time;
+	if (result && enemy_manager_useful_cache_enemy_time > cache_time && !smart_cast<const CActor*>(entity_alive))
+	{
+		cache_time = enemy_manager_useful_cache_enemy_time;
+		// Spread by the pair, otherwise everyone who fights the same enemy asks in the same frame
+		const u32 pair = (u32(m_object->ID()) * 2654435761u) ^ (u32(entity_alive->ID()) * 2246822519u);
+		jitter = int((pair >> 16) % u32(cache_time / 2 + 1)) - cache_time / 4;
+	}
+	return (Device.dwTimeGlobal + _max(0, cache_time + jitter));
+}
+
 bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 {
 	PROF_EVENT("CEnemyManager::useful", PROF_CAT(AI));
@@ -428,24 +492,86 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 
     bool result = ask_script(entity_alive);
 
-    // Add id based jitter so that next updates will be spread between frames for different entities
-    int jitter = (entity_alive->ID() % 97 + 1) * (entity_alive->ID() & 1 ? -1 : 1);
-    int cache_time = enemy_manager_useful_cache_time;
-    if (result && enemy_manager_useful_cache_enemy_time > cache_time && !smart_cast<const CActor*>(entity_alive))
-    {
-        cache_time = enemy_manager_useful_cache_enemy_time;
-        // Spread by the pair, otherwise everyone who fights the same enemy asks in the same frame
-        const u32 pair = (u32(m_object->ID()) * 2654435761u) ^ (u32(entity_alive->ID()) * 2246822519u);
-        jitter = int((pair >> 16) % u32(cache_time / 2 + 1)) - cache_time / 4;
-    }
-
     // Looked up again: the script may have changed the cache
     auto& cache = m_useful_cache[entity_alive->ID()];
     cache.result = result;
     cache.asked = current_time;
-    cache.check_time = current_time + _max(0, cache_time + jitter);
+    cache.check_time = useful_until(entity_alive, result);
 
 	return result;
+}
+
+// The steps of useful() in their order, for is_useful_heard. What useful() writes is said in "answer"
+int CEnemyManager::useful_judged(const CEntityAlive* entity_alive, ALife::ERelationType relation, heard_enemy& answer) const
+{
+	if (npc_snapshot::use_relation || ai_compare::enabled)
+		return (enemy_zones::ask);
+
+	if (!entity_alive->g_Alive())
+		return (enemy_zones::no);
+
+	if ((entity_alive->SpatialComponent->spatial.type & STYPE_VISIBLEFORAI) != STYPE_VISIBLEFORAI)
+		return (enemy_zones::no);
+
+	if (m_object->ID() == entity_alive->ID())
+		return (enemy_zones::no);
+
+	if ((relation != ALife::eRelationTypeEnemy) && (relation != ALife::eRelationTypeWorstEnemy))
+		return (enemy_zones::no);
+
+	if (!ai().get_level_graph() || !ai().level_graph().valid_vertex_id(entity_alive->ai_location().level_vertex_id()))
+		return (enemy_zones::no);
+
+	// expedient() and evaluate() work with one storage for everybody
+	if (m_object->human_being() && !entity_alive->human_being())
+		return (enemy_zones::ask);
+
+	const u32 current_time = Device.dwTimeGlobal;
+	const bool remembers = enemy_manager_useful_cache_time >= 0;
+	if (remembers)
+	{
+		bool cached = answer.known;
+		if (!cached)
+		{
+			const auto found = m_useful_cache.find(entity_alive->ID());
+			cached = found != m_useful_cache.end();
+			if (cached)
+				answer.cache = found->second;
+		}
+		if (cached && current_time < answer.cache.check_time)
+			return (answer.cache.result ? enemy_zones::yes : enemy_zones::no);
+		if (cached && (g_heard_enemy_answer_ms > 0) && !smart_cast<const CActor*>(entity_alive) &&
+			heard_answer_usable(current_time, answer.cache.asked, g_heard_enemy_answer_ms, m_object->ID(), entity_alive->ID()))
+			return (answer.cache.result ? enemy_zones::yes : enemy_zones::no);
+	}
+
+	const int result = m_useful_callback ? zone_judged(entity_alive, relation, answer) : int(enemy_zones::yes);
+	if ((result == enemy_zones::ask) || !remembers)
+		return (result);
+
+	answer.store = true;
+	answer.cache.result = result == enemy_zones::yes;
+	answer.cache.asked = current_time;
+	answer.cache.check_time = useful_until(entity_alive, answer.cache.result);
+	return (result);
+}
+
+// "turn": as long as it is the same no script has run, so the table still holds what was written last
+bool CEnemyManager::take_judged(u16 id, const heard_enemy& answer, u32 turn) const
+{
+	if (answer.note && ((m_note_turn != turn) || (m_note_set != answer.note_id) || (answer.note_id && (m_note_id != id))))
+	{
+		if (!write_note(answer.note_id, id))
+			return (false);
+		m_note_turn = turn;
+		m_note_set = answer.note_id;
+		m_note_id = id;
+	}
+	if (answer.given)
+		++enemy_zones::given;
+	if (answer.store)
+		m_useful_cache[id] = answer.cache;
+	return (true);
 }
 
 float CEnemyManager::do_evaluate(const CEntityAlive* object) const

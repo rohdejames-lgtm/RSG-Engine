@@ -5316,6 +5316,9 @@
     <ClInclude Include="heard_answer.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="hearing_scripts.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="enemy_answer_zones.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>

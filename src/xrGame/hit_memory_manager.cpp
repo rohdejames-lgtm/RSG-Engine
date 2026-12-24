@@ -24,6 +24,7 @@
 #include "enemy_manager.h"
 #include "find_remembered.h"
 #include "sound_memory_manager.h"
+#include "hearing_scripts.h"
 #include "../xrEngine/feel_sound.h"
 #include "../xrEngine/IGame_Persistent.h"
 
@@ -198,6 +199,8 @@ void CHitMemoryManager::add_heard(const CEntityAlive* who, const Feel::sound_fac
 	const Fvector vLocalDir = Fvector().set(0, 0, 1);
 	s16 element = 0;
 	if (!m_object->m_script_skip_zero_hits)
+	{
+		++hearing_scripts::ran();
 		object().callback(GameObject::eHit)(
 			m_object->lua_game_object(),
 			amount,
@@ -205,6 +208,7 @@ void CHitMemoryManager::add_heard(const CEntityAlive* who, const Feel::sound_fac
 			static_cast<const CGameObject*>(who)->lua_game_object(),
 			element
 		);
+	}
 
 	const CEntityAlive* entity_alive = who;
 	if (m_object->memory().sound().heard_relation(facts, entity_alive) == ALife::eRelationTypeFriend)
@@ -243,6 +247,31 @@ void CHitMemoryManager::add_heard(const CEntityAlive* who, const Feel::sound_fac
 			           : ((*J).m_squad_mask.get() | m_stalker->agent_manager().member().mask(m_stalker))));
 		(*J).m_amount = _max(amount, (*J).m_amount);
 	}
+}
+
+// mt_hearing 2: what add_heard writes, with everything it reads for that already known
+void CHitMemoryManager::store_heard(const CEntityAlive* who, const SObjectParams& who_params,
+                                    const SObjectParams& self_params, squad_mask_type mask)
+{
+	HITS::iterator J = find_remembered(m_hits->begin(), m_hits->end(), who, object_id(who));
+	if (m_hits->end() != J)
+	{
+		(*J).fill_known(who, who_params, self_params, (*J).m_squad_mask.get() | mask);
+		(*J).m_amount = _max(0.f, (*J).m_amount);
+		return;
+	}
+
+	CHitObject hit_object;
+	hit_object.fill_known(who, who_params, self_params, mask);
+	hit_object.m_amount = 0.f;
+	if (m_max_hit_count <= m_hits->size())
+	{
+		HITS::iterator I = std::min_element(m_hits->begin(), m_hits->end(), SLevelTimePredicate<CEntityAlive>());
+		VERIFY(m_hits->end() != I);
+		*I = hit_object;
+	}
+	else
+		m_hits->push_back(hit_object);
 }
 
 void CHitMemoryManager::add(const CHitObject& _hit_object)

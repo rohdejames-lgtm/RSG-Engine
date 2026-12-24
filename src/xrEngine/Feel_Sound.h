@@ -14,12 +14,37 @@ namespace Feel
 		unsigned state;
 		unsigned stamp;
 
-		sound_facts() : who(0), state(0), stamp(0)
+		// mt_hearing 2: what the listener will do with the sound, see feel_sound_judge
+		unsigned order; // which of the listener's sounds of this frame, from 0
+		unsigned before; // the listener's: a sound before this one + 1, or 0
+		unsigned turn; // when it was judged
+		unsigned now; // when it is given out, set by the level; 0 - mt_hearing 1
+		int type;
+		float power; // as it arrives
+		float loud; // as the listener takes it
+		float threshold; // of the listener, after this sound
+		unsigned answer_asked, answer_until; // "is this my enemy", as it is remembered
+		unsigned source_vertex;
+		Fvector source_at;
+
+		sound_facts() : who(0), state(0), stamp(0), order(0), before(0), turn(0), now(0), type(0), power(0.f), loud(0.f),
+		                threshold(0.f), answer_asked(0), answer_until(0), source_vertex(0)
 		{
+			source_at.set(0.f, 0.f, 0.f);
 			p[0] = p[1] = p[2] = 0;
 			for (int i = 0; i < 8; ++i)
 				v[i] = 0;
 		}
+	};
+
+	// mt_hearing 2: one of the sounds a listener gets in this frame
+	struct sound_given
+	{
+		const CObject* who;
+		int type;
+		float power;
+		bool plain; // false: with voice data, or already over
+		sound_facts* facts; // empty when the listener gets it
 	};
 
 	class ENGINE_API Sound
@@ -36,11 +61,20 @@ namespace Feel
 		{
 		};
 
-		// feel_sound_new with the facts of feel_sound_facts for "who" (facts.who is "who" or 0)
-		virtual void feel_sound_judged(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& Position,
+		// mt_hearing 2. Any thread, but one per listener, while nothing in the game changes: all sounds this listener
+		// gets in this frame, in their order. It may write to the facts and to what is only its own and only for this;
+		// "turn" belongs into facts.turn
+		virtual void feel_sound_judge(const sound_given* sounds, size_t count, unsigned turn)
+		{
+		};
+
+		// feel_sound_new with the facts of feel_sound_facts for "who" (facts.who is "who" or 0).
+		// False: nothing has changed that another listener's judgement of this frame can depend on
+		virtual bool feel_sound_judged(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& Position,
 		                            float power, const sound_facts& facts)
 		{
 			feel_sound_new(who, type, user_data, Position, power);
+			return true;
 		};
 	};
 };

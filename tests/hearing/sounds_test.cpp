@@ -1,4 +1,4 @@
-// The SoundEvent functions of IGame_Level (real code) with mt_hearing off and on, on 1, 2, 3, 4, 6 and 8 threads: same
+// The SoundEvent functions of IGame_Level (real code) with mt_hearing 0, 1 and 2, on 1, 2, 3, 4, 6 and 8 threads: same
 // events, same order, same loudness to the last bit, same use of the random numbers, and the facts a listener gets with
 // its sound are the ones it would work out at that moment.
 #include <atomic>
@@ -63,12 +63,26 @@ namespace Feel
 {
 	struct sound_facts
 	{
-		const CObject* who; const void* p[3]; int v[8]; unsigned state;
+		const CObject* who; const void* p[3]; int v[8]; unsigned state; unsigned order = 0, now = 0, turn = 0; int type = 0; float power = 0;
 		sound_facts() : who(0), state(0) { p[0] = p[1] = p[2] = 0; for (int& i : v) i = 0; }
 	};
+	struct sound_given { const CObject* who; int type; float power; bool plain; sound_facts* facts; };
 	struct Sound
 	{
 		int id;
+		// all sounds of this listener at once, in the order they arrive afterwards
+		unsigned expected = 0, given = 0; std::atomic<int> inside{0};
+		void feel_sound_judge(const sound_given* sounds, size_t count, unsigned turn)
+		{
+			CHECK(!inside.fetch_add(1) && !expected && count);
+			for (size_t i = 0; i < count; ++i)
+			{
+				CHECK(!sounds[i].facts->who && !sounds[i].facts->turn);
+				sound_facts& F = *sounds[i].facts;
+				F.order = expected++; F.turn = turn; F.type = sounds[i].type; F.power = sounds[i].power; F.who = sounds[i].who;
+			}
+			--inside;
+		}
 		void feel_sound_new(CObject* who, int type, int user, const Fvector& at, float power);
 		// a listener without facts leaves them empty
 		void feel_sound_facts(const CObject* who, sound_facts& facts, const sound_facts* same_pair) const
@@ -77,16 +91,27 @@ namespace Feel
 			if (same_pair) { CHECK(same_pair->who == who); facts = *same_pair; ++facts.state; return; }
 			facts.who = who; facts.p[0] = this; facts.v[0] = id * 7; facts.v[7] = int(size_t(who) % 1000);
 		}
-		void feel_sound_judged(CObject* who, int type, int user, const Fvector& at, float power, const sound_facts& facts)
+		bool feel_sound_judged(CObject* who, int type, int user, const Fvector& at, float power, const sound_facts& facts)
 		{
+			++judged;
+			if (facts.now)
+			{
+				CHECK(facts.who == who && facts.order == given && facts.type == type && facts.power == power && facts.turn);
+				CHECK(facts.now >= facts.turn && (facts.now == facts.turn) == (doubts == doubts_before));
+				++given;
+				feel_sound_new(who, type, user, at, power);
+				const bool doubt = (id + type) % 17 == 0;
+				doubts += doubt;
+				return doubt;
+			}
 			if (id % 5 == 0 || !who) CHECK(!facts.who);
 			else CHECK(facts.who == who && facts.p[0] == this && facts.v[0] == id * 7 && facts.v[7] == int(size_t(who) % 1000));
-			++judged;
 			feel_sound_new(who, type, user, at, power);
+			return true;
 		}
-		static size_t judged;
+		static size_t judged, doubts, doubts_before;
 	};
-	size_t Sound::judged;
+	size_t Sound::judged, Sound::doubts, Sound::doubts_before;
 }
 struct Fsphere { Fvector P; };
 struct ISpatial
@@ -165,6 +190,7 @@ struct IGame_Level
 	IGame_Level(); ~IGame_Level();
 	void SoundEvent_Register(ref_sound_data_ptr S, float range);
 	void SoundEvent_Dispatch();
+	void SoundEvent_BeforeJudging() { Feel::Sound::doubts_before = Feel::Sound::doubts; }
 	void SoundEvent_Collect();
 	void SoundEvent_Collected();
 };
@@ -217,10 +243,10 @@ int main(int argc, char**)
 		}
 		static const unsigned counts[] = {1, 2, 3, 4, 6, 8};
 		s_threads = counts[frame % 6];
-		std::vector<heard> result[2];
-		size_t draws[2]; u32 next[2];
+		std::vector<heard> result[3];
+		size_t draws[3]; u32 next[3];
 		const auto objects_before = [&] { std::vector<CObject*> v; for (auto& s : sounds) v.push_back(s->g_object); return v; }();
-		for (int on = 0; on < 2; ++on)
+		for (int on = 0; on < 3; ++on)
 		{
 			g_mt_hearing = on;
 			for (size_t i = 0; i < sounds.size(); ++i) sounds[i]->g_object = objects_before[i];
@@ -242,14 +268,18 @@ int main(int argc, char**)
 			CHECK(Feel::Sound::judged - judged <= waiting && (on || Feel::Sound::judged == judged));
 			if (on) s_judged += Feel::Sound::judged - judged;
 			CHECK(level.snd_Events.empty());
+			for (Feel::Sound& ear : ears) { CHECK(ear.expected == ear.given && (on == 2 || !ear.given)); ear.expected = ear.given = 0; }
 			result[on] = s_heard; draws[on] = s_draws; next[on] = Random();
 		}
-		CHECK(result[0].size() == result[1].size() && draws[0] == draws[1] && next[0] == next[1]);
-		CHECK(!result[0].size() || !memcmp(result[0].data(), result[1].data(), result[0].size() * sizeof(heard)));
+		for (int on = 1; on < 3; ++on)
+		{
+			CHECK(result[0].size() == result[on].size() && draws[0] == draws[on] && next[0] == next[on]);
+			CHECK(!result[0].size() || !memcmp(result[0].data(), result[on].data(), result[0].size() * sizeof(heard)));
+		}
 		for (auto& s : sounds) CHECK(s.use_count() <= 2);
 		for (auto& s : the_space.all) CHECK(s.use_count() == 1);
 		events += result[0].size();
 	}
-	CHECK(events > 1000 && s_judged > 1000 && s_most_at_once == 8);
+	CHECK(Feel::Sound::doubts > 100 && events > 1000 && s_judged > 1000 && s_most_at_once == 8);
 	printf("sounds: %zu events equal\n", events);
 }

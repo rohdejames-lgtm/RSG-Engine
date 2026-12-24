@@ -17,6 +17,13 @@
 #include "enemy_answer_zones.h"
 #include "ai_counters.h"
 #include "custommonster.h"
+#include "character_info.h"
+#include "ai_space.h"
+#include "alife_simulator.h"
+#include "alife_object_registry.h"
+#include "alife_registry_container.h"
+#include "xrServer_Objects_ALife_Monsters.h"
+#include "level.h"
 
 using namespace luabind;
 
@@ -309,10 +316,66 @@ static void enemy_answers_frame_none()
 	enemy_zones::frame(nullptr);
 }
 
+// enemy_zones::quiet
+static void enemy_answers_quiet(bool quiet) { enemy_zones::quiet = quiet; }
+
 static u32 enemy_answers_given() { return enemy_zones::given; }
 static u32 enemy_answers_asked() { return enemy_zones::asked; }
 // ai_counters 1: the scripts may count for the log why they claimed nothing
 static bool enemy_answers_counting() { return ai_counters::enabled != 0; }
+
+// enemy_answers_facts(ids, count, facts): what the server side and the registries say about many objects at once, five
+// fields each, for ids[i] from facts[i * 5 - 4] on:
+//   alife():object(id) is there; its group_id, false for none (65535) or no such field; alife():object(group_id) is there;
+//   alife():has_info(id, "npcx_is_companion"); object:character_community() of the object online, false without one.
+// Returns false, and writes nothing, without a simulator
+static int enemy_answers_facts(lua_State* L)
+{
+	luaL_checktype(L, 1, LUA_TTABLE);
+	const int count = luaL_checkint(L, 2);
+	luaL_checktype(L, 3, LUA_TTABLE);
+	const CALifeSimulator* const alife = ai().get_alife();
+	if (!alife || !g_pGameLevel)
+	{
+		lua_pushboolean(L, 0);
+		return (1);
+	}
+	static shared_str companion_info = "npcx_is_companion";
+	for (int i = 1; i <= count; ++i)
+	{
+		lua_rawgeti(L, 1, i);
+		const ALife::_OBJECT_ID id = ALife::_OBJECT_ID(lua_tonumber(L, -1));
+		lua_pop(L, 1);
+
+		CSE_ALifeDynamicObject* const object = alife->objects().object(id, true);
+		CSE_ALifeMonsterAbstract* const monster = smart_cast<CSE_ALifeMonsterAbstract*>(object);
+		const bool grouped = monster && (monster->m_group_id != ALife::_OBJECT_ID(-1));
+		const KNOWN_INFO_VECTOR* const known = alife->registry().get<CInfoPortionRegistry>().object(id, true);
+		const bool companion = known &&
+			(std::find_if(known->begin(), known->end(), CFindByIDPred(companion_info)) != known->end());
+		const CInventoryOwner* const owner = smart_cast<CInventoryOwner*>(Level().Objects.net_Find(id));
+
+		const int first = i * 5 - 4;
+		lua_pushboolean(L, !!object);
+		lua_rawseti(L, 3, first);
+		if (grouped)
+			lua_pushnumber(L, lua_Number(monster->m_group_id));
+		else
+			lua_pushboolean(L, 0);
+		lua_rawseti(L, 3, first + 1);
+		lua_pushboolean(L, grouped && alife->objects().object(monster->m_group_id, true));
+		lua_rawseti(L, 3, first + 2);
+		lua_pushboolean(L, companion);
+		lua_rawseti(L, 3, first + 3);
+		if (owner)
+			lua_pushstring(L, *owner->CharacterInfo().Community().id());
+		else
+			lua_pushboolean(L, 0);
+		lua_rawseti(L, 3, first + 4);
+	}
+	lua_pushboolean(L, 1);
+	return (1);
+}
 
 static u32 level_frame()
 {
@@ -322,6 +385,7 @@ static u32 level_frame()
 #pragma optimize("s",on)
 void script_help_register(lua_State* L)
 {
+	lua_register(L, "enemy_answers_facts", &enemy_answers_facts);
 	module(L)
 	[
 		def("npc_script_flags", &npc_script_flags, raw<1>()),
@@ -329,6 +393,7 @@ void script_help_register(lua_State* L)
 		def("enemy_answers_changed", &enemy_answers_changed_all),
 		def("enemy_answers_frame", &enemy_answers_frame),
 		def("enemy_answers_frame", &enemy_answers_frame_none),
+		def("enemy_answers_quiet", &enemy_answers_quiet),
 		def("enemy_answers_given", &enemy_answers_given),
 		def("enemy_answers_asked", &enemy_answers_asked),
 		def("enemy_answers_counting", &enemy_answers_counting),

@@ -114,6 +114,55 @@ namespace
 		}
 	};
 
+	// What hearing_listeners asks (mt_hearing 2)
+	struct listen_world
+	{
+		typedef IGame_Level::_esound_delegate event;
+		typedef Feel::sound_facts known;
+		typedef Feel::sound_given given;
+		typedef Feel::Sound* listener;
+		unsigned turn;
+
+		static Feel::Sound* dest(const event& E) { return E.dest; }
+
+		static void give(const event& E, Feel::sound_facts& F, Feel::sound_given& G)
+		{
+			F = Feel::sound_facts();
+			G.who = E.source->g_object;
+			G.type = E.source->g_type;
+			G.power = E.power;
+			G.plain = E.source->feedback && !E.source->g_userdata;
+			G.facts = &F;
+		}
+
+		void judge(Feel::Sound* dest, const Feel::sound_given* sounds, size_t count) const
+		{
+			dest->feel_sound_judge(sounds, count, turn);
+		}
+	};
+
+	// The facts of snd_Events, entry for entry. The memory stays, and is not written before a listener writes to it
+	class known_facts
+	{
+		xr_vector<Feel::sound_facts> m_all;
+		size_t m_count = 0;
+
+	public:
+		size_t size() const { return m_count; }
+		Feel::sound_facts* data() { return m_all.data(); }
+		Feel::sound_facts& operator[](size_t i) { return m_all[i]; }
+		Feel::sound_facts& back() { return m_all[m_count - 1]; }
+		void pop_back() { --m_count; }
+		void clear() { m_count = 0; }
+
+		void resize(size_t count)
+		{
+			if (m_all.size() < count)
+				m_all.resize(count);
+			m_count = count;
+		}
+	};
+
 	enum { hearing_threads_most = 8 };
 
 	// GameThread lends the Lua state to the collector while it works along in a parallel loop (lua_gc_pace 2)
@@ -148,7 +197,10 @@ struct IGame_Level::hearing_state
 {
 	hearing_batch<hearing_world> batch;
 	std::atomic<DWORD> collector{0}; // the thread between SoundEvent_Collect and SoundEvent_Collected
-	xr_vector<Feel::sound_facts> facts; // of snd_Events, entry for entry, while they are given out
+	known_facts facts; // of snd_Events, entry for entry, while they are given out
+	hearing_listeners<listen_world> listeners; // mt_hearing 2
+	unsigned turn = 0; // mt_hearing 2: raised whenever a judgement made before may be out of date. Never 0 in use
+	void next_turn() { if (!++turn) ++turn; }
 };
 
 IGame_Level::IGame_Level()
@@ -525,9 +577,21 @@ void IGame_Level::SoundEvent_Dispatch()
 {
 	PROF_EVENT("IGame_Level::SoundEvent_Dispatch", PROF_CAT(Audio));
 	// mt_hearing: the facts of all events first, on several cores. Nothing changes meanwhile: this thread works along
-	xr_vector<Feel::sound_facts>& facts = m_hearing->facts;
+	known_facts& facts = m_hearing->facts;
 	facts.clear();
-	if (g_mt_hearing && !snd_Events.empty())
+	m_hearing->next_turn();
+	const bool listeners_judge = g_mt_hearing >= 2;
+	if (listeners_judge && !snd_Events.empty())
+	{
+		PROF_EVENT("IGame_Level::SoundEvent_Dispatch judge", PROF_CAT(Audio));
+		SoundEvent_BeforeJudging();
+		facts.resize(snd_Events.size());
+		listen_world world;
+		world.turn = m_hearing->turn;
+		m_hearing->listeners.run(world, snd_Events.data(), facts.data(), snd_Events.size(),
+		                         CPU::ParallelThreads(hearing_threads_most), hearing_parallel());
+	}
+	else if (g_mt_hearing && !snd_Events.empty())
 	{
 		PROF_EVENT("IGame_Level::SoundEvent_Dispatch facts", PROF_CAT(Audio));
 		facts.resize(snd_Events.size());
@@ -548,7 +612,8 @@ void IGame_Level::SoundEvent_Dispatch()
 				Feel::sound_facts known = facts.back(); // a copy: the listener may let the list change
 				if (known.who != D.source->g_object)
 					known = Feel::sound_facts();
-				D.dest->feel_sound_judged(
+				known.now = listeners_judge ? m_hearing->turn : 0;
+				if (D.dest->feel_sound_judged(
 					D.source->g_object,
 					D.source->g_type,
 					D.source->g_userdata,
@@ -556,9 +621,11 @@ void IGame_Level::SoundEvent_Dispatch()
 					D.source->feedback->is_2D() ? Device.vCameraPosition : D.source->feedback->get_params()->position,
 					D.power,
 					known
-				);
+				))
+					m_hearing->next_turn();
 			}
 			else
+			{
 				D.dest->feel_sound_new(
 					D.source->g_object,
 					D.source->g_type,
@@ -567,6 +634,8 @@ void IGame_Level::SoundEvent_Dispatch()
 					D.source->feedback->is_2D() ? Device.vCameraPosition : D.source->feedback->get_params()->position,
 					D.power
 				);
+				m_hearing->next_turn();
+			}
 		}
 		if (facts.size() == snd_Events.size())
 			facts.pop_back();
@@ -594,7 +663,7 @@ void IGame_Level::SoundEvent_OnDestDestroy(Feel::Sound* obj)
 		Feel::Sound* m_obj;
 	};
 
-	xr_vector<Feel::sound_facts>& facts = m_hearing->facts;
+	known_facts& facts = m_hearing->facts;
 	if (facts.size() == snd_Events.size())
 	{
 		size_t kept = 0;

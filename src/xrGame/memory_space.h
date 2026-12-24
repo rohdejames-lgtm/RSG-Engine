@@ -136,6 +136,9 @@ namespace MemorySpace
 		IC CMemoryObject();
 		IC bool operator==(u16 id) const;
 		IC void fill(const T* game_object, const T* self, const squad_mask_type& mask);
+		// The same with what "fill" would read from the two objects
+		IC void fill_known(const T* game_object, const SObjectParams& object_params, const SObjectParams& self_params,
+		                   const squad_mask_type& mask);
 	};
 
 	struct CVisibleObject : CMemoryObject<CGameObject>

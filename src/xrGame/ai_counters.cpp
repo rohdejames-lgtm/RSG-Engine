@@ -2,6 +2,7 @@
 #include "ai_counters.h"
 #include "lua_counters.h"
 #include "enemy_answer_zones.h"
+#include "hearing_scripts.h"
 #include "../xrEngine/device.h"
 
 namespace ai_counters
@@ -29,6 +30,7 @@ namespace ai_counters
 			counters.take(unused);
 			lua_counters::start();
 			enemy_zones::report(0);
+			hearing_scripts::report(0);
 			period_start_ms = Device.dwTimeGlobal ? Device.dwTimeGlobal : 1;
 			period_frames = 0;
 			return;
@@ -48,6 +50,7 @@ namespace ai_counters
 			Msg("*   %s", line);
 		}
 		enemy_zones::report(period_frames);
+		hearing_scripts::report(period_frames);
 		lua_counters::report(period_frames);
 		period_start_ms = Device.dwTimeGlobal ? Device.dwTimeGlobal : 1;
 		period_frames = 0;

@@ -133,6 +133,13 @@ public:
 	virtual bool AllowActorShadow();
 	virtual void feel_sound_new(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& Position,
 	                            float power);
+	// mt_hearing: no script, nothing anybody else reads
+	virtual bool feel_sound_judged(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& Position,
+	                               float power, const Feel::sound_facts& facts)
+	{
+		feel_sound_new(who, type, user_data, Position, power);
+		return (false);
+	}
 	virtual Feel::Sound* dcast_FeelSound() { return this; }
 	float m_snd_noise;
 #ifdef DEBUG

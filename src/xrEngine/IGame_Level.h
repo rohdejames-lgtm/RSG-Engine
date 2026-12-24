@@ -138,6 +138,8 @@ public:
 	void SoundEvent_Collect();
 	void SoundEvent_Collected();
 	void SoundEvent_OnDestDestroy(Feel::Sound*);
+	// mt_hearing 2: before the listeners judge the sounds of a frame; scripts may still run here
+	virtual void SoundEvent_BeforeJudging() {}
 
 	// Loader interface
 	//ref_shader LL_CreateShader (int S, int T, int M, int C);

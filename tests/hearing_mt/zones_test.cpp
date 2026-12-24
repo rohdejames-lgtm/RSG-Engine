@@ -21,38 +21,7 @@ template <typename T, typename... A> static T* xr_new(A&&... a) { return new T(s
 template <typename T> static void xr_delete(T*& p) { delete p; p = nullptr; }
 #include "enemy_answer_zones.h"
 
-// ---- a little of Lua: tables with one field, a registry, a stack
-struct lua_table { bool meta = false; bool has = false; double enemy_id = 0; };
-struct lua_value { int kind; lua_table* table; double number; }; // 0 nil, 1 table, 2 number, 3 the string "enemy_id"
-struct lua_State { std::vector<lua_value> stack; std::vector<lua_table*> registry; size_t writes = 0; };
-typedef double lua_Number;
-enum { LUA_REGISTRYINDEX = -10000 };
-static bool lua_istable(lua_State* L, int) { return L->stack.back().kind == 1; }
-static void lua_pushvalue(lua_State* L, int) { L->stack.push_back(L->stack.back()); }
-static void lua_xmove(lua_State* from, lua_State* to, int) { to->stack.push_back(from->stack.back()); from->stack.pop_back(); }
-static int luaL_ref(lua_State* L, int) { L->registry.push_back(L->stack.back().table); L->stack.pop_back(); return int(L->registry.size()) - 1; }
-static void luaL_unref(lua_State* L, int, int ref) { CHECK(L->registry[ref]); L->registry[ref] = nullptr; }
-static bool lua_checkstack(lua_State*, int) { return true; }
-static void lua_rawgeti(lua_State* L, int, int ref) { CHECK(L->registry[ref]); L->stack.push_back({1, L->registry[ref], 0}); }
-static bool lua_getmetatable(lua_State* L, int) { if (!L->stack.back().table->meta) return false; L->stack.push_back({1, nullptr, 0}); return true; }
-static void lua_pop(lua_State* L, int n) { while (n--) L->stack.pop_back(); }
-static void lua_pushlstring(lua_State* L, const char* s, size_t n) { CHECK(n == 8 && !memcmp(s, "enemy_id", 8)); L->stack.push_back({3, nullptr, 0}); }
-static void lua_pushnumber(lua_State* L, double v) { L->stack.push_back({2, nullptr, v}); }
-static void lua_pushnil(lua_State* L) { L->stack.push_back({0, nullptr, 0}); }
-static void lua_rawset(lua_State* L, int)
-{
-	const lua_value v = L->stack.back(); L->stack.pop_back();
-	CHECK(L->stack.back().kind == 3); L->stack.pop_back();
-	lua_table* t = L->stack.back().table;
-	t->has = v.kind == 2; t->enemy_id = v.number; ++L->writes;
-}
-// script_own_ref.h, which needs a real Lua: tests/luabind_calls/ownref.cpp
-namespace script_own_ref
-{
-	static int add(lua_State* L) { return luaL_ref(L, 0); }
-	static void remove(lua_State* L, int ref) { luaL_unref(L, 0, ref); }
-	static void push(lua_State* L, int ref) { lua_rawgeti(L, 0, ref); }
-}
+#include "lua_stub.h"
 static char last_line[1024];
 template <typename... A> static void Msg(const char* format, A... a) { snprintf(last_line, sizeof(last_line), format, a...); }
 namespace luabind { template <typename T> struct functor { void (*f)(); void operator()() const { f(); } }; }
@@ -100,9 +69,14 @@ namespace script_workers
 	static bool enemy_answer(const CCustomMonster*, const CEntityAlive*, bool&) { return false; }
 	static void compare_enemy(const CCustomMonster*, const CEntityAlive*, bool) {}
 }
+struct cached_useful { u32 check_time = 0; u32 asked = 0; bool result = false; };
+struct heard_enemy { bool known = false, store = false, given = false, note = false, note_id = false; cached_useful cache; };
+#include "hearing_scripts.h"
 class CEnemyManager
 {
 public:
+	mutable u32 m_note_turn = 0;
+	int zone_judged(const CEntityAlive* object, ALife::ERelationType relation, heard_enemy& answer) const;
 	CCustomMonster* m_object;
 	mutable xr_unordered_flat_map<u16, enemy_zones::claim> m_answer_zones;
 	u32 m_answer_generation = 0;
@@ -242,7 +216,19 @@ static size_t run(int lie, u32 seed, int frames, bool& equal)
 					}
 				npc& a = W->all[questions[i].first]; npc& b = W->all[questions[i].second];
 				if (questions[i].first == questions[i].second) { answers[w][i] = false; notes[w][i] = 0; continue; }
+				// What a listener would judge beforehand (mt_hearing 2) is what the question gets, and "ask" when the script is asked
+				// (odd games; the engine knows one world, so the one without zones takes its look itself)
+				const bool judges = w && seed % 2;
+				if (judges) enemy_zones::before_judging(); else if (seed % 2) look();
+				heard_enemy judged;
+				const u32 asked = enemy_zones::asked;
+				const int beforehand = judges && a.manager.m_useful_callback ? a.manager.zone_judged(&b.object, a.object.tfGetRelationType(&b.object), judged) : int(enemy_zones::ask);
 				answers[w][i] = a.manager.ask_script(&b.object);
+				if (beforehand != enemy_zones::ask && !(judged.note && a.storage.meta))
+					CHECK(asked == enemy_zones::asked && answers[w][i] == (beforehand == enemy_zones::yes) && judged.given &&
+						(!judged.note || (a.storage.has == judged.note_id && (!judged.note_id || a.storage.enemy_id == b.object.id))));
+				else if (judges && a.manager.m_useful_callback)
+					CHECK(asked != enemy_zones::asked);
 				notes[w][i] = a.storage.has ? a.storage.enemy_id : -1;
 				CHECK(W->lua.stack.empty());
 			}

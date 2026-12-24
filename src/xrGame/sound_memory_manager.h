@@ -27,6 +27,7 @@ class CAI_Stalker;
 namespace Feel
 {
 	struct sound_facts;
+	struct sound_given;
 }
 
 class CSoundMemoryManager
@@ -78,6 +79,26 @@ private:
 #endif
 
 private:
+	// mt_hearing 2, about this frame
+	struct heard_run
+	{
+		u32 next = 0; // the sound whose judgement is made from the state the listener is in now
+		u32 turn = 0; // the two below are read again in another turn
+		MemorySpace::SObjectParams self;
+		MemorySpace::squad_mask_type mask = 0;
+	};
+	heard_run m_run;
+
+	float faded_threshold(float threshold, u32 last_sound_time) const;
+	bool decide(const CObject* object, float threshold, u32 last_sound_time, Feel::sound_facts& facts) const;
+	bool commit(const CObject* object, const Fvector& position, const Feel::sound_facts& facts);
+	void read_self(u32 turn);
+	void heard_in_full(CObject* who, int eType, CSound_UserDataPtr user_data, const Fvector& Position, float power,
+	                   const Feel::sound_facts& facts);
+	void store_heard(const CGameObject* object, const MemorySpace::SObjectParams& object_params, int sound_type,
+	                 float sound_power);
+
+private:
 	IC void update_sound_threshold();
 	IC u32 priority(const CSoundObject& sound) const;
 	void add(const CSoundObject& sound_object, bool check_for_existance = false);
@@ -100,8 +121,11 @@ public:
 	// heard: feel_sound_new with these facts. heard_relation: tfGetRelationType(who), taken from the facts while
 	// everything it was worked out from is as it was
 	void facts(const CObject* who, Feel::sound_facts& facts, const Feel::sound_facts* same_pair) const;
-	void heard(CObject* who, int eType, CSound_UserDataPtr user_data, const Fvector& Position, float power,
+	// heard, false: nothing changed that others judge by (Feel::Sound::feel_sound_judged)
+	// judge: mt_hearing 2, Feel::Sound::feel_sound_judge
+	bool heard(CObject* who, int eType, CSound_UserDataPtr user_data, const Fvector& Position, float power,
 	           const Feel::sound_facts& facts);
+	void judge(const Feel::sound_given* sounds, size_t count, u32 turn);
 	ALife::ERelationType heard_relation(const Feel::sound_facts& facts, const CEntityAlive* who) const;
 	virtual void update();
 	void remove_links(CObject* object);

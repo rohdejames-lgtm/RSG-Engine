@@ -69,6 +69,9 @@ public:
 	void add(const CEntityAlive* who);
 	// add(who) for a shot heard with mt_hearing: the relation comes from the facts when they still hold
 	void add_heard(const CEntityAlive* who, const Feel::sound_facts& facts);
+	// mt_hearing 2: what add_heard writes
+	void store_heard(const CEntityAlive* who, const MemorySpace::SObjectParams& who_params,
+	                 const MemorySpace::SObjectParams& self_params, MemorySpace::squad_mask_type mask);
 	void add(float amount, const Fvector& local_direction, const CObject* who, s16 element);
 	void add(const CHitObject& hit_object);
 

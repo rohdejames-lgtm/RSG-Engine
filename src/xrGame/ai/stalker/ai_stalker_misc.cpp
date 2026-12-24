@@ -94,16 +94,21 @@ void CAI_Stalker::feel_sound_facts(const CObject* who, Feel::sound_facts& facts,
 }
 
 // CCustomMonster::feel_sound_new, which no class between that one and this one replaces
-void CAI_Stalker::feel_sound_judged(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& position,
+bool CAI_Stalker::feel_sound_judged(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& position,
                                     float power, const Feel::sound_facts& facts)
 {
 	if (!g_Alive())
-		return;
+		return (false);
 
 	if (getDestroy())
-		return;
+		return (false);
 
-	memory().sound().heard(who, type, user_data, position, power, facts);
+	return (memory().sound().heard(who, type, user_data, position, power, facts));
+}
+
+void CAI_Stalker::feel_sound_judge(const Feel::sound_given* sounds, size_t count, unsigned turn)
+{
+	memory().sound().judge(sounds, count, turn);
 }
 
 ALife::ERelationType CAI_Stalker::tfGetRelationType(const CEntityAlive* tpEntityAlive) const

@@ -30,6 +30,16 @@ namespace Feel
 	struct sound_facts;
 }
 
+// What a listener's judgement of a sound says about "is this my enemy" (mt_hearing 2)
+struct heard_enemy
+{
+	bool known = false; // in: the remembered answer is the one below, not the one in the cache
+	bool store = false; // out: the answer is a new one, remember it
+	bool given = false; // out: a zone answered
+	bool note = false, note_id = false; // out: write to the script's table; the enemy's id or nil
+	cached_useful cache;
+};
+
 class CEnemyManager : public CObjectManager<const CEntityAlive>
 {
 public:
@@ -62,6 +72,10 @@ private:
 	mutable const CEntityAlive* m_asking; // the callback is running about this one
 	mutable bool m_asking_claimed;
 	int zone_answer(const CEntityAlive* object) const;
+	int zone_judged(const CEntityAlive* object, ALife::ERelationType relation, heard_enemy& answer) const;
+	mutable u32 m_note_turn; // take_judged
+	mutable bool m_note_set;
+	mutable u16 m_note_id;
 	bool write_note(bool set, u16 id) const;
 	CEntityAlive const* m_smart_cover_enemy;
 
@@ -93,6 +107,12 @@ public:
 	// is_useful for a noise: g_heard_enemy_answer_ms lets an older answer of the script stand
 	// facts: of the sound (mt_hearing), the relation is taken from them while they hold
 	bool is_useful_heard(const CEntityAlive* object, const Feel::sound_facts* facts = 0) const;
+	// mt_hearing 2. useful_judged: what useful() will answer for a noise, any thread, changes nothing; relation is
+	// tfGetRelationType(object). enemy_zones::ask: a script has to be asked, or something not made for threads.
+	// take_judged: game thread, does what useful() does besides answering. False: it cannot, and did nothing
+	int useful_judged(const CEntityAlive* object, ALife::ERelationType relation, heard_enemy& answer) const;
+	bool take_judged(u16 id, const heard_enemy& answer, u32 turn) const;
+	u32 useful_until(const CEntityAlive* object, bool answer) const; // how long useful() remembers an answer
 	bool ask_script(const CEntityAlive* object) const;
 	bool relation_enemy(const CEntityAlive* object) const;
 	void worker_route(bool value) { m_worker_route = value; }

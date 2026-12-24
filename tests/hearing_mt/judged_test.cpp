@@ -1,9 +1,11 @@
-// mt_hearing 0 against 1 with the engine's own functions (cut out by run.sh): CSoundMemoryManager::feel_sound_new and add
+// mt_hearing 0 against 1 and 2 with the engine's own functions (cut out by run.sh): CSoundMemoryManager::feel_sound_new and add
 // against facts on 1 to 8 threads, heard and add_heard; CHitMemoryManager::add against add_heard; CEnemyManager::useful
 // with and without the relation of the facts. Two copies of one invented world hear the same sounds for many frames.
 // Whatever stands for a script (enemy callback, hit callback, voice data, visibility) changes ranks, reputations,
 // communities, relations, teams, owners and lives in the middle of a frame, by its own call count, so facts worked out
-// before must be noticed as stale. After every frame both worlds and the lists of script calls must be equal.
+// before must be noticed as stale. After every frame all worlds and the lists of script calls must be equal.
+// mt_hearing 2: judge on 1 to 8 threads, then heard in the old order. In half of the games the enemy callback keeps the
+// deal of enemy_answer_zones.h (zones, or enemy_answers_quiet): there most judgements must stand until they are used.
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -70,6 +72,13 @@ namespace GameObject { enum ECallbackType { eHit, eSound }; }
 #include "find_remembered.h"
 #include "heard_answer.h"
 #include "hearing_judge.h"
+#include "hearing_scripts.h"
+template <typename T, typename... A> static T* xr_new(A&&... a) { return new T(static_cast<A&&>(a)...); }
+template <typename T> static void xr_delete(T*& p) { delete p; p = nullptr; }
+#include "enemy_answer_zones.h"
+#include "lua_stub.h"
+template <typename... A> static void Msg(const char*, A...) {}
+namespace luabind { template <typename T> struct functor { void (*f)(); void operator()() const { f(); } }; }
 
 class CObject; class CGameObject; class CEntityAlive; class CCustomMonster; class CAI_Stalker; class CInventoryOwner;
 namespace Feel
@@ -77,15 +86,18 @@ namespace Feel
 	struct sound_facts
 	{
 		const CObject* who; const void* p[3]; int v[8]; unsigned state; unsigned stamp;
+		unsigned order = 0, before = 0, turn = 0, now = 0; int type = 0; float power = 0, loud = 0, threshold = 0;
+		unsigned answer_asked = 0, answer_until = 0, source_vertex = 0; Fvector source_at{0, 0, 0};
 		sound_facts() : who(0), state(0), stamp(0) { p[0] = p[1] = p[2] = 0; for (int& i : v) i = 0; }
 	};
+	struct sound_given { const CObject* who; int type; float power; bool plain; sound_facts* facts; };
 }
 
 // ----------------------------------------------------------------------------------------------------------------------
 // The world. Everything a "script" may change is in here, twice.
 struct world;
 static world* W; // the one in use
-struct { u32 dwTimeGlobal; float fTimeDelta; } Device;
+struct { u32 dwTimeGlobal; float fTimeDelta; u32 dwFrame; } Device;
 
 struct trace_line { int kind, a, b, c; bool operator==(const trace_line& o) const { return kind == o.kind && a == o.a && b == o.b && c == o.c; } };
 
@@ -130,7 +142,7 @@ struct spatial_stub { struct { u32 type; } spatial; };
 class CEntityAlive : public CGameObject
 {
 public:
-	bool alive = true; int team = 0; bool base_monster = false; bool human = false;
+	bool alive = true; int team = 0; bool base_monster = false; bool human = false; u32 m_enemy_answers = 0;
 	spatial_stub spatial_data{{STYPE_VISIBLEFORAI}}; spatial_stub* SpatialComponent = &spatial_data;
 	bool g_Alive() const { return alive; }
 	int g_Team() const { return team; }
@@ -159,9 +171,9 @@ namespace MemorySpace
 {
 	typedef u64 squad_mask_type;
 	template <typename T> struct flags_stub { T v; T get() const { return v; } void assign(T n) { v = n; } void one() { v = T(-1); } };
-	template <typename T> struct CObjectParams
+	struct SObjectParams { u32 m_level_vertex_id; Fvector m_position; };
+	template <typename T> struct CObjectParams : SObjectParams
 	{
-		u32 m_level_vertex_id; Fvector m_position;
 		void fill(const T* o)
 		{
 			m_level_vertex_id = o ? o->ai_location().level_vertex_id() : u32(-1);
@@ -179,6 +191,7 @@ namespace MemorySpace
 			m_last_level_time = m_level_time; m_level_time = Device.dwTimeGlobal;
 			m_object = game_object; m_object_params.fill(game_object); m_self_params.fill(self); m_squad_mask.assign(mask); m_enabled = true;
 		}
+		#include "fill_known_part.h"
 	};
 	struct CHitObject : CMemoryObject<CEntityAlive> { Fvector m_direction{0, 0, 0}; u16 m_bone_index = 0; float m_amount = 0; };
 	struct CSoundObject : CMemoryObject<CGameObject>
@@ -199,16 +212,39 @@ using namespace MemorySpace;
 template <typename T> static u16 object_id(const T* object) { return object ? u16(object->ID()) : u16(0xffff); }
 
 struct cached_useful { u32 check_time = 0; u32 asked = 0; bool result = false; };
-namespace ai_counters { enum { relation }; struct scope { scope(int) {} }; }
+struct heard_enemy { bool known = false, store = false, given = false, note = false, note_id = false; cached_useful cache; };
+namespace ai_counters { enum { relation, enemy_script }; struct scope { scope(int) {} }; }
 namespace npc_snapshot { static bool use_relation = false; }
 namespace ai_compare { static bool enabled = false; }
 struct level_graph_stub { bool valid_vertex_id(u32 v) const { return v != 13; } };
-struct ai_stub { level_graph_stub graph; const level_graph_stub* get_level_graph() const { return &graph; } const level_graph_stub& level_graph() const { return graph; } };
+struct script_engine_stub { lua_State* state; lua_State* lua() { return state; } };
+struct ai_stub { script_engine_stub engine; script_engine_stub& script_engine() { return engine; } level_graph_stub graph; const level_graph_stub* get_level_graph() const { return &graph; } const level_graph_stub& level_graph() const { return graph; } };
 static ai_stub& ai() { static ai_stub s; return s; }
 
+class CEnemyManager;
+struct enemy_callback_stub { CEnemyManager* owner; bool set; explicit operator bool() const { return set; } bool operator()(script_object* npc, script_object* enemy) const; };
+namespace script_workers
+{
+	static bool enemy_answer(const CCustomMonster*, const CEntityAlive*, bool&) { return false; }
+	static void compare_enemy(const CCustomMonster*, const CEntityAlive*, bool) {}
+}
 class CEnemyManager
 {
 public:
+	mutable xr_unordered_flat_map<u16, enemy_zones::claim> m_answer_zones;
+	u32 m_answer_generation = 0; int m_answer_note = -1;
+	mutable const CEntityAlive* m_asking = nullptr; mutable bool m_asking_claimed = false;
+	enemy_callback_stub m_useful_callback; bool m_worker_route = false;
+	mutable u32 m_note_turn = 0; mutable bool m_note_set = false; mutable u16 m_note_id = 0;
+	int zone_answer(const CEntityAlive* object) const;
+	int zone_judged(const CEntityAlive* object, ALife::ERelationType relation, heard_enemy& answer) const;
+	bool write_note(bool set, u16 id) const;
+	void answer_note(lua_State* state_with_table_on_top);
+	bool answer_holds(const CEntityAlive* enemy, double true_upto, double false_beyond);
+	void answers_reset();
+	int useful_judged(const CEntityAlive* object, ALife::ERelationType relation, heard_enemy& answer) const;
+	bool take_judged(u16 id, const heard_enemy& answer, u32 turn) const;
+	u32 useful_until(const CEntityAlive* object, bool answer) const;
 	CCustomMonster* m_object;
 	mutable xr_unordered_flat_map<u16, cached_useful> m_useful_cache;
 	float m_ignore_monster_threshold = 1.f, m_max_ignore_distance = 0.f;
@@ -232,7 +268,7 @@ public:
 	typedef xr_vector<CHitObject> HITS;
 	CCustomMonster* m_object; CAI_Stalker* m_stalker; HITS* m_hits; u32 m_max_hit_count = 3;
 	ALife::_OBJECT_ID m_last_hit_object_id = ALife::_OBJECT_ID(-1); u32 m_last_hit_time = 0;
-	HITS hits;
+	void store_heard(const CEntityAlive* who, const SObjectParams& who_params, const SObjectParams& self_params, squad_mask_type mask);
 	CCustomMonster& object() const { return *m_object; }
 	void add(const CEntityAlive* who);
 	void add_heard(const CEntityAlive* who, const Feel::sound_facts& facts);
@@ -244,7 +280,7 @@ class CSoundMemoryManager
 public:
 	typedef xr_vector<CSoundObject> SOUNDS;
 	CCustomMonster* m_object; CAI_Stalker* m_stalker; CSound_UserDataVisitor* m_visitor = nullptr;
-	SOUNDS* m_sounds; SOUNDS sounds; u32 m_max_sound_count = 4;
+	SOUNDS* m_sounds; u32 m_max_sound_count = 4;
 	u32 m_last_sound_time = 0, m_sound_decrease_quant = 225;
 	float m_decrease_factor = 0.5f, m_min_sound_threshold = 0.5f, m_sound_threshold = 0.5f, m_self_sound_factor = 0.25f;
 	float m_weapon_factor = 1.f, m_item_factor = 0.5f, m_npc_factor = 1.f, m_anomaly_factor = 0.15f, m_world_factor = 0.15f;
@@ -254,7 +290,15 @@ public:
 	void add_heard(const CObject* object, int sound_type, const Fvector& position, float sound_power, const Feel::sound_facts& facts);
 	void feel_sound_new(CObject* who, int eType, CSound_UserDataPtr user_data, const Fvector& Position, float power);
 	void facts(const CObject* who, Feel::sound_facts& facts, const Feel::sound_facts* same_pair) const;
-	void heard(CObject* who, int eType, CSound_UserDataPtr user_data, const Fvector& Position, float power, const Feel::sound_facts& facts);
+	struct heard_run { u32 next = 0, turn = 0; SObjectParams self{}; squad_mask_type mask = 0; } m_run;
+	float faded_threshold(float threshold, u32 last_sound_time) const;
+	bool decide(const CObject* object, float threshold, u32 last_sound_time, Feel::sound_facts& facts) const;
+	bool commit(const CObject* object, const Fvector& position, const Feel::sound_facts& facts);
+	void read_self(u32 turn);
+	void heard_in_full(CObject* who, int eType, CSound_UserDataPtr user_data, const Fvector& Position, float power, const Feel::sound_facts& facts);
+	void store_heard(const CGameObject* object, const SObjectParams& object_params, int sound_type, float sound_power);
+	bool heard(CObject* who, int eType, CSound_UserDataPtr user_data, const Fvector& Position, float power, const Feel::sound_facts& facts);
+	void judge(const Feel::sound_given* sounds, size_t count, u32 turn);
 	ALife::ERelationType heard_relation(const Feel::sound_facts& facts, const CEntityAlive* who) const;
 };
 
@@ -301,7 +345,8 @@ public:
 	}
 };
 struct member_stub { squad_mask_type mask(const CAI_Stalker* s) const; };
-struct agent_stub { member_stub m; const member_stub& member() const { return m; } };
+struct agent_enemy_stub { bool useful_enemy(const CEntityAlive* e, const CAI_Stalker*) const { return e->ID() % 11 != 5; } };
+struct agent_stub { member_stub m; agent_enemy_stub e; const member_stub& member() const { return m; } const agent_enemy_stub& enemy() const { return e; } };
 struct movement_stub { int mental = 0; void set_mental_state(int s) { mental = s; } };
 class CAI_Stalker : public CCustomMonster, public CInventoryOwner
 {
@@ -312,17 +357,18 @@ public:
 	virtual ALife::ERelationType tfGetRelationType(const CEntityAlive* other) const;
 	virtual bool useful(const CEnemyManager* manager, const CEntityAlive* object) const
 	{
-		if (object->ID() % 11 == 5) return false; // CAgentEnemyManager::useful_enemy
+		if (!agent_manager().enemy().useful_enemy(object, this)) return false;
 		return memory().enemy().useful(object);
 	}
 	// CAI_Stalker::feel_sound_facts, feel_sound_judged
 	void feel_sound_facts(const CObject* who, Feel::sound_facts& facts, const Feel::sound_facts* same_pair) const { memory().sound().facts(who, facts, same_pair); }
-	void feel_sound_judged(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& position, float power, const Feel::sound_facts& facts)
+	bool feel_sound_judged(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& position, float power, const Feel::sound_facts& facts)
 	{
-		if (!g_Alive()) return;
-		if (getDestroy()) return;
-		memory().sound().heard(who, type, user_data, position, power, facts);
+		if (!g_Alive()) return false;
+		if (getDestroy()) return false;
+		return memory().sound().heard(who, type, user_data, position, power, facts);
 	}
+	int kind = 0, kind_seen = 0; lua_table storage; // db.storage[id]
 };
 squad_mask_type member_stub::mask(const CAI_Stalker* s) const { return squad_mask_type(1) << (s->ID() % 60); }
 
@@ -334,6 +380,12 @@ struct world
 	std::map<std::pair<u16, u16>, int> registry; // personal goodwill
 	int community_table[communities][communities];
 	std::vector<trace_line> trace;
+	xr_vector<CSoundObject> sounds[8]; xr_vector<CHitObject> hits[8]; // of the groups
+	bool deal = false; // the enemy callback keeps it
+	bool quiet = false;
+	bool calm = false; // like a fight in the game: nothing but the enemy callback runs
+	lua_State lua;
+	u32 zone_world = 0;
 	u32 script_calls = 0;
 	u32 seed = 0;
 	~world() { for (CObject* o : objects) delete o; }
@@ -390,7 +442,7 @@ void world::script(int kind, int a, int b, int c)
 	CAI_Stalker* s = stalkers[(r >> 12) % stalkers.size()];
 	CEntityAlive* e = smart_cast<CEntityAlive*>(o);
 	CInventoryOwner* io = smart_cast<CInventoryOwner*>(o);
-	switch ((r >> 20) % 12)
+	switch ((r >> 20) % 15)
 	{
 	case 0: s->rank = int((r >> 24) % ranks); break;
 	case 1: if (io) io->rank = int((r >> 24) % ranks); break;
@@ -404,6 +456,9 @@ void world::script(int kind, int a, int b, int c)
 	case 9: if (e && (r >> 24) % 4 == 0) e->alive = !e->alive; break;
 	case 10: if (!smart_cast<CEntityAlive*>(o)) o->parent = (r >> 24) % 2 ? s : nullptr; break;
 	case 11: s->mem.m_enemy.m_selected = (r >> 24) % 2 ? e : nullptr; if (e && e != s) s->mem.m_enemy.m_useful_cache.erase(e->id); break;
+	case 12: o->position = {float(r % 97), 1, float((r >> 8) % 89)}; if (CGameObject* g = smart_cast<CGameObject*>(o)) g->location.vertex = (r >> 9) % 30; break;
+	case 13: s->kind = int(r >> 24) % 4; break; // noticed by the look of the next frame
+	case 14: if ((r >> 24) % 4 == 0) s->storage.meta = !s->storage.meta; else { s->storage.has = true; s->storage.enemy_id = 7777; } break;
 	}
 }
 
@@ -421,10 +476,30 @@ void visual_stub::add_visible_object(const CObject* object, float delta)
 	W->script(3, owner->ID(), object->ID(), 0); // get_visible_value
 }
 bool CEnemyManager::relation_enemy(const CEntityAlive* object) const { return m_object->is_relation_enemy(object); }
-bool CEnemyManager::ask_script(const CEntityAlive* object) const
+// The look of the frame: what the callback below goes by
+static void look()
 {
-	const bool answer = W->roll(77, m_object->ID(), object->ID()) % 4 != 0;
-	W->script(4, m_object->ID(), object->ID(), answer);
+	for (CAI_Stalker* s : W->stalkers)
+		if (s->kind_seen != s->kind) { s->kind_seen = s->kind; s->m_enemy_answers = enemy_zones::next_serial(); }
+}
+bool enemy_callback_stub::operator()(script_object* self, script_object* enemy) const
+{
+	CAI_Stalker* a = smart_cast<CAI_Stalker*>(W->objects[self->id]); CEntityAlive* b = smart_cast<CEntityAlive*>(W->objects[enemy->id]);
+	CHECK(a && b);
+	if (!W->deal)
+	{
+		const bool answer = W->roll(77, a->id, b->id) % 4 != 0;
+		W->script(4, a->id, b->id, answer);
+		return answer;
+	}
+	const float dist = b->Position().distance_to(a->Position());
+	const CAI_Stalker* other = smart_cast<CAI_Stalker*>(b);
+	const double near_ = 25. + a->kind_seen * 9, far_ = near_ + 30.;
+	const bool answer = dist <= near_ || (dist <= far_ && (int(dist * 64) + b->id) % 3 != 0);
+	W->trace.push_back({5, a->id, b->id, answer});
+	if (answer) { if (a->tfGetRelationType(b) >= ALife::eRelationTypeEnemy) { a->storage.has = true; a->storage.enemy_id = b->id; } }
+	else a->storage.has = false;
+	if (other) owner->answer_holds(b, near_, far_);
 	return answer;
 }
 // MSVC takes the float versions for float arguments
@@ -432,6 +507,7 @@ using std::exp; using std::log;
 
 #include "sound_part.h"
 #include "hit_part.h"
+#include "zones_part.h"
 #include "enemy_part.h"
 
 // ----------------------------------------------------------------------------------------------------------------------
@@ -443,6 +519,8 @@ static world* make_world(u32 seed)
 	for (int a = 0; a < communities; ++a)
 		for (int b = 0; b < communities; ++b)
 			w->community_table[a][b] = a == b ? 100 : int(random() % 16) * 20 - 200;
+	w->deal = seed % 2; w->quiet = seed % 4 == 1; w->calm = seed % 8 == 1 || seed % 8 == 3;
+	const int groups = 1 + int(random() % 8);
 	const int count = 12 + int(random() % 50);
 	for (int i = 0; i < count; ++i)
 	{
@@ -459,19 +537,24 @@ static world* make_world(u32 seed)
 			memory_stub& m = s->mem;
 			m.m_sound.m_object = m.m_hit.m_object = m.m_enemy.m_object = m.m_visual.owner = s;
 			m.m_sound.m_stalker = m.m_hit.m_stalker = s;
-			m.m_sound.m_sounds = random() % 25 ? &m.m_sound.sounds : nullptr;
-			m.m_hit.m_hits = &m.m_hit.hits;
+			const int group = int(random()) & 0xffff;
+			m.m_sound.m_sounds = random() % 25 || w->calm ? &w->sounds[group % groups] : nullptr;
+			m.m_hit.m_hits = &w->hits[group % groups];
+			s->kind = s->kind_seen = int(random() % 4);
+			m.m_enemy.m_useful_callback = {&m.m_enemy, random() % 12 != 0};
 			m.m_sound.m_max_sound_count = 1 + random() % 5; m.m_hit.m_max_hit_count = 1 + random() % 4;
 			if (random() % 6 == 0) { m.m_sound.m_min_sound_threshold = 0.05f; m.m_sound.m_sound_threshold = 0.05f; m.m_sound.m_weapon_factor = 10.f; }
 			if (random() % 12 == 0) m.m_sound.m_decrease_factor = random() % 2 ? 0.f : -1.f;
 			if (random() % 12 == 0) m.m_sound.m_self_sound_factor = 1.5f;
+			if (w->calm) { s->m_script_skip_zero_hits = true; m.m_sound.m_weapon_factor = 1.f; }
 			w->stalkers.push_back(s);
 		}
-		else if (kind < 14) { CEntityAlive* e = new CEntityAlive; o = e; e->base_monster = true; e->team = int(random() % 3); }
+		else if (kind < 14) { CEntityAlive* e = new CEntityAlive; o = e; e->base_monster = !w->calm; e->human = w->calm; e->team = int(random() % 3); }
 		else if (kind < 15) { CActor* a = new CActor; o = a; a->human = true; a->community = int(random() % communities); a->team = 0; }
-		else if (kind < 18) { o = new CGameObject; }
+		else if (kind < 18 || w->calm) { o = new CGameObject; }
 		else o = new CObject;
 		o->id = u16(i);
+		if (CEntityAlive* e = smart_cast<CEntityAlive*>(o)) e->m_enemy_answers = enemy_zones::next_serial();
 		o->position = {float(random() % 100), float(random() % 10), float(random() % 100)};
 		if (CGameObject* g = smart_cast<CGameObject*>(o)) g->location.vertex = random() % 30;
 		if (CEntityAlive* e = smart_cast<CEntityAlive*>(o)) if (random() % 20 == 0) e->spatial_data.spatial.type = 0;
@@ -485,7 +568,7 @@ static world* make_world(u32 seed)
 	return w;
 }
 
-struct event { u16 dest, who; bool nobody; int type; float power; int user; Fvector position; };
+struct event { u16 dest, who; bool nobody; int type; float power; int user; Fvector position; bool over; };
 
 struct judge_world
 {
@@ -499,6 +582,23 @@ struct judge_world
 		F = Feel::sound_facts();
 		static_cast<const CAI_Stalker*>(w->objects[E.dest])->feel_sound_facts(E.nobody ? nullptr : w->objects[E.who], F, same_pair);
 	}
+};
+// listen_world of IGame_Level.cpp
+struct listen_world
+{
+	typedef ::event event;
+	typedef Feel::sound_facts known;
+	typedef Feel::sound_given given;
+	typedef CAI_Stalker* listener;
+	world* w;
+	unsigned turn;
+	CAI_Stalker* dest(const event& E) const { return static_cast<CAI_Stalker*>(w->objects[E.dest]); }
+	void give(const event& E, Feel::sound_facts& F, Feel::sound_given& G) const
+	{
+		F = Feel::sound_facts();
+		G = {E.nobody ? nullptr : w->objects[E.who], E.type, E.power, E.user < 0 && !E.over, &F};
+	}
+	void judge(CAI_Stalker* dest, const Feel::sound_given* sounds, size_t count) const { dest->memory().sound().judge(sounds, count, turn); }
 };
 struct threads_parallel
 {
@@ -519,7 +619,7 @@ static std::string dump(const world& w)
 	{
 		CEntityAlive* e = smart_cast<CEntityAlive*>(o);
 		CInventoryOwner* io = smart_cast<CInventoryOwner*>(o);
-		snprintf(line, sizeof line, "o%d p%d a%d t%d r%d %d %d\n", o->id, o->parent ? o->parent->id : -1, e ? e->alive : -1, e ? e->team : -1,
+		snprintf(line, sizeof line, "o%d %a p%d a%d t%d r%d %d %d\n", o->id, o->position.x, o->parent ? o->parent->id : -1, e ? e->alive : -1, e ? e->team : -1,
 			io ? io->rank : -1, io ? io->reputation : -1, io ? io->community : -1);
 		out += line;
 	}
@@ -530,7 +630,8 @@ static std::string dump(const world& w)
 		snprintf(line, sizeof line, "s%d thr %08x last %u mental %d sel %d hit %d %u\n", s->id, bits[0], m.m_sound.m_last_sound_time, s->move.mental,
 			m.m_enemy.m_selected ? m.m_enemy.m_selected->id : -1, m.m_hit.m_last_hit_object_id, m.m_hit.m_last_hit_time);
 		out += line;
-		for (const CSoundObject& so : m.m_sound.sounds)
+		snprintf(line, sizeof line, " note %d %a meta %d\n", s->storage.has, s->storage.has ? s->storage.enemy_id : 0., s->storage.meta); out += line;
+		if (m.m_sound.m_sounds) for (const CSoundObject& so : *m.m_sound.m_sounds)
 		{
 			memcpy(&bits[0], &so.m_power, 4);
 			snprintf(line, sizeof line, " snd %d t%u %u ty%x p%08x v%u %a %a %a s%u %a m%llx e%d\n", so.m_object ? so.m_object->id : -1, so.m_level_time, so.m_last_level_time,
@@ -538,7 +639,7 @@ static std::string dump(const world& w)
 				so.m_object_params.m_position.z, so.m_self_params.m_level_vertex_id, so.m_self_params.m_position.y, (unsigned long long)so.m_squad_mask.get(), so.m_enabled);
 			out += line;
 		}
-		for (const CHitObject& h : m.m_hit.hits)
+		for (const CHitObject& h : *m.m_hit.m_hits)
 		{
 			snprintf(line, sizeof line, " hit %d t%u %u a%a v%u m%llx\n", h.m_object ? h.m_object->id : -1, h.m_level_time, h.m_last_level_time, h.m_amount,
 				h.m_object_params.m_level_vertex_id, (unsigned long long)h.m_squad_mask.get());
@@ -565,10 +666,18 @@ int main(int argc, char** argv)
 {
 	const bool quick = argc > 1; // thread sanitizer
 	static const unsigned counts[] = {1, 2, 3, 4, 6, 8};
-	size_t total_events = 0, total_scripts = 0, stale = 0, with_relation = 0, loud = 0;
+	size_t total_events = 0, total_scripts = 0, stale = 0, with_relation = 0, loud = 0, zoned = 0, calm_ready = 0, calm_sounds = 0, calm_full = 0, calm_doubted = 0;
 	for (u32 seed = 1; seed <= (quick ? 40u : 400u); ++seed)
 	{
-		world* worlds[2] = {make_world(seed), make_world(seed)};
+		world* worlds[3] = {make_world(seed), make_world(seed), make_world(seed)};
+		for (world* w : worlds)
+		{
+			w->zone_world = enemy_zones::next_serial();
+			ai().engine.state = &w->lua;
+			if (w->deal)
+				for (CAI_Stalker* s : w->stalkers)
+					if (w->calm || s->id % 7) { w->lua.stack.push_back({1, &s->storage, 0}); s->mem.m_enemy.answer_note(&w->lua); w->lua.stack.pop_back(); }
+		}
 		std::mt19937 random(seed * 31 + 7);
 		u32 time = 1000;
 		enemy_manager_useful_cache_time = seed % 9 == 0 ? -1 : (seed % 7 == 0 ? 50 : 200);
@@ -578,6 +687,7 @@ int main(int argc, char** argv)
 			time += random() % 4 == 0 ? 0 : random() % 120;
 			const size_t count = worlds[0]->objects.size();
 			std::vector<event> events(random() % 4 == 0 ? random() % 20 : random() % 700);
+			if (worlds[0]->calm) events.resize(events.size() % (worlds[0]->stalkers.size() * 8 + 1)); // up to 8 for a listener
 			std::vector<CSound_UserData> voices(8);
 			for (size_t i = 0; i < voices.size(); ++i) voices[i].id = int(i);
 			static const int types[] = {int(SOUND_TYPE_WEAPON_SHOOTING), int(SOUND_TYPE_WEAPON_SHOOTING), int(SOUND_TYPE_WEAPON_BULLET_HIT), int(SOUND_TYPE_STEP),
@@ -592,15 +702,36 @@ int main(int argc, char** argv)
 				E.power = random() % 3 == 0 ? float(random() % 1000) / 100.f : float(random() % 1000) / 1000.f;
 				E.user = random() % 30 == 0 ? int(random() % 8) : -1;
 				E.position = {float(random() % 50), 1, 2};
+				E.over = random() % 200 == 0;
+				if (worlds[0]->calm) { E.user = -1; E.over = false; E.power = float(random() % 1000) / 1000.f; }
 			}
-			std::string result[2];
-			for (int on = 0; on < 2; ++on)
+			std::string result[3];
+			u32 given[3];
+			for (int on = 0; on < 3; ++on)
 			{
 				world& w = *worlds[on];
 				W = &w;
 				Device.dwTimeGlobal = time; Device.fTimeDelta = 0.016f;
+				Device.dwFrame = u32(frame);
+				ai().engine.state = &w.lua;
+				enemy_zones::world().store(w.zone_world);
+				static const luabind::functor<void> script_look{&look};
+				enemy_zones::frame(&script_look);
+				enemy_zones::before_judging(); // for all three at the same moment
+				enemy_zones::quiet = w.quiet; // which the add-on says in that function
+				const u32 given_before = enemy_zones::given;
+				static unsigned turn = 0;
+				const hearing_scripts::counts counts_before = hearing_scripts::count();
+				++turn;
 				std::vector<Feel::sound_facts> facts(events.size());
-				if (on)
+				if (on == 2)
+				{
+					static hearing_listeners<listen_world> listeners;
+					const std::string before = dump(w);
+					listeners.run(listen_world{&w, turn}, events.data(), facts.data(), events.size(), counts[(seed + frame) % 6], threads_parallel());
+					CHECK(before == dump(w)); // judging changes nothing
+				}
+				if (on == 1)
 				{
 					const unsigned threads = counts[(seed + frame) % 6];
 					hearing_judge<judge_world>::run(judge_world{&w}, events.data(), facts.data(), events.size(), threads, threads_parallel());
@@ -620,21 +751,34 @@ int main(int argc, char** argv)
 					CAI_Stalker* dest = static_cast<CAI_Stalker*>(w.objects[E.dest]);
 					CObject* who = E.nobody ? nullptr : w.objects[E.who];
 					CSound_UserDataPtr user = E.user < 0 ? nullptr : &voices[E.user];
+					if (E.over) continue; // D.source->feedback is gone
 					if (!on)
 						dest->feel_sound_new(who, E.type, user, E.position, E.power);
 					else
 					{
 						Feel::sound_facts known = facts[i];
 						if (known.who != who) known = Feel::sound_facts();
-						if ((known.state & 1) && dest->mem.m_sound.heard_relation(known, static_cast<const CEntityAlive*>(known.p[1])) != ALife::ERelationType(known.v[0]))
+						known.now = on == 2 ? turn : 0;
+						if (on == 1 && (known.state & 1) && dest->mem.m_sound.heard_relation(known, static_cast<const CEntityAlive*>(known.p[1])) != ALife::ERelationType(known.v[0]))
 							++stale;
-						dest->feel_sound_judged(who, E.type, user, E.position, E.power, known);
+						if (dest->feel_sound_judged(who, E.type, user, E.position, E.power, known))
+							++turn;
 					}
 				}
+				if (on == 2 && w.quiet && w.calm) {
+					const hearing_scripts::counts& now = hearing_scripts::count();
+					calm_ready += now.ready - counts_before.ready; calm_sounds += now.sounds - counts_before.sounds;
+					calm_full += now.in_full - counts_before.in_full; calm_doubted += now.doubted - counts_before.doubted;
+				}
 				result[on] = dump(w);
+				given[on] = enemy_zones::given - given_before;
+				CHECK(w.lua.stack.empty());
 			}
-			if (result[0] != result[1] || !(worlds[0]->trace == worlds[1]->trace))
+			for (int other = 1; other < 3; ++other)
+			if (result[0] != result[other] || !(worlds[0]->trace == worlds[other]->trace) || given[0] != given[other])
 			{
+				result[1] = result[other]; worlds[1] = worlds[other];
+				printf("mt_hearing %d, zones answered %u and %u\n", other, given[0], given[other]);
 				printf("FAILED: seed %u frame %d: worlds differ (%zu and %zu script calls)\n", seed, frame, worlds[0]->trace.size(), worlds[1]->trace.size());
 				size_t a = 0; while (a < result[0].size() && a < result[1].size() && result[0][a] == result[1][a]) ++a;
 				size_t line = result[0].rfind('\n', a); line = line == std::string::npos ? 0 : line + 1;
@@ -642,14 +786,21 @@ int main(int argc, char** argv)
 				return 1;
 			}
 			total_events += events.size();
-			for (CAI_Stalker* s : worlds[0]->stalkers) loud += s->mem.m_sound.sounds.size();
+			for (auto& s : worlds[0]->sounds) loud += s.size();
+			zoned += given[0];
 			// the scripts of the scheduler take the stored sounds
-			for (int on = 0; on < 2; ++on)
+			for (int on = 0; on < 3; ++on)
 				for (CAI_Stalker* s : worlds[on]->stalkers) { s->m_saved_sounds.clear(); s->mem.m_visual.log.clear(); }
 		}
 		total_scripts += worlds[0]->trace.size();
-		delete worlds[0]; delete worlds[1];
+		for (world* w : worlds) delete w;
 	}
+	const hearing_scripts::counts& c = hearing_scripts::count();
+	printf("mt_hearing 2: %u sounds, %u of a source heard before in the frame, %u as judged beforehand, %u judged again, %u in full, out of date %u times, %zu answers of zones\n",
+		c.sounds, c.repeated, c.ready, c.live, c.in_full, c.doubted, zoned);
+	printf("  where only a callback that keeps the deal runs: %zu of %zu as judged beforehand, %zu in full, out of date %zu times\n", calm_ready, calm_sounds, calm_full, calm_doubted);
+	CHECK(c.ready + c.live + c.in_full == c.sounds && c.ready > c.sounds / 20 && c.live > c.sounds / 20 && c.doubted > 1000 && zoned > (quick ? 300u : 3000u));
+	CHECK(calm_ready > calm_sounds / 2);
 	CHECK(total_events > 10000 && total_scripts > 1000 && stale > 100 && with_relation > 1000 && loud > 100);
 	printf("judged: %zu sounds, %zu script calls, %zu facts with a relation, %zu of them stale when used: worlds equal\n", total_events, total_scripts, with_relation, stale);
 }

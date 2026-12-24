@@ -34,6 +34,7 @@
 #include "map_manager.h"
 #include "xrEngine/CameraManager.h"
 #include "level_sounds.h"
+#include "enemy_answer_zones.h"
 #include "car.h"
 #include "trade_parameters.h"
 #include "game_cl_base_weapon_usage_statistic.h"
@@ -1111,6 +1112,11 @@ extern std::atomic<u32> g_prof_binder_updates;
 void CLevel::OnObjectsUpdate(const xr_vector<CObject*>& objects)
 {
 	npc_act::update(objects);
+}
+
+void CLevel::SoundEvent_BeforeJudging()
+{
+	enemy_zones::before_judging();
 }
 
 void CLevel::OnAfterFrameMove()

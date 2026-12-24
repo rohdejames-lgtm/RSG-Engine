@@ -62,3 +62,105 @@ public:
 		});
 	}
 };
+
+// mt_hearing 2: the sounds of a frame by listener. A listener judges all of its sounds, in the order they are given out
+// (the last event first), on one thread; listeners are judged at the same time. What a listener finds out may depend on
+// its earlier sounds but not on other listeners, so nothing depends on the number of threads.
+//
+// World: types event, known, listener (a pointer), given; dest(event); give(event, known&, given&); judge(dest, given*, count).
+template <typename World>
+class hearing_listeners
+{
+	struct ears
+	{
+		typename World::listener dest;
+		size_t first, count;
+	};
+
+	xr_vector<ears> m_listeners;
+	xr_vector<unsigned> m_table; // place by address -> number of the listener + 1
+	xr_vector<unsigned> m_listener_of; // event -> number of the listener
+	xr_vector<unsigned> m_order; // events, listener after listener
+	xr_vector<typename World::given> m_given;
+
+	static size_t place(const void* dest, size_t mask)
+	{
+		const size_t address = size_t(dest) >> 4;
+		return (address * 31 + (address >> 9)) & mask;
+	}
+
+	void grow(size_t size)
+	{
+		m_table.assign(size, 0u);
+		for (size_t i = 0; i < m_listeners.size(); ++i)
+		{
+			size_t at = place(m_listeners[i].dest, size - 1);
+			while (m_table[at])
+				at = (at + 1) & (size - 1);
+			m_table[at] = unsigned(i + 1);
+		}
+	}
+
+	unsigned number(typename World::listener dest)
+	{
+		const size_t mask = m_table.size() - 1;
+		size_t at = place(dest, mask);
+		for (; m_table[at]; at = (at + 1) & mask)
+			if (m_listeners[m_table[at] - 1].dest == dest)
+				return m_table[at] - 1;
+		const ears L = {dest, 0, 0};
+		m_listeners.push_back(L);
+		const unsigned result = unsigned(m_listeners.size() - 1);
+		if (m_listeners.size() * 2 > m_table.size())
+			grow(m_table.size() * 2);
+		else
+			m_table[at] = result + 1;
+		return result;
+	}
+
+public:
+	size_t listeners() const { return m_listeners.size(); } // of the last run
+
+	template <typename Parallel>
+	void run(const World& world, const typename World::event* events, typename World::known* facts, size_t count,
+	         unsigned threads, const Parallel& parallel)
+	{
+		m_listeners.clear();
+		m_table.assign(1024, 0u);
+		m_listener_of.resize(count);
+		m_order.resize(count);
+		if (m_given.size() < count)
+			m_given.resize(count);
+
+		for (size_t i = count; i--;)
+		{
+			// Sounds are collected one after the other, so the same listener rarely follows itself
+			const unsigned n = number(world.dest(events[i]));
+			m_listener_of[i] = n;
+			++m_listeners[n].count;
+		}
+		size_t first = 0;
+		for (size_t n = 0; n < m_listeners.size(); ++n)
+		{
+			m_listeners[n].first = first;
+			first += m_listeners[n].count;
+			m_listeners[n].count = 0;
+		}
+		for (size_t i = count; i--;)
+		{
+			ears& L = m_listeners[m_listener_of[i]];
+			m_order[L.first + L.count++] = unsigned(i);
+		}
+
+		const ears* const all = m_listeners.data();
+		const unsigned* const order = m_order.data();
+		typename World::given* const given = m_given.data();
+		hearing_jobs(m_listeners.size(), threads, parallel, [&world, events, facts, all, order, given](size_t n)
+		{
+			const ears& L = all[n];
+			for (size_t i = L.first; i < L.first + L.count; ++i)
+				world.give(events[order[i]], facts[order[i]], given[i]);
+			world.judge(L.dest, given + L.first, L.count);
+		});
+	}
+};
