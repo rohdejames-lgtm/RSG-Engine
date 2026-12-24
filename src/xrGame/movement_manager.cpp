@@ -443,13 +443,16 @@ CMovementManager::CLevelPathManager::PATH& CMovementManager::level_path_path()
 	return (level_path().m_path);
 }
 
-void CMovementManager::build_level_path(bool separate_compute)
+void CMovementManager::build_level_path()
 {
-	//	CTimer								timer;
-	//	timer.Start							();
-	level_path_builder().process_impl(separate_compute);
-	//	static int i=0;
-	//	Msg									("[%6d][%6d][%4d][%f] build_level_path",Device.dwTimeGlobal,Device.dwFrame,++i,timer.GetElapsed_sec()*1000.f);
+	prepare_level_path();
+	level_path_builder().compute();
+	finish_level_path();
+}
+
+void CMovementManager::finish_level_path()
+{
+	level_path_builder().apply();
 }
 
 Fvector CMovementManager::predict_position(const float& time_delta, const Fvector& start_position,

@@ -161,6 +161,7 @@ extern BOOL pda_show_map_labels;
 extern BOOL mouseWheelChangeWeapon;
 extern BOOL mouseWheelInvertZoom;
 extern BOOL mouseWheelInvertChangeWeapons;
+#include "path_batch.h"
 extern BOOL monsterStuckFix;
 extern BOOL logTimestamps;
 extern float f_Freelook_cam_limit;
@@ -3445,6 +3446,8 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "crash_save_count", &crash_saving::saveCountMax, 0, 20);
 
 	// Monster Stuck Fix
+	// Build the paths of several NPCs at once on up to this many cores (0 = one by one, as before)
+	CMD4(CCC_Integer, "mt_paths", &path_batch::workers, 0, 32);
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);
 
 	// Timestamps in log

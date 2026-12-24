@@ -105,19 +105,12 @@ IC void stalker_movement_manager_obstacles::remove_query_objects(const Fvector& 
 	m_static_obstacles.active_query().remove_objects(position, radius);
 }
 
-void stalker_movement_manager_obstacles::build_level_path(bool separate_compute)
+void stalker_movement_manager_obstacles::prepare_level_path()
 {
 #ifndef MASTER_GOLD
-	if (!psAI_Flags.test(aiObstaclesAvoiding)) {
-		inherited::build_level_path(separate_compute);
+	if (!psAI_Flags.test(aiObstaclesAvoiding))
 		return;
-	}
 #endif // MASTER_GOLD
-
-#ifdef DEBUG
-	CTimer							timer;
-	timer.Start						();
-#endif // DEBUG
 
 	if (m_last_dest_vertex_id != level_path().dest_vertex_id())
 		remove_query_objects(object().Position(), 5.f);
@@ -136,6 +129,21 @@ void stalker_movement_manager_obstacles::build_level_path(bool separate_compute)
 		m_dynamic_obstacles.inactive_query().copy		(m_dynamic_obstacles.active_query());
 #endif // MASTER_GOLD
 
+	// Worked out on first use from other objects, so not on a worker
+	m_static_obstacles.active_query().area();
+	m_dynamic_obstacles.active_query().area();
+}
+
+void stalker_movement_manager_obstacles::finish_level_path()
+{
+#ifndef MASTER_GOLD
+	if (!psAI_Flags.test(aiObstaclesAvoiding)) {
+		inherited::finish_level_path();
+		return;
+	}
+#endif // MASTER_GOLD
+
+	bool computed = true; // the first search is done already
 	bool pure_search_tried = false;
 	bool pure_search_result = false;
 
@@ -144,7 +152,10 @@ void stalker_movement_manager_obstacles::build_level_path(bool separate_compute)
 		if (m_failed_to_build_path)
 			break;
 
-		inherited::build_level_path(separate_compute);
+		if (!computed)
+			level_path_builder().compute();
+		computed = false;
+		inherited::finish_level_path();
 
 		if (level_path().failed())
 		{
@@ -157,7 +168,8 @@ void stalker_movement_manager_obstacles::build_level_path(bool separate_compute)
 
 				level_path().invalidate_failed_info();
 
-				inherited::build_level_path(separate_compute);
+				level_path_builder().compute();
+				inherited::finish_level_path();
 
 				pure_search_result = !level_path().failed();
 			}

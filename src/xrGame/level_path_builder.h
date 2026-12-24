@@ -11,6 +11,7 @@
 #include "movement_manager.h"
 #include "level_path_manager.h"
 #include "detail_path_builder.h"
+#include "path_batch.h"
 
 class CLevelPathBuilder : public CDetailPathBuilder
 {
@@ -78,26 +79,27 @@ public:
 			return;
 
 		m_object->m_wait_for_distributed_computation = true;
-		Device.seqParallel.push_back(xr_make_delegate(this, &CLevelPathBuilder::process));
+		if (path_batch::workers > 0)
+			path_batch::add(this);
+		else
+			Device.seqParallel.push_back(xr_make_delegate(this, &CLevelPathBuilder::process));
 	}
 
-	void process_impl(bool separate_compute = false)
+	IC CMovementManager& object() const
+	{
+		return (*m_object);
+	}
+
+	// Touches only this NPC, so several can run at once in a path batch
+	void compute()
 	{
 		m_object->m_wait_for_distributed_computation = false;
 		m_object->level_path().build_path(m_start_vertex_id, m_dest_vertex_id);
 
 		if (m_object->level_path().failed())
-		{
-			if (m_use_delay_after_fail)
-				m_next_retry_time = Device.dwTimeGlobal + Random.randI(time_to_wait_after_fail_min, time_to_wait_after_fail_max);
-
-			m_object->m_path_state = CMovementManager::ePathStateBuildLevelPath;
 			return;
-		}
 
 		m_object->level_path().select_intermediate_vertex();
-
-		m_object->m_path_state = CMovementManager::ePathStateBuildDetailPath;
 
 		m_object->detail().set_state_patrol_path(m_extrapolate_path);
 		m_object->detail().set_start_position(m_object->object().Position());
@@ -107,7 +109,22 @@ public:
 			m_object->detail().set_dest_position(*m_precise_position);
 
 		inherited::setup(m_object->level_path().path(), m_object->level_path().intermediate_index());
-		inherited::process_impl(separate_compute);
+		inherited::compute();
+	}
+
+	void apply()
+	{
+		if (m_object->level_path().failed())
+		{
+			if (m_use_delay_after_fail)
+				m_next_retry_time = Device.dwTimeGlobal + Random.randI(time_to_wait_after_fail_min, time_to_wait_after_fail_max);
+
+			m_object->m_path_state = CMovementManager::ePathStateBuildLevelPath;
+			return;
+		}
+
+		m_object->m_path_state = CMovementManager::ePathStateBuildDetailPath;
+		inherited::apply();
 	}
 
 	void __stdcall process()
@@ -117,7 +134,7 @@ public:
 		/*if (Device.dwTimeGlobal < m_next_retry_time)
 			return;*/
 
-		m_object->build_level_path(true);
+		m_object->build_level_path();
 	}
 
 	IC void remove()
@@ -125,6 +142,7 @@ public:
 		if (m_object->m_wait_for_distributed_computation)
 			m_object->m_wait_for_distributed_computation = false;
 
+		path_batch::remove(this);
 		Device.remove_from_seq_parallel(
 			xr_make_delegate(
 				this,

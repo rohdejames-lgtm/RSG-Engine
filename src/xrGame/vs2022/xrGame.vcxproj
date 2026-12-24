@@ -1277,6 +1277,7 @@
     <ClInclude Include="..\Level_network_Demo.h" />
     <ClInclude Include="..\Level_network_map_sync.h" />
     <ClInclude Include="..\level_path_builder.h" />
+    <ClInclude Include="..\path_batch.h" />
     <ClInclude Include="..\level_path_manager.h" />
     <ClInclude Include="..\level_path_manager_inline.h" />
     <ClInclude Include="..\level_sounds.h" />
@@ -2526,6 +2527,7 @@
     <ClCompile Include="..\AI_PhraseDialogManager.cpp" />
     <ClCompile Include="..\ai_sounds.cpp" />
     <ClCompile Include="..\ai_space.cpp" />
+    <ClCompile Include="..\path_batch.cpp" />
     <ClCompile Include="..\ai_stalker_alife.cpp" />
     <ClCompile Include="..\alife_anomalous_zone.cpp" />
     <ClCompile Include="..\alife_combat_manager.cpp" />

@@ -52,7 +52,7 @@ IC bool CGraphEngine::search(
 		return false;
 
 #ifndef AI_COMPILER
-	Device.Statistic->AI_Path.Begin();
+	if (!g_path_context) Device.Statistic->AI_Path.Begin();
 	START_PROFILE("graph_engine", PROF_CAT(Navigation))
 		START_PROFILE("graph_engine/search", PROF_CAT(Navigation))
 #endif
@@ -73,7 +73,7 @@ IC bool CGraphEngine::search(
 			bool successfull = m_algorithm->find(path_manager);
 
 #ifndef AI_COMPILER
-			Device.Statistic->AI_Path.End();
+			if (!g_path_context) Device.Statistic->AI_Path.End();
 #endif
 			return (successfull);
 #ifndef AI_COMPILER
@@ -98,7 +98,7 @@ IC bool CGraphEngine::search(
 		return false;
 
 #ifndef AI_COMPILER
-	Device.Statistic->AI_Path.Begin();
+	if (!g_path_context) Device.Statistic->AI_Path.Begin();
 	START_PROFILE("graph_engine", PROF_CAT(Navigation))
 		START_PROFILE("graph_engine/search", PROF_CAT(Navigation))
 #endif
@@ -119,7 +119,7 @@ IC bool CGraphEngine::search(
 			bool successfull = m_algorithm->find(path_manager);
 
 #ifndef AI_COMPILER
-			Device.Statistic->AI_Path.End();
+			if (!g_path_context) Device.Statistic->AI_Path.End();
 #endif
 			return (successfull);
 #ifndef AI_COMPILER
@@ -146,7 +146,7 @@ IC bool CGraphEngine::search(
 		return false;
 
 #ifndef AI_COMPILER
-	Device.Statistic->AI_Path.Begin();
+	if (!g_path_context) Device.Statistic->AI_Path.Begin();
 	START_PROFILE("graph_engine", PROF_CAT(Navigation))
 		START_PROFILE("graph_engine/search", PROF_CAT(Navigation))
 #endif
@@ -162,7 +162,7 @@ IC bool CGraphEngine::search(
 			bool successfull = m_algorithm->find(path_manager);
 
 #ifndef AI_COMPILER
-			Device.Statistic->AI_Path.End();
+			if (!g_path_context) Device.Statistic->AI_Path.End();
 #endif
 			return (successfull);
 #ifndef AI_COMPILER
@@ -201,7 +201,7 @@ IC bool CGraphEngine::search(
 )
 {
 #ifndef AI_COMPILER
-	Device.Statistic->AI_Path.Begin();
+	if (!g_path_context) Device.Statistic->AI_Path.Begin();
 	START_PROFILE("graph_engine", PROF_CAT(Navigation))
 		START_PROFILE("graph_engine/proble_solver", PROF_CAT(Navigation))
 #endif
@@ -223,7 +223,7 @@ IC bool CGraphEngine::search(
 			bool successfull = m_solver_algorithm->find(path_manager);
 
 #ifndef AI_COMPILER
-			Device.Statistic->AI_Path.End();
+			if (!g_path_context) Device.Statistic->AI_Path.End();
 #endif
 			return (successfull);
 #ifndef AI_COMPILER
@@ -245,7 +245,7 @@ IC bool CGraphEngine::search(
 )
 {
 #ifndef AI_COMPILER
-	Device.Statistic->AI_Path.Begin();
+	if (!g_path_context) Device.Statistic->AI_Path.Begin();
 	START_PROFILE("graph_engine", PROF_CAT(Navigation))
 		START_PROFILE("graph_engine/search", PROF_CAT(Navigation))
 #endif
@@ -267,7 +267,7 @@ IC bool CGraphEngine::search(
 			bool successfull = m_string_algorithm->find(path_manager);
 
 #ifndef AI_COMPILER
-			Device.Statistic->AI_Path.End();
+			if (!g_path_context) Device.Statistic->AI_Path.End();
 #endif
 			return (successfull);
 #ifndef AI_COMPILER

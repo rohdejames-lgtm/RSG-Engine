@@ -40,9 +40,11 @@ IC void CSpaceRestriction::add_border(T1 p1, T2 p2)
 	if (!initialized())
 		return;
 
-	VERIFY(!m_applied);
+	// Shared by NPCs with the same restrictions, so a path batch can apply it several times at once
+	VERIFY(g_path_context || !m_applied);
 
-	m_applied = true;
+	if (!g_path_context)
+		m_applied = true;
 
 	if (m_out_space_restriction)
 	{

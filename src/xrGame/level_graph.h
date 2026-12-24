@@ -17,6 +17,7 @@
 #include "alife_space.h"
 #include "level_graph_space.h"
 #include "game_graph_space.h"
+#include "path_batch.h"
 
 #include "../Include/xrRender/DebugShader.h"
 

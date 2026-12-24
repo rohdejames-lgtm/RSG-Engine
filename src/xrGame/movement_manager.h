@@ -289,7 +289,12 @@ protected:
 	xr_vector<u32>& level_path_path();
 
 public:
-	virtual void build_level_path(bool separate_compute = false);
+	void build_level_path();
+	// The search itself runs between these two, on a worker in a path batch. They run on the calling thread
+	virtual void prepare_level_path()
+	{
+	}
+	virtual void finish_level_path();
 
 private:
 	void show_game_path_info();
