@@ -86,7 +86,7 @@ bool CAgentLocationManager::suitable(CAI_Stalker* object, const CCoverPoint* loc
 
 		if (!(*I)->cover())
 		{
-			if (combat_mask & (MemorySpace::squad_mask_type(1) << (I - B))) // as CAgentMemberManager::mask
+			if (combat_mask & MemorySpace::squad_mask_type::of(I - B)) // as CAgentMemberManager::mask
 				continue;
 
 			if ((*I)->object().Position().distance_to_sqr(location->position()) <= _sqr(5.f))

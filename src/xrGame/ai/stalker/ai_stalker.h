@@ -461,6 +461,9 @@ private:
 	virtual bool use_center_to_aim() const;
 	void process_enemies();
 
+public:
+	u32 m_group_place = 0; // where CAgentMemberManager has it in its list, checked there before use
+
 private:
 	bool m_group_behaviour;
 

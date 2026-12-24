@@ -53,29 +53,23 @@ IC CAgentMemberManager::MEMBER_STORAGE& CAgentMemberManager::members()
 
 IC CMemberOrder& CAgentMemberManager::member(const CAI_Stalker* object)
 {
-	iterator I = std::find_if(members().begin(), members().end(), CMemberPredicate(object));
-	VERIFY(I != members().end());
-	return (**I);
+	const u32 index = place(object);
+	VERIFY(index < members().size());
+	return (*m_members[index]);
 }
 
 IC MemorySpace::squad_mask_type CAgentMemberManager::mask(const CAI_Stalker* object) const
 {
-	const_iterator I = std::find_if(members().begin(), members().end(), CMemberPredicate(object));
-	VERIFY(I != members().end());
-	return (MemorySpace::squad_mask_type(1) << (I - members().begin()));
+	const u32 index = place(object);
+	VERIFY(index < members().size());
+	return (MemorySpace::squad_mask_type::of(index));
 }
 
-IC CAgentMemberManager::iterator CAgentMemberManager::member(MemorySpace::squad_mask_type mask)
+IC CAgentMemberManager::iterator CAgentMemberManager::member(const MemorySpace::squad_mask_type& mask)
 {
-	iterator I = m_members.begin();
-	iterator E = m_members.end();
-	for (; I != E; ++I, mask >>= 1)
-		if (mask == 1)
-			return (I);
-	NODEFAULT;
-#ifdef DEBUG
-	return					(E);
-#endif
+	const u32 index = mask.first();
+	VERIFY(index < m_members.size());
+	return (m_members.begin() + index);
 }
 
 IC bool CAgentMemberManager::group_behaviour() const

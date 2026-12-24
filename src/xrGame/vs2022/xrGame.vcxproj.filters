@@ -2616,6 +2616,9 @@
     <ClInclude Include="..\memory_space.h">
       <Filter>AI\AComponents\MemoryManager</Filter>
     </ClInclude>
+    <ClInclude Include="..\squad_mask.h">
+      <Filter>AI\AComponents\MemoryManager</Filter>
+    </ClInclude>
     <ClInclude Include="..\memory_space_impl.h">
       <Filter>AI\AComponents\MemoryManager</Filter>
     </ClInclude>

@@ -1336,6 +1336,7 @@
     <ClInclude Include="..\memory_manager.h" />
     <ClInclude Include="..\memory_manager_inline.h" />
     <ClInclude Include="..\memory_space.h" />
+    <ClInclude Include="..\squad_mask.h" />
     <ClInclude Include="..\memory_space_impl.h" />
     <ClInclude Include="..\MercuryBall.h" />
     <ClInclude Include="..\Message_Filter.h" />

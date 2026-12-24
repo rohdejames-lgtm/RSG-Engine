@@ -31,26 +31,9 @@
 
 const float wounded_enemy_reached_distance = 3.f;
 
-const unsigned __int32 __c0 = 0x55555555;
-const unsigned __int32 __c1 = 0x33333333;
-const unsigned __int32 __c2 = 0x0f0f0f0f;
-const unsigned __int32 __c3 = 0x00ff00ff;
-const unsigned __int32 __c4 = 0x0000003f;
-
-IC u32 population(const u32& b)
+IC u32 population(const squad_mask_type& b)
 {
-	u32 a = b;
-	a = (a & __c0) + ((a >> 1) & __c0);
-	a = (a & __c1) + ((a >> 2) & __c1);
-	a = (a + (a >> 4)) & __c2;
-	a = (a + (a >> 8)) & __c3;
-	a = (a + (a >> 16)) & __c4;
-	return (a);
-}
-
-IC u32 population(const u64& b)
-{
-	return (population((u32)b) + population(u32(b >> 32)));
+	return (b.count());
 }
 
 struct CEnemyFiller
@@ -233,9 +216,9 @@ void CAgentEnemyManager::assign_enemies()
 			J = (*I).m_mask.get();
 			N = 0;
 			best = -1.f;
-			for (; J; J &= J - 1)
+			for (; J; J.drop_first())
 			{
-				K = (J & (J - 1)) ^ J;
+				K = J.first_mark();
 				CAgentMemberManager::iterator i = object().member().member(K);
 				if (!fsimilar((*i)->probability(), 1.f))
 					continue;
@@ -333,9 +316,9 @@ void CAgentEnemyManager::permutate_enemies()
 					// check if we can exchange enemies
 					squad_mask_type J = m_enemies[*i].m_distribute_mask.get(), K;
 					// iterating on members, whose current enemy is the new one
-					for (; J; J &= J - 1)
+					for (; J; J.drop_first())
 					{
-						K = (J & (J - 1)) ^ J;
+						K = J.first_mark();
 						CAgentMemberManager::iterator j = object().member().member(K);
 						xr_vector<u32>::iterator ii = std::find((*j)->enemies().begin(), (*j)->enemies().end(),
 						                                        (*I)->selected_enemy());
@@ -537,9 +520,9 @@ void CAgentEnemyManager::assign_wounded()
 
 				squad_mask_type J = (*I).m_mask.get();
 				J &= (assigned ^ squad_mask_type(-1));
-				for (; J; J &= J - 1)
+				for (; J; J.drop_first())
 				{
-					squad_mask_type K = (J & (J - 1)) ^ J;
+					squad_mask_type K = J.first_mark();
 					CAgentMemberManager::iterator i = object().member().member(K);
 					float distance_sqr = (*i)->object().Position().distance_to_sqr((*I).m_object->Position());
 					if (distance_sqr < best_distance_sqr)
@@ -569,10 +552,10 @@ void CAgentEnemyManager::assign_wounded()
 				iterator			E = m_enemies.end();
 				for ( ; I != E; ++I)
 					Msg				(
-						"  [%s][0x%08x][0x%08x][%.2f]",
+						"  [%s][0x%016llx][0x%016llx][%.2f]",
 						*(*I).m_object->cName(),
-						(*I).m_mask.get(),
-						(*I).m_distribute_mask.get(),
+						(*I).m_mask.get().low(),
+						(*I).m_distribute_mask.get().low(),
 						(*I).m_probability
 					);
 			}
@@ -583,9 +566,9 @@ void CAgentEnemyManager::assign_wounded()
 				const_iterator		E = object().member().combat_members().end();
 				for ( ; I != E; ++I)
 					Msg				(
-						"  [%s][0x%08x][0x%08x]",
+						"  [%s][0x%016llx][0x%08x]",
 						*(*I)->object().cName(),
-						object().member().mask(&(*I)->object()),
+						object().member().mask(&(*I)->object()).low(),
 						(*I)->selected_enemy()
 					);
 			}

@@ -12,6 +12,7 @@
 #include "xrserver_space.h"
 #include "alife_space.h"
 #include "script_export_space.h"
+#include "squad_mask.h"
 
 //#define USE_GAME_TIME
 #define USE_LEVEL_TIME
@@ -41,7 +42,7 @@ class CGameObject;
 
 namespace MemorySpace
 {
-	typedef u64 squad_mask_type;
+	typedef squad_mask squad_mask_type; // a mark for every member of the group, see squad_mask.h
 
 	struct CNotYetVisibleObject
 	{
