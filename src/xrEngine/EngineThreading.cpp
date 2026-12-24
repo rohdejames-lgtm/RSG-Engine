@@ -187,10 +187,7 @@ void XRay::Engine::CalculateBonesThread()
 				continue;
 			}
 
-			pKin->UCalc_Mutex.Enter();
 			animated->UpdateTracks();
-			if (skeleton(snapshot) == pKin)
-				pKin->UCalc_Mutex.Leave();
 		}
 
 		xr_parallel_for(size_t(0), size_t(spatialsSnapshot.size()), [](size_t i)

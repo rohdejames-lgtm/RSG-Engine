@@ -41,6 +41,8 @@ void CStalkerAnimationPair::synchronize(IKinematicsAnimated* skeleton_animated,
 	if (!(motion1->flags & esmSyncPart))
 		return;
 
+	// Foot IK moves the leg blends ahead and back while the skeleton is calculated
+	xrCriticalSectionGuard guard(skeleton_animated->dcast_PKinematics()->UCalc_Mutex);
 	blend()->timeCurrent = stalker_animation.blend()->timeCurrent;
 }
 
@@ -151,7 +153,10 @@ void CStalkerAnimationPair::play(IKinematicsAnimated* skeleton_animated, PlayCal
 				pos = 0.5f;
 
 			if (m_blend)
+			{
+				xrCriticalSectionGuard guard(skeleton_animated->dcast_PKinematics()->UCalc_Mutex);
 				m_blend->timeCurrent = m_blend->timeTotal * pos;
+			}
 		}
 		//DBG_OpenCashedDraw();
 		//DBG_DrawBones( *m_object );

@@ -516,6 +516,7 @@ static void restore_blends(buffer_vector<sblend_save>& buffer)
 
 void imotion_position::collide_not_move(IKinematicsAnimated& KA)
 {
+	xrCriticalSectionGuard guard(KA.dcast_PKinematics()->UCalc_Mutex);
 	u32 sv_blends_num = blends_num(KA);
 	buffer_vector<sblend_save> saved_blends(_alloca(sv_blends_num * sizeof(sblend_save)), sv_blends_num);
 	save_blends(saved_blends, KA);
@@ -526,6 +527,8 @@ void imotion_position::collide_not_move(IKinematicsAnimated& KA)
 float imotion_position::move(float dt, IKinematicsAnimated& KA)
 {
 	VERIFY(shell);
+	// The blends are moved ahead and put back; mostly called by UpdateTracks, which holds this already
+	xrCriticalSectionGuard guard(KA.dcast_PKinematics()->UCalc_Mutex);
 	//float ret = 0;
 	float advance_time = 0.f;
 	float collide_dt = dt;
@@ -716,6 +719,7 @@ void imotion_position::set_root_callback()
 	VERIFY(shell);
 	IKinematics* K = shell->PKinematics();
 	VERIFY(K);
+	xrCriticalSectionGuard guard(K->UCalc_Mutex);
 	CBoneInstance& bi = K->LL_GetBoneInstance(0);
 	VERIFY(!bi.callback());
 	bi.set_callback(bctCustom, rootbone_callback, this, true); //root may be not "0" !
@@ -726,6 +730,7 @@ void imotion_position::remove_root_callback()
 	VERIFY(shell);
 	IKinematics* K = shell->PKinematics();
 	VERIFY(K);
+	xrCriticalSectionGuard guard(K->UCalc_Mutex);
 	CBoneInstance& bi = K->LL_GetBoneInstance(0);
 	VERIFY(bi.callback() == rootbone_callback);
 	VERIFY(bi.callback_param() == (void*) this);

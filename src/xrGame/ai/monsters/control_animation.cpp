@@ -138,6 +138,8 @@ void CControlAnimation::play_part(SAnimationPart& part, PlayCallback callback)
 	// synchronize prev and current animations
 	if ((pos > 0) && part.blend && !part.blend->stop_at_end)
 	{
+		// Foot IK moves the leg blends ahead and back while the skeleton is calculated
+		xrCriticalSectionGuard guard(m_skeleton_animated->dcast_PKinematics()->UCalc_Mutex);
 		part.blend->timeCurrent = part.blend->timeTotal * pos;
 	}
 
@@ -245,6 +247,7 @@ void CControlAnimation::restart(SAnimationPart& part, PlayCallback callback)
 	part.blend = m_skeleton_animated->LL_PlayCycle(bone_or_part, part.get_motion(), TRUE, callback, this);
 
 	// restore
+	xrCriticalSectionGuard guard(m_skeleton_animated->dcast_PKinematics()->UCalc_Mutex);
 	part.blend->timeCurrent = time_saved;
 }
 
