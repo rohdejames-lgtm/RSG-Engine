@@ -23,6 +23,9 @@ int SchedulerMaxHeavy = 3;
 // ai_priority: under real overload NPCs think in order of importance. See xrShedulerPriority.h
 BOOL SchedulerPriority = TRUE;
 float SchedulerPriorityTargetMs = 0.f; // frame time above which it acts, 0 - automatic
+// ai_priority_think_share: the least share of the target frame time NPC thinking gets under overload. 1 - always the
+// whole target, as before. See sheduler_priority::think_ceiling_ms
+float SchedulerPriorityThinkShare = 1.f;
 
 //-------------------------------------------------------------------------------------
 void CSheduler::Initialize()
@@ -428,6 +431,7 @@ void CSheduler::PriorityStep()
 		return;
 
 	Run.assign(Batch.size(), 1);
+	const bool share_rule = SchedulerPriorityThinkShare < 1.f;
 	for (size_t it = 0; it < Batch.size(); ++it)
 	{
 		const Item& T = Batch[it];
@@ -437,11 +441,13 @@ void CSheduler::PriorityStep()
 		const u32 interval = T.dwTimeForExecute - T.dwTimeOfLastExecute;
 		// A newcomer has not waited for anything yet
 		const u32 wait = interval ? sheduler_priority::wait_limit(tier, interval, priority.level) : 0;
-		Requests.push_back({it, T.dwTimeOfLastExecute + wait, T.cost.predicted_us(), tier, false});
+		Requests.push_back({it, T.dwTimeOfLastExecute + wait, T.cost.predicted_us(), tier, false,
+			share_rule && interval ? T.dwTimeOfLastExecute + sheduler_priority::hard_wait_ms : u32(-1)});
 	}
 	if (!Requests.empty())
 		m_priority_behind = sheduler_priority::plan(&Requests.front(), &Requests.front() + Requests.size(), dwTime,
-			u32(iCeil(m_priority_frame_length)), u32(priority_target() * 1000.f));
+			u32(iCeil(m_priority_frame_length)), u32(sheduler_priority::think_ceiling_ms(priority_target(),
+				priority.rest_ms, SchedulerPriorityThinkShare) * 1000.f));
 	for (const auto& R : Requests)
 		Run[R.index] = R.run;
 

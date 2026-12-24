@@ -215,6 +215,7 @@ extern float psShedulerTargetMax;
 extern BOOL SchedulerBudgetMode;
 extern BOOL SchedulerPriority;
 extern float SchedulerPriorityTargetMs;
+extern float SchedulerPriorityThinkShare;
 extern float SchedulerBudgetMs;
 extern int SchedulerHeavyUs;
 extern int SchedulerMaxHeavy;
@@ -3627,6 +3628,9 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "ai_priority", &SchedulerPriority, 0, 1);
 	// Frame time above which it acts, ms (0 = automatic, 33.3)
 	CMD4(CCC_Float, "ai_priority_target_ms", &SchedulerPriorityTargetMs, 0.f, 100.f);
+	// Under overload NPC thinking gets what the rest of the frame leaves free of the target frame time, and at least this
+	// share of it; nobody waits longer than 0.9 s (1 = as before: always a whole target frame of thinking, try 0.3)
+	CMD4(CCC_Float, "ai_priority_think_share", &SchedulerPriorityThinkShare, 0.05f, 1.f);
 	// As the very last step the least important also leave out optional work (0 = never)
 	CMD4(CCC_Integer, "ai_priority_skip_optional", &ai_priority::skip_optional, 0, 1);
 	// The counters to the log every ten seconds
