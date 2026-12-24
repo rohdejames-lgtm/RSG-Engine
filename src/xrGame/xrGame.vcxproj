@@ -965,6 +965,7 @@
     <ClInclude Include="ai_counters_core.h" />
     <ClInclude Include="ai_counters.h" />
     <ClInclude Include="lua_counters.h" />
+    <ClInclude Include="lua_gc_pace.h" />
     <ClInclude Include="lua_counters_core.h" />
     <ClInclude Include="ai_space_inline.h" />
     <ClInclude Include="alife_abstract_registry.h" />

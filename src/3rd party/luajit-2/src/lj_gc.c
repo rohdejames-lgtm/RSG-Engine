@@ -888,6 +888,51 @@ void LJ_FASTCALL lj_gc_step_fixtop(lua_State *L)
   lj_gc_step(L);
 }
 
+LUA_API int luaJIT_gc_work(lua_State *L, unsigned int work, int flags)
+{
+  global_State *g = G(L);
+  int32_t ostate = g->vmstate;
+  int res = 0, counted = gc_counts(g);
+  size_t done = 0;
+  unsigned long long t = 0;
+  if (g->gc.state == GCSpause && !(flags & 1))
+    return 1;
+  if (counted) { lj_gc_counted->asked = 1; t = gc_count_clock(); }
+  setvmstate(g, GC);
+  while (done < work) {
+    if (g->gc.state == GCSatomic && !(flags & 2)) {
+      res = 2;
+      break;
+    }
+    done += gc_onestep(L) + 1;
+    if (g->gc.state == GCSpause) {
+      res = 1;
+      break;
+    }
+  }
+  g->vmstate = ostate;
+  if (counted) {
+    t = gc_count_clock() - t;
+    lj_gc_counted->asked = 0;
+    lj_gc_counted->steps[1]++;
+    lj_gc_counted->step_ticks[1] += t;
+    if (t > lj_gc_counted->step_max[1]) lj_gc_counted->step_max[1] = t;
+  }
+  return res;
+}
+
+LUA_API unsigned int luaJIT_gc_live(lua_State *L)
+{
+  return G(L)->gc.estimate >> 10;
+}
+
+LUA_API void luaJIT_gc_headroom(lua_State *L, unsigned int bytes)
+{
+  global_State *g = G(L);
+  g->gc.threshold = bytes < LJ_MAX_MEM - g->gc.total ? g->gc.total + bytes : LJ_MAX_MEM;
+  g->gc.debt = 0;
+}
+
 #if LJ_HASJIT
 /* Perform multiple GC steps. Called from JIT-compiled code. */
 int LJ_FASTCALL lj_gc_step_jit(global_State *g, MSize steps)

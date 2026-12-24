@@ -207,11 +207,14 @@ void XRay::Engine::CalculateBonesThread()
 extern BOOL psLua_ParallelGC;
 int psLua_ParallelGC_CallAmount = 25;
 int psLua_GCBudget = 0; // lua_gc_budget_us, 0 = off
+int psLua_GCPace = 0; // lua_gc_pace
 void XRay::Engine::GameThread()
 {
 	PROF_THREAD("Secondary Task 2")
 	task_stamp stamp(CRenderDevice::FrameRecord::task_game);
 	prof_sampler::game_scope sampled;
+	CTimer worked;
+	worked.Start();
 		
 	// we has granted permission to execute
 	if (g_hud)
@@ -283,7 +286,13 @@ void XRay::Engine::GameThread()
 
         } while (Device.isRendering && Device.LuaGCCount < psLua_ParallelGC_CallAmount);
     };
-    if (psLua_ParallelGC && Device.LuaGC)
+    if (psLua_GCPace && Device.LuaGCPace)
+    {
+        // On this thread, after its last script call: see xrGame/lua_gc_pace.h
+        PROF_EVENT("LuaGC pace", PROF_CAT(Script));
+        Device.LuaGCPace(worked.GetElapsed_sec() * 1000000.f);
+    }
+    else if (psLua_ParallelGC && Device.LuaGC)
     {
         if (psLua_GCBudget > 0)
         {

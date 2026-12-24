@@ -300,6 +300,7 @@ public:
 	bool LuaGCDone;
     xr_delegate<int()> LuaGC;
     xr_delegate<void()> LuaGCDebug;
+    xr_delegate<void(float)> LuaGCPace; // lua_gc_pace, once a frame; microseconds this thread has worked in it
 
 	// Dependent classes
 	//CResourceManager* Resources;
