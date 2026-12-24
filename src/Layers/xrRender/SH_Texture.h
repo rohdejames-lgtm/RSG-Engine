@@ -7,6 +7,7 @@
 class ENGINE_API CAviPlayerCustom;
 class CTheoraSurface;
 class CGIFAnimationPlayer;
+class CBackend;
 
 class ECORE_API CTexture : public xr_resource_named
 {
@@ -26,12 +27,20 @@ public:
 	};
 
 public:
-	void __stdcall apply_load(u32 stage);
-	void __stdcall apply_theora(u32 stage);
-	void __stdcall apply_avi(u32 stage);
-	void __stdcall apply_seq(u32 stage);
-    void __stdcall apply_gif(u32 stage);
-	void __stdcall apply_normal(u32 stage);
+	void __stdcall apply_load(CBackend& cmd_list, u32 stage);
+	void __stdcall apply_theora(CBackend& cmd_list, u32 stage);
+	void __stdcall apply_avi(CBackend& cmd_list, u32 stage);
+	void __stdcall apply_seq(CBackend& cmd_list, u32 stage);
+    void __stdcall apply_gif(CBackend& cmd_list, u32 stage);
+	void __stdcall apply_normal(CBackend& cmd_list, u32 stage);
+#ifdef USE_DX11
+	void set_slice(int slice);
+	bool can_bind_async()
+	{
+		return flags.bLoaded && !flags.bLoading && !flags.bLoadedAsStaging &&
+			bind == xr_make_delegate(this, &CTexture::apply_normal);
+	}
+#endif
 
 	void Preload();
 	void Load();
@@ -75,7 +84,7 @@ private:
 	IC void desc_enshure() { wait_for_loading(); if (!desc_valid()) desc_update(); }
 	void desc_update();
 #if defined(USE_DX10) || defined(USE_DX11)
-	void								Apply			(u32 dwStage);
+	void								Apply			(CBackend& cmd_list, u32 dwStage);
 	void								ProcessStaging();
 	D3D_USAGE							GetUsage();
 #endif	//	USE_DX10
@@ -94,11 +103,11 @@ public: //	Public class members (must be encapsulated furthur)
 #endif	//	USE_DX10
 	} flags;
 
-    u32 dwLastUsedFrame = 0; // frame index of last Apply() call — used for eviction
+	xr_atomic_u32 dwLastUsedFrame{0}; // Multiple deferred contexts can bind the same texture.
     // Set by owners that copy the surface instead of applying it, eviction skips these
     bool bNoEvict = false;
 
-	xr_delegate<void(u32)> bind;
+	xr_delegate<void(CBackend&, u32)> bind;
 
 
 	CAviPlayerCustom* pAVI;
@@ -115,6 +124,10 @@ public: //	Public class members (must be encapsulated furthur)
 		u32 seqMSPF; // Sequence data milliseconds per frame
 	};
 
+#ifdef USE_DX11
+	int curr_slice;
+#endif
+
 private:
 	ID3DBaseTexture* pSurface;
 	// Sequence data
@@ -128,6 +141,10 @@ private:
 
 #if defined(USE_DX10) || defined(USE_DX11)
 	ID3DShaderResourceView*			m_pSRView;
+#ifdef USE_DX11
+	ID3DShaderResourceView* srv_all;
+	xr_vector<ID3DShaderResourceView*> srv_per_slice;
+#endif
 	// Sequence view data
 	xr_vector<ID3DShaderResourceView*>m_seqSRView;
 #endif	//	USE_DX10

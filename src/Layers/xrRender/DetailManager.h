@@ -8,6 +8,9 @@
 #include "detailmodel.h"
 #include "light.h"
 
+class CDSGraphManager;
+class CBackend;
+
 #ifdef _EDITOR
 //.	#include	"ESceneClassList.h"
 	const int	dm_max_decompress	= 14;
@@ -63,10 +66,12 @@ class ECORE_API CDetailManager
 {
 public:
 
+#ifndef USE_DX11
 	float fade_distance = 99999;
 	Fvector light_position;
 
 	void details_clear();
+#endif
 
 	struct SlotItem
 	{
@@ -198,6 +203,18 @@ public:
 	float m_time_rot_2;
 	float m_time_pos;
 	float m_global_time_old;
+	Fvector m_detail_camera_position;
+	Fmatrix m_detail_full_transform;
+	float m_detail_wind_strength;
+	int m_detail_benders_count;
+	u32 m_detail_animation_frame;
+	float m_detail_prev_time;
+	Fvector4 m_detail_prev_dir1;
+	Fvector4 m_detail_prev_dir2;
+	Fvector4 m_detail_grass_pos[16];
+	Fvector4 m_detail_grass_dir[16];
+	Fvector4 m_detail_grass_prev_pos[16];
+	Fvector4 m_detail_grass_prev_dir[16];
 public:
 	IReader* dtFS;
 	DetailHeader dtH;
@@ -234,7 +251,9 @@ public:
 
 	PSS poolSI; // pool из которого выделяются SlotItem
 
+	void PrepareVisibility();
 	void UpdateVisibleM();
+	void FinalizeVisibleDetails();
 	void UpdateVisibleS();
 public:
 #ifdef _EDITOR
@@ -243,8 +262,8 @@ public:
 
 	// Hardware processor
 	u32 hw_BatchSize;
-#if !defined(USE_DX11)	
-	ref_geom hw_Geom;	
+#if !defined(USE_DX11)
+	ref_geom hw_Geom;
 	ID3DVertexBuffer* hw_VB;
 	ID3DIndexBuffer* hw_IB;
 #endif
@@ -259,18 +278,71 @@ public:
 	void hw_Load_Geom();
 	void hw_Load_Shaders();
 	void hw_Unload();
-	void hw_Render(light* L = nullptr);
-
-#if defined(USE_DX11)
-	xr_map<u32, ID3D11ShaderResourceView*> detailSRV_map;
-	xr_map<u32, ID3D11Buffer*> detailBuffer_map;
-#endif
-
 #if defined(USE_DX10) || defined(USE_DX11)
-	void hw_Render_dump(const Fvector4 &consts, const Fvector4 &wave, const Fvector4 &wind, const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, light* L = nullptr);
+	void UpdateWind();
+#endif
+#ifdef USE_DX11
+	bool BeginFrame();
+	bool CanRecordAsync() const;
+	bool PrepareFrame();
+	u32 Render(CBackend& cmd_list, u32 phase, float fade_distance = 99999.f,
+		light* L = nullptr, CDSGraphManager* shadow_graph = nullptr) const;
+
+private:
+	struct InstanceData
+	{
+		Fvector hpb;
+		float scale;
+		Fvector pos;
+		float hemi;
+		Fvector4 exdata;
+	};
+	static_assert(sizeof(InstanceData) == 48, "DX11 detail instances must match the shader structured-buffer stride");
+
+	struct VisibleInstance
+	{
+		InstanceData data;
+		float distance; // Squared camera distance used for sun shadow fade.
+	};
+
+	struct ModelRange
+	{
+		u32 model, first, count, slots;
+	};
+
+	// MT_CALC packs the visible instances. The main pass completes the snapshot
+	// before scene end publishes it to the sun workers.
+	struct DetailFrame
+	{
+		xr_vector<VisibleInstance> instances;
+		xr_vector<ModelRange> models[3];
+		Fvector4 blender_mode, bender_setup, wave_consts;
+		Fvector4 wave[2], prev_wave[2], wind[2];
+		Fvector4 wind_anim, wind_anim_prev, wind_setup, wind_params;
+		int grass_align;
+		bool outdoor_visible = false;
+	} m_detail_frame;
+
+	struct DetailPass
+	{
+		bool shadow, local_light;
+		float fade_distance, range_sqr;
+		Fvector light_position;
+	};
+
+	u32 hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, const Fvector4& wave, const Fvector4& wind,
+		const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, const DetailPass& pass) const;
+	xr_map<u32, ID3D11ShaderResourceView*> detailSRV_map[RenderContext::ContextCount];
+	xr_map<u32, ID3D11Buffer*> detailBuffer_map[RenderContext::ContextCount];
+#else
+	void hw_Render(CBackend& cmd_list, u32 phase, light* L = nullptr, CDSGraphManager* shadow_graph = nullptr);
+#ifdef USE_DX10
+	void hw_Render_dump(CBackend& cmd_list, const Fvector4 &consts, const Fvector4 &wave, const Fvector4 &wind, const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, u32 phase, light* L = nullptr, CDSGraphManager* shadow_graph = nullptr);
 #else	//	USE_DX10
-	void hw_Render_dump(ref_constant array, u32 var_id, u32 lod_id, u32 c_base, light* L = nullptr);
+	void hw_Render_dump(CBackend& cmd_list, ref_constant array, u32 var_id, u32 lod_id, u32 c_base, u32 phase, light* L = nullptr, CDSGraphManager* shadow_graph = nullptr);
 #endif	//	USE_DX10
+
+#endif
 
 public:
 	// get unpacked slot
@@ -291,12 +363,18 @@ public:
 
 	void Load();
 	void Unload();
-	void Render();
+#ifndef USE_DX11
+	void Render(CBackend& cmd_list, u32 phase, float pass_fade_distance = 99999.f,
+		light* L = nullptr, CDSGraphManager* shadow_graph = nullptr);
+#endif
 
 	/// MT stuff
 	u32 m_frame_calc;
 	xr_atomic_u32 m_frame_rendered;
 	xrCriticalSection m_mt_calc_guard;
+#ifndef USE_DX11
+	xrCriticalSection m_render_guard;
+#endif
 	void __stdcall MT_CALC();
 
 	CDetailManager();
@@ -305,4 +383,3 @@ public:
 
 extern bool details_reload_pending;
 void details_reload(CDetailManager*& D);
-

@@ -19,6 +19,11 @@ void FSR3Wrapper::InitFSR3()
 
     const size_t scratchBufferSize = ffxGetScratchMemorySizeDX11(FFX_FSR3_CONTEXT_COUNT);
     void* scratchBuffer = calloc(scratchBufferSize, 1);
+    if (!scratchBuffer)
+    {
+        Msg("! FSR : Failed to allocate the FSR3 scratch buffer!");
+        return;
+    }
     memset(scratchBuffer, 0, scratchBufferSize);
 
     FfxInterface fsrInterface;
@@ -48,9 +53,11 @@ void FSR3Wrapper::InitFSR3()
     if (ret != FFX_OK)
     {
         Msg("! FSR : Failed to initialize the FSR3 context! : { %s }", ResultToString(ret).c_str());
+        free(scratchBuffer);
         return;
     }
 
+    m_scratchBuffer = scratchBuffer;
     m_bFsrInit = true;
 
     FSR3publicid = Random.randI(99999);
@@ -73,7 +80,7 @@ void FSR3Wrapper::DispatchUpscale()
    
     FfxFsr3DispatchUpscaleDescription dispatchParameters = {};
 
-    dispatchParameters.commandList = HW.pContext;
+    dispatchParameters.commandList = HW.get_context(CHW::IMM_CTX_ID);
     dispatchParameters.color = ffxGetResource(RImplementation.Target->rt_Generic_0->pSurface, L"FSR3_Input_OutputColor");
     dispatchParameters.depth = ffxGetResource(RImplementation.Target->rt_tempzb->pSurface, L"FSR3_InputDepth");
     dispatchParameters.motionVectors = ffxGetResource(RImplementation.Target->rt_ssfx_motion_vectors->pSurface, L"FSR3_InputMotionVectors");
@@ -120,6 +127,8 @@ void FSR3Wrapper::Destroy()
         ffxFsr3ContextDestroy(&m_context);
         m_bFsrInit = false;
     }
+    free(m_scratchBuffer);
+    m_scratchBuffer = nullptr;
 }
 
 FSR3Wrapper::~FSR3Wrapper()

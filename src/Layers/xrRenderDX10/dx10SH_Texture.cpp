@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "../xrRender/ResourceManager.h"
+#include "../xrRender/R_Backend.h"
 
 void fix_texture_name(LPSTR fn);
 
@@ -55,6 +56,10 @@ CTexture::CTexture()
 {
 	pSurface = NULL;
 	m_pSRView = NULL;
+#ifdef USE_DX11
+	srv_all = NULL;
+	curr_slice = -1;
+#endif
 	pAVI = NULL;
 	pTheora = NULL;
     gifPlayer = nullptr;
@@ -91,7 +96,29 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 		flags.bUser = true;
 	if (surf) surf->AddRef();
 	_RELEASE(pSurface);
+#ifdef USE_DX11
+	if (m_pSRView == srv_all)
+		m_pSRView = NULL;
+	else
+	{
+		for (ID3DShaderResourceView* srv : srv_per_slice)
+		{
+			if (m_pSRView == srv)
+			{
+				m_pSRView = NULL;
+				break;
+			}
+		}
+	}
+#endif
 	_RELEASE(m_pSRView);
+#ifdef USE_DX11
+	_RELEASE(srv_all);
+	for (ID3DShaderResourceView*& srv : srv_per_slice)
+		_RELEASE(srv);
+	srv_per_slice.clear();
+	curr_slice = -1;
+#endif
 
 	pSurface = surf;
 
@@ -104,6 +131,7 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 		if (D3D_RESOURCE_DIMENSION_TEXTURE2D == type)
 		{
 			D3D_SHADER_RESOURCE_VIEW_DESC ViewDesc;
+			ZeroMemory(&ViewDesc, sizeof(ViewDesc));
 
 			if (desc.MiscFlags & D3D_RESOURCE_MISC_TEXTURECUBE)
 			{
@@ -115,12 +143,30 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 			{
 				if (desc.SampleDesc.Count <= 1)
 				{
+#ifdef USE_DX11
+					const bool isArray = desc.ArraySize > 1;
+					ViewDesc.ViewDimension = isArray ? D3D_SRV_DIMENSION_TEXTURE2DARRAY : D3D_SRV_DIMENSION_TEXTURE2D;
+					if (isArray)
+					{
+						ViewDesc.Texture2DArray.MostDetailedMip = 0;
+						ViewDesc.Texture2DArray.MipLevels = desc.MipLevels;
+					}
+					else
+					{
+						ViewDesc.Texture2D.MostDetailedMip = 0;
+						ViewDesc.Texture2D.MipLevels = desc.MipLevels;
+					}
+#else
 					ViewDesc.ViewDimension = D3D_SRV_DIMENSION_TEXTURE2D;
 					ViewDesc.Texture2D.MostDetailedMip = 0;
 					ViewDesc.Texture2D.MipLevels = desc.MipLevels;
+#endif
 				}
 				else
 				{
+#ifdef USE_DX11
+					VERIFY(desc.ArraySize == 1);
+#endif
 					ViewDesc.ViewDimension = D3D_SRV_DIMENSION_TEXTURE2DMS;
 					ViewDesc.Texture2D.MostDetailedMip = 0;
 					ViewDesc.Texture2D.MipLevels = desc.MipLevels;
@@ -141,10 +187,35 @@ void CTexture::surface_set(ID3DBaseTexture* surf)
 
 			// this would be supported by DX10.1 but is not needed for stalker
 			// if( ViewDesc.Format != DXGI_FORMAT_R24_UNORM_X8_TYPELESS )
+#ifdef USE_DX11
+			if (desc.ArraySize > 1 && !(desc.MiscFlags & D3D_RESOURCE_MISC_TEXTURECUBE))
+				ViewDesc.Texture2DArray.ArraySize = desc.ArraySize;
+
+			if ((desc.SampleDesc.Count <= 1) || (ViewDesc.Format != DXGI_FORMAT_R24_UNORM_X8_TYPELESS))
+				CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, &ViewDesc, &srv_all));
+			else
+				srv_all = 0;
+
+			if (srv_all && !(desc.MiscFlags & D3D_RESOURCE_MISC_TEXTURECUBE))
+			{
+				srv_per_slice.resize(desc.ArraySize);
+				for (u32 id = 0; id < desc.ArraySize; ++id)
+				{
+					if (desc.ArraySize > 1)
+					{
+						ViewDesc.Texture2DArray.ArraySize = 1;
+						ViewDesc.Texture2DArray.FirstArraySlice = id;
+					}
+					CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, &ViewDesc, &srv_per_slice[id]));
+				}
+			}
+			set_slice(-1);
+#else
 			if ((desc.SampleDesc.Count <= 1) || (ViewDesc.Format != DXGI_FORMAT_R24_UNORM_X8_TYPELESS))
 				CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, &ViewDesc, &m_pSRView));
 			else
 				m_pSRView = 0;
+#endif
 		}
 		else
 			CHK_DX(HW.pDevice->CreateShaderResourceView(pSurface, NULL, &m_pSRView));
@@ -187,7 +258,7 @@ void CTexture::PostLoad()
 	else bind = xr_make_delegate(this, &CTexture::apply_normal);
 }
 
-void CTexture::apply_load(u32 dwStage)
+void CTexture::apply_load(CBackend& cmd_list, u32 dwStage)
 {
     if (!flags.bLoaded)
     {
@@ -216,7 +287,7 @@ void CTexture::apply_load(u32 dwStage)
         // load, so this never touches D3D resources that are being created
         // concurrently. Once the queued Load() completes, PostLoad() re-points
         // `bind` at the real apply_* handler and subsequent calls stop landing here.
-        apply_normal(dwStage);
+        apply_normal(cmd_list, dwStage);
         return;
     }
 
@@ -225,11 +296,11 @@ void CTexture::apply_load(u32 dwStage)
     {
         // This should not happen - if bind is still apply_load, fall back to apply_normal
         // which will just apply the (potentially unloaded) surface
-        apply_normal(dwStage);
+        apply_normal(cmd_list, dwStage);
     }
     else
     {
-        bind(dwStage);
+        bind(cmd_list, dwStage);
     }
 };
 
@@ -285,7 +356,7 @@ void CTexture::ProcessStaging()
 		VERIFY(!"CTexture::ProcessStaging unsupported dimensions.");
 	}
 
-	HW.pContext->CopyResource(pTargetSurface, pSurface);
+	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(pTargetSurface, pSurface);
 	/*
 	for( int i=0; i<iNumSubresources; ++i)
 	{
@@ -316,14 +387,14 @@ void CTexture::ProcessStaging()
 	_RELEASE(pTargetSurface);
 }
 
-void CTexture::Apply(u32 dwStage)
+void CTexture::Apply(CBackend& cmd_list, u32 dwStage)
 {
 	PROF_WAIT_LOADING()
 	while (flags.bLoading)
 	{
 		SwitchToThread();
 	}
-	dwLastUsedFrame = RDEVICE.dwFrame;
+	dwLastUsedFrame.store(RDEVICE.dwFrame, std::memory_order_relaxed);
 
 	if (flags.bLoadedAsStaging)
 		ProcessStaging();
@@ -339,37 +410,37 @@ void CTexture::Apply(u32 dwStage)
 	if (dwStage < rstVertex) //	Pixel shader stage resources
 	{
 		//HW.pDevice->PSSetShaderResources(dwStage, 1, &m_pSRView);
-		SRVSManager.SetPSResource(dwStage, m_pSRView);
+		cmd_list.SRVSManager.SetPSResource(dwStage, m_pSRView);
 	}
 	else if (dwStage < rstGeometry) //	Vertex shader stage resources
 	{
 		//HW.pDevice->VSSetShaderResources(dwStage-rstVertex, 1, &m_pSRView);
-		SRVSManager.SetVSResource(dwStage - rstVertex, m_pSRView);
+		cmd_list.SRVSManager.SetVSResource(dwStage - rstVertex, m_pSRView);
 	}
 	else if (dwStage < rstHull) //	Geometry shader stage resources
 	{
 		//HW.pDevice->GSSetShaderResources(dwStage-rstGeometry, 1, &m_pSRView);
-		SRVSManager.SetGSResource(dwStage - rstGeometry, m_pSRView);
+		cmd_list.SRVSManager.SetGSResource(dwStage - rstGeometry, m_pSRView);
 	}
 #ifdef USE_DX11
 	else if (dwStage < rstDomain) //	Geometry shader stage resources
 	{
-		SRVSManager.SetHSResource(dwStage - rstHull, m_pSRView);
+		cmd_list.SRVSManager.SetHSResource(dwStage - rstHull, m_pSRView);
 	}
 	else if (dwStage < rstCompute) //	Geometry shader stage resources
 	{
-		SRVSManager.SetDSResource(dwStage - rstDomain, m_pSRView);
+		cmd_list.SRVSManager.SetDSResource(dwStage - rstDomain, m_pSRView);
 	}
 	else if (dwStage < rstInvalid) //	Geometry shader stage resources
 	{
-		SRVSManager.SetCSResource(dwStage - rstCompute, m_pSRView);
+		cmd_list.SRVSManager.SetCSResource(dwStage - rstCompute, m_pSRView);
 	}
 #endif
 	else
 		VERIFY("Invalid stage");
 }
 
-void CTexture::apply_theora(u32 dwStage)
+void CTexture::apply_theora(CBackend& cmd_list, u32 dwStage)
 {
 	PROF_WAIT_LOADING()
 	while (flags.bLoading)
@@ -393,7 +464,7 @@ void CTexture::apply_theora(u32 dwStage)
 
 		//R_CHK				(T2D->LockRect(0,&R,&rect,0));
 #ifdef USE_DX11
-		R_CHK(HW.pContext->Map(T2D, 0, D3D_MAP_WRITE_DISCARD, 0, &mapData));
+		R_CHK(HW.get_context(CHW::IMM_CTX_ID)->Map(T2D, 0, D3D_MAP_WRITE_DISCARD, 0, &mapData));
 #else
 		R_CHK(T2D->Map(0,D3D_MAP_WRITE_DISCARD,0,&mapData));
 #endif
@@ -404,16 +475,16 @@ void CTexture::apply_theora(u32 dwStage)
 		VERIFY(u32(_pos) == rect.bottom*_w);
 		//R_CHK				(T2D->UnlockRect(0));
 #ifdef USE_DX11
-		HW.pContext->Unmap(T2D, 0);
+		HW.get_context(CHW::IMM_CTX_ID)->Unmap(T2D, 0);
 #else
 		T2D->Unmap(0);
 #endif
 	}
-	Apply(dwStage);
+	Apply(cmd_list, dwStage);
 	//CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
 };
 
-void CTexture::apply_avi(u32 dwStage)
+void CTexture::apply_avi(CBackend& cmd_list, u32 dwStage)
 {
 	PROF_WAIT_LOADING()
 	while (flags.bLoading)
@@ -431,7 +502,7 @@ void CTexture::apply_avi(u32 dwStage)
 		// AVI
 		//R_CHK	(T2D->LockRect(0,&R,NULL,0));
 #ifdef USE_DX11
-		R_CHK(HW.pContext->Map(T2D, 0, D3D_MAP_WRITE_DISCARD, 0, &mapData));
+		R_CHK(HW.get_context(CHW::IMM_CTX_ID)->Map(T2D, 0, D3D_MAP_WRITE_DISCARD, 0, &mapData));
 #else
 		R_CHK(T2D->Map(0,D3D_MAP_WRITE_DISCARD,0,&mapData));
 #endif
@@ -441,16 +512,16 @@ void CTexture::apply_avi(u32 dwStage)
 		CopyMemory(mapData.pData, ptr, pAVI->m_dwWidth*pAVI->m_dwHeight*4);
 		//R_CHK	(T2D->UnlockRect(0));
 #ifdef USE_DX11
-		HW.pContext->Unmap(T2D, 0);
+		HW.get_context(CHW::IMM_CTX_ID)->Unmap(T2D, 0);
 #else
 		T2D->Unmap(0);
 #endif
 	}
 	//CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
-	Apply(dwStage);
+	Apply(cmd_list, dwStage);
 };
 
-void CTexture::apply_seq(u32 dwStage)
+void CTexture::apply_seq(CBackend& cmd_list, u32 dwStage)
 {
 	PROF_WAIT_LOADING()
 	while (flags.bLoading)
@@ -474,10 +545,10 @@ void CTexture::apply_seq(u32 dwStage)
 		m_pSRView = m_seqSRView[frame_id];
 	}
 	//CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
-	Apply(dwStage);
+	Apply(cmd_list, dwStage);
 };
 
-void CTexture::apply_gif(u32 dwStage)
+void CTexture::apply_gif(CBackend& cmd_list, u32 dwStage)
 {
 	PROF_WAIT_LOADING()
 	while (flags.bLoading)
@@ -492,10 +563,10 @@ void CTexture::apply_gif(u32 dwStage)
         pSurface = gifFrame->surface;
         m_pSRView = gifFrame->srv;
 	}
-	Apply(dwStage);
+	Apply(cmd_list, dwStage);
 }
 
-void CTexture::apply_normal(u32 dwStage)
+void CTexture::apply_normal(CBackend& cmd_list, u32 dwStage)
 {
 	PROF_WAIT_LOADING()
 	while (flags.bLoading)
@@ -503,8 +574,24 @@ void CTexture::apply_normal(u32 dwStage)
 		SwitchToThread();
 	}
 	//CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
-	Apply(dwStage);
+	Apply(cmd_list, dwStage);
 };
+
+#ifdef USE_DX11
+void CTexture::set_slice(int slice)
+{
+	if (slice < 0)
+	{
+		m_pSRView = srv_all;
+	}
+	else
+	{
+		VERIFY(u32(slice) < srv_per_slice.size());
+		m_pSRView = srv_per_slice[slice];
+	}
+	curr_slice = slice;
+}
+#endif
 
 void CTexture::Preload()
 {
@@ -809,7 +896,29 @@ void CTexture::Unload()
 	_SHOW_REF		(msg_buff, pSurface);
 #endif // DEBUG
 	_RELEASE(pSurface);
+#ifdef USE_DX11
+	if (m_pSRView == srv_all)
+		m_pSRView = NULL;
+	else
+	{
+		for (ID3DShaderResourceView* srv : srv_per_slice)
+		{
+			if (m_pSRView == srv)
+			{
+				m_pSRView = NULL;
+				break;
+			}
+		}
+	}
+#endif
 	_RELEASE(m_pSRView);
+#ifdef USE_DX11
+	_RELEASE(srv_all);
+	for (ID3DShaderResourceView*& srv : srv_per_slice)
+		_RELEASE(srv);
+	srv_per_slice.clear();
+	curr_slice = -1;
+#endif
 
 	xr_delete(pAVI);
 	xr_delete(pTheora);

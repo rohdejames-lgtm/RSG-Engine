@@ -171,6 +171,7 @@ CWeapon::CWeapon()
 extern int scope_2dtexactive; //crookr
 CWeapon::~CWeapon()
 {
+	xr_delete(m_zoom_params.m_pVision);
 	xr_delete(m_UIScope);
 	delete_data(m_scopes);
 }
@@ -274,10 +275,10 @@ void CWeapon::UpdateFireDependencies_internal()
 			Fvector& sp = vLoadedShellPoint;
 			Fvector& fps = vLoadedFirePointSilencer;
 
-			parent.transform_tiny(m_current_firedeps.vLastFP, fp);
-			parent.transform_tiny(m_current_firedeps.vLastFP2, fp2);
-			parent.transform_tiny(m_current_firedeps.vLastSP, sp);
-			parent.transform_tiny(m_current_firedeps.vLastFPSilencer, fps);
+			parent.transform_tiny(m_current_firedeps.vLastFP, shell_scale_point(fp));
+			parent.transform_tiny(m_current_firedeps.vLastFP2, shell_scale_point(fp2));
+			parent.transform_tiny(m_current_firedeps.vLastSP, shell_scale_point(sp));
+			parent.transform_tiny(m_current_firedeps.vLastFPSilencer, shell_scale_point(fps));
 
 			m_current_firedeps.vLastFD.set(0.f, 0.f, 1.f);
 			parent.transform_dir(m_current_firedeps.vLastFD);
@@ -1188,6 +1189,7 @@ BOOL CWeapon::net_Spawn(CSE_Abstract* DC)
 
 void CWeapon::net_Destroy()
 {
+	xr_delete(m_zoom_params.m_pVision);
 	inherited::net_Destroy();
 
 	//óäàëèòü îáúåêòû ïàðòèêëîâ
@@ -3668,7 +3670,7 @@ Fmatrix CWeapon::RayTransform()
 		}
 
 		// Offset by the world-space fire point
-		matrix.mulB_43(Fmatrix().translate(vLoadedFirePoint));
+		matrix.mulB_43(Fmatrix().translate(shell_scale_point(vLoadedFirePoint)));
 	}
 
 	ApplyAimModifiers(matrix);
