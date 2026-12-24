@@ -20,6 +20,7 @@
 #include "ui/UIPdaWnd.h"
 #include "../xrNetServer/NET_AuthCheck.h"
 #include "script_attachment_manager.h"
+#include "ai_counters.h"
 #include "../xrphysics/physicscommon.h"
 extern ENGINE_API bool g_dedicated_server;
 
@@ -181,6 +182,9 @@ void CLevel::net_Stop()
 }
 
 
+extern int g_mt_net_update;
+extern int g_Dump_Update_Read;
+
 void CLevel::ClientSend()
 {
 	if (GameID() != eGameIDSingle && OnClient())
@@ -226,6 +230,13 @@ void CLevel::ClientSend()
 		return;
 	}
 	//-------------------------------------------------
+	ai_counters::scope counter(ai_counters::net_update);
+	if (g_mt_net_update && Server && game_configured && GameID() == eGameIDSingle &&
+		!IsDemoPlayStarted() && !IsDemoPlayFinished() && !g_Dump_Update_Read)
+	{
+		Server->Update_from_objects(u32(g_mt_net_update));
+		return;
+	}
 	while (1)
 	{
 		P.w_begin(M_UPDATE);

@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "xrServer.h"
 #include "xrServer_Objects.h"
+#include "Level.h"
+#include "net_update_split.h"
 
 int g_Dump_Update_Read = 0;
 
@@ -55,6 +57,63 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 #ifndef MASTER_GOLD
 	if (g_Dump_Update_Read) Msg("-------------------- ");
 #endif // #ifndef MASTER_GOLD
+}
+
+int g_mt_net_update = 0; // console variable: threads for Update_from_objects, 0 = packets, as before
+
+// Every object writes its state and its own server entity reads it, as CObjectList::net_Export and
+// Process_update do one after the other. An object only reads itself (a torch also its owner), an
+// entity only writes itself, and nothing else runs on the game thread meanwhile. An entity that is not
+// an ALife object may be a script class with UPDATE_Read in Lua: those are done by this thread at the end.
+void xrServer::Update_from_objects(u32 threads)
+{
+	static net_update_split split; // game thread only
+	const u32 count = Level().Objects.o_count();
+
+	const auto update = [this](u32 index, NET_Packet& P, bool on_worker)
+	{
+		CObject* O = Level().Objects.o_get_by_iterator(index);
+		if (!O->net_Relevant() || O->getDestroy())
+			return true;
+
+		CSE_Abstract* E = ID_to_entity(u16(O->ID()));
+		if (!E)
+			return true;
+		if (on_worker && !E->cast_alife_object())
+			return false;
+
+		P.write_start();
+		P.r_pos = 0;
+		O->net_Export(P);
+		E->net_Ready = TRUE;
+		E->UPDATE_Read(P);
+		if (P.r_tell() != P.w_tell())
+		{
+			string16 tmp;
+			CLSID2TEXT(E->m_tClassID, tmp);
+			Debug.fatal(DEBUG_INFO, "mt_net_update: '%s', object %d wrote %d bytes, its server entity read %d",
+			            tmp, E->ID, P.w_tell(), P.r_tell());
+		}
+		return true;
+	};
+
+	csMessage.Enter();
+	split.start(count);
+	threads = net_update_split::threads(count, threads);
+	const auto worker = [&update](u32)
+	{
+		PROF_EVENT("net_update", PROF_CAT(Network));
+		NET_Packet P;
+		split.work([&](u32 index) { return update(index, P, true); });
+	};
+	if (threads > 1)
+		xr_parallel_for(u32(0), threads, worker);
+	else
+		worker(0);
+
+	NET_Packet P;
+	split.finish([&](u32 index) { return update(index, P, false); });
+	csMessage.Leave();
 }
 
 void xrServer::Process_save(NET_Packet& P, ClientID sender)
