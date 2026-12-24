@@ -2894,6 +2894,8 @@ void CCC_RegisterCommands()
 	// Physics
 	CMD1(CCC_PHFps, "ph_frequency");
 	CMD1(CCC_PHIterations, "ph_iterations");
+	// Solve separate groups of physics objects on several cores (0 = one by one, as before)
+	CMD4(CCC_Integer, "ph_mt_islands", &ph_console::ph_mt_islands, 0, 1);
 
 #ifdef DEBUG
 	CMD1(CCC_PHGravity, "ph_gravity");

@@ -394,6 +394,19 @@ void CPHWorld::Step()
 	m_update_callback->update_step();
 	//	m_commander						->update();
 	//////////////////////////////////////////////////////////////////////
+	// Objects that touch share one island, so the active islands can be solved side by side
+	m_step_islands.clear();
+	if (ph_console::ph_mt_islands)
+		for (i_object = m_objects.begin(); m_objects.end() != i_object; ++i_object)
+			if ((*i_object)->Island().IsActive() && (*i_object)->Island().nb)
+				m_step_islands.push_back(*i_object);
+
+	if (m_step_islands.size() >= 8)
+		xr_parallel_for(size_t(0), size_t(m_step_islands.size()), [this](size_t i)
+		{
+			m_step_islands[i]->IslandStep(fixed_step);
+		});
+	else
 	for (i_object = m_objects.begin(); m_objects.end() != i_object;)
 	{
 		CPHObject* obj = (*i_object);
