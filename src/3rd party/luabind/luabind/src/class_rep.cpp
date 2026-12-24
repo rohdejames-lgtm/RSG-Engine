@@ -23,6 +23,7 @@
 #include <luabind/lua_include.hpp>
 #include <luabind/detail/stack_utils.hpp>
 #include <luabind/luabind.hpp>
+#include <atomic>
 #include <utility>
 #include <luabind/detail/find_best_match.hpp>
 
@@ -62,6 +63,32 @@ namespace luabind { namespace detail
 
 
 bool luabind::detail::class_rep::counting = false;
+
+unsigned luabind::detail::class_rep::next_serial()
+{
+	static std::atomic<unsigned> last(0);
+	return ++last;
+}
+
+int luabind::userdata_slot::enabled = 0;
+
+bool luabind::userdata_slot::push(lua_State* L, unsigned serial) const
+{
+	if (!enabled || m_serial != serial)
+		return false;
+	detail::getref(L, m_ref);
+	return true;
+}
+
+void luabind::userdata_slot::store(lua_State* L, unsigned serial)
+{
+	// Filled already (switched off in between), or left over from a state that is gone
+	if (!enabled || m_serial == serial)
+		return;
+	lua_pushvalue(L, -1);
+	m_ref = detail::ref(L);
+	m_serial = serial;
+}
 
 luabind::detail::class_rep::class_rep(LUABIND_TYPE_INFO type
 	, const char* name

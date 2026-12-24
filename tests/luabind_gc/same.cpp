@@ -81,7 +81,10 @@ static int stress(lua_State* L)
 
 int main(int argc, char** argv)
 {
-	const bool hard = argc > 1;
+	const bool hard = argc > 1 && !strcmp(argv[1], "hard");
+#ifdef USERDATA_SLOT
+	luabind::userdata_slot::enabled = getenv("OBJECT_CACHE") != nullptr;
+#endif
 	for (int i = 0; i < 3; ++i)
 		objects().push_back(new game_object(i));
 	for (int round = 0; round < 2; ++round)

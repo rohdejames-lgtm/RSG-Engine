@@ -157,6 +157,8 @@ namespace luabind { namespace detail
 		// the lua reference to the metatable for this class' instances
 		int metatable_ref() const throw() { return m_instance_metatable; }
 
+		const unsigned serial = next_serial();
+
 		// ai_counters: how many userdata of this class were made, by the way they came about.
 		// Only counted while counting is true
 		enum made_kind { made_for_pointer, made_for_value, made_by_script, made_kinds };
@@ -338,6 +340,8 @@ namespace luabind { namespace detail
 #pragma warning(pop)
 
 	private:
+
+		static unsigned next_serial();
 
 		void cache_operators(lua_State*);
 

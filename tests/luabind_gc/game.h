@@ -46,14 +46,21 @@ struct task
 };
 inline int task::alive = 0;
 
+inline lua_State* game_state = nullptr;
+
 // Like CScriptGameObject: belongs to the engine
 struct game_object
 {
 	int id;
 	vec pos;
 	std::string section;
-#ifdef LUABIND_USERDATA_SLOT
-	mutable luabind::userdata_slot luabind_userdata;
+#ifdef USERDATA_SLOT
+	luabind::userdata_slot luabind_userdata;
+	~game_object()
+	{
+		if (!luabind_userdata.empty())
+			luabind_userdata.release<game_object>(game_state);
+	}
 #endif
 	game_object(int i) : id(i), pos{float(i), 1, 2}, section("sim_default_" + std::to_string(i)) {}
 	int ID() const { return id; }
@@ -121,6 +128,8 @@ inline lua_State* new_game()
 	using namespace luabind;
 	luabind::allocator = &test_allocator;
 	lua_State* L = luaL_newstate();
+	game_state = L;
+	luaJIT_gc_udhint(L);
 	luaL_openlibs(L);
 	open(L);
 	set_pcall_callback(&on_error);

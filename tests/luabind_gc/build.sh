@@ -10,6 +10,10 @@ CXX=${CXX:-g++}; CC=${CC:-gcc}
 mkdir -p "$out/lj" "$out/lb"
 cp -r "$root/src/3rd party/luajit-2/src" "$root/src/3rd party/luajit-2/dynasm" "$out/lj/"
 cd "$out/lj/src"
+# The prefetch for the walk over all userdata is only switched on for MSVC
+sed -i 's/^#if defined(_MSC_VER) && defined(_M_X64)$/#if 1/' lj_gc.c
+grep -q '^#if 1$' lj_gc.c
+echo 'void *_InterlockedCompareExchangePointer(void *volatile *p, void *n, void *o) { return __sync_val_compare_and_swap(p, o, n); }' > lib_msvc.c
 $CC -O1 -w -o host/minilua host/minilua.c -lm
 host/minilua ../dynasm/dynasm.lua -LN -D JIT -D FFI -D P64 -o host/buildvm_arch.h vm_x86.dasc
 $CC -O1 -w -I. -I../dynasm -o host/buildvm host/buildvm.c host/buildvm_peobj.c host/buildvm_lib.c host/buildvm_asm.c host/buildvm_fold.c

@@ -23,6 +23,7 @@
 #pragma once
 
 #include <luabind/config.hpp>
+#include <luabind/userdata_slot.hpp>
 
 #include <typeinfo>
 
@@ -642,6 +643,12 @@ namespace luabind { namespace detail
 
 // ********** pointer converter ***********
 
+	template<class T, class = void>
+	struct has_userdata_slot : std::false_type {};
+
+	template<class T>
+	struct has_userdata_slot<T, std::void_t<decltype(std::declval<T&>().luabind_userdata)>> : std::true_type {};
+
 
 	template<Direction Dir> struct pointer_converter;
 
@@ -667,6 +674,10 @@ namespace luabind { namespace detail
 			assert(crep && "you are trying to use an unregistered type");
 
 			// create the struct to hold the object
+			if constexpr (has_userdata_slot<T>::value)
+				if (ptr->luabind_userdata.push(L, crep->serial))
+					return;
+
 			crep->count_made(class_rep::made_for_pointer);
 			new_pointer_rep(L, ptr, crep, 0);
 
@@ -674,7 +685,8 @@ namespace luabind { namespace detail
 			detail::getref(L, crep->metatable_ref());
 			lua_setmetatable(L, -2);
 
-//			make_instance(L, ptr, (pointer_holder<T, T*>*)0);
+			if constexpr (has_userdata_slot<T>::value)
+				ptr->luabind_userdata.store(L, crep->serial);
 		}
 	};
 
@@ -1315,6 +1327,15 @@ namespace luabind { namespace detail
 
 namespace luabind
 {
+	template <class T>
+	void userdata_slot::release(lua_State* L)
+	{
+		detail::class_rep* crep = L && m_serial ? detail::get_class_rep<T>(L) : nullptr;
+		if (crep && crep->serial == m_serial)
+			detail::unref(L, m_ref);
+		m_serial = 0;
+	}
+
 	namespace
 	{
 		constexpr size_t return_value = 0;

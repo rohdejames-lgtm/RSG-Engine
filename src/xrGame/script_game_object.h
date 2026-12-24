@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <luabind/userdata_slot.hpp>
 #include "script_space_forward.h"
 #include "script_bind_macroses.h"
 #include "script_export_space.h"
@@ -185,6 +186,8 @@ public:
 
 	CScriptGameObject(CGameObject* tpGameObject);
 	virtual ~CScriptGameObject();
+
+	::luabind::userdata_slot luabind_userdata; // lua_object_cache
 	operator CObject*();
 
     IC bool is_valid() const

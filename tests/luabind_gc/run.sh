@@ -11,10 +11,11 @@ check()
   "$dir/same" | diff "$here/same.expected" -
   "$dir/same" hard | diff "$here/same.expected" -
   "$dir/count" | tail -1
+  "$dir/slot"
 }
-"$here/build.sh" "$out/fast" same.cpp count.cpp
+"$here/build.sh" "$out/fast" same.cpp count.cpp slot.cpp
 check "$out/fast"
 LJFLAGS="-DLUA_USE_ASSERT" LBFLAGS="-O1 -fsanitize=address,undefined -fno-sanitize=vptr -fno-sanitize-recover=undefined" \
-  "$here/build.sh" "$out/checked" same.cpp count.cpp
+  "$here/build.sh" "$out/checked" same.cpp count.cpp slot.cpp
 check "$out/checked"
 echo "tests/luabind_gc: ok"
