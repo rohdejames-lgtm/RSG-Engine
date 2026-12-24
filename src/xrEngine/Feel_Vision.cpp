@@ -347,7 +347,9 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold)
 
 					RQR.r_clear();
 					ICollidable* collidable = Ptr->dcast_Collidable();
-					if (collidable && collidable->collidable.model && !collidable->collidable.model->_RayQuery(RD, RQR))
+					if (!collidable) // its owner has been destroyed since the search
+						return true;
+					if (collidable->collidable.model && !collidable->collidable.model->_RayQuery(RD, RQR))
 						return true;
 
 					collision_found = true;
