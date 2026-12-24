@@ -9,6 +9,7 @@
 #pragma once
 
 #include "property_evaluator.h"
+#include "evaluator_answers.h"
 
 class CScriptGameObject;
 
@@ -23,6 +24,8 @@ public:
 	static void setup_static(CScriptPropertyEvaluator* evaluator, CScriptGameObject* object, CPropertyStorage* storage);
 	virtual bool evaluate();
 	static bool evaluate_static(CScriptPropertyEvaluator* evaluator);
+
+	evaluator_answers::link m_answers; // evaluator_answer_by
 };
 
 #include "script_property_evaluator_wrapper_inline.h"

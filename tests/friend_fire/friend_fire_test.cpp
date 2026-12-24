@@ -44,15 +44,17 @@ struct npc
 	vec spine;
 	bool alive, seen;
 	int relation;
+	vec place; // the object's position, the feet
 };
 
 // The script. Lua's vec_sub makes a new vector; numbers are doubles; similar gives 0 or 1
 static vec vec_sub(vec a, const vec& b) { return a.sub(b); }
 
-static bool script_geometry(const vec& pos, const vec& be_pos, const vec& friend_pos)
+// idiots: the version of the companions mod
+static bool script_geometry(const vec& pos, const vec& be_pos, const vec& friend_pos, bool idiots = false)
 {
 	const double friend_dist = pos.distance_to(friend_pos);
-	if (friend_dist <= 2.1)
+	if (idiots ? friend_dist < 0.8 : friend_dist <= 2.1)
 		return true;
 	vec dir_aim = vec_sub(be_pos, pos).normalize_safe();
 	vec dir_friend = vec_sub(friend_pos, pos).normalize_safe();
@@ -126,7 +128,7 @@ int main()
 	{
 		std::vector<npc> all(40);
 		for (npc& i : all)
-			i = { { real(-30, 30), real(-2, 2), real(-30, 30) }, real(0, 1) < .8f, real(0, 1) < .6f, int(rnd() % 5) - 1 };
+			i = { { real(-30, 30), real(-2, 2), real(-30, 30) }, real(0, 1) < .8f, real(0, 1) < .6f, int(rnd() % 5) - 1, {} };
 		const size_t self = rnd() % all.size();
 		const vec be = all[rnd() % all.size()].spine;
 		const int a = script_loop(all, self, all[self].spine, be);
@@ -134,6 +136,55 @@ int main()
 		found += a >= 0;
 	}
 	CHECK(found > 1000 && found < 20000);
+	// first_in_line: the loop with everybody's position first, for both versions of the script. A spine bone is less than
+	// slack from the point 0.9 m above the position, here up to 1.4 m
+	struct small_world
+	{
+		const std::vector<npc>& all;
+		size_t self;
+		int looked = 0, missing = -1;
+		int id(int i) { return size_t(i) == self ? -1 : i; }
+		int place(int id, vec& to) { to = all[id].place; return id == missing ? friend_fire_line::ask_script : 1; }
+		int spine(int id, vec& to)
+		{
+			++looked;
+			to = all[id].spine;
+			return all[id].alive && all[id].relation < 2 && all[id].seen;
+		}
+	};
+	int same = 0, looked = 0, places = 0;
+	for (int n = 0; n < 40000; ++n)
+	{
+		std::vector<npc> all(1 + rnd() % 80);
+		for (npc& i : all)
+		{
+			i = { { real(-30, 30), real(-2, 2), real(-30, 30) }, real(0, 1) < .8f, real(0, 1) < .6f, int(rnd() % 5) - 1, {} };
+			i.place = { i.spine.x + real(-.8f, .8f), i.spine.y - .9f + real(-.8f, .8f), i.spine.z + real(-.8f, .8f) };
+		}
+		const size_t self = rnd() % all.size();
+		const vec be = all[rnd() % all.size()].spine;
+		const friend_fire_line::closeness close = n & 1 ? friend_fire_line::closeness{ 0.8, true } : friend_fire_line::closeness();
+		int expected = -1;
+		for (size_t i = 0; i < all.size() && expected < 0; ++i)
+			if (i != self && all[i].alive && all[i].relation < 2 && all[i].seen && script_geometry(all[self].spine, be, all[i].spine, n & 1))
+				expected = int(i);
+		small_world world{ all, self };
+		CHECK(expected == friend_fire_line::first_in_line(all[self].spine, be, close, 1.5, int(all.size()), world));
+		same += expected >= 0;
+		looked += world.looked;
+		places += int(all.size());
+		world.missing = 0;
+		if (self != 0)
+			CHECK(friend_fire_line::first_in_line(all[self].spine, be, close, 1.5, int(all.size()), world) == friend_fire_line::ask_script);
+	}
+	CHECK(same > 5000 && looked < places / 2);
+	// Exactly as far as "close", behind the shooter
+	friend_fire_line::closeness close;
+	close.distance = 2;
+	const vec hand = { 0, 0, 0 }, ahead = { -5, 0, 0 }, behind = { 2, 0, 0 };
+	CHECK(friend_fire_line::blocks(hand, ahead, behind, close));
+	close.strictly = true;
+	CHECK(!friend_fire_line::blocks(hand, ahead, behind, close));
 	printf("friend_fire: ok, %d in line, %d not, %d of 20000 loops found one\n", hits, misses, found);
 	return 0;
 }

@@ -1,6 +1,7 @@
 #include "pch_script.h"
 #include "script_workers.h"
 #include "enemy_answer_zones.h"
+#include "evaluator_answers.h"
 #include "script_workers_lanes.h"
 #include "script_workers_core.h"
 #include "script_worker_state.h"
@@ -578,6 +579,7 @@ namespace script_workers
 	void before_script_reload()
 	{
 		enemy_zones::scripts_closing();
+		evaluator_answers::scripts_closing();
 		lanes::before_script_reload();
 		for (int k = 0; k < max_kinds; ++k)
 			xr_delete(finish[k]);
