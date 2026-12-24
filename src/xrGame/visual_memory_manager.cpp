@@ -384,9 +384,11 @@ float CVisualMemoryManager::get_visible_value(const CGameObject* game_object, fl
 	if (ai().script_engine().functor("visual_memory_manager.get_visible_value", funct))
 	{
 		ai_counters::scope counter(ai_counters::visible_script);
-		return (funct(m_object ? m_object->lua_game_object() : 0, game_object ? game_object->lua_game_object() : 0,
+		const float value = funct(m_object ? m_object->lua_game_object() : 0, game_object ? game_object->lua_game_object() : 0,
 		              time_delta, current_state().m_time_quant, luminocity, current_state().m_velocity_factor,
-		              object_velocity, distance, object_distance, always_visible_distance)) * g_ai_vision_speed_boost * m_vision_speed;
+		              object_velocity, distance, object_distance, always_visible_distance);
+		if (!::luabind::dead_objects::last_call_failed)
+			return value * g_ai_vision_speed_boost * m_vision_speed;
 	}
 	//-Alundaio
 

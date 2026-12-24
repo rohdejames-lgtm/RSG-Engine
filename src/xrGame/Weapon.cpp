@@ -1944,7 +1944,7 @@ float CWeapon::GetConditionMisfireProbability() const
         if (ai().script_engine().functor("xr_weapon_jam.GetConditionMisfireProbability", funct))
         {
             auto gobj = smart_cast<CGameObject*>(H_Parent());
-            result = funct(lua_game_object(), gobj ? gobj->lua_game_object() : nullptr, result);
+            result = ::luabind::answer_or(result, funct, lua_game_object(), gobj ? gobj->lua_game_object() : nullptr, result);
         }
     }
     clamp(result, 0.0f, 1.f);

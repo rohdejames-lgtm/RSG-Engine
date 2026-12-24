@@ -369,7 +369,7 @@ u32 CCustomOutfit::get_artefact_count() const
 	::luabind::functor<int> funct;
 		if (ai().script_engine().functor("_G.CCustomOutfit_get_artefact_count", funct))
 		{
-			artefact_count = funct(artefact_count);
+			artefact_count = ::luabind::answer_or(artefact_count, funct, artefact_count);
 		}
 	return (artefact_count);
 }

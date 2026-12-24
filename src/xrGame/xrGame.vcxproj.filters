@@ -3438,6 +3438,9 @@
     <ClInclude Include="script_binder.h">
       <Filter>AI\AMonsters\common\script\script_binder</Filter>
     </ClInclude>
+    <ClInclude Include="dead_script_objects.h">
+      <Filter>AI\AMonsters\common\script\script_binder</Filter>
+    </ClInclude>
     <ClInclude Include="script_binder_inline.h">
       <Filter>AI\AMonsters\common\script\script_binder</Filter>
     </ClInclude>

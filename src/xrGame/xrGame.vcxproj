@@ -1643,6 +1643,7 @@
     <ClInclude Include="script_animation_action.h" />
     <ClInclude Include="script_animation_action_inline.h" />
     <ClInclude Include="script_binder.h" />
+    <ClInclude Include="dead_script_objects.h" />
     <ClInclude Include="script_binder_inline.h" />
     <ClInclude Include="script_binder_object.h" />
     <ClInclude Include="script_binder_object_wrapper.h" />

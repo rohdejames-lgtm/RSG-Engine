@@ -477,7 +477,7 @@ void CBaseMonster::Hit(SHit* pHDS)
 	::luabind::functor<bool>	funct;
 	if (ai().script_engine().functor("_G.CBaseMonster__BeforeHitCallback", funct))
 	{
-		if (!funct(this->lua_game_object(), &tLuaHit, pHDS->boneID))
+		if (!::luabind::answer_or(true, funct, this->lua_game_object(), &tLuaHit, pHDS->boneID))
 			return;
 	}
 
@@ -1083,7 +1083,7 @@ u32 CBaseMonster::script_combat_substate()
 	int enemy_strength = get_enemy_strength();
 	bool can_jump = ability_can_jump();
 
-	int proposed = funct(lua_game_object(), enemy->lua_game_object(), dist, enemy_strength, can_jump);
+	int proposed = ::luabind::answer_or(-1, funct, lua_game_object(), enemy->lua_game_object(), dist, enemy_strength, can_jump);
 	m_script_substate_cache = (proposed < 0) ? u32(-1) : (u32)proposed;
 	return m_script_substate_cache;
 }

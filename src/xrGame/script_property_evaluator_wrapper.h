@@ -18,6 +18,7 @@ class CScriptPropertyEvaluatorWrapper : public CScriptPropertyEvaluator, public 
 {
 public:
 	IC CScriptPropertyEvaluatorWrapper(CScriptGameObject* object = 0, LPCSTR evaluator_name = "");
+	virtual ~CScriptPropertyEvaluatorWrapper() { ::luabind::detail::forget_userdata(*this); }
 	virtual void setup(CScriptGameObject* object, CPropertyStorage* storage);
 	static void setup_static(CScriptPropertyEvaluator* evaluator, CScriptGameObject* object, CPropertyStorage* storage);
 	virtual bool evaluate();

@@ -3,6 +3,7 @@
 
 #include "PHScriptCall.h"
 #include "PHCommander.h"
+#include <luabind/dead_object.hpp>
 
 
 #include "../xrEngine/xr_object.h"
@@ -32,12 +33,15 @@ CPHScriptCondition::~CPHScriptCondition()
 
 bool CPHScriptCondition::is_true()
 {
-	return (*m_lua_function)();
+	::luabind::dead_objects::last_call_failed = false;
+	const bool result = (*m_lua_function)();
+	m_failed = ::luabind::dead_objects::last_call_failed;
+	return result && !m_failed;
 }
 
 bool CPHScriptCondition::obsolete() const
 {
-	return false;
+	return m_failed;
 }
 
 //
@@ -130,12 +134,15 @@ bool CPHScriptObjectCondition::compare(const CPHScriptObjectCondition* v) const
 
 bool CPHScriptObjectCondition::is_true()
 {
-	return ::luabind::call_member<bool>(*m_lua_object, *m_method_name);
+	::luabind::dead_objects::last_call_failed = false;
+	const bool result = ::luabind::call_member<bool>(*m_lua_object, *m_method_name);
+	m_failed = ::luabind::dead_objects::last_call_failed;
+	return result && !m_failed;
 }
 
 bool CPHScriptObjectCondition::obsolete() const
 {
-	return false;
+	return m_failed;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -174,10 +181,13 @@ CPHScriptObjectConditionN::~CPHScriptObjectConditionN()
 
 bool CPHScriptObjectConditionN::is_true()
 {
-	return m_callback();
+	::luabind::dead_objects::last_call_failed = false;
+	const bool result = m_callback();
+	m_failed = ::luabind::dead_objects::last_call_failed;
+	return result && !m_failed;
 }
 
 bool CPHScriptObjectConditionN::obsolete() const
 {
-	return false;
+	return m_failed;
 }

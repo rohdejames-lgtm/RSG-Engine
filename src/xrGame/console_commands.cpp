@@ -2922,6 +2922,10 @@ void CCC_RegisterCommands()
 	// Tables with objects as keys and fields set on objects then behave differently, see luabind/userdata_slot.hpp
 	CMD4(CCC_Integer, "lua_object_cache", &::luabind::userdata_slot::enabled, 0, 1);
 
+	// A script that uses a game object that is gone gets an error in Lua and that callback ends (1), or
+	// COnLuaBindFatalError saves and pauses the game and then the call goes on into nothing (0, as before)
+	CMD4(CCC_Integer, "lua_dead_object_error", &::luabind::dead_objects::raise, 0, 1);
+
 	CMD4(CCC_Integer, "lua_debug", &lua_debug, 0, 1);
 	CMD4(CCC_Integer, "lua_use_functor_cache", &lua_use_functor_cache, 0, 1);
 	CMD4(CCC_Integer, "lua_busy_hands_debug", &lua_busy_hands_debug, 0, 1);

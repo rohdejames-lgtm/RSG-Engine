@@ -190,9 +190,14 @@ public:
 	::luabind::userdata_slot luabind_userdata; // lua_object_cache
 	operator CObject*();
 
+	// The game object ends. Scripts may keep the script object, so it stays, empty and marked dead (luabind/dead_object.hpp)
+	static void game_object_gone(CScriptGameObject*& object);
+	// Frees them, after the Lua state is closed
+	static void free_dead_objects();
+
     IC bool is_valid() const
     {
-        // If the pointer was never set, it's obviously invalid.
+        // Never set, or the game object is gone
         if (!m_game_object) return false;
 
         // Check lua game object pointer back-reference. If it doesn't point to this, then the object was likely deleted and the pointer is now dangling.
