@@ -27,6 +27,7 @@
 namespace luabind { namespace detail
 {
 	pcall_observer_fun pcall_observer = nullptr;
+	pcall_before_fun pcall_before = nullptr;
 
 	static int unobserved_pcall(lua_State *L, int nargs, int nresults)
 	{
@@ -58,6 +59,9 @@ namespace luabind { namespace detail
 
 	int pcall(lua_State *L, int nargs, int nresults)
 	{
+		const pcall_before_fun before = pcall_before;
+		if (before)
+			before(L);
 		const pcall_observer_fun observer = pcall_observer;
 		if (!observer)
 			return unobserved_pcall(L, nargs, nresults);
@@ -69,6 +73,9 @@ namespace luabind { namespace detail
 
 	int resume_impl(lua_State *L, int nargs, int)
 	{
+		const pcall_before_fun before = pcall_before;
+		if (before)
+			before(L);
 		return lua_resume(L, nargs);
 	}
 
