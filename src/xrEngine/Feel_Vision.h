@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../xrcdb/xr_collide_defs.h"
+#include "../xrcdb/ISpatial.h"
 #include "render.h"
 #include "pure_relcase.h"
 #include "xr_object.h"
@@ -30,6 +31,21 @@ namespace Feel
 		xr_vector<CObject*> diff;
 		collide::rq_results RQR;
 		xr_vector<ISpatialShared> r_spatial;
+		// o_trace: what is known of each item before the rays are traced
+		struct trace_item
+		{
+			Fvector position; // of the object
+			Fvector point; // on it, where the ray ends
+			Fvector dir;
+			float range;
+			bool form; // the object has a collision form
+			bool known; // vis comes from the item's cache
+			float vis;
+			u32 ray; // number in trace_rays, u32(-1): no moving object is asked for
+		};
+		xr_vector<trace_item> trace_items;
+		xr_vector<spatial_ray> trace_rays;
+		spatial_ray_answers trace_objects;
 		CObject* m_owner;
 		CFrustum Frustum;
 		xrSRWLock lock_query, lock_visible;

@@ -202,6 +202,42 @@ BOOL CObjectSpace::_RayPick(const Fvector& start, const Fvector& dir, float rang
 	return (R.element >= 0);
 }
 
+u32 CObjectSpace::spatial_types(rq_target tgt)
+{
+	return STYPE_COLLIDEABLE | ((tgt & rqtObstacle) ? STYPE_OBSTACLE : 0) | ((tgt & rqtShape) ? STYPE_SHAPE : 0);
+}
+
+BOOL CObjectSpace::RayPickAmong(const Fvector& start, const Fvector& dir, float range, rq_target tgt, rq_result& R,
+                                CObject* ignore_object, const spatial_ray_answers& objects, u32 ray)
+{
+	// The static part of RayPick
+	RayPick(start, dir, range, rq_target(tgt & rqtStatic), R, nullptr);
+
+	if (tgt & rqtDyn)
+	{
+		collide::ray_defs Q(start, dir, R.range, CDB::OPT_ONLYNEAREST | CDB::OPT_CULL, tgt);
+		CObjectSpaceThreadData::r_temp.r_clear();
+		objects.each(ray, 0, [&](ISpatial* spatial)
+		{
+			if (ignore_object && (spatial->dcast_CObject() == ignore_object))
+				return true;
+			ICollidable* collidable = spatial->dcast_Collidable();
+			if (!collidable || !collidable->collidable.model)
+				return true;
+
+			ECollisionFormType tp = collidable->collidable.model->Type();
+			if (((tgt & (rqtObject | rqtObstacle)) && (tp == cftObject)) || ((tgt & rqtShape) && (tp == cftShape)))
+			{
+				Q.range = R.range;
+				if (collidable->collidable.model->_RayQuery(Q, CObjectSpaceThreadData::r_temp))
+					R.set_if_less(CObjectSpaceThreadData::r_temp.r_begin());
+			}
+			return true;
+		});
+	}
+	return (R.element >= 0);
+}
+
 //--------------------------------------------------------------------------------
 // RayQuery
 //--------------------------------------------------------------------------------
@@ -270,10 +306,14 @@ static void compare_sight_hits(collide::rq_results& sight, collide::rq_results& 
 
 BOOL CObjectSpace::RayQuerySight(collide::rq_results& dest, const collide::ray_defs& R, collide::rq_callback* CB,
                                  LPVOID user_data, collide::test_callback* tb, CObject* ignore_object,
-                                 CDB::tri_opaque* opaque)
+                                 CDB::tri_opaque* opaque, const spatial_ray_answers* objects, u32 ray)
 {
 	if (!g_sight_rays || !(R.tgt & rqtStatic) || (R.flags & (CDB::OPT_ONLYFIRST | CDB::OPT_ONLYNEAREST)))
-		return RayQuery(dest, R, CB, user_data, tb, ignore_object);
+	{
+		BOOL _res = _RayQuery2(dest, R, CB, user_data, tb, ignore_object, nullptr, objects, ray);
+		CObjectSpaceThreadData::r_spatial.clear_not_free();
+		return (_res);
+	}
 
 	collide::rq_results& hits = CObjectSpaceThreadData::r_sight;
 	hits.r_clear();
@@ -290,12 +330,14 @@ BOOL CObjectSpace::RayQuerySight(collide::rq_results& dest, const collide::ray_d
 		RayQueryStatic(CObjectSpaceThreadData::r_sight_full, R);
 		compare_sight_hits(hits, CObjectSpaceThreadData::r_sight_full, Static.get_tris(), opaque);
 	}
-	return RayQueryWithStatic(dest, R, hits, CB, user_data, tb, ignore_object);
+	BOOL _res = _RayQuery2(dest, R, CB, user_data, tb, ignore_object, &hits, objects, ray);
+	CObjectSpaceThreadData::r_spatial.clear_not_free();
+	return (_res);
 }
 
 BOOL CObjectSpace::_RayQuery2(collide::rq_results& r_dest, const collide::ray_defs& R, collide::rq_callback* CB,
                               LPVOID user_data, collide::test_callback* tb, CObject* ignore_object,
-                              collide::rq_results* static_hits)
+                              collide::rq_results* static_hits, const spatial_ray_answers* objects, u32 ray)
 {
 	// initialize query
 	r_dest.r_clear();
@@ -335,21 +377,29 @@ BOOL CObjectSpace::_RayQuery2(collide::rq_results& r_dest, const collide::ray_de
 	// Test dynamic
 	if (R.tgt & d_mask)
 	{
-		// Traverse object database
-		g_SpatialSpace->q_ray(CObjectSpaceThreadData::r_spatial, 0, d_flags, R.start, R.dir, R.range);
-		for (u32 o_it = 0; o_it < CObjectSpaceThreadData::r_spatial.size(); o_it++)
+		auto test = [&](ISpatial* spatial)
 		{
-			CObject* cobject = CObjectSpaceThreadData::r_spatial[o_it]->dcast_CObject();
-			if (cobject && (cobject == ignore_object)) continue;
-			ICollidable* collidable = CObjectSpaceThreadData::r_spatial[o_it]->dcast_Collidable();
-			if (!collidable || !collidable->collidable.model) continue;
+			CObject* cobject = spatial->dcast_CObject();
+			if (cobject && (cobject == ignore_object)) return true;
+			ICollidable* collidable = spatial->dcast_Collidable();
+			if (!collidable || !collidable->collidable.model) return true;
 			ICollisionForm* cform = collidable->collidable.model;
 			ECollisionFormType tp = collidable->collidable.model->Type();
 			if (((R.tgt & (rqtObject | rqtObstacle)) && (tp == cftObject)) || ((R.tgt & rqtShape) && (tp == cftShape)))
 			{
-				if (tb && !tb(R, cobject, user_data))continue;
+				if (tb && !tb(R, cobject, user_data)) return true;
 				cform->_RayQuery(R, CObjectSpaceThreadData::r_temp);
 			}
+			return true;
+		};
+		if (objects)
+			objects->each(ray, 0, test);
+		else
+		{
+			// Traverse object database
+			g_SpatialSpace->q_ray(CObjectSpaceThreadData::r_spatial, 0, d_flags, R.start, R.dir, R.range);
+			for (const ISpatialShared& spatial : CObjectSpaceThreadData::r_spatial)
+				test(spatial.get());
 		}
 	}
 	if (CObjectSpaceThreadData::r_temp.r_count())

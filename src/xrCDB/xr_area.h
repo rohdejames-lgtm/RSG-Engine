@@ -8,6 +8,7 @@
 // refs
 class ISpatial;
 using ISpatialShared = intrusive_ptr<ISpatial>;
+class spatial_ray_answers;
 
 class ICollisionForm;
 class CObject;
@@ -42,7 +43,8 @@ private:
 	BOOL _RayQuery(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
 	               collide::test_callback* tb, CObject* ignore_object);
 	BOOL _RayQuery2(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
-	                collide::test_callback* tb, CObject* ignore_object, collide::rq_results* static_hits = nullptr);
+	                collide::test_callback* tb, CObject* ignore_object, collide::rq_results* static_hits = nullptr,
+	                const spatial_ray_answers* objects = nullptr, u32 ray = 0);
 	BOOL _RayQuery3(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
 	                collide::test_callback* tb, CObject* ignore_object);
 public:
@@ -79,8 +81,18 @@ public:
 	// RayQuery for callbacks that return FALSE at a static triangle that is opaque, at the latest: what lies behind
 	// the nearest such triangle is not collected. The callback gets the same hits in the same order.
 	// sight_rays: 0 = plain RayQuery, 1 = this, 2 = both, differences are counted in the log
+	// objects: see spatial_types
 	BOOL RayQuerySight(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb,
-	                   LPVOID user_data, collide::test_callback* tb, CObject* ignore_object, CDB::tri_opaque* opaque);
+	                   LPVOID user_data, collide::test_callback* tb, CObject* ignore_object, CDB::tri_opaque* opaque,
+	                   const spatial_ray_answers* objects = nullptr, u32 ray = 0);
+
+	// For several rays from about the same place, g_SpatialSpace->q_rays finds the moving objects of all of them at
+	// once: masks[0] is this function's answer for the target of the rays. Its answers and the number of the ray are
+	// then given to the query, which does not search again
+	static u32 spatial_types(collide::rq_target tgt);
+	// RayPick with the moving objects found already
+	BOOL RayPickAmong(const Fvector& start, const Fvector& dir, float range, collide::rq_target tgt,
+	                  collide::rq_result& R, CObject* ignore_object, const spatial_ray_answers& objects, u32 ray);
 
 	bool BoxQuery(Fvector const& box_center,
 	              Fvector const& box_z_axis,
