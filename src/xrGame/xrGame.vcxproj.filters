@@ -5286,6 +5286,12 @@
     <ClInclude Include="npc_frame.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="friend_fire_line.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="npc_clear_sphere.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="ai_counters_core.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
@@ -8888,6 +8894,9 @@
       <Filter>AI\ASound</Filter>
     </ClCompile>
     <ClCompile Include="ai_space.cpp">
+      <Filter>AI\ASpace</Filter>
+    </ClCompile>
+    <ClCompile Include="friend_fire_export.cpp">
       <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="script_workers_export.cpp">

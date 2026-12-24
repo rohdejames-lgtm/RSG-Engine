@@ -959,6 +959,8 @@
     <ClInclude Include="ai_compare.h" />
     <ClInclude Include="npc_snapshot.h" />
     <ClInclude Include="npc_frame.h" />
+    <ClInclude Include="friend_fire_line.h" />
+    <ClInclude Include="npc_clear_sphere.h" />
     <ClInclude Include="ai_counters_core.h" />
     <ClInclude Include="ai_counters.h" />
     <ClInclude Include="ai_space_inline.h" />
@@ -2626,6 +2628,10 @@
     <ClCompile Include="AI_PhraseDialogManager.cpp" />
     <ClCompile Include="ai_sounds.cpp" />
     <ClCompile Include="ai_space.cpp" />
+    <ClCompile Include="friend_fire_export.cpp">
+      <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
     <ClCompile Include="script_workers_export.cpp">
       <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
       <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
