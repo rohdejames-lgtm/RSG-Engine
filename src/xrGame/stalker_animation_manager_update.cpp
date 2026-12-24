@@ -21,6 +21,8 @@
 
 void CStalkerAnimationManager::play_delayed_callbacks()
 {
+	take_ended_script_animation();
+
 	if (m_call_script_callback)
 	{
 		m_call_script_callback = false;

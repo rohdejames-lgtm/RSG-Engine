@@ -34,6 +34,7 @@ CStalkerAnimationManager::CStalkerAnimationManager(CAI_Stalker* object) :
 	m_update_step(""),
 	m_faults_told_count(0),
 	m_faults_in_a_row(0),
+	m_script_animation_ended(false),
 	m_start_new_script_animation(false)
 {
 }
@@ -49,6 +50,7 @@ void CStalkerAnimationManager::reinit()
 
 	m_no_move_actual = false;
 
+	m_script_animation_ended = false;
 	m_script_animations.clear();
 
 	m_global.reset();

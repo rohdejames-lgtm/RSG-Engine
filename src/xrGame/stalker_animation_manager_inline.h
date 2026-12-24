@@ -53,6 +53,7 @@ IC void CStalkerAnimationManager::pop_script_animation()
 
 IC void CStalkerAnimationManager::clear_script_animations()
 {
+	take_ended_script_animation(); // or its note would take out the first animation that is added next
 	m_script_animations.clear();
 	script().reset();
 }

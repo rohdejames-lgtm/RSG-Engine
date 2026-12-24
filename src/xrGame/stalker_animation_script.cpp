@@ -19,9 +19,18 @@ void CStalkerAnimationManager::script_play_callback(CBlend* blend)
 	CAI_Stalker* object = (CAI_Stalker*)blend->CallbackParam;
 	VERIFY(object);
 
-	CStalkerAnimationManager& animation_manager = object->animation();
-	CStalkerAnimationPair& pair = animation_manager.script();
-	const SCRIPT_ANIMATIONS& animations = animation_manager.script_animations();
+	// The bones task and the render workers move the tracks on, too, while a script on the game thread adds to the queue or
+	// clears it. So this only leaves a note, and the thread that owns the queue takes the animation out
+	object->animation().m_script_animation_ended.store(true, std::memory_order_release);
+}
+
+void CStalkerAnimationManager::take_ended_script_animation()
+{
+	if (!m_script_animation_ended.exchange(false, std::memory_order_acquire))
+		return;
+
+	CStalkerAnimationPair& pair = script();
+	const SCRIPT_ANIMATIONS& animations = script_animations();
 
 #if 0
 	Msg							(
@@ -31,7 +40,7 @@ void CStalkerAnimationManager::script_play_callback(CBlend* blend)
 		?
 		"unknown"
 		:
-		animation_manager.m_skeleton_animated->LL_MotionDefName_dbg(animations.front().animation())
+		m_skeleton_animated->LL_MotionDefName_dbg(animations.front().animation())
 	);
 #endif
 
@@ -40,10 +49,10 @@ void CStalkerAnimationManager::script_play_callback(CBlend* blend)
 		!animations.empty() &&
 		(pair.animation() == animations.front().animation())
 	)
-		animation_manager.pop_script_animation();
+		pop_script_animation();
 
-	animation_manager.m_call_script_callback = true;
-	animation_manager.m_start_new_script_animation = true;
+	m_call_script_callback = true;
+	m_start_new_script_animation = true;
 
 	pair.on_animation_end();
 }

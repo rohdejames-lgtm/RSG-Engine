@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <atomic>
+
 #include "stalker_animation_pair.h"
 #include "stalker_animation_script.h"
 #include "ai_monster_space.h"
@@ -86,6 +88,7 @@ private:
 	u32 m_faults_in_a_row;
 
 private:
+	std::atomic<bool> m_script_animation_ended; // set by any thread, see script_play_callback
 	bool m_call_script_callback;
 	bool m_call_global_callback;
 	bool m_start_new_script_animation;
@@ -218,6 +221,9 @@ public:
 	virtual void update();
 	void play_fx(float power_factor, int fx_index);
 	void play_delayed_callbacks();
+
+private:
+	void take_ended_script_animation();
 
 public:
 	void add_script_animation(LPCSTR animation, bool hand_usage = false, bool use_movement_controller = false);
