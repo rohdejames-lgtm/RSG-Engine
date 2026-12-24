@@ -28,7 +28,7 @@ extern BOOL g_bLoaded;
 // each listener can find out about its sound without changing anything (relation, kind of object) is worked out on 2 to
 // 8 threads, by the processor and -max-threads; then the game thread gives the sounds out in the old order, with
 // everything that calls scripts or writes. 0: one sound and one listener after the other, as it was
-int g_mt_hearing = 1;
+int g_mt_hearing = 2;
 
 namespace
 {
