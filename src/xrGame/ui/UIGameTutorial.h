@@ -25,6 +25,7 @@ protected:
 public:
 	CUISequencer();
 	void Start(LPCSTR tutor_name);
+	static void ReadTutorials(); // while the loading screen is still there, not at the first Start() of the game
 	void Stop();
 	void Next();
 

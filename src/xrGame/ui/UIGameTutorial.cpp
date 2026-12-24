@@ -101,6 +101,30 @@ CUISequencer::CUISequencer()
 }
 
 extern BOOL g_bootComplete;
+
+// The file of all tutorials with the scripts' changes, kept once read. That takes some 15 ms
+static CUIXml& tutorials(bool read_again)
+{
+	static CUIXml uiXml;
+	static bool uiXmlLoaded;
+	if (!uiXmlLoaded || read_again)
+	{
+		CTimer timer;
+		timer.Start();
+		uiXmlLoaded = true;
+		uiXml.ClearInternal();
+		uiXml.Load(CONFIG_PATH, UI_PATH, "game_tutorials.xml");
+		Msg("* game_tutorials.xml read in %.1f ms", timer.GetElapsed_ms_f());
+	}
+	uiXml.SetLocalRoot(uiXml.GetRoot());
+	return uiXml;
+}
+
+void CUISequencer::ReadTutorials()
+{
+	tutorials(true);
+}
+
 void CUISequencer::Start(LPCSTR tutor_name)
 {
 	VERIFY(m_sequencer_items.size()==0);
@@ -111,20 +135,7 @@ void CUISequencer::Start(LPCSTR tutor_name)
 
 	m_name = tutor_name;
 
-    static CUIXml uiXml;
-    static bool uiXmlLoaded;
-    if (uiXmlLoaded && g_bootComplete)
-    {
-        uiXml.SetLocalRoot(uiXml.GetRoot());
-    }
-    else
-    {
-        uiXmlLoaded = true;
-        uiXml.ClearInternal();
-        uiXml.Load(CONFIG_PATH, UI_PATH, "game_tutorials.xml");
-        uiXml.SetLocalRoot(uiXml.GetRoot());
-    }
-        
+	CUIXml& uiXml = tutorials(!g_bootComplete);
 
 	int items_count = uiXml.GetNodesNum(tutor_name, 0, "item");
 	VERIFY(items_count>0);
