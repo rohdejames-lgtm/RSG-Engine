@@ -80,7 +80,8 @@ namespace script_answers
 					}
 					break;
 				}
-				if (!reusable && now_ms - c.time_ms.load(std::memory_order_relaxed) > reclaim_ms && now_ms > reclaim_ms)
+				// Signed: the cell may be from a newer frame than the one this writer is still at
+				if (!reusable && int32_t(now_ms - c.time_ms.load(std::memory_order_relaxed)) > int32_t(reclaim_ms))
 				{
 					// Remembered, but the key may still sit further on
 					reusable = &c;
