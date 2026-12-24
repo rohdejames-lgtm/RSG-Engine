@@ -226,6 +226,7 @@ void CEnemyManager::reload(LPCSTR section)
 	m_last_enemy = 0;
 	m_last_enemy_change = 0;
 	m_useful_callback.clear();
+	m_useful_cache.clear();
 	VERIFY(m_ready_to_save);
 }
 
@@ -241,6 +242,9 @@ void CEnemyManager::set_ready_to_save()
 
 void CEnemyManager::remove_links(CObject* object)
 {
+	// Object ids are reused, the next owner of this one must not inherit the answer
+	m_useful_cache.erase(object->ID());
+
 	// since we use no members in CEntityAlive during search,
 	// we just use the pinter itself, we can just statically cast object
 	OBJECTS::iterator I = std::find(m_objects.begin(), m_objects.end(), (CEntityAlive*)object);
