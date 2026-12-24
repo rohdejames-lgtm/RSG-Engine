@@ -102,5 +102,6 @@ which every engine name is in the table (from d-1 to d-3), so that is about the 
 
 ## Known limits
 
-- LuaJIT 2.0.4 has faults in its compiler that later versions repaired. So far little was compiled; now it is much more.
+- LuaJIT 2.0.4 had faults in its compiler; the ones upstream has repaired are gone (docs/luajit-fixes.md). What compiled code
+  and the interpreter do differently in every version is listed there too.
 - `pairs` and `next` still end a trace, closures made in a loop and string joins too.
