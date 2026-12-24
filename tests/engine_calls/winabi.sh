@@ -11,13 +11,14 @@ CC=${CC:-gcc}; CXX=${CXX:-g++}; OPT=${OPT:--O2}
 rm -rf "$out/lj"; mkdir -p "$out/lj"
 cp -r "$root/src/3rd party/luajit-2/src" "$root/src/3rd party/luajit-2/dynasm" "$out/lj/"
 cd "$out/lj/src"
-sed -i 's/^#define LJ_ABI_WIN		LJ_TARGET_WINDOWS$/#define LJ_ABI_WIN		1/' lj_arch.h
-test "$(grep -c '^#define LJ_ABI_WIN		1$' lj_arch.h)" = 2
+sed -i 's/^#define LJ_ABI_WIN		0$/#define LJ_ABI_WIN		1/' lj_arch.h
+test "$(grep -c '^#define LJ_ABI_WIN		1$' lj_arch.h)" = 4 || { echo "winabi.sh: LJ_ABI_WIN is set in another way now"; exit 1; }
 # Errors leave C frames without unwinding them. Windows does that with the tables of the compiler (SEH), Linux has none
 # for this convention. So the C functions that lie around an error keep nothing in registers the interpreter does not
 # restore ($fixed below), and lua_pcall is called through winabi_pcall, which saves all of them
-sed -i 's/^#if defined(__GNUC__) \&\& (LJ_TARGET_X64 || defined(LUAJIT_UNWIND_EXTERNAL))$/#if 0/' lj_err.c
-grep -q '^#if 0$' lj_err.c
+# (LJ_NO_UNWIND leaves out the part of lj_err.c for Linux, this the one for Windows)
+sed -i 's/^#elif LJ_TARGET_X64 \&\& LJ_ABI_WIN$/#elif 0/' lj_err.c
+grep -q '^#elif 0$' lj_err.c || { echo "winabi.sh: lj_err.c has changed"; exit 1; }
 $CC -O1 -w -o host/minilua host/minilua.c -lm
 host/minilua ../dynasm/dynasm.lua -LN -D JIT -D FFI -D P64 -D WIN -o host/buildvm_arch.h vm_x86.dasc
 $CC -O1 -w -I. -I../dynasm -o host/buildvm host/buildvm.c host/buildvm_peobj.c host/buildvm_lib.c host/buildvm_asm.c host/buildvm_fold.c
