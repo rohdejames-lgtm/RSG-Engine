@@ -29,6 +29,11 @@ namespace luabind
 
 		// Is the error on this place of the stack one of ours, also if a script caught it and passed it on?
 		static bool is_error(lua_State* L, int index);
+
+		// For scripts: call_apart(f, ...) calls f(...) and answers true, or false if f used an object that is gone. That
+		// error is in the log then, as after a call from C++, and ends only f. Any other error is as without call_apart
+		static int call_apart(lua_State* L);
+		static unsigned ended_apart; // how many calls of call_apart ended so
 	};
 
 	// What function(args...) answers, or otherwise if the script failed

@@ -40,6 +40,7 @@ public:
 	static void poll_save(); // each frame: finish_save() if there is nothing to wait for
 	static void when_saved(void (*report)(bool failed)); // called once, now if no save is on its way
 	static bool last_save_failed(); // the last save that was asked for left no new file; waits for it
+	static bool last_save_partly(); // it did, but a script did not finish its part. For when_saved(), does not wait
 	static void save_asked(); // it counts as failed until it is there, also if it is refused
 	static void before_crash_save(); // any thread
 

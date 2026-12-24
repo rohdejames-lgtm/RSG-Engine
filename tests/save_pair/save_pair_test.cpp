@@ -14,7 +14,7 @@ static void Msg(const char* f, ...) { if (talk) { va_list a; va_start(a, f); std
 static int bad = 0;
 #define CHECK(x) do { if (!(x)) { std::printf("wrong: %s, line %d\n", #x, __LINE__); ++bad; } } while (0)
 
-enum scripts { write_all, write_half, write_empty, write_nothing };
+enum scripts { write_all, write_half, write_empty, write_nothing, write_missing, write_failed }; // missing: they have written before. failed: an error ended them
 static std::string scop(int v) { return "scop " + std::to_string(v) + std::string(40 + v % 7, 'e'); }
 static std::string scoc(int v) { return "scoc " + std::to_string(v) + std::string(60 + v % 5, 's'); }
 
@@ -24,12 +24,13 @@ static safe_file::result save(Files& f, const std::string& base, int v, scripts 
 	const std::string a = base + ".scop", b = base + ".scoc", engine = scop(v), script = scoc(v);
 	save_pair<Files> pair(f);
 	if (!old_way) pair.before_scripts(a.c_str());
-	if (how != write_nothing)
+	if (how < write_nothing)
 		if (typename Files::handle h = f.open(b.c_str()))
 		{
 			if (how != write_empty) f.write(h, script.data(), unsigned(how == write_half ? 20 : script.size()));
 			f.close(h);
 		}
+	pair.after_scripts(how == write_failed, how == write_missing);
 	const safe_file::part part = { engine.data(), unsigned(engine.size()) };
 	auto write_scop = [&] { return safe_file::write(f, a.c_str(), (a + ".tmp").c_str(), &part, 1); };
 	const safe_file::result r = old_way ? write_scop() : pair.write(write_scop);
@@ -60,16 +61,27 @@ static void one_by_one()
 	{ memory_files f; CHECK(save(f, n, 2, write_all) == safe_file::replaced && pair_is(f, 2, 2, 2)); }                       // a new name
 	{ auto f = old(false); CHECK(save(f, n, 2, write_all) == safe_file::replaced && pair_is(f, 2, 2, 2)); }                  // an older save without .scoc
 	{ auto f = old(false); CHECK(save(f, n, 2, write_nothing) == safe_file::replaced && pair_is(f, 2, -1, 1)); }             // a game whose scripts write none
-	{ auto f = old(); CHECK(save(f, n, 2, write_nothing) == safe_file::replaced && pair_is(f, 2, 1, 2)); }                   // as it always was
+	// never the engine's part alone or beside an older scripts' part, once the scripts have one
+	{ auto f = old(); CHECK(save(f, n, 2, write_nothing, false, &fault) == safe_file::kept_old && fault && std::strstr(fault, "wrote no part") && pair_is(f, 1, 1, 2)); }
+	for (scripts how : { write_missing, write_failed })
+	{
+		auto why = [&] { return fault && std::strstr(fault, how == write_failed ? "a script failed" : "wrote no part"); };
+		{ auto f = old(); for (int twice = 0; twice < 2; ++twice) CHECK(save(f, n, 2, how, false, &fault) == safe_file::kept_old && why() && pair_is(f, 1, 1, 2)); CHECK(save(f, n, 3, write_all, false, &fault) == safe_file::replaced && !fault && pair_is(f, 3, 3, 2)); }
+		{ memory_files f; CHECK(save(f, n, 2, how, false, &fault) == safe_file::kept_old && why() && pair_is(f, -1, -1, 0)); } // a new name
+		{ auto f = old(false); CHECK(save(f, n, 2, how, false, &fault) == safe_file::kept_old && why() && pair_is(f, 1, -1, 1)); }
+	}
+	// the old .scoc could not be set aside and still lies there: not the one of this save
+	{ auto f = old(); f.locked = "read " + n + ".scop"; CHECK(save(f, n, 2, write_failed, false, &fault) == safe_file::kept_old && fault && std::strstr(fault, "a script failed") && pair_is(f, 1, 1, 2)); }
+	{ memory_files f; CHECK(!save_pair<memory_files>::has_scripts_part(f, "s/a.scop")); f.disk[n + ".scoc"] = ""; CHECK(!save_pair<memory_files>::has_scripts_part(f, "s/a.scop")); f.disk[n + ".scoc"] = "x"; CHECK(save_pair<memory_files>::has_scripts_part(f, "s/a.scop")); }
 	{ memory_files f; CHECK(save(f, n, 2, write_nothing) == safe_file::replaced && pair_is(f, 2, -1, 1)); }
 
-	for (scripts how : { write_all, write_half, write_empty, write_nothing })
+	for (scripts how : { write_all, write_half, write_empty, write_nothing, write_missing, write_failed })
 	{
 		{ auto f = old(); f.no_flush = true; CHECK(save(f, n, 2, how) == safe_file::kept_old && pair_is(f, 1, 1, 2)); }         // the engine's part cannot be written
 		{ memory_files f; f.no_flush = true; CHECK(save(f, n, 2, how) == safe_file::kept_old && pair_is(f, -1, -1, 0)); }       // the same, a new name: nothing is left
 		{ auto f = old(false); f.no_flush = true; CHECK(save(f, n, 2, how) == safe_file::kept_old && pair_is(f, 1, -1, 1)); }
 		{ auto f = old(); f.locked = n + ".scop"; const auto r = save(f, n, 2, how);                                            // another program holds the .scop
-			CHECK(r == (how == write_empty ? safe_file::kept_old : safe_file::complete_beside) && engine_of(f, n) == 1 && script_of(f, n) == 1);
+			CHECK(r == (how >= write_empty ? safe_file::kept_old : safe_file::complete_beside) && engine_of(f, n) == 1 && script_of(f, n) == 1);
 			CHECK(how != write_all || f.disk[n + ".scop.tmp"] == scop(2) && f.disk[n + ".scoc.tmp"] == scoc(2) && f.disk.size() == 4);
 			f.locked.clear(); CHECK(save(f, n, 3, write_all) == safe_file::replaced && pair_is(f, 3, 3, 2)); }                    // and the next save cleans up
 	}

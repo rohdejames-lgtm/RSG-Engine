@@ -25,6 +25,7 @@
 #include <luabind/detail/method_rep.hpp>
 #include <luabind/detail/overload_rep_impl.hpp>
 #include <luabind/dead_object.hpp>
+#include <luabind/detail/pcall.hpp>
 #include <luabind/wrapper_base.hpp>
 #include <luabind/lua_include.hpp>
 #include <cstring>
@@ -105,6 +106,7 @@ namespace luabind
 
 int luabind::dead_objects::raise = 1;
 bool luabind::dead_objects::last_call_failed = false;
+unsigned luabind::dead_objects::ended_apart = 0;
 
 static const char dead_object_text[] = "the script kept an object that the game has removed";
 
@@ -112,6 +114,17 @@ bool luabind::dead_objects::is_error(lua_State* L, int index)
 {
 	const char* text = lua_type(L, index) == LUA_TSTRING ? lua_tostring(L, index) : nullptr;
 	return text && std::strstr(text, dead_object_text);
+}
+
+int luabind::dead_objects::call_apart(lua_State* L)
+{
+	luaL_checkany(L, 1);
+	const int result = detail::pcall(L, lua_gettop(L) - 1, 0);
+	if (result && !is_error(L, -1))
+		return ::lua_error(L);
+	ended_apart += result != 0;
+	lua_pushboolean(L, !result);
+	return 1;
 }
 
 int luabind::detail::raise_dead(lua_State* L, const char* owner, const char* name)

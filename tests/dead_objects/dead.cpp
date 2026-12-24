@@ -136,6 +136,16 @@ static void* allocate(void*, const void* p, size_t size)
 	return nullptr;
 }
 
+// CALifeStorageManager::save: did the script fail?
+static bool engine_calls(const char* script, const char* name, const char* argument)
+{
+	dead_objects::last_call_failed = false;
+	luabind::object functions = luabind::get_globals(L)[script];
+	luabind::functor<void> f = luabind::object_cast<luabind::functor<void>>(functions[name]);
+	f(argument);
+	return dead_objects::last_call_failed;
+}
+
 static void start()
 {
 	using namespace luabind;
@@ -164,8 +174,10 @@ static void start()
 			.def_readonly("object", &binder::object)
 			.def("update", &binder::update, &binder_wrapper::update_static),
 		def("bind", &bind, adopt<1>()),
-		def("object_by_id", &object_by_id), def("id_of", &id_of), def("is_nil", &is_nil), def("destroy", &destroy), def("spawn", &spawn)
+		def("object_by_id", &object_by_id), def("id_of", &id_of), def("is_nil", &is_nil), def("destroy", &destroy), def("spawn", &spawn),
+		def("engine_calls", &engine_calls)
 	];
+	lua_register(L, "call_apart", &dead_objects::call_apart);
 }
 
 static void run(const char* code)
@@ -350,6 +362,21 @@ static void binders()
 
 int main(int argc, char** argv)
 {
+	if (argc > 2 && !strcmp(argv[1], "script")) // dead script <file.lua> <its arguments>
+	{
+		start();
+		CHECK(!luaL_loadfile(L, argv[2]));
+		for (int i = 3; i < argc; ++i)
+			lua_pushstring(L, argv[i]);
+		if (lua_pcall(L, argc - 3, 0, 0))
+		{
+			printf("%s\n", lua_tostring(L, -1));
+			return 1;
+		}
+		CHECK(lua_gettop(L) == 0);
+		lua_close(L);
+		return 0;
+	}
 	old_way = argc > 1 && !strcmp(argv[1], "old");
 	luabind::userdata_slot::enabled = argc > 2 && atoi(argv[2]);
 	if (old_way)

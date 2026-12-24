@@ -1184,7 +1184,8 @@ public:
 	{
 		CTimer timer;
 		timer.Start();
-		CALifeStorageManager::show_save_text(failed ? "! NOT saved, see the log" : CStringTable().translate("st_game_saved").c_str(), s_name);
+		CALifeStorageManager::show_save_text(failed ? "! NOT saved, see the log" : CALifeStorageManager::last_save_partly() ?
+			"Saved, but a script did not finish its part, see the log" : CStringTable().translate("st_game_saved").c_str(), s_name);
 
 		if (!failed) // the picture there belongs to the older save
 		{

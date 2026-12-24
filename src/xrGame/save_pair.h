@@ -20,6 +20,7 @@ class save_pair
 	std::string m_scop, m_scoc, m_aside; // m_aside is empty if nothing was set aside
 	bool m_had_scop = false, m_had_scoc = false;
 	unsigned long long m_not_aside = 0; // the content of an old .scoc that lies where the scripts write
+	bool m_failed = false, m_wanted = false; // after_scripts
 	const char* m_fault = nullptr;     // why there is no scripts' part
 
 	static std::string scoc_of(const std::string& scop) { return scop.substr(0, scop.size() - 5) + ".scoc"; }
@@ -85,11 +86,6 @@ class save_pair
 	{
 		if (written)
 		{
-			if (!m_aside.empty() && m_files.size(m_scoc.c_str()) < 0)
-			{
-				Msg("! The scripts wrote no part of the save '%s', the one from before stays", m_scoc.c_str());
-				safe_file::move(m_files, m_aside.c_str(), m_scoc.c_str());
-			}
 			const size_t folder = m_scoc.find_last_of("\\/") + 1;
 			for (const aside& old : all_aside(m_files, m_scoc.substr(0, folder), m_scoc.substr(folder)))
 				m_files.remove(old.name.c_str());
@@ -118,6 +114,7 @@ public:
 		m_aside.clear();
 		m_not_aside = 0;
 		m_fault = nullptr;
+		m_failed = m_wanted = false;
 		m_had_scop = m_files.size(m_scop.c_str()) >= 0;
 		m_had_scoc = m_files.size(m_scoc.c_str()) >= 0;
 		// Left from an earlier save. Now, not later: on a full disk it would make room for the .scop after the .scoc was cut
@@ -129,20 +126,36 @@ public:
 			m_not_aside = m_files.identity(m_scoc.c_str());
 	}
 
+	// After the scripts. failed: their call ended with an error. wanted: they have written parts of other saves
+	void after_scripts(bool failed, bool wanted)
+	{
+		m_failed = failed;
+		m_wanted = wanted;
+	}
+
 	// Writes the engine's part with write_scop() and settles which .scoc stays
 	template <typename Write>
 	safe_file::result write(Write&& write_scop)
 	{
 		// Without its scripts' part a save is none: rather the older one, whole
-		if (m_files.size(m_scoc.c_str()) == 0)
+		const long long size = m_files.size(m_scoc.c_str());
+		if (size < 0)
+		{
+			if (m_failed || m_wanted || m_had_scoc)
+				m_fault = m_failed ? "a script failed before the scripts' part of it was written, see the error above" :
+					"the scripts wrote no part of it";
+		}
+		else if (size == 0)
 			m_fault = "the scripts' part of it is empty, probably the disk is full";
-		else if (!m_files.flush_written(m_scoc.c_str()) && m_not_aside && m_files.identity(m_scoc.c_str()) == m_not_aside)
-			m_fault = "the scripts could not write their part, another program holds the file";
+		else if ((!m_files.flush_written(m_scoc.c_str()) || m_failed) && m_not_aside && m_files.identity(m_scoc.c_str()) == m_not_aside)
+			m_fault = m_failed ? "a script failed before the scripts' part of it was written, see the error above" :
+				"the scripts could not write their part, another program holds the file";
 		const safe_file::result result = m_fault ? safe_file::kept_old : write_scop();
 		after(safe_file::is_written(result), result == safe_file::complete_beside || result == safe_file::complete_beside_damaged);
 		return result;
 	}
 
+	static bool has_scripts_part(Files& files, const char* scop) { return files.size(scoc_of(scop).c_str()) > 0; }
 	bool had_scop() const { return m_had_scop; }
 	const char* scripts_fault() const { return m_fault; }
 
