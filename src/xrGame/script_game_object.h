@@ -1362,6 +1362,8 @@ public:
 	void clear_script_sound_filter();
 	void set_state_goal(const ::luabind::object& movement, const ::luabind::object& mental, const ::luabind::object& body);
 	u16 best_enemy_id();
+	bool enemy_answer_holds(CScriptGameObject* enemy, double true_upto, double false_beyond);
+	void enemy_answers_changed();
 	u16 active_item_id();
 
 	doors::door* m_door;

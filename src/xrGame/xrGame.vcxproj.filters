@@ -5301,6 +5301,9 @@
     <ClInclude Include="heard_answer.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="enemy_answer_zones.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="find_remembered.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>

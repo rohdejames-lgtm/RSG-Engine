@@ -956,6 +956,7 @@
     <ClInclude Include="ICollidable.h" />
     <ClInclude Include="IGame_Level.h" />
     <ClInclude Include="hearing_batch.h" />
+    <ClInclude Include="hearing_judge.h" />
     <ClInclude Include="IGame_ObjectPool.h" />
     <ClInclude Include="IGame_Persistent.h" />
     <ClInclude Include="IInputReceiver.h" />

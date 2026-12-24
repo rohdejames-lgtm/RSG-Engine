@@ -55,3 +55,21 @@ writes an error to the log and answers false.
 - `npc:best_enemy_id()`, `npc:active_item_id()`: 65535 for none.
 - `npc:distance_to_sqr(other)`: `npc:position():distance_to_sqr(other:position())`.
 - `level.frame()`: `device().frame`.
+
+## Enemy answers by distance
+
+For scripts whose enemy callback (`npc:set_enemy_callback`) answers by rules the script can state in advance.
+Engine side and reasons: `docs/hearing.md`.
+
+| call | what it does |
+|---|---|
+| `enemy_answer_note(npc, table)` | the table whose field `enemy_id` this NPC's callback writes: the enemy's id with "true" when `npc:relation(enemy)` is enemy, nil with "false". Must be a table without metatable. Anything else than a table: none. Forgotten with every `set_enemy_callback`. |
+| `npc:enemy_answer_holds(enemy, true_upto, false_beyond)` | only while the callback runs for this NPC about this enemy, and only with a noted table: from now on the engine answers true while both live and their distance is at most `true_upto`, false beyond `false_beyond`, and asks in between. Returns whether it was taken. A callback that returns without saying this again ends the zone. |
+| `obj:enemy_answers_changed()` | every zone with this object, as NPC or as enemy, ends |
+| `enemy_answers_changed()` | all zones end |
+| `enemy_answers_frame(f)` / `enemy_answers_frame()` | `f()` is called once per frame before the first answer from a zone, for the script to look for changes; none |
+| `enemy_answers_given()`, `enemy_answers_asked()` | answers from zones and calls of callbacks since the start |
+
+The distance is that of `enemy:position():distance_to(npc:position())`. Zones end by themselves when one of the two
+goes offline, on script reload, level change and load.
+

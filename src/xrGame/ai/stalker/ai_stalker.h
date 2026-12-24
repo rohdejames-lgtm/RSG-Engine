@@ -232,6 +232,10 @@ public:
 	virtual void Hit(SHit* pHDS);
 	virtual void PHHit(SHit& H);
 	virtual bool feel_vision_isRelevant(CObject* who);
+	// mt_hearing, see Feel::Sound
+	virtual void feel_sound_facts(const CObject* who, Feel::sound_facts& facts, const Feel::sound_facts* same_pair) const;
+	virtual void feel_sound_judged(CObject* who, int type, CSound_UserDataPtr user_data, const Fvector& Position,
+	                               float power, const Feel::sound_facts& facts);
 	virtual bool sense_query_safe();
 	virtual float Radius() const;
 

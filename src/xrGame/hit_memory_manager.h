@@ -23,6 +23,11 @@ class CEntityAlive;
 class CCustomMonster;
 class CAI_Stalker;
 
+namespace Feel
+{
+	struct sound_facts;
+}
+
 class CHitMemoryManager
 {
 public:
@@ -62,6 +67,8 @@ public:
 
 public:
 	void add(const CEntityAlive* who);
+	// add(who) for a shot heard with mt_hearing: the relation comes from the facts when they still hold
+	void add_heard(const CEntityAlive* who, const Feel::sound_facts& facts);
 	void add(float amount, const Fvector& local_direction, const CObject* who, s16 element);
 	void add(const CHitObject& hit_object);
 

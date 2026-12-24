@@ -31,6 +31,8 @@
 #include "npc_snapshot.h"
 #include "script_workers.h"
 #include "heard_answer.h"
+#include "sound_memory_manager.h"
+#include "../xrEngine/feel_sound.h"
 
 u32 ENEMY_INERTIA_TIME_TO_SOMEBODY = 3000;
 u32 ENEMY_INERTIA_TIME_TO_ACTOR = 0;
@@ -55,12 +57,172 @@ CEnemyManager::CEnemyManager(CCustomMonster* object)
 	m_enable_enemy_change = true;
 	m_worker_route = false;
 	m_heard = false;
+	m_heard_facts = 0;
+	m_answer_note = -1;
+	m_answer_generation = 0;
+	m_asking = 0;
+	m_asking_claimed = false;
 	m_smart_cover_enemy = 0;
 	m_visible_enemy_bias_actor = -1.f;
 	m_visible_enemy_bias_npc = -1.f;
     m_last_enemy = nullptr;
     m_hit_redirect_max = -1.f;
     m_hit_redirect_falloff = 60.f;
+}
+
+CEnemyManager::~CEnemyManager()
+{
+	answers_reset();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// enemy_answer_zones.h
+// ---------------------------------------------------------------------------------------------------------------------
+namespace enemy_zones
+{
+	void frame(const ::luabind::functor<void>* function);
+	::luabind::functor<void>* frame_function = 0; // the script's look at what changed
+	u32 frame_looked = u32(-1);
+	uint32_t given = 0; // answers taken from a zone
+	uint32_t asked = 0; // answers of the callback
+	uint32_t scripts_generation = 1; // tables of an older state of the scripts are gone with it
+
+	void scripts_closing()
+	{
+		xr_delete(frame_function);
+		++scripts_generation;
+	}
+
+	void frame(const ::luabind::functor<void>* function)
+	{
+		xr_delete(frame_function);
+		if (function)
+			frame_function = xr_new<::luabind::functor<void>>(*function);
+		frame_looked = u32(-1);
+	}
+
+	// Once per frame, before the first answer from a zone
+	static void look()
+	{
+		if (frame_looked == Device.dwFrame)
+			return;
+		frame_looked = Device.dwFrame;
+		if (frame_function)
+			(*frame_function)();
+	}
+}
+
+void CEnemyManager::answers_reset()
+{
+	m_answer_zones.clear();
+	if (m_answer_note < 0)
+		return;
+	if ((m_answer_generation == enemy_zones::scripts_generation) && ai().script_engine().lua())
+		luaL_unref(ai().script_engine().lua(), LUA_REGISTRYINDEX, m_answer_note);
+	m_answer_note = -1;
+}
+
+// The table is on top of "state", which may be a coroutine of the scripts; it stays there
+void CEnemyManager::answer_note(lua_State* state)
+{
+	answers_reset();
+	lua_State* const L = ai().script_engine().lua();
+	if (!state || !L || !lua_istable(state, -1))
+		return;
+	lua_pushvalue(state, -1);
+	if (state != L)
+		lua_xmove(state, L, 1);
+	m_answer_note = luaL_ref(L, LUA_REGISTRYINDEX);
+	m_answer_generation = enemy_zones::scripts_generation;
+}
+
+// From the script, while its callback answers about "enemy". A claim made at any other time says nothing about
+// what the callback would answer, and is not taken
+bool CEnemyManager::answer_holds(const CEntityAlive* enemy, double true_upto, double false_beyond)
+{
+	if (!enemy || (m_asking != enemy) || (m_answer_note < 0) || !enemy_zones::valid(true_upto, false_beyond))
+		return (false);
+
+	enemy_zones::claim& claim = m_answer_zones[enemy->ID()];
+	claim.world = enemy_zones::world().load(std::memory_order_relaxed);
+	claim.self = m_object->m_enemy_answers;
+	claim.other = enemy->m_enemy_answers;
+	claim.true_upto = true_upto;
+	claim.false_beyond = false_beyond;
+	m_asking_claimed = true;
+	return (true);
+}
+
+// table.enemy_id = id or nil, as the script's assignment does it for a table without a metatable. False: the table
+// is not such a one, the callback has to do it
+bool CEnemyManager::write_note(bool set, u16 id) const
+{
+	lua_State* const L = ai().script_engine().lua();
+	if (!L || !lua_checkstack(L, 4))
+		return (false);
+	lua_rawgeti(L, LUA_REGISTRYINDEX, m_answer_note);
+	if (!lua_istable(L, -1))
+	{
+		lua_pop(L, 1);
+		return (false);
+	}
+	if (lua_getmetatable(L, -1))
+	{
+		lua_pop(L, 2);
+		return (false);
+	}
+	lua_pushlstring(L, "enemy_id", 8);
+	if (set)
+		lua_pushnumber(L, lua_Number(id));
+	else
+		lua_pushnil(L);
+	lua_rawset(L, -3);
+	lua_pop(L, 1);
+	return (true);
+}
+
+// The callback's answer about "object" where the script said what it will be; enemy_zones::ask otherwise
+int CEnemyManager::zone_answer(const CEntityAlive* entity_alive) const
+{
+	if ((m_answer_note < 0) || (m_answer_generation != enemy_zones::scripts_generation) ||
+		(m_answer_zones.find(entity_alive->ID()) == m_answer_zones.end()))
+		return (enemy_zones::ask);
+
+	// The zones are about two that are alive, as the script's first lines are
+	if (!m_object->g_Alive() || !entity_alive->g_Alive())
+		return (enemy_zones::ask);
+
+	// The script may raise numbers, or take the callback away, which empties the zones
+	enemy_zones::look();
+	const auto zone = m_answer_zones.find(entity_alive->ID());
+	if ((m_answer_note < 0) || (zone == m_answer_zones.end()))
+		return (enemy_zones::ask);
+
+	// pos2:distance_to(pos1) of the script: the enemy's position first
+	const int answer = enemy_zones::decide(zone->second, enemy_zones::world().load(std::memory_order_relaxed),
+	                                       m_object->m_enemy_answers, entity_alive->m_enemy_answers,
+	                                       entity_alive->Position().distance_to(m_object->Position()));
+	if (answer == enemy_zones::ask)
+		return (answer);
+
+	// What the callback writes: the enemy's id with "true" when npc:relation(enemy) is at least "enemy", nil with
+	// "false"
+	if (answer == enemy_zones::yes)
+	{
+		const ALife::ERelationType relation = m_object->tfGetRelationType(entity_alive);
+		if ((relation == ALife::eRelationTypeEnemy) || (relation == ALife::eRelationTypeWorstEnemy))
+		{
+			if (!write_note(true, entity_alive->ID()))
+				return (enemy_zones::ask);
+		}
+		else if (relation != ALife::eRelationTypeFriend && relation != ALife::eRelationTypeNeutral)
+			return (enemy_zones::ask);
+	}
+	else if (!write_note(false, 0))
+		return (enemy_zones::ask);
+
+	++enemy_zones::given;
+	return (answer);
 }
 
 void CEnemyManager::set_visible_enemy_bias(float actor_bias, float npc_bias)
@@ -85,11 +247,13 @@ bool CEnemyManager::is_useful(const CEntityAlive* entity_alive) const
 // Never for the actor. Death and relation are tested before, and a hit forgets the answer
 int g_heard_enemy_answer_ms = 0;
 
-bool CEnemyManager::is_useful_heard(const CEntityAlive* entity_alive) const
+bool CEnemyManager::is_useful_heard(const CEntityAlive* entity_alive, const Feel::sound_facts* facts) const
 {
 	m_heard = (g_heard_enemy_answer_ms > 0) && !smart_cast<const CActor*>(entity_alive);
+	m_heard_facts = facts;
 	const bool result = is_useful(entity_alive);
 	m_heard = false;
+	m_heard_facts = 0;
 	return (result);
 }
 
@@ -126,6 +290,14 @@ bool CEnemyManager::ask_script(const CEntityAlive* entity_alive) const
 	if (!m_useful_callback)
 		return (true);
 
+	// What the script said its answer will be (enemy_answer_zones.h)
+	if (!ai_compare::enabled)
+	{
+		const int zone = zone_answer(entity_alive);
+		if (zone != enemy_zones::ask)
+			return (zone == enemy_zones::yes);
+	}
+
 	// lua_workers: a finished worker answer in place of the callback, for NPCs whose script asked for
 	// that. In compare mode the callback decides as always.
 	bool result;
@@ -134,7 +306,18 @@ bool CEnemyManager::ask_script(const CEntityAlive* entity_alive) const
 
 	{
 		ai_counters::scope counter(ai_counters::enemy_script);
+		// A claim counts for the answer it was made with: one the callback does not repeat is over
+		const CEntityAlive* const asking_before = m_asking;
+		const bool claimed_before = m_asking_claimed;
+		m_asking = entity_alive;
+		m_asking_claimed = false;
+		const u16 id = entity_alive->ID();
 		result = m_useful_callback(m_object->lua_game_object(), entity_alive->lua_game_object());
+		if (!m_asking_claimed)
+			m_answer_zones.erase(id);
+		m_asking = asking_before;
+		m_asking_claimed = claimed_before;
+		++enemy_zones::asked;
 	}
 	if (ai_compare::enabled)
 		script_workers::compare_enemy(m_object, entity_alive, result);
@@ -149,7 +332,9 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 {
 	PROF_EVENT("CEnemyManager::useful", PROF_CAT(AI));
 	const bool heard = m_heard;
+	const Feel::sound_facts* const heard_facts = m_heard_facts;
 	m_heard = false; // the script may ask about others
+	m_heard_facts = 0;
 	if (!entity_alive->g_Alive())
 		return (false);
 
@@ -161,7 +346,14 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 
 	{
 		ai_counters::scope counter(ai_counters::relation);
-		if (!relation_enemy(entity_alive))
+		if (heard_facts && !npc_snapshot::use_relation && !ai_compare::enabled)
+		{
+			// is_relation_enemy with the relation the sound came with, while that still holds
+			const ALife::ERelationType relation = m_object->memory().sound().heard_relation(*heard_facts, entity_alive);
+			if ((relation != ALife::eRelationTypeEnemy) && (relation != ALife::eRelationTypeWorstEnemy))
+				return (false);
+		}
+		else if (!relation_enemy(entity_alive))
 			return (false);
 	}
 
@@ -320,6 +512,7 @@ void CEnemyManager::reload(LPCSTR section)
 	m_last_enemy_change = 0;
 	m_useful_callback.clear();
 	m_worker_route = false;
+	answers_reset();
 	forget_useful();
 	VERIFY(m_ready_to_save);
 }
@@ -338,6 +531,9 @@ void CEnemyManager::remove_links(CObject* object)
 {
 	// Object ids are reused, the next owner of this one must not inherit the answer
 	forget_useful(object->ID());
+	m_answer_zones.erase(object->ID());
+	if (m_asking == object)
+		m_asking = 0;
 
 	// since we use no members in CEntityAlive during search,
 	// we just use the pinter itself, we can just statically cast object

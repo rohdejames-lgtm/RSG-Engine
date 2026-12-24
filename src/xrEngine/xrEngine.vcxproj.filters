@@ -240,6 +240,9 @@
     <ClInclude Include="hearing_batch.h">
       <Filter>Game API</Filter>
     </ClInclude>
+    <ClInclude Include="hearing_judge.h">
+      <Filter>Game API</Filter>
+    </ClInclude>
     <ClInclude Include="xrLevel.h">
       <Filter>Game API</Filter>
     </ClInclude>
