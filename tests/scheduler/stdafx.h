@@ -34,7 +34,7 @@ struct xrSRWLock {};
 struct xrSRWLockGuard { xrSRWLockGuard(xrSRWLock&) {} };
 struct xrSpinWait { void operator()() { std::abort(); } };
 inline u64 g_now_us = 1000000;
-namespace CPU { inline u64 qpc_freq = 1000000; inline u64 QPC() { return g_now_us; } }
+namespace CPU { inline u64 qpc_freq = 1000000; inline u64 QPC() { return g_now_us; } inline u32 pool_threads = 4; }
 struct stat_timer { void Begin() {} void End() {} };
 struct CStats { stat_timer Sheduler; float fShedulerLoad = 0; };
 struct CRenderDevice { u32 dwTimeGlobal = 1000, dwPrecacheFrame = 0, dwFrame = 1; CStats stats; CStats* Statistic = &stats; };

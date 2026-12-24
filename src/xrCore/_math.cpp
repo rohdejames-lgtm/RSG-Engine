@@ -154,6 +154,7 @@ namespace CPU
 	XRCORE_API float clk_to_milisec;
 	XRCORE_API float clk_to_microsec;
 	XRCORE_API u64 qpc_freq = 0;
+	XRCORE_API u32 pool_threads = 0;
 	XRCORE_API u64 qpc_overhead = 0;
 	XRCORE_API u32 qpc_counter = 0;
 

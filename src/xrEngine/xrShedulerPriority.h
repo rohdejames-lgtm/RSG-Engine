@@ -132,13 +132,14 @@ struct overload
 	bool trim = false;    // leave out optional parts
 	float frame_ms = 0.f; // averages over about a quarter of a second
 	float think_ms = 0.f;
+	float rest_ms = 0.f;  // the frame without NPC thinking; a single frame counts with two targets at most
 	float held = 0.f;     // share of frames that waited for the game thread
 	float behind = 0.f;   // share of frames in which more was due than the ceiling lets through (see plan)
 	float over_s = 0.f;   // how long there has been too much
 	unsigned triggers = 0;
 	double active_ms = 0.0;
 
-	void reset_averages() { frame_ms = think_ms = held = behind = over_s = level = 0.f; trim = false; }
+	void reset_averages() { frame_ms = think_ms = rest_ms = held = behind = over_s = level = 0.f; trim = false; }
 
 	// Once a frame. think: time spent on NPC updates. was_held: the game thread was still busy when the picture was
 	// done; if it was not, NPCs thinking less would not make a frame shorter, and they are left alone.
@@ -155,9 +156,11 @@ struct overload
 		{
 			frame_ms = std::min(sample, target_ms);
 			think_ms = std::min(think, target_ms);
+			rest_ms = std::min(std::max(sample_ms - think, 0.f), target_ms);
 		}
 		frame_ms += (sample - frame_ms) * share;
 		think_ms += (std::min(think, target_ms * 2.f) - think_ms) * share;
+		rest_ms += (std::min(std::max(sample_ms - think, 0.f), target_ms * 2.f) - rest_ms) * share;
 		held += ((was_held ? 1.f : 0.f) - held) * share;
 		behind += ((was_behind ? 1.f : 0.f) - behind) * share;
 
@@ -186,6 +189,26 @@ struct overload
 	}
 };
 
+// ---------------------------------------------------------------- how much thinking a frame
+
+// What all NPC updates of one frame may take under overload, ms (console variable ai_priority_think_share).
+// least_share 1 and more: one whole target frame, whatever else the frame holds. That was the only rule, and with it
+// the thinking alone fills the target, so every millisecond saved elsewhere went into more thinking and not into a
+// shorter frame.
+// Below 1: what the rest of the frame (rest_ms: everything but NPC thinking) leaves free of the target, and never less
+// than that share of the target, so that the frame comes back to the target and stays there
+inline float think_ceiling_ms(float target_ms, float rest_ms, float least_share)
+{
+	if (!(least_share < 1.f))
+		return target_ms;
+	const float least = target_ms * std::max(least_share, 0.f);
+	return std::min(std::max(target_ms - std::max(rest_ms, 0.f), least), target_ms);
+}
+
+// With a ceiling below the whole target an NPC could wait past the second that one update can make up for
+// (see longest_wait). So after this long it runs, whatever the ceiling says
+const unsigned hard_wait_ms = 900;
+
 // ---------------------------------------------------------------- whose turn is it
 
 struct request
@@ -195,6 +218,7 @@ struct request
 	unsigned cost_us;     // predicted
 	tier level;
 	bool run;             // set by plan()
+	unsigned hard = unsigned(-1); // game time from which it runs whatever the ceiling says; -1: never (the old rule)
 };
 
 // Earliest deadline first, and per frame only as much as is needed to meet every deadline: the largest
@@ -254,7 +278,7 @@ inline bool plan(request* first, request* last, unsigned now, unsigned frame_tim
 		sum += r->cost_us;
 		const bool forced = r->deadline <= now + frame_time;
 		open = open && (r <= place || sum <= ceiling_us) && (forced || double(sum) <= budget);
-		r->run = open;
+		r->run = open || r->hard <= now + frame_time;
 	}
 	return must > ceiling_us;
 }

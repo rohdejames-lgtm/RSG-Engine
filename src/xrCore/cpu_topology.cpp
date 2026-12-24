@@ -130,11 +130,13 @@ void CPU::LimitWorkers(const char* params)
 	unsigned limit = 0;
 	if (!option || sscanf_s(option, "-max-threads %u", &limit) != 1 || limit < 1 || (available && limit >= available))
 	{
+		pool_threads = available ? available : (ID.n_threads ? ID.n_threads : 1);
 		Msg("* CPU workers: all %u allowed logical processors", available);
 		return;
 	}
 	// The main thread is not part of the pool
 	const unsigned workers = limit > 1 ? limit - 1 : 1;
+	pool_threads = limit;
 	try
 	{
 		concurrency::Scheduler::SetDefaultSchedulerPolicy(concurrency::SchedulerPolicy(2,
@@ -144,6 +146,7 @@ void CPU::LimitWorkers(const char* params)
 	catch (const concurrency::default_scheduler_exists&)
 	{
 		Msg("! CPU workers: -max-threads ignored, the worker pool already runs");
+		pool_threads = available ? available : (ID.n_threads ? ID.n_threads : 1);
 	}
 }
 

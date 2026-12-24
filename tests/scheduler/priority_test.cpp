@@ -8,7 +8,7 @@
 using namespace sheduler_priority;
 IGame_Level* g_pGameLevel = nullptr;
 extern BOOL SchedulerBudgetMode, SchedulerLog, SchedulerPriority, SchedulerSenseBatch;
-extern float SchedulerPriorityTargetMs, psShedulerCurrent, psShedulerTarget;
+extern float SchedulerPriorityTargetMs, SchedulerPriorityThinkShare, psShedulerCurrent, psShedulerTarget;
 
 ISheduled::ISheduled() { shedule.t_min = 20; shedule.t_max = 1000; shedule.b_RT = 0; shedule.b_locked = 0; }
 ISheduled::~ISheduled() {}
@@ -205,6 +205,31 @@ int main()
 	{ // the picture is what takes long: NPCs are left alone
 		const Result on = play(TRUE, 0.f, {100, true, 60, 2}, 40, steady);
 		CHECK(on.triggers == 0);
+	}
+	{ // ai_priority_think_share: the rule itself
+		CHECK(think_ceiling_ms(14.f, 50.f, 1.f) == 14.f); CHECK(think_ceiling_ms(14.f, 0.f, 1.f) == 14.f); // as before
+		CHECK(think_ceiling_ms(14.f, 4.f, 0.3f) == 10.f);   // what the rest leaves
+		CHECK(think_ceiling_ms(14.f, 13.f, 0.5f) == 7.f);   // never less than the share
+		CHECK(think_ceiling_ms(14.f, 50.f, 0.f) == 0.f); CHECK(think_ceiling_ms(14.f, -3.f, 0.3f) == 14.f);
+		// A request past its hard time runs behind a closed ceiling, the others do not
+		request q[] = {{0, 1000, 3000, tier_idle, false, 1900}, {1, 1001, 3000, tier_idle, false, 1900}, {2, 1002, 3000, tier_idle, false, 1010}, {3, 1003, 3000, tier_idle, false}};
+		plan(q, q + 4, 1020, 16, 4000); CHECK(q[0].run && !q[1].run && q[2].run && !q[3].run);
+	}
+	puts("ai_priority_think_share: 200 NPCs fighting, picture 13 ms, target 14.3 ms; costs assumed (0.86 ms an update on average)");
+	for (float other_ms : {29.f, 10.f, 4.f}) for (float share : {1.f, 0.5f, 0.3f, 0.15f})
+	{ // the fight of profile gamma-200f (29 ms of other work on the game thread), and with that work removed
+		SchedulerPriorityThinkShare = share;
+		const Scene c{200, true, 13, other_ms, 0.41f};
+		const u32 seconds = 60;
+		const Result on = play(TRUE, 14.3f, c, seconds, [&](float) { return c.cost; });
+		u32 runs = 0; for (u32 i = 1; i < tier_count; ++i) runs += on.runs[i];
+		char name[64]; snprintf(name, sizeof(name), "other %2.0f ms, share %.2f", other_ms, share);
+		show(name, on);
+		printf("  %-22s %.2f updates per NPC and second, %u updates were told less time than they waited\n", "", runs / 200.f / (seconds - 10), on.clipped);
+		for (u32 i = 1; i < tier_count; ++i) if (on.count[i]) CHECK(on.runs[i] > 0);
+		if (share < 1.f) { CHECK(on.clipped == 0); for (u32 i = 1; i < tier_count; ++i) CHECK(on.wait[i] <= hard_wait_ms + 100); }
+		static float first_frame; if (share == 1.f) first_frame = on.avg_frame_ms; else CHECK(on.avg_frame_ms <= first_frame + 0.5f);
+		SchedulerPriorityThinkShare = 1.f;
 	}
 	{ // one long frame is no overload
 		overload o; for (int i = 0; i < 100; ++i) o.frame(16.f, 8.f, true, false, 33.f);
