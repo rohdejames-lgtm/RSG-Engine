@@ -6,6 +6,8 @@
 // before must be noticed as stale. After every frame all worlds and the lists of script calls must be equal.
 // Voices go through the engine's own stalker_sound_data_visitor.cpp; the visual memory of a group is a short list, so one
 // listener can push out what another one sees.
+// Put together on purpose (stage_voice): a voice pushes the source of a loud sound out of the group's memory just before the
+// listener that sees it is asked: with the same sound, with a sound before, or with the sound of another one of the group.
 // mt_hearing 3: as 2, without the sounds a listener does not need (CSoundMemoryManager::misses). Compared by what lasts.
 // mt_hearing 2: judge on 1 to 8 threads, then heard in the old order. In half of the games the enemy callback keeps the
 // deal of enemy_answer_zones.h (zones, or enemy_answers_quiet): there most judgements must stand until they are used.
@@ -692,6 +694,67 @@ struct threads_parallel
 	}
 };
 
+// A listener sees its enemy; the memory of its group is full and that enemy is the oldest entry. A voice tells of another enemy,
+// which takes the place, then the first enemy is heard, loud: it is unseen now. way 0: the voice comes with the loud
+// sound itself, 1: with a sound of the listener before, 2: with a sound of another one of the group before,
+// 3: as 0, but the voice tells of somebody the group knows, so nobody goes. In: the worlds before the sounds, all alike.
+struct staged { int way = -1; u16 listener = 0, source = 0; };
+static staged stage_voice(world* const (&worlds)[4], std::mt19937& random, u32 time, std::vector<event>& events)
+{
+	staged out;
+	W = worlds[0];
+	const std::vector<CAI_Stalker*>& all = W->stalkers;
+	const auto any = [&](const auto& fits) -> CAI_Stalker*
+	{
+		const size_t from = random() % all.size();
+		for (size_t i = 0; i < all.size(); ++i)
+			if (fits(all[(from + i) % all.size()])) return all[(from + i) % all.size()];
+		return nullptr;
+	};
+	const auto fit = [](const CAI_Stalker* s) { return s->alive && s->mem.m_sound.m_sounds; };
+	CAI_Stalker* const listener = any(fit);
+	if (!listener) return out;
+	const auto hostile = [&](const CAI_Stalker* s) { return s != listener && s->alive && listener->is_relation_enemy(s); };
+	CAI_Stalker* const source = any([&](CAI_Stalker* s)
+		{ return hostile(s) && s->id % 11 != 5 && s->spatial_data.spatial.type && s->location.vertex != 13; });
+	CAI_Stalker* const other = any([&](CAI_Stalker* s) { return hostile(s) && s != source; });
+	const int way = int(random() % 4);
+	CAI_Stalker* const hears = way != 2 ? listener : any([&](CAI_Stalker* s)
+		{ return fit(s) && s != listener && s != source && s != other && s->mem.m_visual.seen == listener->mem.m_visual.seen && other && s->is_relation_enemy(other); });
+	if (!source || !other || !hears) return out;
+	CAI_Stalker* const speaker = any([&](CAI_Stalker* s)
+		{ return s->alive && s != listener && s != hears && s != source && s != other && !hears->is_relation_enemy(s); });
+	CAI_Stalker* const filler = any([&](CAI_Stalker* s) { return s != source && s != other; });
+	CAI_Stalker* const filler2 = way == 3 ? other : any([&](CAI_Stalker* s) { return s != source && s != other && s != filler; });
+	if (!speaker || !filler || !filler2) return out;
+	const auto place = [](const CObject* o) { return u32(o->id) - first_id; };
+	const u32 l = place(listener), s = place(source), o = place(other), h = place(hears), v = place(speaker), f = place(filler), f2 = place(filler2);
+	const int voice = int(random() % 8);
+	for (world* w : worlds)
+	{
+		const auto in = [w](u32 i) { return static_cast<CAI_Stalker*>(w->objects[i]); };
+		in(l)->mem.m_enemy.m_selected = in(h)->mem.m_enemy.m_selected = nullptr;
+		in(v)->mem.m_enemy.m_selected = in(o);
+		w->voices[voice].m_object = in(v);
+		in(l)->mem.m_sound.m_sound_threshold = in(l)->mem.m_sound.m_min_sound_threshold;
+		cached_useful& answer = in(l)->mem.m_enemy.m_useful_cache[in(s)->id];
+		answer.check_time = time + 1000; answer.asked = time; answer.result = true;
+		visual_stub& visual = in(l)->mem.m_visual;
+		*visual.seen = {{in(s)->id, visual.own()}, {in(f)->id, 0}, {in(f2)->id, 0}};
+	}
+	event loud{};
+	loud.dest = u16(l); loud.who = u16(s); loud.type = int(SOUND_TYPE_STEP); loud.power = 8.f; loud.user = way == 0 || way == 3 ? voice : -1;
+	events.push_back(loud); // the last one comes first
+	if (loud.user < 0)
+	{
+		event told{};
+		told.dest = u16(h); told.nobody = true; told.type = int(SOUND_TYPE_STEP); told.power = 0.f; told.user = voice;
+		events.push_back(told);
+	}
+	out.way = way; out.listener = u16(l); out.source = u16(s);
+	return out;
+}
+
 // "lasting": what is left of the frame for the next one, and for the scripts, whichever sounds that changed nothing were left out
 static std::string dump(const world& w, bool lasting = false)
 {
@@ -754,6 +817,7 @@ int main(int argc, char** argv)
 	const bool quick = argc > 1; // thread sanitizer
 	static const unsigned counts[] = {1, 2, 3, 4, 6, 8};
 	size_t total_events = 0, total_scripts = 0, stale = 0, with_relation = 0, loud = 0, zoned = 0, calm_ready = 0, calm_sounds = 0, calm_full = 0, calm_doubted = 0, left_out = 0;
+	size_t pushed_out[4] = {0, 0, 0, 0}, kept_seen = 0;
 	for (u32 seed = 1; seed <= (quick ? 40u : 400u); ++seed)
 	{
 		world* worlds[4] = {make_world(seed), make_world(seed), make_world(seed), make_world(seed)};
@@ -790,6 +854,10 @@ int main(int argc, char** argv)
 				E.over = random() % 200 == 0;
 				if (worlds[0]->calm) { E.over = false; E.power = float(random() % 1000) / 1000.f; }
 			}
+			std::mt19937 random_stage(seed * 131 + u32(frame)); // the other sounds stay as they are without this
+			staged put;
+			if (seed % 4 == 1 && enemy_manager_useful_cache_time > 0 && frame % 3 == 1)
+				put = stage_voice(worlds, random_stage, time, events);
 			std::string result[4], lasting[2];
 			u32 given[4];
 			const std::vector<event> all_events = events;
@@ -874,6 +942,14 @@ int main(int argc, char** argv)
 					calm_ready += now.ready - counts_before.ready; calm_sounds += now.sounds - counts_before.sounds;
 					calm_full += now.in_full - counts_before.in_full; calm_doubted += now.doubted - counts_before.doubted;
 				}
+				if (on == 0 && put.way >= 0)
+				{
+					// Asked how visible the source is: it was seen when the frame began, so the voice has pushed it out
+					bool asked = false;
+					for (const trace_line& t : static_cast<CAI_Stalker*>(w.objects[put.listener])->mem.m_visual.log)
+						asked |= t.kind == 101 && t.a == num(w.objects[put.source]->id);
+					if (asked) ++pushed_out[put.way]; else if (put.way == 3) ++kept_seen;
+				}
 				result[on] = dump(w);
 				if (on == 0 || on == 3) lasting[on / 3] = dump(w, true);
 				given[on] = enemy_zones::given - given_before;
@@ -891,7 +967,7 @@ int main(int argc, char** argv)
 				size_t a = 0; while (a < result[0].size() && a < result[1].size() && result[0][a] == result[1][a]) ++a;
 				size_t line = result[0].rfind('\n', a); line = line == std::string::npos ? 0 : line + 1;
 				printf("old: %.200s\nnew: %.200s\n", result[0].c_str() + line, result[1].c_str() + line);
-				return 1;
+				fflush(stdout); _Exit(1); // a plain return ends in the leak report, and what was printed is lost
 			}
 			}
 			total_events += events.size();
@@ -916,6 +992,9 @@ int main(int argc, char** argv)
 	CHECK(c.quiet > 1000 && c.voices > (quick ? 100u : 1000u) && c.why[hearing_scripts::why_unseen] > 100 && left_out > (quick ? 1000u : 10000u));
 	CHECK(c.ready + c.live + c.in_full == c.sounds && c.ready > c.sounds / 20 && c.live > c.sounds / 20 && c.doubted > 1000 && zoned > (quick ? 300u : 3000u));
 	CHECK(calm_ready > calm_sounds / 2);
+	printf("a voice pushed the source of a loud sound out of sight: with the sound %zu, the listener's sound before %zu, another one's %zu; still seen %zu\n",
+		pushed_out[0], pushed_out[1], pushed_out[2], kept_seen);
+	CHECK(pushed_out[0] > (quick ? 5u : 50u) && pushed_out[1] > (quick ? 5u : 50u) && pushed_out[2] > (quick ? 1u : 20u) && kept_seen > (quick ? 2u : 20u));
 	CHECK(total_events > 10000 && total_scripts > 1000 && stale > 100 && with_relation > 1000 && loud > 100);
 	printf("judged: %zu sounds, %zu script calls, %zu facts with a relation, %zu of them stale when used: worlds equal\n", total_events, total_scripts, with_relation, stale);
 }
