@@ -884,6 +884,8 @@
     <ClInclude Include="..\friend_fire_line.h" />
     <ClInclude Include="..\script_sound_filter.h" />
     <ClInclude Include="..\npc_evaluator_rules.h" />
+    <ClInclude Include="..\evaluator_answers.h" />
+    <ClInclude Include="..\script_answer_rules.h" />
     <ClInclude Include="..\npc_clear_sphere.h" />
     <ClInclude Include="..\npc_frame_parts.h" />
     <ClInclude Include="..\ai_counters_core.h" />
@@ -2551,6 +2553,10 @@
     <ClCompile Include="..\ai_sounds.cpp" />
     <ClCompile Include="..\ai_space.cpp" />
     <ClCompile Include="..\script_help_export.cpp">
+      <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="..\evaluator_answers.cpp">
       <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
       <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
     </ClCompile>

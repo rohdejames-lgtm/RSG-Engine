@@ -53,6 +53,49 @@ The goal is `state_lib.states[target_state]` with its `movement`, `mental` and `
 after `target_state` changes and once after the state manager is made. An evaluator that needs a goal and finds none
 writes an error to the log and answers false.
 
+## Answers without a call
+
+    number = evaluator_answers(name, rules, class, g, db)     -- once per class
+    evaluator_answer_by(evaluator, number, k)                 -- once per evaluator, true if it was taken
+
+Switched by the console variable `ai_evaluator_rules`: 0 off (default), 1 on, 2 the script is asked, too, its answer counts and
+differences go to the log (the first five per rule set). With `ai_counters 1` the report has a line per rule set: answered and asked per frame.
+
+For evaluators written in Lua whose answer often follows from plain fields. `rules` is a list of rows
+`{ answer, "condition", ... }`; the first row whose conditions all hold gives the answer, else `rules.otherwise`. An answer
+is true, false or `"ask"` (also the default of `otherwise`): then the script is called as before.
+
+| condition | |
+|---|---|
+| `x`, `not x` | as in Lua |
+| `x == y`, `x ~= y`, `x < y`, `x >= y` | the last two for numbers only, else "ask" |
+| `empty x` | `next(x) == nil` |
+| `touches_not x` | no object in the NPC's touch list has a visual that is a key of table `x` with a true value |
+
+`x`, `y`: `nil`, `true`, `false`, a number, `'text'`; `k.a.b` a field of the table `k` given with the evaluator; `S.a` a field of
+`db.storage[k.id]`; `g.a` a field of the table `g`; `g.a[@fact]` with a fact's number as key; `@fact`:
+
+`alive`, `danger`, `critically_wounded`, `smart_cover`, `turning`, `companion` (npcx_is_companion), `strapped`, `unstrapped`: true or false.
+`enemy`, `item` (active), `weapon` (best): the id or nil; `item_class`, `weapon_class`, `item_state`, `item_strapping`, `weapon_strapping`,
+`enemy_alive`, `enemy_seen`, `enemy_distance_sqr`: nil without one. `enemy_wounded`: false for anybody but a stalker. `community`: text.
+`action`: current action of motivation_action_manager, nil while it is not initialized. `time`: time_global().
+
+Same answers as the script's, by construction where the rules are right: fields are read raw, and whatever Lua would do through a metatable, an
+`__eq` or an error is "ask". The rules belong to the function `class.evaluate` is while `evaluator_answers` runs; as soon as the class has another
+one (a mod, a part of the add-on switched off) that function is called. A rule may answer only where the function changes nothing, and
+`strapped`/`unstrapped` bring the weapon's strap mode up to date as the script calls do, so they are to be asked where the
+function asks them. The engine does not check either. NPCs that are no CAI_Stalker are always left to the script. `k` is held weakly.
+Main thread only, as the evaluators. Code: `script_answer_rules.h`, `evaluator_answers.cpp`; tests: `tests/answer_rules/run.sh [bench]`.
+
+## A friend in the line of fire
+
+    npc_friend_in_line(npc, enemy, actor, ids, storage, close, strictly, slack)
+
+The loop of `check_all_in_los` (rx_ff) in one call: the id of the first of `actor` and the NPCs in the list `ids` who is alive, whose relation is below 2, whom
+`npc` sees and whose spine is closer than `close` metres to `npc`'s hand (with `strictly` false also exactly `close`) or
+on the line to `enemy`; -1 for nobody. Only ids with `storage[id].object` count. -2: the script has to look itself (a bone is missing, an id is no stalker).
+`slack`: as the add-on's `ff_slack`; who is further off by the object's position is not looked at. No switch: nobody calls it but the script.
+
 ## Single calls
 
 - `npc_script_flags(npc)`: 1 `alive()`, 2 `best_enemy()`, 4 `best_danger()`, 8 `critically_wounded()`, 16 `in_smart_cover()`,

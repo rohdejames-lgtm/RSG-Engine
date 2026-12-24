@@ -17,6 +17,7 @@
 #include "ai_compare.h"
 #include "script_workers.h"
 #include "script_workers_lanes.h"
+#include "evaluator_answers.h"
 #include "prof_lua.h"
 #include "alife_spawn_registry.h"
 #include "game_cl_base.h"
@@ -3619,7 +3620,7 @@ void CCC_RegisterCommands()
 	// shooting in order, then looking and aiming. Includes mt_fire_rays and mt_npc_gather (0 = one NPC after the other, as before)
 	CMD4(CCC_Integer, "mt_npc_act", &npc_act::enabled, 0, 1);
 	// Threads of its two parallel phases, the main thread among them (8 = as before)
-	CMD4(CCC_Integer, "mt_npc_act_threads", &npc_act::threads, 1, npc_act::threads_most);
+	CMD4(CCC_Integer, "mt_npc_act_threads", &npc_act::threads, 1, 16);
 	// Bullet marks on bodies: all of a frame at once on 2 to 8 cores (0 = one after the other, as before)
 	extern int g_mt_wallmarks;
 	CMD4(CCC_Integer, "mt_wallmarks", &g_mt_wallmarks, 0, 1);
@@ -3679,6 +3680,9 @@ void CCC_RegisterCommands()
 	// their own, on whichever thread asks (0 = off, 1 = on, 2 = the scripts answer and the lanes are compared with them;
 	// numbers with lua_workers_dump)
 	CMD4(CCC_Integer, "lua_lanes", &script_workers::lanes::setting, 0, 2);
+	// NPC decision checks written in Lua are answered by rules the script add-on gives, where those decide (0 = off, 1 = on,
+	// 2 = the script is asked, too, and differences go to the log; numbers with ai_counters 1)
+	CMD4(CCC_Integer, "ai_evaluator_rules", &evaluator_answers::setting, 0, 2);
 	// Sampling profiler: prof_sample <samples per second>, prof_sample_all, prof_sample_dump
 	prof_register_commands();
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);

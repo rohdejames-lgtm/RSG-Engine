@@ -17,9 +17,11 @@ namespace script_answers
 		uint16_t spawn_lo[2]; // low half of the spawn serials of observer and target at that time
 	};
 
-	inline uint32_t make_key(uint16_t observer_id, uint16_t target_id)
+	enum { id_bits = 20, key_bits = 2 * id_bits }; // object ids go up to 1048575 (xrCore/wide_id.h)
+
+	inline uint64_t make_key(uint32_t observer_id, uint32_t target_id)
 	{
-		return (uint32_t(observer_id) << 16) | target_id;
+		return (uint64_t(observer_id) << id_bits) | target_id;
 	}
 
 	// No answer is used after this long, whatever limit the caller gives, and a cell
@@ -50,7 +52,7 @@ namespace script_answers
 
 		// Writers are worker threads. Returns false when no cell could be had;
 		// the pair then simply has no answer.
-		bool write(uint32_t key, uint32_t generation, const answer& a, uint32_t now_ms)
+		bool write(uint64_t key, uint32_t generation, const answer& a, uint32_t now_ms)
 		{
 			const uint64_t mine = tag_of(key, generation);
 			uint32_t index = hash(key);
@@ -66,11 +68,11 @@ namespace script_answers
 					store(c, mine, a);
 					return true;
 				}
-				if (uint32_t(tag >> 32) != generation)
+				if (generation_of(tag) != generation)
 				{
 					// A writer that is still at work from before a level unload or a
 					// script reload must not take cells from the answers of now
-					if (uint32_t(tag >> 32) > generation)
+					if (generation_of(tag) > generation)
 						return false;
 					// Empty, and the end of this key's run of cells: it is not further on
 					if (!reusable)
@@ -100,7 +102,7 @@ namespace script_answers
 		}
 
 		// Readers are NPC updates on the game or main thread
-		bool read(uint32_t key, uint32_t generation, answer& out) const
+		bool read(uint64_t key, uint32_t generation, answer& out) const
 		{
 			const uint64_t wanted = tag_of(key, generation);
 			uint32_t index = hash(key);
@@ -108,7 +110,7 @@ namespace script_answers
 			{
 				const cell& c = m_cells[index];
 				const uint64_t tag = c.tag.load(std::memory_order_acquire);
-				if (uint32_t(tag >> 32) != generation)
+				if (generation_of(tag) != generation)
 					return false;
 				if (tag != wanted)
 					continue;
@@ -146,7 +148,7 @@ namespace script_answers
 	private:
 		struct cell
 		{
-			std::atomic<uint64_t> tag; // generation << 32 | key: who the cell belongs to
+			std::atomic<uint64_t> tag; // generation << key_bits | key: who the cell belongs to
 			std::atomic<uint32_t> seq; // odd while a writer is inside
 			std::atomic<uint64_t> data_tag; // who the value below belongs to
 			std::atomic<uint32_t> value_bits;
@@ -158,14 +160,20 @@ namespace script_answers
 			}
 		};
 
-		static uint64_t tag_of(uint32_t key, uint32_t generation)
+		// 24 bits of generation: it counts level unloads and script reloads
+		static uint64_t tag_of(uint64_t key, uint32_t generation)
 		{
-			return (uint64_t(generation) << 32) | key;
+			return (uint64_t(generation) << key_bits) | key;
 		}
 
-		static uint32_t hash(uint32_t key)
+		static uint32_t generation_of(uint64_t tag)
 		{
-			return (key * 2654435761u) >> 17; // 15 bits
+			return uint32_t(tag >> key_bits);
+		}
+
+		static uint32_t hash(uint64_t key)
+		{
+			return uint32_t((key * 0x9E3779B97F4A7C15ull) >> 49); // 15 bits
 		}
 
 		static void store(cell& c, uint64_t owner, const answer& a)

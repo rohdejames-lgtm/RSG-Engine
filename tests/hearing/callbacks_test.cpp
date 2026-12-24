@@ -5,6 +5,7 @@
 #include <random>
 #include <thread>
 #include <vector>
+#include "wide_id.h"
 #include "first_callbacks.h"
 #include "heard_answer.h"
 #include "find_remembered.h"
@@ -49,6 +50,16 @@ static void threads()
 	}
 }
 
+// The rule as it was with ids of 16 bits
+static bool usable_16_bits(uint32_t now, uint32_t asked, int limit, uint16_t listener, uint16_t source)
+{
+	if (limit <= 0)
+		return false;
+	const uint32_t pair = (uint32_t(listener) * 2654435761u) ^ (uint32_t(source) * 2246822519u);
+	const uint32_t early = (pair >> 16) % (uint32_t(limit) / 4 + 1);
+	return now - asked < uint32_t(limit) - early;
+}
+
 static void answers()
 {
 	std::mt19937 random(11);
@@ -57,7 +68,9 @@ static void answers()
 		const uint32_t asked = uint32_t(random()) >> (random() % 3), age = random() % 4000;
 		const uint32_t now = asked + age;
 		const int limit = int(random() % 3001);
-		const bool usable = heard_answer_usable(now, asked, limit, uint16_t(random()), uint16_t(random()));
+		const xr_object_id listener(random() & (i % 2 ? 0xffff : xr_wide_id_max)), source(random() & (i % 2 ? 0xffff : xr_wide_id_max));
+		const bool usable = heard_answer_usable(now, asked, limit, listener, source);
+		if (i % 2) CHECK(usable == usable_16_bits(now, asked, limit, uint16_t(listener.value()), uint16_t(source.value())));
 		if (age >= uint32_t(limit)) CHECK(!usable);
 		if (limit > 0 && age < uint32_t(limit) - uint32_t(limit) / 4) CHECK(usable);
 		CHECK(!heard_answer_usable(now, asked, 0, 1, 2));
@@ -65,12 +78,12 @@ static void answers()
 	}
 }
 
-struct thing { uint16_t id; };
+struct thing { xr_object_id id; };
 struct remembered
 {
 	const thing* m_object;
 	uint32_t time;
-	bool operator==(uint16_t id) const { return (m_object ? m_object->id : uint16_t(0xffff)) == id; }
+	bool operator==(xr_object_id id) const { return (m_object ? m_object->id : xr_object_id::invalid()) == id; }
 };
 
 // As the memories do it: found by id or added, the oldest of 32 thrown out, removed with the object
@@ -78,13 +91,13 @@ static void memories()
 {
 	std::mt19937 random(8);
 	std::vector<thing> things(80);
-	for (size_t i = 0; i < things.size(); ++i) things[i].id = uint16_t(i * 5);
+	for (size_t i = 0; i < things.size(); ++i) things[i].id = xr_object_id(i % 40 * 5 + (i / 40 << 16)); // pairs with the same lower half
 	std::vector<remembered> memory;
 	size_t known = 0;
 	for (uint32_t step = 0; step < 500000; ++step)
 	{
 		thing* object = random() % 30 ? &things[random() % 1000 < 900 ? random() % 30 : random() % things.size()] : nullptr;
-		const uint16_t id = object ? object->id : uint16_t(0xffff);
+		const xr_object_id id = object ? object->id : xr_object_id::invalid();
 		const auto found = find_remembered(memory.begin(), memory.end(), object, id);
 		CHECK(found == std::find(memory.begin(), memory.end(), id));
 		if (object && random() % 50 == 0)

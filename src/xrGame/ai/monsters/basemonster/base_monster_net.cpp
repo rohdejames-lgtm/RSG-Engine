@@ -39,8 +39,8 @@ void CBaseMonster::net_Export(NET_Packet& P)
 	P.w_u8(u8(g_Group()));
 
 	GameGraph::_GRAPH_ID l_game_vertex_id = ai_location().game_vertex_id();
-	P.w(&l_game_vertex_id, sizeof(l_game_vertex_id));
-	P.w(&l_game_vertex_id, sizeof(l_game_vertex_id));
+	P.w_id(l_game_vertex_id);
+	P.w_id(l_game_vertex_id);
 	//	P.w						(&m_fGoingSpeed,			sizeof(m_fGoingSpeed));
 	//	P.w						(&m_fGoingSpeed,			sizeof(m_fGoingSpeed));
 	float f1 = 0;
@@ -81,8 +81,8 @@ void CBaseMonster::net_Import(NET_Packet& P)
 	id_Group = P.r_u8();
 
 	GameGraph::_GRAPH_ID l_game_vertex_id = ai_location().game_vertex_id();
-	P.r(&l_game_vertex_id, sizeof(l_game_vertex_id));
-	P.r(&l_game_vertex_id, sizeof(l_game_vertex_id));
+	P.r_id(l_game_vertex_id);
+	P.r_id(l_game_vertex_id);
 
 	if (NET.empty() || (NET.back().dwTimeStamp < N.dwTimeStamp))
 	{

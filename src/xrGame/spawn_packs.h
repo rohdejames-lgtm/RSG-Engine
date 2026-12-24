@@ -67,10 +67,10 @@ namespace spawn_overlays
 			// the save being loaded was made with this pack's own all.spawn (legacy_save); its ids are translated
 			// by the tables below (take_legacy)
 			bool legacy = false;
-			// pack graph vertex id -> assembled vertex id, u16(-1) for a level the assembled graph lacks
-			xr_vector<u16> legacy_vertices;
-			// pack spawn id -> assembled spawn id, u16(-1) for a record that was not added
-			xr_vector<u16> legacy_spawn_ids;
+			// pack graph vertex id -> assembled vertex id, u32(-1) for a level the assembled graph lacks
+			xr_vector<u32> legacy_vertices;
+			// pack spawn id -> assembled spawn id, u32(-1) for a record that was not added
+			xr_vector<u32> legacy_spawn_ids;
 			// a record added on a level the pack did not append that looks like a base template the pack's
 			// build renamed (same section within 1 m) or moved (same name, another level); reported by
 			// report_drift once removes and patches have run, if the base template is still there
@@ -134,6 +134,6 @@ namespace spawn_overlays
 		void legacy_save(const xrGUID& save_guid);
 		// Hands out the marked pack's id tables once every level of the pack is in the assembled graph;
 		// false otherwise (logged) or when no pack was marked.
-		bool take_legacy(xr_vector<u16>& vertices, xr_vector<u16>& spawn_ids);
+		bool take_legacy(xr_vector<u32>& vertices, xr_vector<u32>& spawn_ids);
 	};
 }

@@ -18,6 +18,7 @@ struct CLoader
 		IC static void load_data(T& data, M& stream, const P& p)
 		{
 			STATIC_CHECK(!is_polymorphic<T>::result, Cannot_load_polymorphic_classes_as_binary_data);
+			static_assert(object_type_traits::stored_as_bytes<T>::value, "Read the fields one by one, or declare stored_as_bytes for this type");
 			stream.r(&data, sizeof(T));
 		}
 
@@ -127,6 +128,12 @@ struct CLoader
 			CHelper3::load_data(data, stream, p);
 		}
 	};
+
+	template <typename Tag>
+	IC static void load_data(xr_wide_id<Tag>& data, M& stream, const P& p)
+	{
+		stream.r_id(data);
+	}
 
 	IC static void load_data(LPCSTR& data, M& stream, const P& p)
 	{

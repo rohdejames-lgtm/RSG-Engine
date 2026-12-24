@@ -18,6 +18,8 @@ struct CSaver
 		IC static void save_data(const T& data, M& stream, const P& p)
 		{
 			STATIC_CHECK(!is_polymorphic<T>::result, Cannot_save_polymorphic_classes_as_binary_data);
+			// A structure with an id in it must not be stored byte by byte, see xrCore/wide_id.h
+			static_assert(object_type_traits::stored_as_bytes<T>::value, "Write the fields one by one, or declare stored_as_bytes for this type");
 			stream.w(&data, sizeof(T));
 		}
 
@@ -79,6 +81,12 @@ struct CSaver
 			CHelper3::save_data(data, stream, p);
 		}
 	};
+
+	template <typename Tag>
+	IC static void save_data(const xr_wide_id<Tag>& data, M& stream, const P& p)
+	{
+		stream.w_id(data);
+	}
 
 	IC static void save_data(LPSTR data, M& stream, const P& p)
 	{

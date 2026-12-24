@@ -41,7 +41,8 @@ bool CSavedGameWrapper::valid_saved_game(IReader& stream)
 	if (stream.r_u32() != u32(-1))
 		return (false);
 
-	if (stream.r_u32() < ALIFE_VERSION)
+	const u32 version = stream.r_u32();
+	if (version < ALIFE_VERSION && version != ALIFE_VERSION_WIDE_IDS)
 		return (false);
 
 	return (true);

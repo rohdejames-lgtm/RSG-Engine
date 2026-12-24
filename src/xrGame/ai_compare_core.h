@@ -34,8 +34,8 @@ namespace ai_compare
 		uint32_t time_ms;
 		int kind;
 		const char* kind_name; // for kind_script: the script's own name of the kind, may be null
-		uint16_t observer_id;
-		uint16_t target_id;
+		uint32_t observer_id;
+		uint32_t target_id;
 		const char* observer_section;
 		const char* target_section;
 		float old_value;
@@ -59,6 +59,10 @@ namespace ai_compare
 	{
 		if (k != kind_visible)
 			return (old_value != 0.f) == (new_value != 0.f);
+		if (old_value == new_value) // infinite ones, too: their difference is no number
+			return true;
+		if (std::isinf(old_value) || std::isinf(new_value))
+			return false;
 		const float larger = std::fmax(std::fabs(old_value), std::fabs(new_value));
 		return std::fabs(old_value - new_value) <= 1e-4f * larger;
 	}

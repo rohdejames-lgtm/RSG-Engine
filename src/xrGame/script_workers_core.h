@@ -6,7 +6,7 @@
 //
 // A State needs:
 //   bool run(int slot, const npc_frame&, int list, const uint32_t* indices, uint32_t count, out_cell*, std::string& error);
-//   bool forget(int slot, uint16_t id, std::string& error);
+//   bool forget(int slot, uint32_t id, std::string& error);
 //   int memory_kb() const;
 //   void collect(bool everything);
 #include "npc_frame.h"
@@ -58,7 +58,7 @@ namespace script_workers
 		return (wanted_mb * 1024 < share) ? wanted_mb * 1024 : share;
 	}
 
-	inline int shard_of(uint16_t id)
+	inline int shard_of(uint32_t id)
 	{
 		return int(((uint32_t(id) * 2654435761u) >> 16) % shard_count);
 	}
@@ -475,13 +475,13 @@ namespace script_workers
 		// Objects that left the game, before the shard's next work. The caller has taken the shard.
 		void run_forgets(int shard, State& state)
 		{
-			std::vector<uint16_t> ids;
+			std::vector<uint32_t> ids;
 			{
 				std::lock_guard<std::mutex> guard(m_lock);
 				ids.swap(m_forget[shard]);
 			}
 			std::string error;
-			for (uint16_t id : ids)
+			for (uint32_t id : ids)
 				for (int slot = 0; slot < max_kinds; ++slot)
 				{
 					pool_kind& kind = kinds[slot];
@@ -637,7 +637,7 @@ namespace script_workers
 		State* m_shard_states[shard_count];
 		std::atomic<bool> m_shard_taken[shard_count];
 		uint32_t m_shard_next[shard_count]; // the row a shard goes on at; only the thread that has taken the shard
-		std::vector<uint16_t> m_forget[shard_count]; // under m_lock
+		std::vector<uint32_t> m_forget[shard_count]; // under m_lock
 		std::shared_ptr<const npc_frame> m_last_frame; // under m_lock; only while there are kinds with memory
 		thread_hook m_on_thread;
 		log_hook m_log;

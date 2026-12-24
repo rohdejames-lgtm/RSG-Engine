@@ -7,7 +7,8 @@ Always on, same answers as before:
 - `relation_cache.h`: the part of a relation that is in the relation registry (personal goodwill, goodwill of the
   community), remembered per pair until something writes to the registry. **Whoever adds a writer has to call
   `relation_cache::changed()` after the write**; the list of writers is at the top of `relation_registry.cpp`. Rank,
-  reputation and the table between communities are read each time.
+  reputation and the table between communities are read each time. Exact for ids of up to 24 bits: an entry does not hold
+  the lower half of the first id, its place in the table tells it.
 - `first_callbacks.h`: `CGameObject::callback` goes straight to the entries up to `eSound`.
 - `find_remembered.h`: the entry of a hit or sound memory is found by its pointer; ids only if there is none.
 

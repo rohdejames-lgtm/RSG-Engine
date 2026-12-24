@@ -58,6 +58,7 @@ void game_PlayerState::clear()
 	m_iDeaths = 0;
 	lasthitter = 0;
 	lasthitweapon = 0;
+	GameID = xr_object_id::invalid(); // had no value until the server set it
 	experience_Real = 0;
 	rank = 0;
 	af_count = 0;
@@ -111,7 +112,7 @@ void game_PlayerState::net_Export(NET_Packet& P, BOOL Full)
 	P.w_u16(flags__);
 	P.w_u16(ping);
 
-	P.w_u16(GameID);
+	P.w_id(GameID);
 	P.w_s8(skin);
 	P.w_u8(m_bCurrentVoteAgreed);
 
@@ -139,7 +140,7 @@ void game_PlayerState::net_Import(NET_Packet& P)
 	P.r_u16(flags__);
 	P.r_u16(ping);
 
-	P.r_u16(GameID);
+	P.r_id(GameID);
 	P.r_s8(skin);
 	P.r_u8(m_bCurrentVoteAgreed);
 
@@ -167,7 +168,7 @@ void game_PlayerState::skip_Import(NET_Packet& P)
 	P.r_u16(); //	flags__	);
 	P.r_u16(); //	ping	);
 
-	P.r_u16(); //	GameID	);
+	P.r_wide_id(); //	GameID	);
 	P.r_s8(); //	skin	);
 	P.r_u8(); //	m_bCurrentVoteAgreed	);
 
@@ -178,7 +179,7 @@ void game_PlayerState::skip_Import(NET_Packet& P)
 	}
 }
 
-void game_PlayerState::SetGameID(u16 NewID)
+void game_PlayerState::SetGameID(xr_object_id NewID)
 {
 	if (mOldIDs.size() >= 10)
 	{
@@ -188,7 +189,7 @@ void game_PlayerState::SetGameID(u16 NewID)
 	GameID = NewID;
 }
 
-bool game_PlayerState::HasOldID(u16 ID)
+bool game_PlayerState::HasOldID(xr_object_id ID)
 {
 	OLD_GAME_ID_it ID_i = std::find(mOldIDs.begin(), mOldIDs.end(), ID);
 	if (ID_i != mOldIDs.end() && *(ID_i) == ID)

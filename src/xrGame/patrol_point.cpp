@@ -128,7 +128,7 @@ bool CPatrolPoint::load_from_config(const CInifile* ini_paths, const LPCSTR patr
 	if (baked)
 	{
 		m_level_vertex_id = ini_paths->r_u32(patrol_name, point_lvid_key.c_str());
-		m_game_vertex_id = ini_paths->r_u16(patrol_name, point_gvid_key.c_str());
+		m_game_vertex_id = ini_paths->r_u32(patrol_name, point_gvid_key.c_str());
 	}
 	else if (!level)
 	{

@@ -479,11 +479,26 @@ CBlend* CKinematicsAnimated::LL_PlayCycle(u16 part, MotionID motion_ID, BOOL bMi
 	return B;
 }
 
+// An id that this model does not have must not get as far as IBlendSetup: at() throws there with UCalc_Mutex held and a
+// blend taken from the pool, and as the engine is built without unwinding (no /EH), a catch further up leaves both
+// behind. The next thread that calculates these bones then waits for ever. Such an id is a fault of the caller: say so
+CMotionDef* CKinematicsAnimated::PlayableMotionDef(MotionID id)
+{
+	if (id.slot < m_Motions.size() && id.idx < m_Motions[id.slot].motions.motion_defs()->size())
+		return m_Motions[id.slot].motions.motion_def(id.idx);
+
+	static std::atomic<u32> told{0};
+	if (id.valid() && told.load(std::memory_order_relaxed) < 20 && told++ < 20)
+		Msg("! [%s]: asked to play a motion it does not have, slot %d of %d, index %d", getDebugName().c_str(),
+		    u32(id.slot), u32(m_Motions.size()), u32(id.idx));
+	return nullptr;
+}
+
 CBlend* CKinematicsAnimated::LL_PlayCycle(u16 part, MotionID motion_ID, BOOL bMixIn, PlayCallback Callback,
                                           LPVOID CallbackParam, u8 channel /*=0*/)
 {
 	VERIFY(motion_ID.valid());
-	CMotionDef* m_def = m_Motions[motion_ID.slot].motions.motion_def(motion_ID.idx);
+	CMotionDef* m_def = PlayableMotionDef(motion_ID);
 	VERIFY(m_def);
 	if (!m_def) return NULL;
 	return LL_PlayCycle(part, motion_ID, bMixIn,
@@ -509,7 +524,7 @@ CBlend* CKinematicsAnimated::PlayCycle(MotionID motion_ID, BOOL bMixIn, PlayCall
 	VERIFY(motion_ID.valid());
 	if (!motion_ID.valid()) return NULL;
 
-	CMotionDef* m_def = m_Motions[motion_ID.slot].motions.motion_def(motion_ID.idx);
+	CMotionDef* m_def = PlayableMotionDef(motion_ID);
 	VERIFY(m_def);
 	if (!m_def) return NULL;
 	return LL_PlayCycle(m_def->bone_or_part, motion_ID, bMixIn,
@@ -521,7 +536,7 @@ CBlend* CKinematicsAnimated::PlayCycle(u16 partition, MotionID motion_ID, BOOL b
                                        LPVOID CallbackParam, u8 channel, float speed)
 {
 	VERIFY(motion_ID.valid());
-	CMotionDef* m_def = m_Motions[motion_ID.slot].motions.motion_def(motion_ID.idx);
+	CMotionDef* m_def = PlayableMotionDef(motion_ID);
 	VERIFY(m_def);
 	if (!m_def) return NULL;
 	return LL_PlayCycle(partition, motion_ID, bMixIn,
@@ -556,7 +571,7 @@ MotionID CKinematicsAnimated::ID_FX(LPCSTR N)
 CBlend* CKinematicsAnimated::PlayFX(MotionID motion_ID, float power_scale)
 {
 	VERIFY(motion_ID.valid());
-	CMotionDef* m_def = m_Motions[motion_ID.slot].motions.motion_def(motion_ID.idx);
+	CMotionDef* m_def = PlayableMotionDef(motion_ID);
 	VERIFY(m_def);
 	if (!m_def) return NULL;
 	return LL_PlayFX(m_def->bone_or_part, motion_ID,

@@ -41,7 +41,7 @@ namespace script_workers
 	void compare_enemy(const CGameObject* observer, const CGameObject* target, bool script_result);
 
 	// Facts published by the game's scripts, for the snapshot builder
-	void publish(u16 id, u32 spawn_serial, u32 slot, float value);
+	void publish(u32 id, u32 spawn_serial, u32 slot, float value);
 	void publish_frame(u32 slot, float value);
 	void fill_facts(npc_row* rows, size_t count);
 	void fill_frame_facts(npc_frame_head& head);

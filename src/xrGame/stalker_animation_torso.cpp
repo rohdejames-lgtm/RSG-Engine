@@ -24,7 +24,7 @@ const u32 need_look_back_time_interval = 2000;
 // NPC relaxed standing idle source (cvar npc_relaxed_idle_mode): 0 vanilla player pose, 1 own idle_0, 2 per-NPC spread across the authored variants
 int g_npc_relaxed_idle_mode = 0;
 
-static u32 relaxed_idle_index(u16 id, u32 count)
+static u32 relaxed_idle_index(xr_object_id id, u32 count)
 {
 	switch (g_npc_relaxed_idle_mode)
 	{
@@ -195,6 +195,20 @@ MotionID CStalkerAnimationManager::unknown_object_animation(u32 slot, const EBod
 	return (aim_animation(slot, animation, 3));
 }
 
+// Which of the reload animations of a weapon's animation_slot goes with a phase of the reload. Slots 9 and 10 have
+// three: open, one round, close. The others have one for the whole reload, but a weapon that loads round by round
+// (tri_state_reload) may use such a slot, too: then that one plays on through all phases
+static u32 reload_animation_index(u32 count, u32 phase)
+{
+	u32 index = 2; // close; clearing a jam and the close after the first round into an empty weapon look like it
+	if (phase == CWeapon::eSubstateReloadBegin)
+		index = 0;
+	else if (phase == CWeapon::eSubstateReloadInProcess)
+		index = 1;
+
+	return (index < count ? index : count - 1);
+}
+
 MotionID CStalkerAnimationManager::weapon_animation(u32 slot, const EBodyState& body_state)
 {
 	const xr_vector<CAniVector>& animation = m_data_storage->m_part_animations.A[body_state].m_torso.A[slot].A;
@@ -212,22 +226,11 @@ MotionID CStalkerAnimationManager::weapon_animation(u32 slot, const EBodyState& 
 	{
 	case CWeapon::eReload:
 		{
-			switch (m_weapon->GetReloadState())
-			{
-			case CWeapon::eSubstateReloadBegin:
-				return (animation[4].A[0]);
-			case CWeapon::eSubstateReloadInProcess:
-				return (animation[4].A[1]);
-			case CWeapon::eSubstateReloadEnd:
-				return (animation[4].A[2]);
-			case CWeapon::eSubstateReloadUnjam:
-				return (animation[4].A[2]);
+			const ANIM_VECTOR& reload = animation[4].A;
+			if (reload.empty()) // slots 5, 6, 7 and those of items: the weapon is held as usual
+				break;
 
-			default: NODEFAULT;
-			}
-#ifdef DEBUG
-			return					(animation[4].A[0]);
-#endif
+			return (reload[reload_animation_index((u32)reload.size(), m_weapon->GetReloadState())]);
 		}
 	case CWeapon::eShowing:
 		return (torso().select(animation[0].A));

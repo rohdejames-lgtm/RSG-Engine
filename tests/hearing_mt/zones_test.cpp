@@ -19,6 +19,7 @@ typedef uint32_t u32; typedef uint16_t u16; typedef const char* LPCSTR;
 template <typename K, typename V> using xr_unordered_flat_map = std::unordered_map<K, V>;
 template <typename T, typename... A> static T* xr_new(A&&... a) { return new T(static_cast<A&&>(a)...); }
 template <typename T> static void xr_delete(T*& p) { delete p; p = nullptr; }
+#include "wide_id.h"
 #include "enemy_answer_zones.h"
 
 #include "lua_stub.h"
@@ -43,10 +44,10 @@ struct script_object { int id; };
 class CEntityAlive
 {
 public:
-	u16 id; Fvector position; u32 m_enemy_answers; mutable script_object lua;
+	xr_object_id id; Fvector position; u32 m_enemy_answers; mutable script_object lua;
 	int relation_bias = 0; bool alive = true;
 	bool g_Alive() const { return alive; }
-	u16 ID() const { return id; }
+	xr_object_id ID() const { return id; }
 	const Fvector& Position() const { return position; }
 	script_object* lua_game_object() const { lua.id = id; return &lua; }
 	ALife::ERelationType tfGetRelationType(const CEntityAlive* o) const
@@ -78,14 +79,14 @@ public:
 	mutable u32 m_note_turn = 0;
 	int zone_judged(const CEntityAlive* object, ALife::ERelationType relation, heard_enemy& answer) const;
 	CCustomMonster* m_object;
-	mutable xr_unordered_flat_map<u16, enemy_zones::claim> m_answer_zones;
+	mutable xr_unordered_flat_map<xr_object_id, enemy_zones::claim> m_answer_zones;
 	u32 m_answer_generation = 0;
 	int m_answer_note = -1;
 	mutable const CEntityAlive* m_asking = nullptr;
 	mutable bool m_asking_claimed = false;
 	callback_stub m_useful_callback; bool m_worker_route = false;
 	int zone_answer(const CEntityAlive* object) const;
-	bool write_note(bool set, u16 id) const;
+	bool write_note(bool set, xr_object_id id) const;
 	void answer_note(lua_State* state_with_table_on_top);
 	bool answer_holds(const CEntityAlive* enemy, double true_upto, double false_beyond);
 	void answers_reset();
@@ -129,7 +130,7 @@ bool callback_stub::operator()(script_object* self, script_object* enemy) const
 	world& w = *W;
 	++w.calls;
 	look();
-	npc& a = w.all[self->id]; npc& b = w.all[enemy->id];
+	npc& a = w.all[self->id - 65536u]; npc& b = w.all[enemy->id - 65536u];
 	const float dist = b.object.position.distance_to(a.object.position);
 	if (!a.object.alive || !b.object.alive) { a.storage.has = false; return false; } // is_enemy's first lines
 	bool answer;
@@ -155,7 +156,7 @@ static world* make(bool zones, int lie)
 	for (int i = 0; i < npcs; ++i)
 	{
 		npc& n = w->all[i];
-		n.object.id = u16(i); n.object.m_enemy_answers = enemy_zones::next_serial();
+		n.object.id = xr_object_id(unsigned(i) + 65536u); n.object.m_enemy_answers = enemy_zones::next_serial();
 		n.manager.m_object = &n.object; n.manager.m_useful_callback = {&n.manager, i % 9 != 8};
 	}
 	return w;

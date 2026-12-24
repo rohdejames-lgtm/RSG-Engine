@@ -213,16 +213,16 @@ static u32 npc_script_flags(lua_State* L, CScriptGameObject* npc)
 }
 
 // The ids of what best_enemy() and active_item() give, 65535 for nil
-u16 CScriptGameObject::best_enemy_id()
+xr_object_id CScriptGameObject::best_enemy_id()
 {
 	const CScriptGameObject* enemy = GetBestEnemy();
-	return enemy ? enemy->ID() : u16(-1);
+	return enemy ? enemy->ID() : xr_object_id::invalid();
 }
 
-u16 CScriptGameObject::active_item_id()
+xr_object_id CScriptGameObject::active_item_id()
 {
 	const CScriptGameObject* item = GetActiveItem();
-	return item ? item->ID() : u16(-1);
+	return item ? item->ID() : xr_object_id::invalid();
 }
 
 // object:position():distance_to_sqr(other:position())
@@ -344,12 +344,12 @@ static int enemy_answers_facts(lua_State* L)
 	for (int i = 1; i <= count; ++i)
 	{
 		lua_rawgeti(L, 1, i);
-		const ALife::_OBJECT_ID id = ALife::_OBJECT_ID(lua_tonumber(L, -1));
+		const ALife::_OBJECT_ID id = ALife::_OBJECT_ID::from_number(lua_tonumber(L, -1));
 		lua_pop(L, 1);
 
 		CSE_ALifeDynamicObject* const object = alife->objects().object(id, true);
 		CSE_ALifeMonsterAbstract* const monster = smart_cast<CSE_ALifeMonsterAbstract*>(object);
-		const bool grouped = monster && (monster->m_group_id != ALife::_OBJECT_ID(-1));
+		const bool grouped = monster && (monster->m_group_id.valid());
 		const KNOWN_INFO_VECTOR* const known = alife->registry().get<CInfoPortionRegistry>().object(id, true);
 		const bool companion = known &&
 			(std::find_if(known->begin(), known->end(), CFindByIDPred(companion_info)) != known->end());
@@ -359,7 +359,7 @@ static int enemy_answers_facts(lua_State* L)
 		lua_pushboolean(L, !!object);
 		lua_rawseti(L, 3, first);
 		if (grouped)
-			lua_pushnumber(L, lua_Number(monster->m_group_id));
+			lua_pushnumber(L, lua_Number(monster->m_group_id.value()));
 		else
 			lua_pushboolean(L, 0);
 		lua_rawseti(L, 3, first + 1);

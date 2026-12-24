@@ -627,8 +627,8 @@ void CExplosive::OnEvent(NET_Packet& P, u16 type)
 				break;
 
 			Fvector pos, normal;
-			u16 parent_id;
-			P.r_u16(parent_id);
+			xr_object_id parent_id;
+			P.r_id(parent_id);
 			P.r_vec3(pos);
 			P.r_vec3(normal);
 
@@ -662,7 +662,7 @@ void CExplosive::GenExplodeEvent(const Fvector& pos, const Fvector& normal)
 
 	NET_Packet P;
 	cast_game_object()->u_EventGen(P, GE_GRENADE_EXPLODE, cast_game_object()->ID());
-	P.w_u16(Initiator());
+	P.w_id(Initiator());
 	P.w_vec3(pos);
 	P.w_vec3(normal);
 	cast_game_object()->u_EventSend(P);
@@ -833,7 +833,7 @@ void CExplosive::net_Relcase(CObject* O)
 	if (GameID() == eGameIDSingle)
 	{
 		if (O->ID() == m_iCurrentParentID)
-			m_iCurrentParentID = u16(-1);
+			m_iCurrentParentID = xr_object_id::invalid();
 	}
 
 	BLASTED_OBJECTS_I I = std::find(m_blasted_objects.begin(), m_blasted_objects.end(),
@@ -844,10 +844,10 @@ void CExplosive::net_Relcase(CObject* O)
 	}
 }
 
-u16 CExplosive::Initiator()
+xr_object_id CExplosive::Initiator()
 {
-	u16 initiator = CurrentParentID();
-	if (initiator == u16(-1))initiator = cast_game_object()->ID();
+	xr_object_id initiator = CurrentParentID();
+	if (initiator == 0xffff)initiator = cast_game_object()->ID();
 	return initiator;
 }
 

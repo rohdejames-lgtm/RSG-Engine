@@ -66,7 +66,7 @@ CEnemyManager::CEnemyManager(CCustomMonster* object)
 	m_asking_claimed = false;
 	m_note_turn = 0;
 	m_note_set = false;
-	m_note_id = 0;
+	m_note_id = xr_object_id();
 	m_smart_cover_enemy = 0;
 	m_visible_enemy_bias_actor = -1.f;
 	m_visible_enemy_bias_npc = -1.f;
@@ -195,7 +195,7 @@ bool CEnemyManager::answer_holds(const CEntityAlive* enemy, double true_upto, do
 
 // table.enemy_id = id or nil, as the script's assignment does it for a table without a metatable. False: the table
 // is not such a one, the callback has to do it
-bool CEnemyManager::write_note(bool set, u16 id) const
+bool CEnemyManager::write_note(bool set, xr_object_id id) const
 {
 	m_note_turn = 0;
 	lua_State* const L = ai().script_engine().lua();
@@ -401,7 +401,7 @@ bool CEnemyManager::ask_script(const CEntityAlive* entity_alive) const
 		const bool claimed_before = m_asking_claimed;
 		m_asking = entity_alive;
 		m_asking_claimed = false;
-		const u16 id = entity_alive->ID();
+		const xr_object_id id = entity_alive->ID();
 		result = m_useful_callback(m_object->lua_game_object(), entity_alive->lua_game_object());
 		if (!m_asking_claimed)
 			m_answer_zones.erase(id);
@@ -557,7 +557,7 @@ int CEnemyManager::useful_judged(const CEntityAlive* entity_alive, ALife::ERelat
 }
 
 // "turn": as long as it is the same no script has run, so the table still holds what was written last
-bool CEnemyManager::take_judged(u16 id, const heard_enemy& answer, u32 turn) const
+bool CEnemyManager::take_judged(xr_object_id id, const heard_enemy& answer, u32 turn) const
 {
 	if (answer.note && ((m_note_turn != turn) || (m_note_set != answer.note_id) || (answer.note_id && (m_note_id != id))))
 	{

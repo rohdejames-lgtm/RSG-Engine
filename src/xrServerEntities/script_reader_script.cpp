@@ -35,6 +35,12 @@ void r_fvector3(IReader* self, Fvector* arg0)
 	self->r_fvector3(*arg0);
 }
 
+// See script_net_packet_script.cpp
+u32 r_u16(IReader* self)
+{
+	return self->r_wide_id();
+}
+
 static luabind::internal_string r_file_as_string(const char* path)
 {
 	auto fileIter = FS.exist(path);
@@ -97,7 +103,7 @@ void CScriptReader::script_register(lua_State* L)
 		.def("r_s64", (s64 (IReader::*)())(&IReader::r_s64))
 		.def("r_u32", (u32 (IReader::*)())(&IReader::r_u32))
 		.def("r_s32", (s32 (IReader::*)())(&IReader::r_s32))
-		.def("r_u16", (u16 (IReader::*)())(&IReader::r_u16))
+		.def("r_u16", (u32 (*)(IReader*))(&::r_u16))
 		.def("r_s16", (s16 (IReader::*)())(&IReader::r_s16))
 		.def("r_u8", (u8 (IReader::*)())(&IReader::r_u8))
 		.def("r_s8", (s8 (IReader::*)())(&IReader::r_s8))

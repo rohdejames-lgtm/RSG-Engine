@@ -1,6 +1,7 @@
 #include "pch_script.h"
 #include "script_workers.h"
 #include "enemy_answer_zones.h"
+#include "evaluator_answers.h"
 #include "script_workers_lanes.h"
 #include "script_workers_core.h"
 #include "script_worker_state.h"
@@ -106,7 +107,7 @@ namespace script_workers
 		float value[16];
 	};
 	static std::mutex facts_lock;
-	static std::unordered_map<u16, facts> object_facts;
+	static std::unordered_map<u32, facts> object_facts;
 	static float frame_facts[16];
 
 	// The game's finish functions, by kind. They belong to the game's Lua state.
@@ -257,7 +258,7 @@ namespace script_workers
 
 	// ---- facts from scripts ----
 
-	void publish(u16 id, u32 spawn_serial, u32 slot, float value)
+	void publish(u32 id, u32 spawn_serial, u32 slot, float value)
 	{
 		if (slot >= 16)
 			return;
@@ -578,6 +579,7 @@ namespace script_workers
 	void before_script_reload()
 	{
 		enemy_zones::scripts_closing();
+		evaluator_answers::scripts_closing();
 		lanes::before_script_reload();
 		for (int k = 0; k < max_kinds; ++k)
 			xr_delete(finish[k]);

@@ -362,7 +362,7 @@ void CALifeSimulator__release(CALifeSimulator* self, CSE_Abstract* object, bool)
 	packet.w_begin(M_EVENT);
 	packet.w_u32(Level().timeServer());
 	packet.w_u16(GE_DESTROY);
-	packet.w_u16(object->ID);
+	packet.w_id(object->ID);
 	Level().Send(packet, net_flags(TRUE,TRUE));
 }
 
@@ -647,8 +647,8 @@ ALife::_OBJECT_ID alife_object_count(const CALifeSimulator* self)
 		{
 			continue;
 		}
-		const int index = keytable ? id : i;
-		result[index] = keytable ? true : id;
+		const int index = keytable ? int(id.value()) : i;
+		result[index] = keytable ? 1u : id.value();
 		i++;
 	}
 	return result;
@@ -667,14 +667,14 @@ ALife::_OBJECT_ID alife_object_count(const CALifeSimulator* self)
 		{
 			continue;
 		}
-		const int index = keytable ? id : i;
+		const int index = keytable ? int(id.value()) : i;
 		result[index] = obj;
 		i++;
 	}
 	return result;
 }
 
-xr_vector<u16>& get_children(const CALifeSimulator *self, CSE_Abstract *object)
+xr_vector<xr_object_id>& get_children(const CALifeSimulator *self, CSE_Abstract *object)
 {
 	VERIFY(self);
 	return object->children;

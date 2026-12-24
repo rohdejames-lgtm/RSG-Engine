@@ -1,5 +1,6 @@
 // Checks src/xrGame/ai_compare_core.h: counters, tolerance, the line limit and
 // the line format, with two made-up answer streams.
+#include <limits>
 #include "ai_compare_core.h"
 #include <cstdlib>
 #include <cstring>
@@ -37,6 +38,8 @@ int main()
 	CHECK(same(kind_relation, 1.f, 2.f)); // booleans: any non-zero is "yes"
 	CHECK(same(kind_visible, 0.5f, 0.50004f) && !same(kind_visible, 0.5f, 0.5001f));
 	CHECK(same(kind_visible, 0.f, 0.f) && !same(kind_visible, 0.f, 1e-6f));
+	const float inf = std::numeric_limits<float>::infinity(); // the sight script divides by a time of 0
+	CHECK(same(kind_visible, inf, inf) && !same(kind_visible, inf, 1.f) && !same(kind_visible, inf, -inf));
 	CHECK(same_side(0.9f, 0.05f, 0.06f, 1.f) && !same_side(0.9f, 0.09f, 0.11f, 1.f));
 
 	journal l;

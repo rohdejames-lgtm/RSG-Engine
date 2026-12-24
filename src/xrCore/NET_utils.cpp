@@ -54,6 +54,33 @@ void NET_Packet::r_advance(u32 size)
 	VERIFY(r_pos <= B.count);
 }
 
+XRCORE_API std::atomic<u32> g_wide_ids_written{0};
+
+void NET_Packet::w_wide_id(u32 value)
+{
+	if (!xr_wide_id_needs_escape(value))
+	{
+		w_u16(static_cast<u16>(value));
+		return;
+	}
+	R_ASSERT2(value <= xr_wide_id_max, "An id is beyond the largest one the engine can store");
+	w_u16(static_cast<u16>(xr_wide_id_escape));
+	w_u32(xr_wide_id_mark | value);
+	g_wide_ids_written.fetch_add(1, std::memory_order_relaxed);
+}
+
+u32 NET_Packet::r_wide_id()
+{
+	u32 value = r_u16();
+	if (value != xr_wide_id_escape || r_pos + sizeof(u32) > B.count)
+		return value;
+	u32 marked;
+	CopyMemory(&marked, &B.data[r_pos], sizeof(marked));
+	if (xr_wide_id_unmark(marked, value))
+		r_pos += sizeof(marked);
+	return value;
+}
+
 // reading - utilities
 void NET_Packet::r_vec3(Fvector& A)
 {

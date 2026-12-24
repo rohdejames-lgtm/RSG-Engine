@@ -116,7 +116,7 @@ const u32 CSE_ALifeInventoryItem::random_limit = 120;
 //if TRUE, then object sends update packet
 BOOL CSE_ALifeInventoryItem::Net_Relevant()
 {
-	if (base()->ID_Parent != u16(-1))
+	if (base()->ID_Parent != 0xffff)
 		return FALSE;
 
 	if (!freezed)
@@ -993,7 +993,7 @@ void CSE_ALifeItemArtefact::FillProps		(LPCSTR pref, PropItemVec& items)
 
 BOOL CSE_ALifeItemArtefact::Net_Relevant()
 {
-	if (base()->ID_Parent == u16(-1))
+	if (base()->ID_Parent == 0xffff)
 		return TRUE;
 
 	return FALSE;
@@ -1018,7 +1018,7 @@ void CSE_ALifeItemPDA::STATE_Read(NET_Packet& tNetPacket, u16 size)
 {
 	inherited::STATE_Read(tNetPacket, size);
 	if (m_wVersion > 58)
-		tNetPacket.r_u16(m_original_owner);
+		tNetPacket.r_id(m_original_owner);
 
 	if (m_wVersion > 89)
 
@@ -1040,7 +1040,7 @@ void CSE_ALifeItemPDA::STATE_Read(NET_Packet& tNetPacket, u16 size)
 void CSE_ALifeItemPDA::STATE_Write(NET_Packet& tNetPacket)
 {
 	inherited::STATE_Write(tNetPacket);
-	tNetPacket.w_u16(m_original_owner);
+	tNetPacket.w_id(m_original_owner);
 #ifdef XRGAME_EXPORTS
 	tNetPacket.w_stringZ(m_specific_character);
 	tNetPacket.w_stringZ(m_info_portion);

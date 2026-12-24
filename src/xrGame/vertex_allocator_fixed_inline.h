@@ -48,8 +48,21 @@ IC u32 CFixedVertexAllocator::get_visited_node_count() const
 TEMPLATE_SPECIALIZATION
 IC typename CFixedVertexAllocator::CGraphVertex&CFixedVertexAllocator::create_vertex()
 {
-	VERIFY(m_vertex_count < reserved_vertex_count - 1);
+	if (m_vertex_count >= reserved_vertex_count)
+		return (create_more());
 	return (*(m_vertices.begin() + m_vertex_count++));
+}
+
+TEMPLATE_SPECIALIZATION
+typename CFixedVertexAllocator::CGraphVertex&CFixedVertexAllocator::create_more()
+{
+	const u32 block = m_vertex_count / reserved_vertex_count - 1;
+	if (block == m_more.size())
+	{
+		m_more.push_back(VERTICES());
+		m_more.back().resize(reserved_vertex_count);
+	}
+	return (m_more[block][m_vertex_count++ % reserved_vertex_count]);
 }
 
 #undef TEMPLATE_SPECIALIZATION

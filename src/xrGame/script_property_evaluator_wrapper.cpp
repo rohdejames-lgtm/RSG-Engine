@@ -28,8 +28,18 @@ bool CScriptPropertyEvaluatorWrapper::evaluate()
 {
 	try
 	{
+		int known = evaluator_answers::ask;
+		if (evaluator_answers::setting && m_answers.program)
+		{
+			known = evaluator_answers::answer(m_answers, m_object);
+			if ((known != evaluator_answers::ask) && (evaluator_answers::setting == 1))
+				return (known == evaluator_answers::yes);
+		}
 		ai_counters::scope counter(ai_counters::evaluator_script);
-		return (::luabind::call_member<bool>(this, "evaluate"));
+		const bool result = ::luabind::call_member<bool>(this, "evaluate");
+		if (known != evaluator_answers::ask)
+			evaluator_answers::compare(m_answers, known, result, m_object);
+		return (result);
 	}
 #ifdef DEBUG
 	catch(::luabind::cast_failed &exception) {

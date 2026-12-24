@@ -672,6 +672,7 @@
     <ClInclude Include="buffer_vector_inline.h" />
     <ClInclude Include="ChooseTypes.H" />
     <ClInclude Include="client_id.h" />
+    <ClInclude Include="wide_id.h" />
     <ClInclude Include="clsid.h" />
     <ClInclude Include="Coder.hpp" />
     <ClInclude Include="compression_ppmd_stream.h" />
@@ -702,6 +703,7 @@
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release-AVX|x64'">true</ExcludedFromBuild>
     </CustomBuild>
     <ClInclude Include="Lock.hpp" />
+    <ClInclude Include="crash_frames.h" />
     <ClInclude Include="log.h" />
     <ClInclude Include="lzhuf.h" />
     <ClInclude Include="lzo_compressor.h" />

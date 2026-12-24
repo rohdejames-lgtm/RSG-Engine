@@ -54,7 +54,7 @@ IC CMemoryObject<T>::CMemoryObject()
 }
 
 template <typename T>
-IC bool CMemoryObject<T>::operator==(u16 id) const
+IC bool CMemoryObject<T>::operator==(xr_object_id id) const
 {
 	return (object_id(m_object) == id);
 }
@@ -111,7 +111,7 @@ IC void CMemoryObject<T>::fill_known(const T* game_object, const SObjectParams& 
 }
 
 template <typename T>
-IC u16 object_id(const T* object)
+IC xr_object_id object_id(const T* object)
 {
-	return (object ? u16(object->ID()) : u16(0xffff));
+	return (object ? object->ID() : xr_object_id::invalid());
 }

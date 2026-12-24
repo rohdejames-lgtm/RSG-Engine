@@ -3,6 +3,7 @@
 #pragma once
 
 #include "client_id.h"
+#include "wide_id.h"
 
 #pragma pack(push,1)
 
@@ -53,6 +54,11 @@ public:
 	}
 
 	void w_seek(u32 pos, const void* p, u32 count);
+	// An id is not written as it lies in memory: use w_id/r_id
+	template <typename Tag>
+	void w(const xr_wide_id<Tag>*, u32) = delete;
+	template <typename Tag>
+	void r(xr_wide_id<Tag>*, u32) = delete;
 	IC u32 w_tell() { return B.count; }
 
 	// read/write operators
@@ -67,6 +73,22 @@ public:
 	{
 		r(&value, (u32)sizeof(T));
 	}
+
+	// ids of objects, spawns and graph vertices: two bytes, or an escape for a high id (wide_id.h)
+	void w_wide_id(u32 value);
+	u32 r_wide_id();
+
+	template <typename Tag>
+	IC void w_id(const xr_wide_id<Tag>& id) { w_wide_id(id.value()); }
+
+	template <typename Tag>
+	IC void r_id(xr_wide_id<Tag>& id) { id = xr_wide_id<Tag>(r_wide_id()); }
+
+	template <typename Tag>
+	void operator<<(const xr_wide_id<Tag>& id) { w_id(id); }
+
+	template <typename Tag>
+	void operator>>(xr_wide_id<Tag>& id) { r_id(id); }
 
 	// writing - utilities
 	IC void w_float(float a) { w(&a, 4); }			// float

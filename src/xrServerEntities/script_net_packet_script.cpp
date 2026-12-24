@@ -46,6 +46,21 @@ ClientID r_clientID(NET_Packet* self)
 	return clientID;
 }
 
+// Scripts read and write object ids with r_u16 and w_u16. An id beyond 65535 takes the long form in the packet,
+// as in the engine (xrCore/wide_id.h); every other value is the two bytes it always was
+void w_u16(NET_Packet* self, double value)
+{
+	if (value > double(xr_wide_id_invalid) && value <= double(xr_wide_id_max))
+		self->w_wide_id(static_cast<u32>(value));
+	else
+		self->w_u16(static_cast<u16>(static_cast<s64>(value)));
+}
+
+u32 r_u16(NET_Packet* self)
+{
+	return self->r_wide_id();
+}
+
 extern u16 script_server_object_version();
 
 #pragma optimize("s",on)
@@ -73,7 +88,7 @@ void CScriptNetPacket::script_register(lua_State* L)
 		.def("w_s64", &NET_Packet::w_s64)
 		.def("w_u32", &NET_Packet::w_u32)
 		.def("w_s32", &NET_Packet::w_s32)
-		.def("w_u16", &NET_Packet::w_u16)
+		.def("w_u16", &::w_u16)
 		.def("w_s16", &NET_Packet::w_s16)
 		.def("w_u8", &NET_Packet::w_u8)
 		//			.def("w_s8",			&NET_Packet::w_s8			)
@@ -111,7 +126,7 @@ void CScriptNetPacket::script_register(lua_State* L)
 		.def("r_s64", (s64 (NET_Packet::*)())(&NET_Packet::r_s64))
 		.def("r_u32", (u32 (NET_Packet::*)())(&NET_Packet::r_u32))
 		.def("r_s32", (s32 (NET_Packet::*)())(&NET_Packet::r_s32))
-		.def("r_u16", (u16 (NET_Packet::*)())(&NET_Packet::r_u16))
+		.def("r_u16", (u32 (*)(NET_Packet*))(&::r_u16))
 		.def("r_s16", (s16 (NET_Packet::*)())(&NET_Packet::r_s16))
 		.def("r_u8", (u8 (NET_Packet::*)())(&NET_Packet::r_u8))
 		.def("r_s8", (s8 (NET_Packet::*)())(&NET_Packet::r_s8))

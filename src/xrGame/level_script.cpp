@@ -132,8 +132,8 @@ CScriptGameObject *get_object_by_name(LPCSTR caObjectName)
 }
 #endif
 
-// demonized: add u16 id version of function to improve performance
-CScriptGameObject* get_object_by_id(u16 id)
+// demonized: add xr_object_id id version of function to improve performance
+CScriptGameObject* get_object_by_id(xr_object_id id)
 {
 	CGameObject* pGameObject = smart_cast<CGameObject*>(Level().Objects.net_Find(id));
 	if (!pGameObject)
@@ -158,7 +158,7 @@ CScriptGameObject* get_object_by_id(const ::luabind::object& ob)
 		return nullptr;
 	}
 
-	u16 id = ::luabind::object_cast<u16>(ob);
+	xr_object_id id = ::luabind::object_cast<xr_object_id>(ob);
 	return get_object_by_id(id);
 }
 
@@ -461,7 +461,7 @@ Fvector vertex_position(u32 level_vertex_id)
 	return (ai().level_graph().vertex_position(level_vertex_id));
 }
 
-void map_add_object_spot(u16 id, LPCSTR spot_type, LPCSTR text)
+void map_add_object_spot(xr_object_id id, LPCSTR spot_type, LPCSTR text)
 {
 	CMapLocation* ml = Level().MapManager().AddMapLocation(spot_type, id);
 	if (xr_strlen(text))
@@ -470,7 +470,7 @@ void map_add_object_spot(u16 id, LPCSTR spot_type, LPCSTR text)
 	}
 }
 
-void map_add_object_spot_ser(u16 id, LPCSTR spot_type, LPCSTR text)
+void map_add_object_spot_ser(xr_object_id id, LPCSTR spot_type, LPCSTR text)
 {
 	CMapLocation* ml = Level().MapManager().AddMapLocation(spot_type, id);
 	if (xr_strlen(text))
@@ -479,32 +479,32 @@ void map_add_object_spot_ser(u16 id, LPCSTR spot_type, LPCSTR text)
 	ml->SetSerializable(true);
 }
 
-void map_change_spot_hint(u16 id, LPCSTR spot_type, LPCSTR text)
+void map_change_spot_hint(xr_object_id id, LPCSTR spot_type, LPCSTR text)
 {
 	CMapLocation* ml = Level().MapManager().GetMapLocation(spot_type, id);
 	if (!ml) return;
 	ml->SetHint(text);
 }
 
-void map_remove_object_spot(u16 id, LPCSTR spot_type)
+void map_remove_object_spot(xr_object_id id, LPCSTR spot_type)
 {
 	Level().MapManager().RemoveMapLocation(spot_type, id);
 }
 
 // demonized: remove all map object spots by id
-void map_remove_all_object_spots(u16 id)
+void map_remove_all_object_spots(xr_object_id id)
 {
 	Level().MapManager().RemoveAllMapLocationsById(id);
 }
 
-CUIStatic* map_get_spot_static(u16 id, LPCSTR spot_type)
+CUIStatic* map_get_spot_static(xr_object_id id, LPCSTR spot_type)
 {
 	CMapLocation* ml = Level().MapManager().GetMapLocation(spot_type, id);
 	if (!ml) return nullptr;
 	CUIStatic* map_spot_static = ml->LevelMapSpotNC();
 	return map_spot_static;
 }
-CUIStatic* map_get_minimap_spot_static(u16 id, LPCSTR spot_type)
+CUIStatic* map_get_minimap_spot_static(xr_object_id id, LPCSTR spot_type)
 {
 	CMapLocation* ml = Level().MapManager().GetMapLocation(spot_type, id);
 	if (!ml) return nullptr;
@@ -512,7 +512,7 @@ CUIStatic* map_get_minimap_spot_static(u16 id, LPCSTR spot_type)
 	return map_spot_static;
 }
 
-::luabind::object map_get_object_spots_by_id(u16 id)
+::luabind::object map_get_object_spots_by_id(xr_object_id id)
 {
 	::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
 
@@ -595,7 +595,7 @@ CUIStatic* map_get_minimap_spot_static(u16 id, LPCSTR spot_type)
 	return declaration;
 }
 
-u16 map_has_object_spot(u16 id, LPCSTR spot_type)
+u16 map_has_object_spot(xr_object_id id, LPCSTR spot_type)
 {
 	return Level().MapManager().HasMapLocation(spot_type, id);
 }
@@ -826,7 +826,7 @@ bool is_input_captured()
 
 void spawn_phantom(const Fvector& position)
 {
-	Level().spawn_item("m_phantom", position, u32(-1), u16(-1), false);
+	Level().spawn_item("m_phantom", position, u32(-1), xr_object_id::invalid(), false);
 }
 
 Fbox get_bounding_volume()
@@ -1222,21 +1222,21 @@ int g_community_goodwill(LPCSTR _community, int _entity_id)
 	CHARACTER_COMMUNITY c;
 	c.set(_community);
 
-	return RELATION_REGISTRY().GetCommunityGoodwill(c.index(), u16(_entity_id));
+	return RELATION_REGISTRY().GetCommunityGoodwill(c.index(), xr_object_id(_entity_id));
 }
 
 void g_set_community_goodwill(LPCSTR _community, int _entity_id, int val)
 {
 	CHARACTER_COMMUNITY c;
 	c.set(_community);
-	RELATION_REGISTRY().SetCommunityGoodwill(c.index(), u16(_entity_id), val);
+	RELATION_REGISTRY().SetCommunityGoodwill(c.index(), xr_object_id(_entity_id), val);
 }
 
 void g_change_community_goodwill(LPCSTR _community, int _entity_id, int val)
 {
 	CHARACTER_COMMUNITY c;
 	c.set(_community);
-	RELATION_REGISTRY().ChangeCommunityGoodwill(c.index(), u16(_entity_id), val);
+	RELATION_REGISTRY().ChangeCommunityGoodwill(c.index(), xr_object_id(_entity_id), val);
 }
 
 int g_get_community_relation(LPCSTR comm_from, LPCSTR comm_to)
@@ -1259,7 +1259,7 @@ void g_set_community_relation(LPCSTR comm_from, LPCSTR comm_to, int value)
 	RELATION_REGISTRY().SetCommunityRelation(community_from.index(), community_to.index(), value);
 }
 
-int g_get_general_goodwill_between(u16 from, u16 to)
+int g_get_general_goodwill_between(xr_object_id from, xr_object_id to)
 {
 	CHARACTER_GOODWILL presonal_goodwill = RELATION_REGISTRY().GetGoodwill(from, to);
 	VERIFY(presonal_goodwill != NO_GOODWILL);
@@ -2200,7 +2200,7 @@ const u32 ActorMovingState()
 	return g_actor->MovingState();
 }
 
-void AddBullet(Fvector pos, Fvector dir, float speed, float power, float impulse, u16 sender, ALife::EHitType hit_type, float max_dist, LPCSTR ammo_sect, float air_resistance)
+void AddBullet(Fvector pos, Fvector dir, float speed, float power, float impulse, xr_object_id sender, ALife::EHitType hit_type, float max_dist, LPCSTR ammo_sect, float air_resistance)
 {
 	CCartridge* _temp = xr_new<CCartridge>();
 	_temp->Load(ammo_sect, 0);
@@ -2218,16 +2218,16 @@ void AddBullet(::luabind::object t)
 		float speed = ::luabind::object_cast<float>(t["speed"]);
 		float power = ::luabind::object_cast<float>(t["power"]);
 		float impulse = ::luabind::object_cast<float>(t["impulse"]);
-		u16 sender = ::luabind::object_cast<u16>(t["sender"]);
+		xr_object_id sender = ::luabind::object_cast<xr_object_id>(t["sender"]);
 		ALife::EHitType hit_type = ::luabind::object_cast<ALife::EHitType>(t["hit_type"]);
 		float max_dist = ::luabind::object_cast<float>(t["max_dist"]);
 		LPCSTR ammo_sect = ::luabind::object_cast<LPCSTR>(t["ammo_sect"]);
 		float air_resistance = ::luabind::object_cast<float>(t["air_resistance"]);
 
 		// momopate: add senderweapon id to the table as to not break most damage mods, defaults to sender
-		u16 senderweapon = sender;
-		if (::luabind::object_cast<u16>(t["senderweapon"]))
-			senderweapon = ::luabind::object_cast<u16>(t["senderweapon"]);
+		xr_object_id senderweapon = sender;
+		if (::luabind::object_cast<xr_object_id>(t["senderweapon"]) != 0u)
+			senderweapon = ::luabind::object_cast<xr_object_id>(t["senderweapon"]);
 
 		CCartridge* _temp = xr_new<CCartridge>();
 		_temp->Load(ammo_sect, 0);
@@ -2317,7 +2317,7 @@ const Fvector2 world2ui(Fvector pos, bool hud = false, bool allow_offscreen = fa
 
 // demonized: unproject ui coordinates (ie mouse cursor coordinates) to world coordinates
 // returns position and underlying object id if found. If there is no object, obj_id will be 65535
-void ui2world(Fvector2 pos, bool allow_offscreen, Fvector& res, u16& obj_id)
+void ui2world(Fvector2 pos, bool allow_offscreen, Fvector& res, xr_object_id& obj_id)
 {
 	res.set(0, 0, 0);
 	if (!allow_offscreen && (pos.x < 0 || pos.x > UI_BASE_WIDTH || pos.y < 0 || pos.y > UI_BASE_HEIGHT)) {
@@ -2388,7 +2388,7 @@ void ui2world(Fvector2 pos, bool allow_offscreen, Fvector& res, u16& obj_id)
 	start.mad(dir, R_VIEWPORT_NEAR);
 	float range = g_pGamePersistent->Environment().CurrentEnv->far_plane;
 
-	obj_id = 65535;
+	obj_id = xr_object_id::invalid();
 	if (Level().ObjectSpace.RayPick(start, dir, range, collide::rqtBoth, R, ignore))
 	{
 		res.mad(start, dir, R.range);
@@ -2402,22 +2402,22 @@ void ui2world(Fvector2 pos, bool allow_offscreen, Fvector& res, u16& obj_id)
 	}
 }
 
-void ui2world(Fvector2 pos, Fvector& res, u16& obj_id)
+void ui2world(Fvector2 pos, Fvector& res, xr_object_id& obj_id)
 {
 	ui2world(pos, false, res, obj_id);
 }
 
-void ui2world(Fvector& pos, Fvector& res, u16& obj_id)
+void ui2world(Fvector& pos, Fvector& res, xr_object_id& obj_id)
 {
 	ui2world(Fvector2().set(pos.x, pos.y), res, obj_id);
 }
 
-void ui2world_offscreen(Fvector2 pos, Fvector& res, u16& obj_id)
+void ui2world_offscreen(Fvector2 pos, Fvector& res, xr_object_id& obj_id)
 {
 	ui2world(pos, true, res, obj_id);
 }
 
-void ui2world_offscreen(Fvector& pos, Fvector& res, u16& obj_id)
+void ui2world_offscreen(Fvector& pos, Fvector& res, xr_object_id& obj_id)
 {
 	ui2world_offscreen(Fvector2().set(pos.x, pos.y), res, obj_id);
 }
@@ -2454,7 +2454,7 @@ void g_send(NET_Packet& P, bool bReliable = 0, bool bSequential = 1, bool bHighP
 }
 
 //can spawn entities like bolts, phantoms, ammo, etc. which normally crash when using alife():create()
-void spawn_section(LPCSTR sSection, Fvector3 vPosition, u32 LevelVertexID, u16 ParentID, bool bReturnItem = false)
+void spawn_section(LPCSTR sSection, Fvector3 vPosition, u32 LevelVertexID, xr_object_id ParentID, bool bReturnItem = false)
 {
 	Level().spawn_item(sSection, vPosition, LevelVertexID, ParentID, bReturnItem);
 }
@@ -3223,6 +3223,7 @@ bool get_arm_ik_enabled(u8 hand)
 
 extern void script_workers_register(lua_State* L); // script_workers_export.cpp: table lua_workers
 extern void script_help_register(lua_State* L); // script_help_export.cpp
+extern void evaluator_answers_register(lua_State* L); // evaluator_answers.cpp
 extern void friend_fire_register(lua_State* L); // friend_fire_export.cpp: npc_friend_in_fire_line
 
 void CLevel::script_register(lua_State* L)
@@ -3352,8 +3353,8 @@ void CLevel::script_register(lua_State* L)
 #endif
 			//Alundaio: END
 			// obsolete\deprecated
-			// demonized: add u16 override for better performance
-			def("object_by_id", ((CScriptGameObject * (*)(u16)) & get_object_by_id)),
+			// demonized: add xr_object_id override for better performance
+			def("object_by_id", ((CScriptGameObject * (*)(xr_object_id)) & get_object_by_id)),
 			def("object_by_id", ((CScriptGameObject* (*)()) & get_object_by_id)),
 			def("object_by_id", ((CScriptGameObject* (*)(const ::luabind::object&)) & get_object_by_id)),
 #ifdef DEBUG
@@ -3513,7 +3514,7 @@ void CLevel::script_register(lua_State* L)
 			def("nearest_object", &nearest_object, pure_out_value<3>()),
 			def("nearest_object", &nearest_object_of_class, pure_out_value<4>()),
 			def("pick_material", &PickMaterial),
-			def("add_bullet", ((void (*)(Fvector, Fvector, float, float, float, u16, ALife::EHitType, float, LPCSTR, float))& AddBullet)),
+			def("add_bullet", ((void (*)(Fvector, Fvector, float, float, float, xr_object_id, ALife::EHitType, float, LPCSTR, float))& AddBullet)),
 			def("add_bullet", ((void (*)(::luabind::object))& AddBullet)),
 
 			// Lucy: Script Attachments
@@ -3739,10 +3740,10 @@ void CLevel::script_register(lua_State* L)
 		def("world2ui_with_depth", world2ui_with_depth),
 		def("world2ui_many", world2ui_many),
 		def("level_names", game_level_names),
-		def("ui2world", (void (*)(Fvector2, Fvector&, u16&))&ui2world, pure_out_value<2>() + pure_out_value<3>()),
-		def("ui2world", (void (*)(Fvector&, Fvector&, u16&))&ui2world, pure_out_value<2>() + pure_out_value<3>()),
-		def("ui2world_offscreen", (void (*)(Fvector2, Fvector&, u16&))& ui2world_offscreen, pure_out_value<2>() + pure_out_value<3>()),
-		def("ui2world_offscreen", (void (*)(Fvector&, Fvector&, u16&))& ui2world_offscreen, pure_out_value<2>() + pure_out_value<3>()),
+		def("ui2world", (void (*)(Fvector2, Fvector&, xr_object_id&))&ui2world, pure_out_value<2>() + pure_out_value<3>()),
+		def("ui2world", (void (*)(Fvector&, Fvector&, xr_object_id&))&ui2world, pure_out_value<2>() + pure_out_value<3>()),
+		def("ui2world_offscreen", (void (*)(Fvector2, Fvector&, xr_object_id&))& ui2world_offscreen, pure_out_value<2>() + pure_out_value<3>()),
+		def("ui2world_offscreen", (void (*)(Fvector&, Fvector&, xr_object_id&))& ui2world_offscreen, pure_out_value<2>() + pure_out_value<3>()),
 		def("top_input_receiver", TopInputReceiver),
 		// demonized: adjust game news time
 		def("change_game_news_show_time", &change_game_news_show_time),
@@ -3754,4 +3755,5 @@ void CLevel::script_register(lua_State* L)
 	script_workers_register(L);
 	friend_fire_register(L);
 	script_help_register(L);
+	evaluator_answers_register(L);
 }

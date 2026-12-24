@@ -402,7 +402,7 @@ void CHitMemoryManager::save(NET_Packet& packet) const
 	for (; I != E; ++I)
 	{
 		VERIFY((*I).m_object);
-		packet.w_u16((*I).m_object->ID());
+		packet.w_id((*I).m_object->ID());
 		// object params
 		packet.w_u32((*I).m_object_params.m_level_vertex_id);
 		packet.w_vec3((*I).m_object_params.m_position);
@@ -447,7 +447,7 @@ void CHitMemoryManager::load(IReader& packet)
 	for (int i = 0; i < count; ++i)
 	{
 		CDelayedHitObject delayed_object;
-		delayed_object.m_object_id = packet.r_u16();
+		delayed_object.m_object_id = packet.r_wide_id();
 
 		CHitObject& object = delayed_object.m_hit_object;
 		object.m_object = smart_cast<CEntityAlive*>(Level().Objects.net_Find(delayed_object.m_object_id));

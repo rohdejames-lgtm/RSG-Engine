@@ -59,7 +59,7 @@ void DeleteTemporaryVisuals()
 CUI3dStatic::CUI3dStatic()
 {
     m_pCurrentItem = nullptr;
-    m_currentItemId = u16(-1);
+    m_currentItemId = xr_object_id::invalid();
     m_pFakeVisual = nullptr;
     m_angle.set(0.f, 0.f, 0.f);
     m_scale = 1.f;
@@ -284,7 +284,7 @@ bool CUI3dStatic::ValidateCurrentItem()
     if (!g_pGameLevel)
     {
         m_pCurrentItem = nullptr;
-        m_currentItemId = u16(-1);
+        m_currentItemId = xr_object_id::invalid();
         m_atlasFrame = u32(-1);
         return false;
     }
@@ -300,7 +300,7 @@ bool CUI3dStatic::ValidateCurrentItem()
     // UI scripts can retain an item across level/quick-load teardown. Never
     // dereference that raw pointer after the object has left Level().Objects.
     m_pCurrentItem = nullptr;
-    m_currentItemId = u16(-1);
+    m_currentItemId = xr_object_id::invalid();
     m_atlasFrame = u32(-1);
     return false;
 }
@@ -393,7 +393,7 @@ void CUI3dStatic::SetObject(CScriptGameObject* obj)
     if (!obj)
     {
         m_pCurrentItem = nullptr;
-        m_currentItemId = u16(-1);
+        m_currentItemId = xr_object_id::invalid();
         return;
     }
 
@@ -408,7 +408,7 @@ void CUI3dStatic::SetVisual(LPCSTR name)
     if (m_pCurrentItem)
     {
         m_pCurrentItem = nullptr;
-        m_currentItemId = u16(-1);
+        m_currentItemId = xr_object_id::invalid();
     }
 
     if (m_pFakeVisual)

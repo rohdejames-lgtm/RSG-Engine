@@ -62,6 +62,11 @@ xrServer::xrServer() : IPureServer(Device.GetTimerGlobal(), g_dedicated_server)
 	m_server_rules = NULL;
 	m_last_updates_size = 0;
 	m_last_update_time = 0;
+	if (strstr(Core.Params, "-test_high_ids"))
+	{
+		m_tID_Generator.high_ids_only();
+		Msg("* -test_high_ids: new objects get ids beyond 65535");
+	}
 }
 
 xrServer::~xrServer()
@@ -88,7 +93,7 @@ xrServer::~xrServer()
 
 //--------------------------------------------------------------------
 
-CSE_Abstract* xrServer::ID_to_entity(u16 ID)
+CSE_Abstract* xrServer::ID_to_entity(xr_object_id ID)
 {
 	// #pragma todo("??? to all : ID_to_entity - must be replaced to 'game->entity_from_eid()'")	
 	if (0xffff == ID) return 0;
@@ -97,23 +102,23 @@ CSE_Abstract* xrServer::ID_to_entity(u16 ID)
 	else return 0;
 }
 
-xr_vector<u16> xrServer::get_entity_ids_in_spawn_order()
+xr_vector<xr_object_id> xrServer::get_entity_ids_in_spawn_order()
 {
-	xr_vector<u16> ids;
+	xr_vector<xr_object_id> ids;
 	ids.reserve(entities.size());
 	for (const auto& entry : entities)
 		ids.push_back(entry.first);
 	std::sort(ids.begin(), ids.end());
 
-	xr_vector<u16> ordered_ids;
+	xr_vector<xr_object_id> ordered_ids;
 	ordered_ids.reserve(ids.size());
-	xr_unordered_set<u16> visited;
+	xr_unordered_set<xr_object_id> visited;
 	visited.reserve(ids.size());
-	xr_vector<u16> chain;
+	xr_vector<xr_object_id> chain;
 
 	// Actor ID 0 comes first; parents precede children even when their IDs are higher.
 	// Mark IDs before following parents so malformed cycles cannot loop indefinitely.
-	for (u16 id : ids)
+	for (xr_object_id id : ids)
 	{
 		chain.clear();
 		for (CSE_Abstract* entity = ID_to_entity(id); entity && visited.insert(entity->ID).second;
@@ -184,7 +189,7 @@ void xrServer::client_Destroy(IClient* C)
 			P.w_begin(M_EVENT);
 			P.w_u32(Level().timeServer()); //Device.TimerAsync());
 			P.w_u16(GE_DESTROY);
-			P.w_u16(pS->ID);
+			P.w_id(pS->ID);
 			SendBroadcast(C->ID, P, net_flags(TRUE,TRUE));
 		};
 
@@ -337,7 +342,7 @@ void xrServer::MakeUpdatePackets()
 		tmpPacket.B.count = 0;
 		// write specific data
 		{
-			tmpPacket.w_u16(Test.ID);
+			tmpPacket.w_id(Test.ID);
 			tmpPacket.w_chunk_open8(position);
 			Test.UPDATE_Write(tmpPacket);
 			u32 ObjectSize = u32(tmpPacket.w_tell() - position) - sizeof(u8);
@@ -1040,8 +1045,8 @@ void xrServer::verify_entity				(const CSE_Abstract *entity) const
 		VERIFY3							(std::find((*J).second->children.begin(),(*J).second->children.end(),entity->ID) != (*J).second->children.end(),"SERVER : Parent/Children relationship mismatch - Object has parent, but corresponding parent doesn't have children",(*J).second->name_replace());
 	}
 
-	xr_vector<u16>::const_iterator		I = entity->children.begin();
-	xr_vector<u16>::const_iterator		E = entity->children.end();
+	xr_vector<xr_object_id>::const_iterator		I = entity->children.begin();
+	xr_vector<xr_object_id>::const_iterator		E = entity->children.end();
 	for ( ; I != E; ++I) {
 		VERIFY3							(*I != 0xffff,"SERVER : Invalid entity children id - 0xffff",entity->name_replace());
 		xrS_entities::const_iterator	J = entities.find(*I);

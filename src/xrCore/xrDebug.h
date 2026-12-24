@@ -92,6 +92,10 @@ extern XRCORE_API xrDebug Debug;
 
 XRCORE_API void LogStackTrace(LPCSTR header);
 
+// For an exception filter that ends the crash by itself: the report, while the full stack is still there
+struct _EXCEPTION_POINTERS;
+XRCORE_API void report_stack_overflow(_EXCEPTION_POINTERS* pExceptionInfo);
+
 #include "xrDebug_macros.h"
 
 #endif // xrDebugH

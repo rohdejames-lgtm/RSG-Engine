@@ -26,7 +26,7 @@ public:
 
 public:
 	typedef xr_vector<ALife::_SPAWN_ID> SPAWN_IDS;
-	typedef associative_vector<ALife::_SPAWN_STORY_ID, ALife::_OBJECT_ID> SPAWN_STORY_IDS;
+	typedef associative_vector<ALife::_SPAWN_STORY_ID, ALife::_SPAWN_ID> SPAWN_STORY_IDS;
 
 private:
 	CALifeSpawnHeader m_header;
@@ -43,8 +43,8 @@ private:
 	IReader* m_chunk;
 	CGameGraph* m_game_graph;
 	void* m_graph_buffer;
-	xr_vector<u16> m_legacy_vertices;
-	xr_vector<u16> m_legacy_spawn_ids;
+	xr_vector<u32> m_legacy_vertices;
+	xr_vector<u32> m_legacy_spawn_ids;
 	// templates added by spawn overlays (fragments, packs, ltx) hold this spawn id and every later one
 	ALife::_SPAWN_ID m_first_added_spawn_id;
 

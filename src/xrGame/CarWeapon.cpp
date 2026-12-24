@@ -238,7 +238,7 @@ void CCarWeapon::FireEnd()
 void CCarWeapon::OnShot()
 {
 	CHolderCustom* holder = smart_cast<CHolderCustom*>(m_object);
-	FireBullet(m_fire_pos, m_fire_dir, fireDispersionBase, *m_Ammo, holder->Engaged() ? 0 : m_object->ID(), m_object->ID(), SendHitAllowed(m_object), ::Random.randI(0, 30));
+	FireBullet(m_fire_pos, m_fire_dir, fireDispersionBase, *m_Ammo, holder->Engaged() ? xr_object_id(0) : m_object->ID(), m_object->ID(), SendHitAllowed(m_object), ::Random.randI(0, 30));
 
 	StartShotParticles();
 

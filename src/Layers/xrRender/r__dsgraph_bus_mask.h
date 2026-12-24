@@ -166,8 +166,8 @@ static constexpr u32 bus_hidden_max = 16;
 // the id + 1 of the game object a draw belongs to, 0 for a level root attachment or particles
 static u32 bus_object_id(IRenderable* object)
 {
-	const u16 id = object ? object->renderable_ObjectID() : u16(-1);
-	return id == u16(-1) ? 0 : u32(id) + 1;
+	const xr_object_id id = object ? object->renderable_ObjectID() : xr_object_id::invalid();
+	return id.valid() ? id.value() + 1 : 0; // the target holds 24 bits, xr_wide_id_max needs 20
 }
 
 // what a tagged world draw writes in the walk that runs, 0 draws nothing

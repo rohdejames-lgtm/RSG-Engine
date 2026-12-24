@@ -245,6 +245,26 @@ namespace object_type_traits
 
 	//		declare_has(value_compare);
 
+	// Types that object_saver.h and object_loader.h copy as they lie in memory. A class is listed by hand,
+	// next to its definition, so that an id inside of it is not overlooked
+	template <typename T>
+	struct stored_as_bytes
+	{
+		enum { value = !std::is_class<T>::value && !std::is_union<T>::value };
+	};
+
+	template <typename T>
+	struct stored_as_bytes<_vector3<T>>
+	{
+		enum { value = true };
+	};
+
+	template <typename T>
+	struct stored_as_bytes<_flags<T>>
+	{
+		enum { value = true };
+	};
+
 	template <typename T>
 	struct is_stl_container
 	{

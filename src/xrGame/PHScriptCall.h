@@ -118,7 +118,7 @@ public:
 class CPHScriptGameObjectCondition :
 	public CPHScriptObjectConditionN
 {
-	u16 m_id; // the object may be gone before the call
+	xr_object_id m_id; // the object may be gone before the call
 	bool b_obsolete;
 public:
 	CPHScriptGameObjectCondition(const ::luabind::object& object, const ::luabind::functor<bool>& functor, CObject* gobj):
@@ -142,7 +142,7 @@ public:
 class CPHScriptGameObjectAction :
 	public CPHScriptObjectActionN
 {
-	u16 m_id; // the object may be gone before the call
+	xr_object_id m_id; // the object may be gone before the call
 public:
 	CPHScriptGameObjectAction(const ::luabind::object& object, const ::luabind::functor<void>& functor, CObject* gobj):
 		CPHScriptObjectActionN(object, functor)

@@ -8,8 +8,16 @@
 
 #pragma once
 
+#include "../xrCore/wide_id.h"
+
 namespace ObjectHandlerSpace
 {
+	// A property or an operator of an object is one number: the object id above the property. An id has up to 20
+	// bits (xrCore/wide_id.h), the lists below stay far under 4096. No item is the invalid id 65535
+	const u32 object_id_shift = 12;
+	const u32 state_mask = (1u << object_id_shift) - 1;
+	static_assert(xr_wide_id_bits + object_id_shift <= 32, "object ids do not fit above the property");
+
 	enum EWorldProperties
 	{
 		eWorldPropertyItemID = u32(0),
@@ -53,8 +61,8 @@ namespace ObjectHandlerSpace
 		eWorldPropertyUsed,
 		eWorldPropertyUseEnough,
 
-		eWorldPropertyNoItems = u32((u16(-1) << 16) | eWorldPropertyItemID),
-		eWorldPropertyNoItemsIdle = u32((u16(-1) << 16) | eWorldPropertyIdle),
+		eWorldPropertyNoItems = u32((xr_wide_id_invalid << object_id_shift) | eWorldPropertyItemID),
+		eWorldPropertyNoItemsIdle = u32((xr_wide_id_invalid << object_id_shift) | eWorldPropertyIdle),
 		eWorldPropertyDummy = u32(-1),
 	};
 
@@ -99,7 +107,7 @@ namespace ObjectHandlerSpace
 		eWorldOperatorPrepare,
 		eWorldOperatorUse,
 
-		eWorldOperatorNoItemsIdle = u32((u16(-1) << 16) | eWorldOperatorIdle),
+		eWorldOperatorNoItemsIdle = u32((xr_wide_id_invalid << object_id_shift) | eWorldOperatorIdle),
 		eWorldOperatorDummy = u32(-1),
 	};
 };

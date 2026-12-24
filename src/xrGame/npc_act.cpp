@@ -10,6 +10,7 @@
 
 int npc_act::enabled = 1;
 int npc_act::threads = npc_act::threads_default;
+static_assert(npc_act::threads_most == 16, "the limit of mt_npc_act_threads in console_commands.cpp");
 
 namespace
 {

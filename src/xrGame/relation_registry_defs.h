@@ -6,6 +6,7 @@
 #pragma once
 
 #include "object_interfaces.h"
+#include "object_type_traits.h"
 
 
 //структура, описывающая отношение одного персонажа к другому или к группировке
@@ -20,7 +21,18 @@ private:
 	CHARACTER_GOODWILL m_iGoodwill;
 };
 
-DEFINE_MAP(u16, SRelation, PERSONAL_RELATION_MAP, PERSONAL_RELATION_MAP_IT);
+// Holds only the goodwill, no id: saved as it lies in memory, as before
+static_assert(sizeof(SRelation) == sizeof(CHARACTER_GOODWILL), "the saved form of SRelation has changed");
+namespace object_type_traits
+{
+	template <>
+	struct stored_as_bytes<SRelation>
+	{
+		enum { value = true };
+	};
+}
+
+DEFINE_MAP(xr_object_id, SRelation, PERSONAL_RELATION_MAP, PERSONAL_RELATION_MAP_IT);
 DEFINE_MAP(CHARACTER_COMMUNITY_INDEX, SRelation, COMMUNITY_RELATION_MAP, COMMUNITY_RELATION_MAP_IT);
 
 

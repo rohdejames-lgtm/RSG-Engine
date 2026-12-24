@@ -260,7 +260,7 @@ IC void CRestrictedObject::add_object_restriction(ALife::_OBJECT_ID id,
 {
 	NET_Packet net_packet;
 	object().u_EventGen(net_packet, GE_ADD_RESTRICTION, object().ID());
-	net_packet.w(&id, sizeof(id));
+	net_packet.w_id(id);
 	net_packet.w(&restrictor_type, sizeof(restrictor_type));
 	Level().Send(net_packet, net_flags(TRUE,TRUE));
 }
@@ -270,7 +270,7 @@ IC void CRestrictedObject::remove_object_restriction(ALife::_OBJECT_ID id,
 {
 	NET_Packet net_packet;
 	object().u_EventGen(net_packet, GE_REMOVE_RESTRICTION, object().ID());
-	net_packet.w(&id, sizeof(id));
+	net_packet.w_id(id);
 	net_packet.w(&restrictor_type, sizeof(restrictor_type));
 	Level().Send(net_packet, net_flags(TRUE,TRUE));
 }

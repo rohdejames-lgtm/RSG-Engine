@@ -545,7 +545,7 @@ shared_str CSE_ALifeTraderAbstract::character_profile()
 #ifdef XRGAME_EXPORTS
 
 //для работы с relation system
-u16 CSE_ALifeTraderAbstract::object_id() const
+xr_object_id CSE_ALifeTraderAbstract::object_id() const
 {
 	return base()->ID;
 }
@@ -1081,7 +1081,7 @@ void CSE_ALifeCreatureAbstract::STATE_Write(NET_Packet& tNetPacket)
 	tNetPacket.w_float(fHealth);
 	save_data(m_dynamic_out_restrictions, tNetPacket);
 	save_data(m_dynamic_in_restrictions, tNetPacket);
-	tNetPacket.w_u16(get_killer_id());
+	tNetPacket.w_id(get_killer_id());
 	//R_ASSERT(!(get_health() > 0.0f && get_killer_id() != u16(-1)));
 	tNetPacket.w_u64(m_game_death_time);
 }
@@ -1108,7 +1108,7 @@ void CSE_ALifeCreatureAbstract::STATE_Read(NET_Packet& tNetPacket, u16 size)
 		load_data(m_dynamic_in_restrictions, tNetPacket);
 	}
 	if (m_wVersion > 94)
-		set_killer_id(tNetPacket.r_u16());
+		set_killer_id(tNetPacket.r_wide_id());
 
 	o_torso.pitch = o_Angle.x;
 	o_torso.yaw = o_Angle.y;
@@ -1329,7 +1329,7 @@ void CSE_ALifeMonsterAbstract::STATE_Write(NET_Packet& tNetPacket)
 	inherited1::STATE_Write(tNetPacket);
 	tNetPacket.w_stringZ(m_out_space_restrictors);
 	tNetPacket.w_stringZ(m_in_space_restrictors);
-	tNetPacket.w_u16(m_smart_terrain_id);
+	tNetPacket.w_id(m_smart_terrain_id);
 	tNetPacket.w(&m_task_reached, sizeof(m_task_reached));
 }
 
@@ -1344,7 +1344,7 @@ void CSE_ALifeMonsterAbstract::STATE_Read(NET_Packet& tNetPacket, u16 size)
 	}
 
 	if (m_wVersion > 111)
-		tNetPacket.r_u16(m_smart_terrain_id);
+		tNetPacket.r_id(m_smart_terrain_id);
 
 	if (m_wVersion > 113)
 	{
@@ -1356,8 +1356,8 @@ void CSE_ALifeMonsterAbstract::UPDATE_Write(NET_Packet& tNetPacket)
 {
 	inherited1::UPDATE_Write(tNetPacket);
 
-	tNetPacket.w_u16(m_tNextGraphID);
-	tNetPacket.w_u16(m_tPrevGraphID);
+	tNetPacket.w_id(m_tNextGraphID);
+	tNetPacket.w_id(m_tPrevGraphID);
 	tNetPacket.w_float(m_fDistanceFromPoint);
 	tNetPacket.w_float(m_fDistanceToPoint);
 };
@@ -1366,8 +1366,8 @@ void CSE_ALifeMonsterAbstract::UPDATE_Read(NET_Packet& tNetPacket)
 {
 	inherited1::UPDATE_Read(tNetPacket);
 
-	tNetPacket.r_u16(m_tNextGraphID);
-	tNetPacket.r_u16(m_tPrevGraphID);
+	tNetPacket.r_id(m_tNextGraphID);
+	tNetPacket.r_id(m_tPrevGraphID);
 	tNetPacket.r_float(m_fDistanceFromPoint);
 	tNetPacket.r_float(m_fDistanceToPoint);
 };
@@ -1429,7 +1429,7 @@ CSE_ALifeCreatureActor::CSE_ALifeCreatureActor(LPCSTR caSection) : CSE_ALifeCrea
 	fRadiation = 0.f;
 	accel.set(0.f, 0.f, 0.f);
 	velocity.set(0.f, 0.f, 0.f);
-	m_holderID = u16(-1);
+	m_holderID = xr_object_id::invalid();
 	mstate = 0;
 }
 
@@ -1487,7 +1487,7 @@ void CSE_ALifeCreatureActor::STATE_Read(NET_Packet& tNetPacket, u16 size)
 	}
 	if (m_wVersion > 88)
 	{
-		m_holderID = tNetPacket.r_u16();
+		m_holderID = tNetPacket.r_wide_id();
 	}
 };
 
@@ -1496,14 +1496,14 @@ void CSE_ALifeCreatureActor::STATE_Write(NET_Packet& tNetPacket)
 	inherited1::STATE_Write(tNetPacket);
 	inherited2::STATE_Write(tNetPacket);
 	inherited3::STATE_Write(tNetPacket);
-	tNetPacket.w_u16(m_holderID);
+	tNetPacket.w_id(m_holderID);
 };
 
 void CSE_ALifeCreatureActor::load(NET_Packet& tNetPacket)
 {
 	inherited1::load(tNetPacket);
 	inherited3::load(tNetPacket);
-	m_holderID = tNetPacket.r_u16();
+	m_holderID = tNetPacket.r_wide_id();
 }
 
 BOOL CSE_ALifeCreatureActor::Net_Relevant()
@@ -1990,7 +1990,7 @@ void CSE_ALifeMonsterBase::STATE_Read(NET_Packet& tNetPacket, u16 size)
 		inherited2::STATE_Read(tNetPacket, size);
 
 	if (m_wVersion >= 109)
-		tNetPacket.r_u16(m_spec_object_id);
+		tNetPacket.r_id(m_spec_object_id);
 }
 
 void CSE_ALifeMonsterBase::STATE_Write(NET_Packet& tNetPacket)
@@ -1998,7 +1998,7 @@ void CSE_ALifeMonsterBase::STATE_Write(NET_Packet& tNetPacket)
 	inherited1::STATE_Write(tNetPacket);
 	inherited2::STATE_Write(tNetPacket);
 
-	tNetPacket.w_u16(m_spec_object_id);
+	tNetPacket.w_id(m_spec_object_id);
 }
 
 void CSE_ALifeMonsterBase::UPDATE_Read(NET_Packet& tNetPacket)
@@ -2114,7 +2114,7 @@ void CSE_ALifeHumanAbstract::STATE_Read(NET_Packet& tNetPacket, u16 size)
 	inherited2::STATE_Read(tNetPacket, size);
 	brain().on_state_read(tNetPacket);
 	if ((m_wVersion >= 110) && (m_wVersion < 112))
-		tNetPacket.r(&m_smart_terrain_id, sizeof(m_smart_terrain_id));
+		tNetPacket.r_id(m_smart_terrain_id);
 }
 
 void CSE_ALifeHumanAbstract::UPDATE_Write(NET_Packet& tNetPacket)

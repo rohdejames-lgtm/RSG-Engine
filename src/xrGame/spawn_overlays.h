@@ -53,6 +53,6 @@ namespace spawn_overlays
 		void spawn_guid(const xrGUID& base, xrGUID& result) const;
 		// The save being loaded carries save_guid; a pack with that own GUID has its ids translated (CSpawnPacks).
 		void legacy_save(const xrGUID& save_guid);
-		bool take_legacy(xr_vector<u16>& vertices, xr_vector<u16>& spawn_ids);
+		bool take_legacy(xr_vector<u32>& vertices, xr_vector<u32>& spawn_ids);
 	};
 }

@@ -1839,12 +1839,12 @@ bool CPHSimpleCharacter::IsInitiated() const
 	return m_collision_damage_info.is_initiated;
 }
 
-u16 CPHSimpleCharacter::DamageInitiatorID() const
+xr_object_id CPHSimpleCharacter::DamageInitiatorID() const
 {
-	u16 ret = u16(-1); //m_collision_damage_info.DamageInitiatorID();
+	xr_object_id ret = xr_object_id::invalid(); //m_collision_damage_info.DamageInitiatorID();
 
 	IPhysicsShellHolder* object = 0;
-	if (m_collision_damage_info.m_obj_id != u16(-1))
+	if (m_collision_damage_info.m_obj_id.valid())
 	{
 		CObject* obj = inl_ph_world().LevelObjects().net_Find(m_collision_damage_info.m_obj_id);
 		VERIFY(!obj|| smart_cast<IPhysicsShellHolder*>(obj));
@@ -1857,7 +1857,7 @@ u16 CPHSimpleCharacter::DamageInitiatorID() const
 	}
 	//	return u16(-1);
 
-	if (ret == u16(-1)) ret = m_phys_ref_object->ObjectID();
+	if (!ret.valid()) ret = m_phys_ref_object->ObjectID();
 	return ret;
 }
 
@@ -1866,8 +1866,8 @@ CObject* CPHSimpleCharacter::DamageInitiator() const
 	VERIFY(m_phys_ref_object);
 	if (m_collision_damage_info.m_dmc_type == SCollisionDamageInfo::ctStatic)
 		return smart_cast<CObject*>(m_phys_ref_object);
-	u16 initiator_id = DamageInitiatorID();
-	VERIFY(initiator_id!=u16(-1));
+	xr_object_id initiator_id = DamageInitiatorID();
+	VERIFY(initiator_id.valid());
 	if (initiator_id == m_phys_ref_object->ObjectID())
 		return smart_cast<CObject*>(m_phys_ref_object);
 	else
@@ -1919,7 +1919,7 @@ void CPHSimpleCharacter::SCollisionDamageInfo::Reinit()
 {
 	//m_damege_contact;
 
-	m_obj_id = u16(-1);
+	m_obj_id = xr_object_id::invalid();
 	m_contact_velocity = 0;
 	is_initiated = false;
 
@@ -1962,7 +1962,7 @@ CElevatorState* CPHSimpleCharacter::ElevatorState()
 ICollisionHitCallback* CPHSimpleCharacter::HitCallback() const
 {
 	if (m_collision_damage_info.m_dmc_type != SCollisionDamageInfo::ctObject ||
-		m_collision_damage_info.m_obj_id == u16(-1))
+		!m_collision_damage_info.m_obj_id.valid())
 		return nullptr;
 
 	CObject* obj = inl_ph_world().LevelObjects().net_Find(m_collision_damage_info.m_obj_id);

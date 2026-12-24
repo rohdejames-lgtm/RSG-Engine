@@ -58,27 +58,32 @@ public:
 #endif // AI_COMPILER
 	};
 
+	// versions 10 and 13
+	struct SCell10
+	{
+		u16 tGraphIndex;
+		float fDistance;
+	};
+
+	// version 14
 	class CCell
 	{
-		GameGraph::_GRAPH_ID tGraphIndex;
+		u32 tGraphIndex;
 		float fDistance;
 	public:
+		CCell() = default;
+		CCell(u32 game_vertex_id, float distance) : tGraphIndex(game_vertex_id), fDistance(distance)
+		{
+		}
 		IC GameGraph::_GRAPH_ID game_vertex_id() const;
 		IC float distance() const;
-#ifndef AI_COMPILER
-		friend class ::CGameGraphBuilder;
-#else
-		friend class CLevelGameGraph;
-		friend class CCrossTableBuilder;
-		friend class CRenumbererConverter;
-		friend class CGameGraphBuilder;
-#endif // AI_COMPILER
 	};
 #pragma pack(pop)
 
 private:
 	CHeader m_tCrossTableHeader;
-	CCell* m_tpaCrossTable;
+	const void* m_tpaCrossTable; // SCell10 or CCell, in the file
+	bool m_wide;
 
 #ifdef AI_COMPILER
 private:
@@ -87,14 +92,19 @@ private:
 #endif // AI_COMPILER
 
 public:
-	IC CGameLevelCrossTable(const void* buffer, const u32& buffer_size);
+	// buffer: the header with the cells behind it
+	IC CGameLevelCrossTable(const void* buffer);
+	// cells anywhere else
+	IC CGameLevelCrossTable(const CHeader& header, const void* cells);
+	IC static bool readable_version(u32 version);
+	IC static u32 cell_size(u32 version);
 #ifdef AI_COMPILER
 	IC						CGameLevelCrossTable	(LPCSTR fName);
 #endif // AI_COMPILER
 
 public:
 	IC virtual ~CGameLevelCrossTable();
-	IC const CCell& vertex(u32 level_vertex_id) const;
+	IC CCell vertex(u32 level_vertex_id) const;
 	IC const CHeader& header() const;
 };
 

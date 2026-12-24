@@ -24,11 +24,11 @@ cut() { tr -d '\r' < "$src/xrGame/$1" | sed -n "$2" | sed '$d'; }
 	cut enemy_manager.cpp '/^namespace enemy_zones$/,/^void CEnemyManager::set_visible_enemy_bias/p'
 	cut enemy_manager.cpp '/^bool CEnemyManager::ask_script/,/^int enemy_manager_useful_cache_time/p'
 } > "$out/zones_part.h"
-cp "$src"/xrGame/enemy_answer_zones.h "$out"
 # CMemoryObject::fill_known, as a member of the test's own class
 tr -d '\r' < "$src/xrGame/memory_space_impl.h" | sed -n '/^IC void CMemoryObject<T>::fill_known/,/^}/p' \
 	| sed -e 's/CMemoryObject<T>:://' -e 's/SMemoryObject::fill();/m_enabled = true;/' > "$out/fill_known_part.h"
 grep -q m_self_params "$out/fill_known_part.h" || { echo "fill_known was not cut"; exit 1; }
+cp "$src"/xrGame/enemy_answer_zones.h "$src"/xrCore/wide_id.h "$out"
 for part in sound hit enemy zones; do [ -s "$out/${part}_part.h" ] || { echo "nothing cut for $part"; exit 1; }; done
 grep -q 'CSoundMemoryManager::heard(' "$out/sound_part.h" && grep -q 'CHitMemoryManager::add_heard' "$out/hit_part.h" \
 	&& grep -q 'heard_facts' "$out/enemy_part.h" && grep -q 'CSoundMemoryManager::judge' "$out/sound_part.h" || { echo "the new functions were not cut"; exit 1; }

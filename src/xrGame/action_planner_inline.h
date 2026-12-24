@@ -170,7 +170,10 @@ IC typename CPlanner::_action_id_type CPlanner::current_action_id() const
 TEMPLATE_SPECIALIZATION
 IC typename CPlanner::COperator&CPlanner::current_action()
 {
-	return (action(current_action_id()));
+	// The action of an item that has left is gone, and the next one in order takes its place (get_operator). Behind the
+	// action of an item with a high id there may be none: "no item" has 65535. Then it is the last one
+	auto* result = get_operator(current_action_id());
+	return (result ? *result : *m_operators.back().get_operator());
 }
 
 TEMPLATE_SPECIALIZATION

@@ -35,7 +35,7 @@ namespace
 			if (object && object->m_spawn_story_id != INVALID_SPAWN_STORY_ID)
 				ids.spawn_story_ids.insert(object->m_spawn_story_id);
 			if (I->first >= ids.next_spawn_id)
-				ids.next_spawn_id = ALife::_SPAWN_ID(I->first + 1);
+				ids.next_spawn_id = ALife::_SPAWN_ID(I->first).next();
 		}
 	}
 }
@@ -194,7 +194,7 @@ int spawn_overlays::prepare_template(const STemplateIds& ids, CSE_Abstract* obje
 		xr_strcpy(reason, "not an alife object");
 		return 0;
 	}
-	if (object->ID_Parent != u16(-1))
+	if (object->ID_Parent != 0xffff)
 	{
 		xr_strcpy(reason, "nested in another object (ID_Parent), not supported");
 		return 0;
@@ -233,7 +233,7 @@ void spawn_overlays::register_template(STemplates& templates, CSE_ALifeDynamicOb
 	templates.spawns.add_vertex(xr_new<CServerEntityWrapper>(dynamic_object), templates.ids.next_spawn_id);
 	templates.index[shared_str(name)].push_back(templates.ids.next_spawn_id);
 	templates.sources[templates.ids.next_spawn_id] = source;
-	++templates.ids.next_spawn_id;
+	templates.ids.next_spawn_id = templates.ids.next_spawn_id.next();
 }
 
 bool spawn_overlays::relocate(CSE_ALifeObject& object, const CGameGraph& graph, const GameGraph::_LEVEL_ID level_id, const Fvector& position, string256& reason)

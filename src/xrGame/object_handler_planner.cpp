@@ -230,8 +230,9 @@ void CObjectHandlerPlanner::remove_evaluators(CObject* object)
 #pragma todo("Dima to Dima : safe, but not optimal!")
 	for (;;)
 	{
+		// The entries of "no item" (id 65535) are not behind those of an item with a higher id: here the list can end
 		EVALUATORS::iterator I = m_evaluators.lower_bound(uid(object->ID(), 0));
-		if (!object_action((*I).first, object))
+		if (I == m_evaluators.end() || !object_action((*I).first, object))
 			break;
 		remove_evaluator((*I).first);
 	}
@@ -243,7 +244,7 @@ void CObjectHandlerPlanner::remove_operators(CObject* object)
 	for (;;)
 	{
 		OPERATOR_VECTOR::iterator I = std::lower_bound(m_operators.begin(), m_operators.end(), uid(object->ID(), 0));
-		if (!object_action((*I).m_operator_id, object))
+		if (I == m_operators.end() || !object_action((*I).m_operator_id, object))
 			break;
 		remove_operator((*I).m_operator_id);
 	}
@@ -315,8 +316,18 @@ void CObjectHandlerPlanner::remove_item(CInventoryItem* inventory_item)
 		set_goal(MonsterSpace::eObjectActionIdle, 0, 0, 0, 0, 0);
 	}
 
+	const u32 evaluators_before = m_evaluators.size();
 	remove_evaluators(&inventory_item->object());
 	remove_operators(&inventory_item->object());
+
+	// Up to build ids1 the loops above went on behind the end of the lists here and destroyed the heap
+	static u32 lines_left = strstr(Core.Params, "-test_high_ids") ? 5 : 0;
+	if (lines_left && m_evaluators.size() != evaluators_before && m_evaluators.lower_bound(uid(inventory_item->object().ID(), 0)) == m_evaluators.end())
+	{
+		--lines_left;
+		Msg("* -test_high_ids: [%s] %u left the object planner of [%s] as its last entry", *inventory_item->object().cName(),
+			inventory_item->object().ID().value(), *m_object->cName());
+	}
 }
 
 void CObjectHandlerPlanner::update()
@@ -330,6 +341,6 @@ void CObjectHandlerPlanner::update()
 
 CObjectHandlerPlanner::_condition_type CObjectHandlerPlanner::uid(const u32 id0, const u32 id1) const
 {
-	VERIFY(!((id0 << 16) & id1));
-	return ((id0 << 16) | id1);
+	VERIFY(!((id0 << ObjectHandlerSpace::object_id_shift) & id1));
+	return ((id0 << ObjectHandlerSpace::object_id_shift) | id1);
 }

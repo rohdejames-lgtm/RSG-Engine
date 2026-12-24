@@ -99,7 +99,9 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 	FS.update_path(temp, "$game_saves$", m_save_name);
 	IWriter* writer = FS.w_open(temp);
 	writer->w_u32(u32(-1));
-	writer->w_u32(ALIFE_VERSION);
+	// Any id written in the long form since this game was started or loaded counts: scripts keep what they once
+	// wrote, and it goes from save to save as it is
+	writer->w_u32(g_wide_ids_written.load() ? ALIFE_VERSION_WIDE_IDS : ALIFE_VERSION);
 
 	writer->w_u32(source_count);
 	writer->w(dest_data, dest_count);
@@ -207,6 +209,8 @@ bool CALifeStorageManager::load(LPCSTR save_name_no_check)
 
 	CHECK_OR_EXIT(CSavedGameWrapper::valid_saved_game(*stream),
 	              make_string("%s\nSaved game version mismatch or saved game is corrupted",file_name));
+	stream->seek(sizeof(u32));
+	const bool wide_ids = stream->r_u32() == ALIFE_VERSION_WIDE_IDS;
 	/*
 		string512					temp;
 		strconcat					(sizeof(temp),temp,CStringTable().translate("st_loading_saved_game").c_str()," \"",save_name,SAVE_EXTENSION,"\"");
@@ -216,6 +220,7 @@ bool CALifeStorageManager::load(LPCSTR save_name_no_check)
 
 	unload();
 	reload(m_section);
+	g_wide_ids_written = wide_ids ? 1 : 0;
 
 	u32 source_count = stream->r_u32();
 	void* source_data = xr_malloc(source_count);
@@ -229,6 +234,7 @@ bool CALifeStorageManager::load(LPCSTR save_name_no_check)
 	VERIFY(graph().actor());
 
 	Msg("* Game %s is successfully loaded from file '%s' (%.3fs)", save_name, file_name, timer.GetElapsed_sec());
+	Msg("* %u game objects, %u object ids left%s", u32(objects().objects().size()), server().free_id_count(), wide_ids ? ", ids beyond 65535 in the save" : "");
 
 	return (true);
 }

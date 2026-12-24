@@ -49,7 +49,7 @@ public:
 
 private:
 	CCustomMonster* m_object;
-    mutable xr_unordered_flat_map<u16, cached_useful> m_useful_cache;
+    mutable xr_unordered_flat_map<xr_object_id, cached_useful> m_useful_cache;
 	CAI_Stalker* m_stalker;
 	float m_ignore_monster_threshold;
 	float m_max_ignore_distance;
@@ -66,7 +66,7 @@ private:
 	mutable bool m_heard; // inside is_useful_heard
 	mutable const Feel::sound_facts* m_heard_facts; // inside is_useful_heard of mt_hearing
 	// enemy_answer_zones.h
-	mutable xr_unordered_flat_map<u16, enemy_zones::claim> m_answer_zones;
+	mutable xr_unordered_flat_map<xr_object_id, enemy_zones::claim> m_answer_zones;
 	u32 m_answer_generation;
 	int m_answer_note; // the table whose field enemy_id the callback writes, in the registry of the scripts; -1 none
 	mutable const CEntityAlive* m_asking; // the callback is running about this one
@@ -75,8 +75,8 @@ private:
 	int zone_judged(const CEntityAlive* object, ALife::ERelationType relation, heard_enemy& answer) const;
 	mutable u32 m_note_turn; // take_judged
 	mutable bool m_note_set;
-	mutable u16 m_note_id;
-	bool write_note(bool set, u16 id) const;
+	mutable xr_object_id m_note_id;
+	bool write_note(bool set, xr_object_id id) const;
 	CEntityAlive const* m_smart_cover_enemy;
 
 private:
@@ -111,7 +111,7 @@ public:
 	// tfGetRelationType(object). enemy_zones::ask: a script has to be asked, or something not made for threads.
 	// take_judged: game thread, does what useful() does besides answering. False: it cannot, and did nothing
 	int useful_judged(const CEntityAlive* object, ALife::ERelationType relation, heard_enemy& answer) const;
-	bool take_judged(u16 id, const heard_enemy& answer, u32 turn) const;
+	bool take_judged(xr_object_id id, const heard_enemy& answer, u32 turn) const;
 	u32 useful_until(const CEntityAlive* object, bool answer) const; // how long useful() remembers an answer
 	bool ask_script(const CEntityAlive* object) const;
 	bool relation_enemy(const CEntityAlive* object) const;
@@ -127,7 +127,7 @@ public:
 
 	// Ask the script again on the next check instead of using the cached answer
 	void forget_useful() { m_useful_cache.clear(); }
-	void forget_useful(u16 id) { m_useful_cache.erase(id); }
+	void forget_useful(xr_object_id id) { m_useful_cache.erase(id); }
 
 public:
 	void ignore_monster_threshold(const float& ignore_monster_threshold);

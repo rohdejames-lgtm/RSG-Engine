@@ -11,6 +11,10 @@
 // another thread writes is stored under a number that is over. Rank, reputation and the table between communities are not
 // part of it: they are read as before, and change with every hit.
 //
+// Ids of objects go beyond 16 bits (xrCore/wide_id.h), and number, goodwill, community and two whole ids are more than
+// the two words of an entry hold. So the lower half of "from" is not in it: the place in the table tells it, because for
+// one "to" each lower half has a place of its own. Exact for ids of up to id_bits bits.
+//
 // The game thread, the main thread and workers ask at the same time. An entry is two plain atomics; the first one is
 // mixed with the second, so halves of two entries are no entry. Losing an entry only means searching again.
 namespace relation_cache
@@ -35,27 +39,29 @@ namespace relation_cache
 		std::atomic<uint64_t> answer; // goodwill, community of "from" in the upper half
 	};
 
-	enum : uint32_t { entries_count = 1u << 16 };
+	enum : uint32_t { entries_count = 1u << 16, id_bits = 24 };
 
 	class table
 	{
 		entry m_entries[entries_count];
 
-		static uint64_t key(uint32_t state, uint16_t from, uint16_t to)
+		// With the place it names the pair: see above
+		static uint64_t key(uint32_t state, uint32_t from, uint32_t to)
 		{
-			return uint64_t(from) | (uint64_t(to) << 16) | (uint64_t(state) << 32);
+			return uint64_t(to | ((from >> 16) << id_bits)) | (uint64_t(state) << 32);
 		}
 
-		// Everyone who hears one shooter lies close together
-		static uint32_t place(uint16_t from, uint16_t to)
+		// Everyone who hears one shooter lies close together. The lower half of "from" must stay recognisable: key()
+		// leaves it out
+		static uint32_t place(uint32_t from, uint32_t to)
 		{
-			return (((uint32_t(to) * 2654435769u) >> 16) + from) & (entries_count - 1);
+			return (((to * 2654435769u) >> 16) + from) & (entries_count - 1);
 		}
 
 		static uint64_t mix(uint64_t answer) { return answer * 0x9E3779B97F4A7C15ull; }
 
 	public:
-		bool find(uint32_t state, uint16_t from, uint16_t to, int32_t community, int32_t& goodwill) const
+		bool find(uint32_t state, uint32_t from, uint32_t to, int32_t community, int32_t& goodwill) const
 		{
 			const entry& e = m_entries[place(from, to)];
 			const uint64_t answer = e.answer.load(std::memory_order_relaxed);
@@ -67,7 +73,7 @@ namespace relation_cache
 			return true;
 		}
 
-		void store(uint32_t state, uint16_t from, uint16_t to, int32_t community, int32_t goodwill)
+		void store(uint32_t state, uint32_t from, uint32_t to, int32_t community, int32_t goodwill)
 		{
 			entry& e = m_entries[place(from, to)];
 			const uint64_t answer = uint64_t(uint32_t(goodwill)) | (uint64_t(uint32_t(community)) << 32);

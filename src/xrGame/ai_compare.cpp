@@ -24,8 +24,8 @@ namespace ai_compare
 		r.time_ms = Device.dwTimeGlobal;
 		r.kind = kind;
 		r.kind_name = kind_name;
-		r.observer_id = observer ? observer->ID() : u16(-1);
-		r.target_id = target ? target->ID() : u16(-1);
+		r.observer_id = observer ? observer->ID() : xr_object_id::invalid();
+		r.target_id = target ? target->ID() : xr_object_id::invalid();
 		r.observer_section = observer ? observer->cNameSect_str() : "";
 		r.target_section = target ? target->cNameSect_str() : "";
 		r.old_value = old_value;
