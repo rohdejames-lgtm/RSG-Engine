@@ -22,6 +22,7 @@
 #include "lj_iropt.h"
 #include "lj_trace.h"
 #include "lj_record.h"
+#include "lj_meta.h"
 #include "lj_ffrecord.h"
 #include "lj_crecord.h"
 #include "lj_dispatch.h"
@@ -113,9 +114,100 @@ static void LJ_FASTCALL recff_nyi(jit_State *J, RecordFFData *rd)
   UNUSED(rd);
 }
 
+/* Call a function of the host that only reads, see luaJIT_sethost(). It is called now to see what it answers, then by
+** the interpreter when this instruction is recorded, and again by the interpreter whenever a guard fails here.
+** Returns 0 if it is none or the interpreter has to do this call.
+*/
+static TRef recff_host(jit_State *J, GCfunc *fn, BCReg nargs, TRef *base, cTValue *argv)
+{
+  const luaJIT_Host *h = J->host;
+  const luaJIT_HostFunction *f = lj_trace_hostfunc(J, fn);
+  TRef args = TREF_NIL, tr;
+  const void *ptr[2] = { NULL, NULL };
+  const char *str = NULL;
+  int32_t num = 0;
+  double r = 0;
+  BCReg i;
+  if (!f || nargs != (f->args[0] == 0 ? 0 : f->args[1] == 0 ? 1 : 2))
+    return 0;
+  if (nargs == 2 && f->args[1] == '-')
+    nargs = 1;
+  for (i = 0; i < nargs; i++) {
+    cTValue *o = &argv[i];
+    TRef a = base[i];
+    if (f->args[i] == 'o') {
+      GCudata *ud;
+      GCtab *mt;
+      cTValue *mo;
+      int slot;
+      if (!tref_isudata(a))
+	return 0;
+      ud = udataV(o);
+      mt = tabref(ud->metatable);  /* Of the kind that holds objects? Nothing else has this metatable. */
+      mo = mt ? lj_tab_getstr(mt, mmname_str(J2G(J), MM_index)) : NULL;
+      if (!mo || !tvisfunc(mo) || (slot = lj_meta_fastindex(J2G(J), funcV(mo))) < 0 ||
+	  !(h->object_slots & (1 << slot)) || *(void **)((char *)uddata(ud) + h->class_ofs) != f->klass)
+	return 0;
+      emitir(IRTG(IR_EQ, IRT_TAB), emitir(IRT(IR_FLOAD, IRT_TAB), a, IRFL_UDATA_META), lj_ir_ktab(J, mt));
+      lj_record_hostclass(J, a, ud);
+      ptr[i] = *(void **)((char *)uddata(ud) + h->object_ofs);
+      a = emitir(IRT(IR_ADD, IRT_PTR), a, lj_ir_kintp(J, (int32_t)sizeof(GCudata) + h->object_ofs));
+      a = emitir(IRT(IR_XLOAD, IRT_P64), a, 0);
+    } else if (f->args[i] == 's') {
+      if (!tref_isstr(a))
+	return 0;
+      ptr[i] = strVdata(o);
+      a = emitir(IRT(IR_STRREF, IRT_P32), a, lj_ir_kint(J, 0));
+    } else {
+      if (!tref_isnumber(a) || !tvisnumber(o))
+	return 0;
+      num = numberVint(o);
+      if (!tvisint(o) && numV(o) != (lua_Number)num)
+	return 0;
+      if (tref_isnum(a))
+	a = emitir(IRTGI(IR_CONV), a, IRCONV_INT_NUM|IRCONV_CHECK);
+    }
+    args = i == 0 ? a : emitir(IRT(IR_CARG, IRT_NIL), args, a);
+  }
+#define HOSTCALL(tp) \
+  (nargs == 0 ? ((tp (*)(void))f->call)() : \
+   nargs == 1 ? ((tp (*)(const void *))f->call)(ptr[0]) : \
+   f->args[1] == 'i' ? ((tp (*)(const void *, int))f->call)(ptr[0], num) : \
+   ((tp (*)(const void *, const void *))f->call)(ptr[0], ptr[1]))
+  if (f->result == 's')
+    str = HOSTCALL(const char *);
+  else
+    r = HOSTCALL(double);
+#undef HOSTCALL
+  if (r != r || (f->result == 's' && !str))
+    return 0;
+  tr = lj_ir_kint64(J, (uint64_t)(uintptr_t)f->call);
+  J->nhostcall++;
+  if (f->result == 's') {  /* The same steps as ffi.string(). */
+    tr = emitir(IRT(IR_CALLXS, IRT_P64), args, tr);
+    emitir(IRTG(IR_NE, IRT_P64), tr, lj_ir_kint64(J, 0));
+    return emitir(IRT(IR_XSNEW, IRT_STR), tr, lj_ir_call(J, IRCALL_strlen, tr));
+  }
+  tr = emitir(IRTN(IR_CALLXS), args, tr);
+  if (f->result == 'b') {
+    emitir(IRTG(IR_EQ, IRT_NUM), tr, lj_ir_knum(J, r));
+    return r == 0 ? TREF_FALSE : TREF_TRUE;
+  }
+  emitir(IRTG(IR_EQ, IRT_NUM), tr, tr);  /* Leave if the answer is NaN. */
+  return tr;
+}
+
 /* C functions can have arbitrary side-effects and are not recorded (yet). */
 static void LJ_FASTCALL recff_c(jit_State *J, RecordFFData *rd)
 {
+  if (J->host) {
+    TRef tr = recff_host(J, J->fn, J->maxslot, J->base, rd->argv);
+    if (tr) {
+      J->base[0] = tr;
+      return;
+    }
+    lj_trace_hoststop(J, J->fn, NULL);
+  }
   setfuncV(J->L, &J->errinfo, J->fn);
   lj_trace_err_info(J, LJ_TRERR_NYICF);
   UNUSED(rd);

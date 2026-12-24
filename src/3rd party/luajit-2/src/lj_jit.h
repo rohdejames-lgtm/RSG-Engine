@@ -268,6 +268,7 @@ typedef struct HotPenalty {
 #define PENALTY_SLOTS	2048
 #define PENALTY_WAYS	8
 #define LJ_TRERR_COUNTERS	64	/* More than there are reasons to abort a trace. */
+#define HOSTSTOP_SLOTS	128	/* Different C functions and fields that stopped the recorder. */
 #define PENALTY_MIN	(36*2)	/* Minimum penalty value. */
 #define PENALTY_MAX	60000	/* Maximum penalty value. */
 #define PENALTY_RNDBITS	4	/* # of random bits to add to penalty value. */
@@ -319,6 +320,14 @@ typedef struct FoldState {
   IRIns left;		/* Instruction referenced by left operand. */
   IRIns right;		/* Instruction referenced by right operand. */
 } FoldState;
+
+/* A C function or a field at which the recorder gave up, see luaJIT_hoststop(). */
+typedef struct HostStop {
+  lua_CFunction f;	/* NULL for a field. */
+  const void *key;
+  uint32_t count;
+  char field[36];
+} HostStop;
 
 /* JIT compiler state. */
 typedef struct jit_State {
@@ -409,6 +418,10 @@ typedef struct jit_State {
   /* Counters for luaJIT_tracestat(). */
   uint32_t nstart, nstop, nblacklist;
   uint32_t nabort[LJ_TRERR_COUNTERS];
+  uint32_t nflush, nhostcall;
+
+  const struct luaJIT_Host *host;  /* See luaJIT_sethost(). */
+  HostStop hoststop[HOSTSTOP_SLOTS];
 }
 #if LJ_TARGET_ARM
 LJ_ALIGN(16)		/* For DISPATCH-relative addresses in assembler part. */

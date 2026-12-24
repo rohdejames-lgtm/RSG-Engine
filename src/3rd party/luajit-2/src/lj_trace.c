@@ -58,6 +58,8 @@ LUA_API const char *luaJIT_tracestat(lua_State *L, int i, unsigned int *count)
 {
   jit_State *J = L2J(L);
   switch (i) {
+  case -5: *count = J->nhostcall; return "engine calls compiled";
+  case -4: *count = J->nflush; return "all traces thrown away";
   case -3: *count = J->nstart; return "started";
   case -2: *count = J->nstop; return "compiled";
   case -1: *count = J->nblacklist; return "blacklisted";
@@ -66,6 +68,107 @@ LUA_API const char *luaJIT_tracestat(lua_State *L, int i, unsigned int *count)
     return NULL;
   *count = J->nabort[i];
   return trace_errname[i];
+}
+
+/* -- Functions of the host ----------------------------------------------- */
+
+/* What tells closures of the same C function apart: the first upvalue as lua_touserdata() gives it. */
+static const void *host_key(GCfunc *fn)
+{
+  cTValue *o = &fn->c.upvalue[0];
+  if (!iscfunc(fn) || fn->c.nupvalues == 0)
+    return NULL;
+  return tvislightud(o) ? lightudV(o) : tvisudata(o) ? uddata(udataV(o)) : NULL;
+}
+
+/* Is this C function one that compiled code may call? */
+const luaJIT_HostFunction *lj_trace_hostfunc(jit_State *J, GCfunc *fn)
+{
+  const luaJIT_Host *h = J->host;
+  int i;
+  const void *key;
+  if (h && (key = host_key(fn)) != NULL) {
+    for (i = 0; i < h->nfunc; i++)
+      if (h->func[i].key == key && h->func[i].dispatch == fn->c.f)
+	return &h->func[i];
+  }
+  return NULL;
+}
+
+/* Remember what stopped the recorder: a C function or a field. When all slots are taken the rarest one goes. */
+void lj_trace_hoststop(jit_State *J, GCfunc *fn, GCstr *field)
+{
+  HostStop *s = NULL, *p = J->hoststop, *e = p + HOSTSTOP_SLOTS;
+  lua_CFunction f = field ? NULL : fn->c.f;
+  const void *key = field ? NULL : host_key(fn);
+  char name[sizeof(p->field)];
+  if (!J->host)
+    return;
+  name[0] = 0;
+  if (field) {
+    MSize n = field->len < sizeof(name)-1 ? field->len : (MSize)sizeof(name)-1;
+    memcpy(name, strdata(field), n);
+    name[n] = 0;
+  }
+  for (; p < e; p++) {
+    if (p->count && p->f == f && p->key == key && !strcmp(p->field, name)) {
+      p->count++;
+      return;
+    }
+    if (!s || p->count < s->count)
+      s = p;
+  }
+  s->f = f;
+  s->key = key;
+  strcpy(s->field, name);
+  s->count++;
+}
+
+LUA_API int luaJIT_sethost(lua_State *L, const luaJIT_Host *host)
+{
+  global_State *g = G(L);
+  jit_State *J = G2J(g);
+  GCobj *o;
+  if ((g->hookmask & HOOK_GC))
+    return 0;  /* Compiled code may have called the collector and wants to go on. */
+  lj_trace_abort(g);
+  lj_trace_flushall(L);
+  for (o = gcref(g->gc.root); o != NULL; o = gcref(o->gch.nextgc))
+    if (o->gch.gct == ~LJ_TPROTO)
+      lj_trace_reenableproto(gco2pt(o));
+  memset(J->hoststop, 0, sizeof(J->hoststop));
+  J->host = host;
+  return 1;
+}
+
+LUA_API int luaJIT_hoststop(lua_State *L, int i, lua_CFunction *function, const void **key, const char **field,
+			    unsigned int *count)
+{
+  jit_State *J = L2J(L);
+  if (i < 0 || i >= HOSTSTOP_SLOTS || !J->hoststop[i].count)
+    return 0;  /* Slots are taken from the first on. */
+  *function = J->hoststop[i].f;
+  *key = J->hoststop[i].key;
+  *field = J->hoststop[i].field;
+  *count = J->hoststop[i].count;
+  return 1;
+}
+
+LUA_API int luaJIT_param(lua_State *L, const char *name, int value)
+{
+  const char *lst = JIT_P_STRING;
+  size_t len = strlen(name);
+  int i;
+  for (i = 0; i < JIT_P__MAX; i++) {
+    size_t n = *(const uint8_t *)lst;
+    if (n == len && !memcmp(lst+1, name, len)) {
+      int old = L2J(L)->param[i];
+      L2J(L)->param[i] = value;
+      return old;
+    }
+    lst += 1+n;
+  }
+  return -1;
 }
 
 /* -- Trace management ---------------------------------------------------- */
@@ -281,6 +384,7 @@ int lj_trace_flushall(lua_State *L)
   ptrdiff_t i;
   if ((J2G(J)->hookmask & HOOK_GC))
     return 1;
+  J->nflush++;
   for (i = (ptrdiff_t)J->sizetrace-1; i > 0; i--) {
     GCtrace *T = traceref(J, i);
     if (T) {
