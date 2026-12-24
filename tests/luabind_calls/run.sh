@@ -9,14 +9,16 @@ awk '/^\/\/ Names that are in m_no_files/{on=1} on{print} on&&/^void CScriptEngi
    "$here"/../../src/xrServerEntities/script_engine.cpp > "$out/auto_load.inl"
 test -s "$out/auto_load.inl"
 export CPATH="$out"
-"$here/build.sh" "$out/fast" same.cpp autoload.cpp traces.cpp
+"$here/build.sh" "$out/fast" same.cpp autoload.cpp traces.cpp review.cpp
 "$out/fast/same" | diff "$here/same.expected" -
 "$out/fast/same" hard | diff "$here/same.expected" -
 "$out/fast/autoload"
 "$out/fast/traces"
+"$out/fast/review"
 LJFLAGS="-DLUA_USE_ASSERT" LBFLAGS="-O1 -fsanitize=address,undefined -fno-sanitize=vptr -fno-sanitize-recover=undefined" \
-  "$here/build.sh" "$out/checked" same.cpp autoload.cpp
+  "$here/build.sh" "$out/checked" same.cpp autoload.cpp review.cpp
 "$out/checked/same" | diff "$here/same.expected" -
 "$out/checked/same" hard | diff "$here/same.expected" -
 "$out/checked/autoload"
+"$out/checked/review"
 echo "tests/luabind_calls: ok"

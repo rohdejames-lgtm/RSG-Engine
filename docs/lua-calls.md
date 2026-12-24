@@ -46,3 +46,14 @@ misses, not instructions.
 
 `tests/luabind_calls/run.sh`: results and errors against `same.expected` (recorded before the change).
 `tests/luabind_calls/bench.sh <older tree>`: nanoseconds per call, two trees side by side.
+`tests/luabind_calls/patches.sh <older tree> <script folders>`: loads all real scripts with stand-ins for the engine's
+classes, reads, patches and calls every member of every script class, and compares the output of two trees.
+
+## From the review
+
+- References made in a coroutine are released through the state of the finalizer, not through the coroutine, which can be
+  gone (older fault; the new tables of a class would have made it more likely).
+- A freed function takes its penalties with it. With 2048 slots the next function at its address inherited them.
+- `buildvm.exe` is built every time. The sizes of `global_State` and `jit_State` are compiled into it.
+- GAMMA's `_g_patches.script` replaces `__index` of `_G` by a Lua function that calls `auto_load`. The shortcut for unknown
+  globals does not apply there, only the table of absent names is filled.
