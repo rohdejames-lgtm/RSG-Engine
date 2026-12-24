@@ -23,6 +23,8 @@ class CObject;
 //-----------------------------------------------------------------------------------------------------------
 struct hdrCFORM;
 
+extern XRCDB_API int g_sight_rays; // console variable sight_rays
+
 class XRCDB_API CObjectSpace
 {
 private:
@@ -75,6 +77,12 @@ public:
 	BOOL RayQueryWithStatic(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_results& static_hits,
 	                        collide::rq_callback* cb, LPVOID user_data, collide::test_callback* tb,
 	                        CObject* ignore_object);
+
+	// RayQuery for callbacks that return FALSE at a static triangle that is opaque, at the latest: what lies behind
+	// the nearest such triangle is not collected. The callback gets the same hits in the same order.
+	// sight_rays: 0 = plain RayQuery, 1 = this, 2 = both, differences are counted in the log
+	BOOL RayQuerySight(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb,
+	                   LPVOID user_data, collide::test_callback* tb, CObject* ignore_object, CDB::tri_opaque* opaque);
 
 	bool BoxQuery(Fvector const& box_center,
 	              Fvector const& box_z_axis,

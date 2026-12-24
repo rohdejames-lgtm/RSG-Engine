@@ -154,6 +154,9 @@ namespace CDB
 		OPT_FULL_TEST = (1 << 3) // for box & frustum queries - enable class III test(s)
 	};
 
+	// Whether a triangle lets nothing through
+	typedef bool tri_opaque(const TRI& tri);
+
 	// Collider itself
 	class XRCDB_API COLLIDER
 	{
@@ -171,6 +174,11 @@ namespace CDB
 
 		ICF void ray_options(u32 f) { ray_mode = f; }
 		void ray_query(const MODEL* m_def, const Fvector& r_start, const Fvector& r_dir, float r_range = 10000.f);
+		// Like ray_query without OPT_ONLYFIRST and OPT_ONLYNEAREST, but it stops looking behind the nearest opaque
+		// triangle: up to and including that one the hits are the same, of those behind it some may be missing.
+		// For whoever stops at the first opaque hit anyway
+		void ray_query_sight(const MODEL* m_def, const Fvector& r_start, const Fvector& r_dir, float r_range,
+		                     tri_opaque* opaque);
 
 		ICF void box_options(u32 f) { box_mode = f; }
 		void box_query(const MODEL* m_def, const Fvector& b_center, const Fvector& b_dim);

@@ -10,6 +10,9 @@ class ISpatial;
 
 extern BOOL g_ai_enhanced_vision;
 
+// For CObjectSpace::RayQuerySight: a surface without any transparency for sight ends every sight ray
+ENGINE_API bool sight_opaque(const CDB::TRI& tri);
+
 namespace Feel
 {
 	const float fuzzy_update_vis = 1000.f; // speed of fuzzy-logic desisions
