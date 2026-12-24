@@ -68,10 +68,11 @@ struct CALifeStorageManager
 
 static void report(bool failed) { event(failed ? "shown: NOT saved" : "shown: saved"); }
 static void go_on() { for (int& w : world) ++w; ++script_state; } // what a next frame does to the state
+static u32 version_now = ALIFE_VERSION;
 static bool holds(const std::string& name, int state, int script) // the pair is of this state
 {
 	const std::string a = content(name + ".scop"); if (a.size() != 12 + world.size() * sizeof(int)) return false;
-	u32 head[3]; std::memcpy(head, a.data(), 12); if (head[0] != u32(-1) || head[1] != ALIFE_VERSION || head[2] != world.size() * sizeof(int)) return false;
+	u32 head[3]; std::memcpy(head, a.data(), 12); if (head[0] != u32(-1) || head[1] != version_now || head[2] != world.size() * sizeof(int)) return false;
 	std::string b = a.substr(12); for (char& c : b) c ^= 1;
 	const int* w = reinterpret_cast<const int*>(b.data()); for (size_t i = 0; i < world.size(); ++i) if (w[i] != state) return false;
 	return content(name + ".scoc") == "scripts " + std::to_string(script);
@@ -166,6 +167,13 @@ int main(int count, char** argv)
 			CHECK(finished && !CALifeStorageManager::last_save_failed() && holds(n, state5, script5) && files() == there);
 		}
 
+		// ids in the long form: the version is the one of the moment of the save, also if the first such id comes while the disk is slow
+		for (u32 wide = 0; wide < 2; ++wide)
+		{
+			g_wide_ids_written = wide; version_now = wide ? ALIFE_VERSION_WIDE_IDS : ALIFE_VERSION; go = !beside; const int state6 = world[0], script6 = script_state;
+			game->save(n.c_str(), true, true); go_on(); g_wide_ids_written = !wide; go = true; frames_until_there(); CHECK(holds(n, state6, script6)); g_wide_ids_written = 0; version_now = ALIFE_VERSION;
+		}
+
 		// refused (the player is dead, a wrong name): it counts as failed; and the next good one does not
 		CALifeStorageManager::save_asked(); CHECK(CALifeStorageManager::last_save_failed()); game->save(n.c_str(), true, true); CHECK(!CALifeStorageManager::last_save_failed());
 		// scripts save under another name while they are asked for their part: both saves are finished, listed and shown
@@ -197,6 +205,10 @@ int main(int count, char** argv)
 		else { game->save("b", true, true); const auto t = std::chrono::steady_clock::now(); CHECK(!s_worker.wait_a_while(30) && std::chrono::steady_clock::now() - t < std::chrono::seconds(3)); s_crashed = true; left.push_back(s_job); while_writing(nullptr); game->save("crash", true, true); }
 		CHECK(holds("crash", state, script) && !s_job); go = true; s_worker.wait(); CHECK(holds("b", state, script));
 		s_crashed = false; delete game; unlink((folder + "crash.scop").c_str()); unlink((folder + "crash.scoc").c_str());
+	}
+	{ // a crash elsewhere while the disk is only slow: the save on its way is finished first
+		game = new CALifeStorageManager; const int state = world[0], script = script_state; while_writing([] { std::this_thread::sleep_for(std::chrono::milliseconds(50)); });
+		game->save("b", true, true); CALifeStorageManager::before_crash_save(); CHECK(!s_worker.running() && holds("b", state, script)); while_writing(nullptr); s_worker.wait(); s_crashed = false; delete game;
 	}
 	std::printf(bad ? "save_command: FAILED\n" : "save_command: passed\n");
 	return bad != 0;
