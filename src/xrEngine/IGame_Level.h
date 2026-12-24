@@ -116,6 +116,8 @@ public:
 	virtual void Load_GameSpecific_CFORM(CDB::TRI* T, u32 count) = 0;
 
 	virtual void _BCL OnFrame(void);
+	// Main thread, before the object updates of the frame: may update some of the objects itself, which are left out then
+	virtual void OnObjectsUpdate(const xr_vector<CObject*>& objects) {}
 	// Main thread, right after the frame's object updates and before any task of the frame is started
 	virtual void OnAfterFrameMove() {}
 	virtual void OnRender(void);

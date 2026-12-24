@@ -105,6 +105,12 @@ public:
 	virtual void reload(LPCSTR section);
 	void remove_links(CObject* object);
 	void Exec_Look(float dt);
+	// Exec_Look in two halves: the angles, and the body matrix, which others read
+	void turn(float dt);
+	void turn_matrix();
+	// Main thread. True if update() and turn() may run on a worker now: no random numbers, no bone callbacks, and all
+	// bounding boxes they need are worked out
+	bool begin_on_worker();
 	void SetPointLookAngles(const Fvector& tPosition, float& yaw, float& pitch, Fvector const& look_position,
 	                        const CGameObject* object = 0);
 	void SetFirePointLookAngles(const Fvector& tPosition, float& yaw, float& pitch, Fvector const& look_position,

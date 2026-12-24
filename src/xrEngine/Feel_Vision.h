@@ -81,6 +81,21 @@ namespace Feel
 			}
 		}
 
+		// True if feel_vision_get would list this object
+		bool feel_vision_sees(const CObject* object)
+		{
+			xrSRWLockGuard guard(&lock_visible, true);
+			if (feel_visible.size() > 0xffff)
+				return false;
+			xrSRWLockGuard result_guard(&lock_result, true);
+			for (const feel_visible_Item& item : feel_visible)
+			{
+				if ((item.O == object) && item.O && !item.O->getDestroy() && positive(item.fuzzy))
+					return true;
+			}
+			return false;
+		}
+
 		Fvector feel_vision_get_vispoint(CObject* _O)
 		{
 			Fvector feel_zero_point = { 0.f,0.f,0.f };

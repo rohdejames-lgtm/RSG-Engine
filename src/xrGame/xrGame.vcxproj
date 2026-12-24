@@ -967,6 +967,8 @@
     <ClInclude Include="friend_fire_line.h" />
     <ClInclude Include="script_sound_filter.h" />
     <ClInclude Include="npc_evaluator_rules.h" />
+    <ClInclude Include="npc_act.h" />
+    <ClInclude Include="npc_act_core.h" />
     <ClInclude Include="npc_clear_sphere.h" />
     <ClInclude Include="npc_frame_parts.h" />
     <ClInclude Include="ai_counters_core.h" />
@@ -3329,6 +3331,7 @@
     <ClCompile Include="moving_objects_dynamic.cpp" />
     <ClCompile Include="moving_objects_dynamic_collision.cpp" />
     <ClCompile Include="moving_objects_static.cpp" />
+    <ClCompile Include="npc_act.cpp" />
     <ClCompile Include="mpactor_dump_impl.cpp" />
     <ClCompile Include="MPPlayersBag.cpp" />
     <ClCompile Include="mp_config_sections.cpp" />

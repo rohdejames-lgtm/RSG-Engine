@@ -15,6 +15,7 @@
 #include "aimers_bone.h"
 #include "stalker_animation_manager.h"
 #include "weapon.h"
+#include "actor.h"
 
 using MonsterSpace::SBoneRotation;
 
@@ -102,7 +103,34 @@ static inline float select_speed(float const distance, float const speed, float 
 	return min_speed + factor * (speed - min_speed);
 }
 
+bool CSightManager::begin_on_worker()
+{
+	// Several actions: one is chosen by a random number
+	if ((actions().size() != 1) || (m_aiming_type != aiming_none))
+		return false;
+
+	const CSightAction& action = *(*actions().begin()).second;
+	if (action.sight_type() == SightManager::eSightTypeCoverLookOver)
+		return false;
+
+	// CalculateBBox(FALSE) does nothing the second time in a frame
+	CGameObject* target = const_cast<CGameObject*>(action.object_to_look());
+	if (target && target->cast_actor())
+	{
+		target->Visual()->dcast_PKinematics()->CalculateBBox(FALSE);
+		if ((action.sight_type() == SightManager::eSightTypeObject) || !target->cast_actor()->g_Alive())
+			m_object->Visual()->dcast_PKinematics()->CalculateBBox(FALSE);
+	}
+	return true;
+}
+
 void CSightManager::Exec_Look(float time_delta)
+{
+	turn(time_delta);
+	turn_matrix();
+}
+
+void CSightManager::turn(float time_delta)
 {
 	START_PROFILE("Sight Manager", PROF_CAT(AI))
 		SBoneRotation& body = object().movement().m_body;
@@ -210,6 +238,11 @@ void CSightManager::Exec_Look(float time_delta)
 		Msg							( "%6d [%s] after3 body[%f]->[%f], head[%f]->[%f]", Device.dwTimeGlobal, object().cName().c_str(), body.current.yaw, body.target.yaw, head.current.yaw, head.target.yaw );
 #endif // #ifdef DEBUG
 
+	STOP_PROFILE
+}
+
+void CSightManager::turn_matrix()
+{
 		if (object().animation_movement_controlled())
 			return;
 
@@ -220,7 +253,7 @@ void CSightManager::Exec_Look(float time_delta)
 #endif
 
 		Fmatrix& m = m_object->XFORM();
-		float h = -body.current.yaw;
+		float h = -object().movement().m_body.current.yaw;
 		float _sh = _sin(h), _ch = _cos(h);
 		m.i.set(_ch, 0.f, _sh);
 		m._14_ = 0.f;
@@ -228,8 +261,6 @@ void CSightManager::Exec_Look(float time_delta)
 		m._24_ = 0.f;
 		m.k.set(-_sh, 0.f, _ch);
 		m._34_ = 0.f;
-
-	STOP_PROFILE
 }
 
 void CSightManager::setup(const CSightAction& sight_action)

@@ -159,6 +159,27 @@ void CStepManager::on_animation_start(MotionID motion_id, CBlend* blend)
 }
 
 
+// The first test of the loop in update()
+bool CStepManager::step_due() const
+{
+	if (m_step_info.disable || !m_blend)
+		return false;
+
+	const SStepParam& step = m_step_info.params;
+	const float cycle_anim_time = get_blend_time() / step.cycles;
+	for (u32 i = 0; i < m_legs_count; i++)
+	{
+		if (m_step_info.activity[i].handled && (m_step_info.activity[i].cycle == m_step_info.cur_cycle))
+			continue;
+
+		const u32 offset_time = m_time_anim_started + u32(
+			1000 * (cycle_anim_time * (m_step_info.cur_cycle - 1) + cycle_anim_time * step.step[i].time));
+		if (offset_time <= Device.dwTimeGlobal)
+			return true;
+	}
+	return false;
+}
+
 void CStepManager::update(bool b_hud_view)
 {
 	START_PROFILE("Step Manager", PROF_CAT(AI))
@@ -329,7 +350,7 @@ void CStepManager::reload_foot_bones()
 	VERIFY(count == m_legs_count);
 }
 
-float CStepManager::get_blend_time()
+float CStepManager::get_blend_time() const
 {
 	return (m_blend->timeTotal / m_blend->speed);
 }

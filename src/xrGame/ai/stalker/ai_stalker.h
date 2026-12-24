@@ -316,6 +316,21 @@ public:
 	u32 m_anomaly_detect_start_time;
 	u32 m_anomaly_detect_suppress_until;
 
+public:
+	// mt_npc_act, see npc_act_core.h. UpdateCL stops after moving then, the rest follows in act_look and act_commit
+	virtual bool UpdateCL_in_phases() const;
+	bool act_enlist(); // false: is in this frame's list already
+	void act_ahead(); // worker
+	bool act_look_begin(); // true: act_look may run on a worker
+	void act_look(); // worker
+	void act_commit(bool looked);
+
+private:
+	void update_look();
+	void update_after_look();
+	u32 m_act_frame; // the last frame it was in the list
+	bool m_act_moved; // it has moved in this frame and has to look around yet
+
 private:
 	bool unseen_update_can_wait();
 
@@ -338,6 +353,10 @@ public:
 	bool can_kill_enemy();
 	// mt_fire_rays 1: traces the fire rays of the NPCs that asked last frame, as one batch
 	static void trace_fire_rays();
+	// The same in pieces, for mt_npc_act: number of jobs; one job, on any thread; the answers
+	static size_t fire_rays_begin();
+	static void fire_rays_trace(size_t index);
+	static void fire_rays_end();
 	float pick_distance();
 	IC float start_pick_distance() const;
 	bool fire_make_sense();

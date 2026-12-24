@@ -11,6 +11,7 @@
 //#include "skeletoncustom.h"
 #include "../Include/xrRender/Kinematics.h"
 #include "bone.h"
+#include <atomic>
 #ifdef DEBUG
 IC float DET(const Fmatrix& a)
 {
@@ -141,6 +142,13 @@ CCF_Skeleton::CCF_Skeleton(CObject* O) : ICollisionForm(O, cftObject)
 
 CCF_Skeleton::CCF_Skeleton(script_attachment* O) : ICollisionForm(O, cftObject){}
 
+static std::atomic<bool> s_wait_for_bones(false);
+
+void CCF_Skeleton::wait_for_bones(bool wait)
+{
+	s_wait_for_bones.store(wait, std::memory_order_relaxed);
+}
+
 void CCF_Skeleton::BuildState()
 {
 	IRenderVisual* pVisual = owner->Visual();
@@ -153,7 +161,16 @@ void CCF_Skeleton::BuildState()
     // lock could cross-lock two objects in opposite order on two threads (AB-BA deadlock). If
     // it's mid-recalc elsewhere, keep the previous shapes: a half-written matrix may not invert,
     // and that disables the shape. dwFrame is left alone, so the next query tries again.
-    xrCriticalSectionTryGuard g(K->UCalc_Mutex);
+	const bool wait = s_wait_for_bones.load(std::memory_order_relaxed);
+	if (wait)
+		K->UCalc_Mutex.Enter();
+	struct leave
+	{
+		xrCriticalSection* mutex;
+		~leave() { if (mutex) mutex->Leave(); }
+	} waited = {wait ? &K->UCalc_Mutex : nullptr};
+
+    xrCriticalSectionTryGuard g(K->UCalc_Mutex); // the thread that waited owns it already
 	if (!g.owns_lock())
 	{
 		// Bone ids of a replaced model must not reach the hit code: better no hit for a frame
@@ -164,6 +181,8 @@ void CCF_Skeleton::BuildState()
 	}
 
 	xrSRWLockGuard guard(&build_lock, false);
+	if (wait && (dwFrame == Device.dwFrame) && (vis_mask == K->LL_GetBonesVisible()))
+		return; // the other thread has done it
 	dwFrame = Device.dwFrame;
 	if (vis_mask != K->LL_GetBonesVisible())
 	{
@@ -248,6 +267,9 @@ void CCF_Skeleton::BuildTopLevel()
 	vis_data& vis = K->getVisData();
 
 	xrSRWLockGuard guard(&build_lock, false);
+	// Two rays on two threads can get here in the same frame, and the averages below must be taken once
+	if (dwFrameTL == Device.dwFrame)
+		return;
 	dwFrameTL = Device.dwFrame;
 	Fbox& B = vis.box;
 	bv_box.min.average(B.min);
