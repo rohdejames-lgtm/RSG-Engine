@@ -53,6 +53,15 @@ protected:
 	xr_vector<CSoundRender_Target*> s_targets;
 	xr_vector<CSoundRender_Target*> s_targets_defer;
 	u32 s_targets_pu; // parameters update
+	// snd_occlusion_budget: occlusion rays per update (NextRay SoundRender_Core.h)
+	u32 m_occlusion_queries = 0;
+	u32 m_occlusion_query_budget = 64;
+	u64 m_occlusion_query_time_ticks = 0;
+	u64 m_occlusion_query_time_budget_ticks = 0;
+	// snd_decode_budget: start blocks queued in this update (NextRay SoundRender_Core.h)
+	u32 m_target_buffers_primed = 0;
+	u64 m_target_prime_time_ticks = 0;
+	u64 m_target_prime_time_budget_ticks = 0;
 	SoundEnvironment_LIB* s_environment;
 	CSoundRender_Environment s_user_environment;
 
@@ -133,6 +142,34 @@ public:
 
 	virtual float get_occlusion_to(const Fvector& hear_pt, const Fvector& snd_pt, float dispersion = 0.2f);
 	float get_occlusion(Fvector& P, float R, Fvector* occ) override;
+	// NextRay: may one more budgeted occlusion ray run in this update?
+	bool try_begin_occlusion_query() const
+	{
+		if (m_occlusion_queries >= m_occlusion_query_budget)
+			return false;
+		if (m_occlusion_query_time_budget_ticks && m_occlusion_query_time_ticks >= m_occlusion_query_time_budget_ticks)
+			return false;
+		return true;
+	}
+	void finish_occlusion_query(u64 elapsed_ticks)
+	{
+		++m_occlusion_queries;
+		m_occlusion_query_time_ticks += elapsed_ticks;
+	}
+	// NextRay: may one more start block be decoded in this update? Two always may.
+	bool try_begin_target_prime() const
+	{
+		if (m_target_buffers_primed >= 64u)
+			return false;
+		if (m_target_buffers_primed >= 2u && m_target_prime_time_ticks >= m_target_prime_time_budget_ticks)
+			return false;
+		return true;
+	}
+	void finish_target_prime(u64 elapsed_ticks)
+	{
+		++m_target_buffers_primed;
+		m_target_prime_time_ticks += elapsed_ticks;
+	}
 	bool get_output_loudness(float&, float&, float&) override { return false; }
 	CSoundRender_Environment* get_environment(const Fvector& P);
 

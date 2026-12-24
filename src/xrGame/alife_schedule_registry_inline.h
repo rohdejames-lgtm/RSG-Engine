@@ -36,6 +36,12 @@ IC void CALifeScheduleRegistry::time_limit(const float& time_limit)
 
 IC void CALifeScheduleRegistry::update()
 {
+	if (g_alife_smart_cost_limit > 0)
+	{
+		update_limited();
+		return;
+	}
+
 	//	u32							count = 
 	objects().empty() ? 0 : inherited::update(
 		CUpdatePredicate(m_objects_per_update, m_objects_per_update < objects().size() ? m_time_limit : 0.f), false);

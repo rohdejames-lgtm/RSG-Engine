@@ -77,6 +77,8 @@ u32 lvInterpSteps = 0;
 #ifdef SPAWN_ANTIFREEZE
 BOOL spawn_antifreeze = TRUE;
 BOOL spawn_antifreeze_debug = FALSE;
+// ms a frame for starting postponed spawns, 0 = all at once (from NextRay)
+float spawn_antifreeze_budget_ms = 0.f;
 static HANDLE prefetch_thread_signal;
 // set by the prefetch thread when it has left, so the level can wait for it before freeing what it uses
 static HANDLE prefetch_thread_done = nullptr;
@@ -668,6 +670,17 @@ void CLevel::ProcessSpawnEvents()
         }
 	}
 
+	// spawn_antifreeze_budget_ms, from NextRay (xrGame/Level.cpp ProcessSpawnEvents). Unlike there
+	// only objects without a parent wait, and what they own waits with them, so an NPC and its
+	// items still arrive in one frame and in the old order.
+	const bool use_budget = spawn_antifreeze_budget_ms > 0.f && Device.dwPrecacheFrame == 0;
+	const u64 budget_start = use_budget ? CPU::QPC() : 0;
+	const u64 budget_ticks = use_budget ? u64(double(spawn_antifreeze_budget_ms) * 0.001 * double(CPU::qpc_freq)) : 0;
+	bool budget_first = true;
+	bool budget_over = false;
+	xr_vector<NET_Event> deferred_events;
+	xr_vector<u16> deferred_ids;
+
 	for (const auto& E : events_to_process)
 	{
 		auto data = make_intrusive<ProcessNetPacket>();
@@ -681,6 +694,29 @@ void CLevel::ProcessSpawnEvents()
 		u16 parent_id;
 		shared_str section;
 		u16 obj_id = GetSpawnInfo(P, parent_id, section);
+
+		if (use_budget)
+		{
+			bool postpone;
+			if (parent_id == 0xffff)
+			{
+				// the first one always runs, so the queue gets shorter every frame
+				if (!budget_first && !budget_over && CPU::QPC() - budget_start >= budget_ticks)
+					budget_over = true;
+				budget_first = false;
+				postpone = budget_over;
+			}
+			else
+				postpone = std::find(deferred_ids.begin(), deferred_ids.end(), parent_id) != deferred_ids.end();
+
+			if (postpone)
+			{
+				deferred_events.push_back(E);
+				if (obj_id != 0xffff)
+					deferred_ids.push_back(obj_id);
+				continue;
+			}
+		}
 
 		// Parent left the level while this spawn waited, so the item would drop where the parent stood
 		if (parent_id != 0xffff)
@@ -751,6 +787,21 @@ void CLevel::ProcessSpawnEvents()
 		u16 dummy16;
 		P.r_begin(dummy16);
 		cl_Process_Spawn(P);
+	}
+
+	if (!deferred_events.empty())
+	{
+		// back to the front, in their order: they are older than what was queued meanwhile
+		xrSRWLockGuard g(prefetch_lock);
+		spawn_events->queue.insert(spawn_events->queue.begin(), deferred_events.begin(), deferred_events.end());
+		for (const u16 id : deferred_ids)
+		{
+			auto waiting = spawn_events_data_copy.find(id);
+			if (waiting != spawn_events_data_copy.end() && spawn_events_data->find(id) == spawn_events_data->end())
+				spawn_events_data->insert(*waiting);
+		}
+
+		if (spawn_antifreeze_debug) Msg("[ProcessSpawnEvents] budget %.2f ms used up, %d spawns wait for the next frame", spawn_antifreeze_budget_ms, deferred_events.size());
 	}
 }
 #endif

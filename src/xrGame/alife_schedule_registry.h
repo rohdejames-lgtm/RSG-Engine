@@ -13,6 +13,9 @@
 #include "ai_debug.h"
 #include "profiler.h"
 
+// al_smart_cost_limit: ms above which an offline smart terrain update counts as slow, 0 = off
+extern int g_alife_smart_cost_limit;
+
 class CALifeScheduleRegistry : public CSafeMapIterator<
 		ALife::_OBJECT_ID, CSE_ALifeSchedulable, std::less<ALife::_OBJECT_ID>, false>
 {
@@ -63,6 +66,17 @@ protected:
 protected:
 	u32 m_objects_per_update;
 	float m_time_limit;
+
+private:
+	// from Quark/NextRay alife_schedule_registry: cooldown of one slow smart terrain
+	struct SSmartRuntime
+	{
+		u32 next_allowed_time = 0; // Device.dwTimeGlobal
+		u16 slow_strikes = 0;
+	};
+
+	xr_map<ALife::_OBJECT_ID, SSmartRuntime> m_smart_runtime;
+	void update_limited();
 
 public:
 	IC CALifeScheduleRegistry();

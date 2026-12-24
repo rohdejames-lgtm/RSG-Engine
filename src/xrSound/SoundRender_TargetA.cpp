@@ -14,6 +14,8 @@ CSoundRender_TargetA::CSoundRender_TargetA(): CSoundRender_Target()
 	cache_pitch = 1.f;
 	pSource = 0;
 	Slot = u32(-1);
+	startup_buffers_queued = sdef_target_count;
+	startup_audio_left = 0.f;
 }
 
 CSoundRender_TargetA::~CSoundRender_TargetA()
@@ -75,10 +77,16 @@ void CSoundRender_TargetA::start(CSoundRender_Emitter* E)
 
 void CSoundRender_TargetA::render()
 {
-	for (u32 buf_idx = 0; buf_idx < sdef_target_count; buf_idx++)
-		fill_block(pBuffers[buf_idx]);
+	if (psSoundDecodeBudget > 0)
+		queue_initial_buffer();
+	else
+	{
+		startup_buffers_queued = sdef_target_count;
+		for (u32 buf_idx = 0; buf_idx < sdef_target_count; buf_idx++)
+			fill_block(pBuffers[buf_idx]);
 
-	A_CHK(alSourceQueueBuffers(pSource, sdef_target_count, pBuffers));
+		A_CHK(alSourceQueueBuffers(pSource, sdef_target_count, pBuffers));
+	}
 	if (Slot != u32(-1) && !m_pEmitter->bIntro)
 	{
 		A_CHK(alSource3i(pSource, AL_AUXILIARY_SEND_FILTER, Slot, 0, AL_FILTER_NULL));
@@ -101,6 +109,7 @@ void CSoundRender_TargetA::stop()
 		A_CHK(alSourcei (pSource, AL_BUFFER, NULL));
 		A_CHK(alSourcei (pSource, AL_SOURCE_RELATIVE, TRUE));
 	}
+	startup_buffers_queued = sdef_target_count;
 	inherited::stop();
 }
 
@@ -110,15 +119,24 @@ void CSoundRender_TargetA::rewind()
 
 	A_CHK(alSourceStop(pSource));
 	A_CHK(alSourcei (pSource, AL_BUFFER, NULL));
-	for (u32 buf_idx = 0; buf_idx < sdef_target_count; buf_idx++)
-		fill_block(pBuffers[buf_idx]);
-	A_CHK(alSourceQueueBuffers (pSource, sdef_target_count, pBuffers));
+	if (psSoundDecodeBudget > 0)
+		queue_initial_buffer();
+	else
+	{
+		startup_buffers_queued = sdef_target_count;
+		for (u32 buf_idx = 0; buf_idx < sdef_target_count; buf_idx++)
+			fill_block(pBuffers[buf_idx]);
+		A_CHK(alSourceQueueBuffers (pSource, sdef_target_count, pBuffers));
+	}
 	A_CHK(alSourcePlay (pSource));
 }
 
 void CSoundRender_TargetA::update()
 {
 	inherited::update();
+
+	if (startup_buffers_queued < sdef_target_count)
+		prime_buffer();
 
 	ALint processed;
 	// Get status
@@ -220,6 +238,46 @@ void CSoundRender_TargetA::fill_block(ALuint BufferID)
 		m_pEmitter->fill_block(&g_target_temp_data_16.front(), g_target_temp_data_16.size());
 		A_CHK(alBufferData(BufferID, format, &g_target_temp_data_16.front(), g_target_temp_data_16.size(), m_pEmitter->source()->m_wformat.nSamplesPerSec));
 	}
+}
+
+// From NextRay (SoundRender_TargetA.cpp), same idea in Quark: a start decodes one block here
+// and update() queues the others. Unlike NextRay the first block is a whole one, not 150 ms.
+void CSoundRender_TargetA::queue_initial_buffer()
+{
+	fill_block(pBuffers[0], buf_block);
+	A_CHK(alSourceQueueBuffers(pSource, 1, pBuffers));
+	startup_buffers_queued = 1;
+	startup_audio_left = float(sdef_target_block) / 1000.f;
+}
+
+void CSoundRender_TargetA::prime_buffer()
+{
+	// blocks refilled by update() are not counted, so the estimate can only be too low
+	startup_audio_left -= SoundRender->fTimer_Delta * cache_pitch;
+	// not from NextRay: a target close to running dry is filled whatever the budget says
+	const bool running_dry = startup_audio_left < .25f || psSoundDecodeBudget <= 0;
+	if (!running_dry && !SoundRender->try_begin_target_prime())
+		return;
+
+	const u64 prime_started = CPU::QPC();
+	const ALuint buffer = pBuffers[startup_buffers_queued];
+	fill_block(buffer, buf_block);
+	A_CHK(alSourceQueueBuffers(pSource, 1, &buffer));
+	++startup_buffers_queued;
+	startup_audio_left += float(sdef_target_block) / 1000.f;
+	SoundRender->finish_target_prime(CPU::QPC() - prime_started);
+}
+
+// a block of this target's own size; the shared scratch only grows here
+void CSoundRender_TargetA::fill_block(ALuint BufferID, ALuint block_size)
+{
+	R_ASSERT(m_pEmitter);
+	const bool mono = m_pEmitter->source()->m_wformat.nChannels == 1;
+	xr_vector<u8>& storage = mono ? g_target_temp_data : g_target_temp_data_16;
+	if (storage.size() < block_size)
+		storage.resize(block_size);
+	m_pEmitter->fill_block(&storage.front(), block_size);
+	A_CHK(alBufferData(BufferID, mono ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16, &storage.front(), block_size, m_pEmitter->source()->m_wformat.nSamplesPerSec));
 }
 
 void CSoundRender_TargetA::source_changed()

@@ -44,6 +44,12 @@ void CSoundRender_Core::update(const Fvector& P, const Fvector& D, const Fvector
 	float dt_sec = fTimer_Delta;
 	fTimer_Value = new_tm;
 
+	// snd_occlusion_budget, from NextRay: 64..128 rays and 2 ms per update
+	m_occlusion_queries = 0;
+	m_occlusion_query_time_ticks = 0;
+	m_occlusion_query_budget = _min(128u, _max(64u, (u32(s_targets.size()) + 1u) / 2u));
+	m_occlusion_query_time_budget_ticks = CPU::qpc_freq * 2000ull / 1000000ull;
+
 	s_emitters_u ++;
 
 	// Firstly update emitters, which are now being rendered
@@ -91,6 +97,10 @@ void CSoundRender_Core::update(const Fvector& P, const Fvector& D, const Fvector
 	//Msg	("! update: targets");
 	s_targets_defer.clear();
 	s_targets_pu ++;
+	// snd_decode_budget, from NextRay
+	m_target_buffers_primed = 0;
+	m_target_prime_time_ticks = 0;
+	m_target_prime_time_budget_ticks = CPU::qpc_freq * u64(_max(psSoundDecodeBudget, 0)) / 1000ull;
 	// u32 PU				= s_targets_pu%s_targets.size();
 	for (it = 0; it < s_targets.size(); it++)
 	{
@@ -298,7 +308,8 @@ float CSoundRender_Core::get_occlusion(Fvector& P, float R, Fvector* occ)
 				// cache polygon
 				const CDB::RESULT*	R = ETOOLS::r_begin			();
 #else
-			geom_DB.ray_options(CDB::OPT_ONLYNEAREST);
+			// NextRay: any hit means occluded, so the first one is enough
+			geom_DB.ray_options(psSoundOcclusionBudget ? CDB::OPT_ONLYFIRST : CDB::OPT_ONLYNEAREST);
 			geom_DB.ray_query(geom_MODEL, base, dir, range);
 			if (0 != geom_DB.r_count())
 			{
