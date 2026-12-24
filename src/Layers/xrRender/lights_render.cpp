@@ -8,6 +8,7 @@
 #endif
 
 extern int ps_r2_shadow_omnipart_vischeck;
+extern int ps_r2_mt_render_dynamic;
 
 static constexpr u32 StaticCacheWarmupFrames = 32;
 
@@ -50,6 +51,8 @@ struct ShadowLightBatchEntry
 	CDSGraphManagerPool::GraphContextID context_id;
 	bool decorative;
 	bool static_recorded = false;
+	bool recorded = false; // by record_light
+	bool casts = false; // record_light found something to draw
 };
 }
 
@@ -181,6 +184,12 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 		u32 lights_count = 0;
 		static xr_task_group light_calculate_tasks[MaxLightBatchSize];
 		const bool parallel_calculation = o.mt_calculate && ps_r2_mt_calculate_lights;
+#if RENDER == R_R4
+		// Every light of a batch has its own context, and its place in the atlas is its own
+		const bool record_ahead = o.mt_render && ps_r2_mt_render_dynamic;
+#else
+		const bool record_ahead = false;
+#endif
 
 		const auto calculate_light = [this](ShadowLightBatchEntry& entry)
 		{
@@ -213,8 +222,69 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			dsgraph.r_dsgraph_capture_dynamic(L->ignore_object);
 		};
 
+		// Draws what was collected for the light into the command list of its context.
+		// ahead: on a worker, which leaves everything that belongs to the render thread to it
+		const auto record_light = [this](ShadowLightBatchEntry& entry, bool ahead)
+		{
+			light* L = entry.source;
+			CDSGraphManager& dsgraph = DSGraphPool.get_context(entry.context_id);
+#if defined(USE_DX10) || defined(USE_DX11)
+			PIX_EVENT_CTX(dsgraph.cmd_list, RENDER_SHADOWS);
+#endif
+			// A worker owns the cached queues until the atlas is joined.
+			ScopedStaticGraphTransfer static_graph(L->GMLight, dsgraph, !entry.decorative && !entry.static_recorded);
+
+			const bool bDeferred_Shadows = entry.static_recorded ||
+				dsgraph.RGraph.mapStaticPasses[0][0].size() ||
+				dsgraph.RGraph.mapDynamicPasses[0][0].size();
+			const bool bForward_Shadows =
+				dsgraph.RGraph.mapStaticPasses[1][0].size() ||
+				dsgraph.RGraph.mapDynamicPasses[1][0].size() ||
+				dsgraph.RGraph.mapStaticSorted.Sorted.size() ||
+				dsgraph.RGraph.mapDynamicSorted.Sorted.size();
+
+			const bool bGrassShadows = Details && Details->dtSlots && check_grass_shadow(L, ViewBase) &&
+				L->flags.bShadow && !entry.decorative;
+#if RENDER == R_R4
+			if (ahead && (bForward_Shadows || bGrassShadows || !dsgraph.can_record_async()))
+				return;
+#endif
+			entry.recorded = true;
+#if RENDER == R_R2
+			entry.casts = bDeferred_Shadows || bForward_Shadows || bGrassShadows;
+#else
+			entry.casts = bDeferred_Shadows || bForward_Shadows;
+#endif
+			if (!entry.casts)
+				return;
+
+			if (!entry.static_recorded || !dsgraph.RGraph.mapDynamicPasses[0][0].empty() ||
+				bGrassShadows || bForward_Shadows)
+			{
+				Target->phase_smap_spot(dsgraph.cmd_list, L);
+				dsgraph.cmd_list.set_xform_world(Fidentity);
+				dsgraph.cmd_list.set_xform_view(L->X.S.view);
+				dsgraph.cmd_list.set_xform_project(L->X.S.project);
+				if (!entry.static_recorded)
+					dsgraph.r_dsgraph_render_static(0, false);
+				dsgraph.r_dsgraph_render_dynamic(0, true);
+
+				if (bGrassShadows)
+					Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), -1.f, L, &dsgraph);
+			}
+
+			L->X.S.transluent = bForward_Shadows;
+			if (bForward_Shadows)
+			{
+				Target->phase_smap_spot_tsh(dsgraph.cmd_list, L);
+				dsgraph.r_dsgraph_render_static(1, false);
+				dsgraph.r_dsgraph_render_dynamic(1, true);
+				dsgraph.r_dsgraph_render_sorted();
+			}
+		};
+
 		const auto flush_lights =
-			[this, &lights_queue, &lights_count, parallel_calculation, &calculate_light]()
+			[this, &lights_queue, &lights_count, parallel_calculation, record_ahead, &calculate_light, &record_light]()
 		{
 			if (!lights_count)
 				return;
@@ -224,8 +294,12 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				for (u32 batch_index = 0; batch_index < lights_count; ++batch_index)
 				{
 					ShadowLightBatchEntry* entry = &lights_queue[batch_index];
-					light_calculate_tasks[batch_index].run(
-						[calculate_light, entry]() { calculate_light(*entry); });
+					light_calculate_tasks[batch_index].run([=]()
+					{
+						calculate_light(*entry);
+						if (record_ahead)
+							record_light(*entry, true);
+					});
 				}
 			}
 			else
@@ -243,64 +317,20 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				light* L = entry.source;
 				CDSGraphManager& dsgraph = DSGraphPool.get_context(entry.context_id);
 
+				if (!entry.recorded)
+					record_light(entry, false);
+				if (entry.casts)
 				{
-#if defined(USE_DX10) || defined(USE_DX11)
-					PIX_EVENT_CTX(dsgraph.cmd_list, RENDER_SHADOWS);
-#endif
-					// A worker owns the cached queues until the atlas is joined.
-					ScopedStaticGraphTransfer static_graph(L->GMLight, dsgraph, !entry.decorative && !entry.static_recorded);
-
-					const bool bDeferred_Shadows = entry.static_recorded ||
-						dsgraph.RGraph.mapStaticPasses[0][0].size() ||
-						dsgraph.RGraph.mapDynamicPasses[0][0].size();
-					const bool bForward_Shadows =
-						dsgraph.RGraph.mapStaticPasses[1][0].size() ||
-						dsgraph.RGraph.mapDynamicPasses[1][0].size() ||
-						dsgraph.RGraph.mapStaticSorted.Sorted.size() ||
-						dsgraph.RGraph.mapDynamicSorted.Sorted.size();
-
-					const bool bGrassShadows = Details && Details->dtSlots && check_grass_shadow(L, ViewBase) &&
-						L->flags.bShadow && !entry.decorative;
-#if RENDER == R_R2
-					if (bDeferred_Shadows || bForward_Shadows || bGrassShadows)
-#else
-					if (bDeferred_Shadows || bForward_Shadows)
-#endif
-					{
-						stats.s_merged++;
-						L_spot_s.push_back(L);
-						if (!entry.static_recorded || !dsgraph.RGraph.mapDynamicPasses[0][0].empty() ||
-							bGrassShadows || bForward_Shadows)
-						{
-							Target->phase_smap_spot(dsgraph.cmd_list, L);
-							dsgraph.cmd_list.set_xform_world(Fidentity);
-							dsgraph.cmd_list.set_xform_view(L->X.S.view);
-							dsgraph.cmd_list.set_xform_project(L->X.S.project);
-							if (!entry.static_recorded)
-								dsgraph.r_dsgraph_render_static(0, false);
-							dsgraph.r_dsgraph_render_dynamic(0, true);
-
-							if (bGrassShadows)
-								Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), -1.f, L, &dsgraph);
-						}
-
-						L->X.S.transluent = bForward_Shadows;
-						if (bForward_Shadows)
-						{
-							Target->phase_smap_spot_tsh(dsgraph.cmd_list, L);
-							dsgraph.r_dsgraph_render_static(1, false);
-							dsgraph.r_dsgraph_render_dynamic(1, true);
-							dsgraph.r_dsgraph_render_sorted();
-						}
-					}
-					else if (L->flags.bVolumetric && ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS))
-					{
-						L_spot_s.push_back(L);
-					}
-					else
-					{
-						stats.s_finalclip++;
-					}
+					stats.s_merged++;
+					L_spot_s.push_back(L);
+				}
+				else if (L->flags.bVolumetric && ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS))
+				{
+					L_spot_s.push_back(L);
+				}
+				else
+				{
+					stats.s_finalclip++;
 				}
 
 #if RENDER == R_R4
