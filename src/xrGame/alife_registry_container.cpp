@@ -10,6 +10,7 @@
 #include "alife_registry_container.h"
 #include "object_interfaces.h"
 #include "alife_space.h"
+#include "relation_cache.h"
 
 void CALifeRegistryContainer::load(IReader& file_stream)
 {
@@ -17,6 +18,7 @@ void CALifeRegistryContainer::load(IReader& file_stream)
 
 	m_info_portions.load(file_stream);
 	m_character_relations.load(file_stream);
+	relation_cache::changed();
 	m_game_news.load(file_stream);
 	m_specific_characters.load(file_stream);
 	m_map_locations.load(file_stream);

@@ -874,6 +874,10 @@
     <ClInclude Include="..\ai_compare.h" />
     <ClInclude Include="..\npc_snapshot.h" />
     <ClInclude Include="..\npc_frame.h" />
+    <ClInclude Include="..\relation_cache.h" />
+    <ClInclude Include="..\first_callbacks.h" />
+    <ClInclude Include="..\heard_answer.h" />
+    <ClInclude Include="..\find_remembered.h" />
     <ClInclude Include="..\friend_fire_line.h" />
     <ClInclude Include="..\script_sound_filter.h" />
     <ClInclude Include="..\npc_evaluator_rules.h" />

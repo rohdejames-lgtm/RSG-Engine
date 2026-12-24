@@ -15,6 +15,20 @@
 #include "xrServer_Objects_ALife_Monsters.h"
 #include "script_engine.h"
 #include "npc_frame.h"
+#include "relation_cache.h"
+
+// Everything that writes to the relation registry, or puts another one in its place, ends in relation_written():
+// SetGoodwill, ForceSetGoodwill, SetCommunityGoodwill (the Change... calls end there), ClearRelations and
+// clear_relation_registry. The same for relation_cache alone: CALifeRegistryContainer::load and CAI_Space::set_alife.
+// An entry made by objects() is empty and answers as a missing one. After the write, so that nobody stores what
+// was there before under the new number.
+static relation_cache::table s_relation_cache;
+
+static void relation_written()
+{
+	npc_frame_space::relation_changed();
+	relation_cache::changed();
+}
 
 
 //////////////////////////////////////////////////////////////////////////
@@ -106,10 +120,10 @@ RELATION_REGISTRY::FIGHT_VECTOR& RELATION_REGISTRY::fight_registry()
 
 void RELATION_REGISTRY::clear_relation_registry()
 {
-	npc_frame_space::relation_changed();
 	xr_delete(m_relation_registry);
 	xr_delete(m_fight_registry);
 	xr_delete(m_spot_names);
+	relation_written();
 }
 
 const shared_str& RELATION_REGISTRY::GetSpotName(ALife::ERelationType& type)
@@ -123,12 +137,12 @@ const shared_str& RELATION_REGISTRY::GetSpotName(ALife::ERelationType& type)
 
 void RELATION_REGISTRY::ClearRelations(u16 person_id)
 {
-	npc_frame_space::relation_changed();
 	const RELATION_DATA* relation_data = relation_registry().registry().objects_ptr(person_id);
 	if (relation_data)
 	{
 		relation_registry().registry().objects(person_id).clear();
 	}
+	relation_written();
 }
 
 
@@ -152,18 +166,21 @@ CHARACTER_GOODWILL RELATION_REGISTRY::GetGoodwill(u16 from, u16 to) const
 
 void RELATION_REGISTRY::SetGoodwill(u16 from, u16 to, CHARACTER_GOODWILL goodwill)
 {
-	npc_frame_space::relation_changed();
 	RELATION_DATA& relation_data = relation_registry().registry().objects(from);
 
 	static Ivector2 gw_limits = pSettings->r_ivector2(ACTIONS_POINTS_SECT, "personal_goodwill_limits");
 	clamp(goodwill, gw_limits.x, gw_limits.y);
 
-	relation_data.personal[to].SetGoodwill(goodwill);
+	// A new entry holds what a missing one answers
+	SRelation& relation = relation_data.personal[to];
+	const bool same = (relation.Goodwill() == goodwill);
+	relation.SetGoodwill(goodwill);
+	if (!same)
+		relation_written();
 }
 
 void RELATION_REGISTRY::ForceSetGoodwill(u16 from, u16 to, CHARACTER_GOODWILL goodwill)
 {
-	npc_frame_space::relation_changed();
 	RELATION_DATA& relation_data = relation_registry().registry().objects(from);
 
 	CSE_ALifeTraderAbstract* from_obj = smart_cast<CSE_ALifeTraderAbstract*>(ai().alife().objects().object(from));
@@ -180,6 +197,7 @@ void RELATION_REGISTRY::ForceSetGoodwill(u16 from, u16 to, CHARACTER_GOODWILL go
 		from_obj->Community(), to_obj->Community());
 
 	relation_data.personal[to].SetGoodwill(goodwill - community_to_obj_goodwill - community_to_community_goodwill);
+	relation_written();
 }
 
 
@@ -208,15 +226,27 @@ CHARACTER_GOODWILL RELATION_REGISTRY::GetCommunityGoodwill(CHARACTER_COMMUNITY_I
 	return NEUTRAL_GOODWILL;
 }
 
+CHARACTER_GOODWILL RELATION_REGISTRY::GetStoredGoodwill(u16 from, CHARACTER_COMMUNITY_INDEX from_community, u16 to) const
+{
+	const u32 state = relation_cache::changes(); // before the registry is read
+	CHARACTER_GOODWILL goodwill;
+	if (s_relation_cache.find(state, from, to, from_community, goodwill))
+		return goodwill;
+
+	goodwill = GetGoodwill(from, to) + GetCommunityGoodwill(from_community, to);
+	s_relation_cache.store(state, from, to, from_community, goodwill);
+	return goodwill;
+}
+
 void RELATION_REGISTRY::SetCommunityGoodwill(CHARACTER_COMMUNITY_INDEX from_community, u16 to_character,
                                              CHARACTER_GOODWILL goodwill)
 {
-	npc_frame_space::relation_changed();
 	static Ivector2 gw_limits = pSettings->r_ivector2(ACTIONS_POINTS_SECT, "community_goodwill_limits");
 	clamp(goodwill, gw_limits.x, gw_limits.y);
 	RELATION_DATA& relation_data = relation_registry().registry().objects(to_character);
 
 	relation_data.communities[from_community].SetGoodwill(goodwill);
+	relation_written();
 }
 
 void RELATION_REGISTRY::ChangeCommunityGoodwill(CHARACTER_COMMUNITY_INDEX from_community, u16 to_character,
