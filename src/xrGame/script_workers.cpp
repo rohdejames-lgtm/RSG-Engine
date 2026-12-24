@@ -51,6 +51,7 @@ namespace script_workers
 	static bool broken = false; // a worker thread never came back: off for the rest of the session
 	static int kind_count = 0;
 	static u32 kind_max_age[max_kinds];
+	static bool kind_file_age[max_kinds]; // the worker file gives the maximum age itself, not the console variable
 	static int enemy_kind = -1;
 	static bool any_vision = false;
 
@@ -333,6 +334,11 @@ namespace script_workers
 		loaded = false;
 	}
 
+	static u32 console_max_age(int kind)
+	{
+		return u32((kind == enemy_kind) ? max_age_enemy_ms : max_age_script_ms);
+	}
+
 	// Only while the threads are parked
 	static bool load()
 	{
@@ -421,10 +427,10 @@ namespace script_workers
 			slot.used = true;
 			kind_stateful[kind] = info.stateful;
 			any_stateful |= info.stateful;
-			kind_max_age[kind] = (info.max_age_ms >= 1.0) ? u32(info.max_age_ms)
-				: u32((info.name == "enemy") ? max_age_enemy_ms : max_age_script_ms);
 			if (info.name == "enemy")
 				enemy_kind = kind;
+			kind_file_age[kind] = info.max_age_ms >= 1.0;
+			kind_max_age[kind] = kind_file_age[kind] ? u32(info.max_age_ms) : console_max_age(kind);
 			any_vision |= (info.list == npc_frame_space::list_vision);
 			++kind_count;
 			Msg("* lua_workers: %s answers kind [%s] (version %g, %s pairs, %s, answers usable for %u ms)", file.name.c_str(),
@@ -522,6 +528,8 @@ namespace script_workers
 			if (!kind.used)
 				continue;
 			kind.with_actor = !!actor_pairs;
+			if (!kind_file_age[k])
+				kind_max_age[k] = console_max_age(k);
 			// Worked out again when half its time is over, so that NPCs never have to wait for it
 			kind.refresh_ms = kind_max_age[k] / 2;
 		}
