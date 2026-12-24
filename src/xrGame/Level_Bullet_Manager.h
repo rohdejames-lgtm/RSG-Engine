@@ -7,6 +7,8 @@
 
 #include "weaponammo.h"
 #include "tracer.h"
+#include "../xrCDB/xr_collide_defs.h"
+#include "../xrCDB/ray_prefetch.h"
 
 //коэфициенты и параметры патрона
 struct SBullet_Hit
@@ -116,6 +118,14 @@ private:
 private:
 	collide::rq_results rq_storage;
 	collide::rq_results m_rq_results;
+
+	// mt_bullets_rays: what the first ray of each bullet hits on the level mesh, traced on the worker pool at the
+	// start of a pass. Slot i belongs to m_Bullets[i]; m_static_rays_count is 0 outside a pass
+	typedef ray_prefetch_slot<collide::rq_results> static_ray;
+	xr_vector<static_ray> m_static_rays;
+	u32 m_static_rays_count;
+	void static_rays_trace(u32 delta_time);
+	collide::rq_results* static_ray_hits(SBullet const& bullet, collide::ray_defs const& ray);
 
 private:
 	DEFINE_VECTOR(ref_sound, SoundVec, SoundVecIt);

@@ -221,8 +221,35 @@ BOOL CObjectSpace::RayQuery(collide::rq_results& dest, const collide::ray_defs& 
 	return (_res);
 }
 
+void CObjectSpace::RayQueryStatic(collide::rq_results& dest, const collide::ray_defs& R)
+{
+	dest.r_clear();
+	if (!(R.tgt & rqtStatic))
+		return;
+
+	CObjectSpaceThreadData::xrc.ray_options(R.flags);
+	CObjectSpaceThreadData::xrc.ray_query(&Static, R.start, R.dir, R.range);
+	if (CObjectSpaceThreadData::xrc.r_count())
+	{
+		CDB::RESULT* _I = CObjectSpaceThreadData::xrc.r_begin();
+		CDB::RESULT* _E = CObjectSpaceThreadData::xrc.r_end();
+		for (; _I != _E; _I++)
+			dest.append_result(rq_result().set(0, _I->range, _I->id));
+	}
+}
+
+BOOL CObjectSpace::RayQueryWithStatic(collide::rq_results& dest, const collide::ray_defs& R,
+                                      collide::rq_results& static_hits, collide::rq_callback* CB, LPVOID user_data,
+                                      collide::test_callback* tb, CObject* ignore_object)
+{
+	BOOL _res = _RayQuery2(dest, R, CB, user_data, tb, ignore_object, &static_hits);
+	CObjectSpaceThreadData::r_spatial.clear_not_free();
+	return (_res);
+}
+
 BOOL CObjectSpace::_RayQuery2(collide::rq_results& r_dest, const collide::ray_defs& R, collide::rq_callback* CB,
-                              LPVOID user_data, collide::test_callback* tb, CObject* ignore_object)
+                              LPVOID user_data, collide::test_callback* tb, CObject* ignore_object,
+                              collide::rq_results* static_hits)
 {
 	// initialize query
 	r_dest.r_clear();
@@ -236,7 +263,18 @@ BOOL CObjectSpace::_RayQuery2(collide::rq_results& r_dest, const collide::ray_de
 		(R.tgt & rqtShape) ? STYPE_SHAPE : 0);
 
 	// Test static
-	if (R.tgt & s_mask)
+	if ((R.tgt & s_mask) && static_hits)
+	{
+		// traced ahead by RayQueryStatic: the same results in the same order
+		if (static_hits->r_count())
+		{
+			collide::rq_result* _I = static_hits->r_begin();
+			collide::rq_result* _E = _I + static_hits->r_count();
+			for (; _I != _E; _I++)
+				CObjectSpaceThreadData::r_temp.append_result(*_I);
+		}
+	}
+	else if (R.tgt & s_mask)
 	{
 		CObjectSpaceThreadData::xrc.ray_options(R.flags);
 		CObjectSpaceThreadData::xrc.ray_query(&Static, R.start, R.dir, R.range);

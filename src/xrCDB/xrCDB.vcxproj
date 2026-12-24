@@ -548,6 +548,7 @@
     <ClInclude Include="cdb_tree_cache.h" />
     <ClInclude Include="xrCDB.h" />
     <ClInclude Include="xrXRC.h" />
+    <ClInclude Include="ray_prefetch.h" />
     <ClInclude Include="xr_area.h" />
     <ClInclude Include="xr_collide_defs.h" />
   </ItemGroup>

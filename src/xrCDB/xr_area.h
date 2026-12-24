@@ -42,7 +42,7 @@ private:
 	BOOL _RayQuery(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
 	               collide::test_callback* tb, CObject* ignore_object);
 	BOOL _RayQuery2(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
-	                collide::test_callback* tb, CObject* ignore_object);
+	                collide::test_callback* tb, CObject* ignore_object, collide::rq_results* static_hits = nullptr);
 	BOOL _RayQuery3(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
 	                collide::test_callback* tb, CObject* ignore_object);
 public:
@@ -68,6 +68,13 @@ public:
 	BOOL RayQuery(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_callback* cb, LPVOID user_data,
 	              collide::test_callback* tb, CObject* ignore_object);
 	BOOL RayQuery(collide::rq_results& dest, ICollisionForm* target, const collide::ray_defs& rq);
+	// The static part of RayQuery alone: what the ray hits on the level mesh, in the order RayQuery collects it.
+	// Reads only the mesh, with the calling thread's collider, so several threads may call it at once
+	void RayQueryStatic(collide::rq_results& dest, const collide::ray_defs& rq);
+	// RayQuery with the static part taken from static_hits: RayQueryStatic of the very same ray
+	BOOL RayQueryWithStatic(collide::rq_results& dest, const collide::ray_defs& rq, collide::rq_results& static_hits,
+	                        collide::rq_callback* cb, LPVOID user_data, collide::test_callback* tb,
+	                        CObject* ignore_object);
 
 	bool BoxQuery(Fvector const& box_center,
 	              Fvector const& box_z_axis,

@@ -17,6 +17,8 @@
 
 #include "../Include/xrRender/UIRender.h"
 #include "../Include/xrRender/Kinematics.h"
+#include "../xrCDB/xr_area.h"
+#include "../xrCore/_thread_types.h"
 
 #ifdef DEBUG
 #	include "debug_renderer.h"
@@ -174,6 +176,7 @@ CBulletManager::CBulletManager() : pure_relcase(&CBulletManager::net_Relcase)
 {
 	m_Bullets.clear();
 	m_Bullets.reserve(100);
+	m_static_rays_count = 0;
 }
 
 CBulletManager::~CBulletManager()
@@ -317,6 +320,11 @@ static ::luabind::functor<void>* s_on_update = nullptr; // set for the length of
 static bool s_on_update_asked = false;
 static bool s_on_update_found = false;
 
+// mt_bullets_rays 1: the first ray of every bullet is traced against the level mesh on the worker pool before the
+// pass. The pass itself is unchanged and in the old order on this thread; it takes the traced hits where it would
+// have traced the same ray, and traces everything else itself (objects, later rays, a ray that came out different)
+int g_mt_bullets_rays = 0;
+
 void CBulletManager::UpdateWorkload()
 {
 	PROF_EVENT("CBulletManager::UpdateWorkload", PROF_CAT(Physics));
@@ -329,6 +337,14 @@ void CBulletManager::UpdateWorkload()
 	u32 const time_delta = Device.dwTimeDelta;
 	if (!time_delta)
 		return;
+
+	struct static_rays_scope
+	{
+		u32& count;
+		~static_rays_scope() { count = 0; }
+	} static_rays_guard = {m_static_rays_count};
+	if (g_mt_bullets_rays && (m_Bullets.size() > 1))
+		static_rays_trace(u32(time_delta * g_bullet_time_factor));
 
 	collide::rq_result dummy;
 
@@ -887,6 +903,77 @@ BOOL CBulletManager::firetrace_callback(collide::rq_result& result, LPVOID param
 	return (FALSE);
 }
 
+// The ray process_bullet asks for first, worked out the way process_bullet and trajectory_check_error do it,
+// without writing to the bullet. The jobs read the bullets (m_Lock is held by the waiting pass and no job takes
+// it) and the level mesh, which is only freed when the level is unloaded; they touch no object
+void CBulletManager::static_rays_trace(u32 const delta_time)
+{
+	PROF_EVENT("CBulletManager::static_rays_trace", PROF_CAT(Physics));
+	u32 const count = u32(m_Bullets.size());
+	if (m_static_rays.size() < count)
+		m_static_rays.resize(count);
+
+	float const time_delta = float(delta_time) / 1000.f;
+	Fvector const gravity = Fvector().set(0.f, -m_fGravityConst, 0.f);
+	bool const single = (GameID() == eGameIDSingle);
+	CObjectSpace& space = Level().ObjectSpace;
+
+	xr_parallel_for(u32(0), count, [&](u32 index)
+	{
+		static_ray& slot = m_static_rays[index];
+		slot.ready = false;
+
+		SBullet& bullet = m_Bullets[index]; // read only: the trajectory helpers take it by reference
+		if (bullet.speed < 1.f)
+			return;
+
+		float const air_resistance = single ? m_fAirResistanceK : bullet.air_resistance;
+		float const low = bullet.life_time;
+		float const high = bullet.life_time + time_delta;
+		float const time = trajectory_select_pick_time(bullet, low, high, gravity, air_resistance);
+		if (time == low)
+			return;
+
+		Fvector const start = trajectory_position(bullet.start_position, bullet.start_velocity, gravity,
+		                                          air_resistance, low);
+		Fvector const target = trajectory_position(bullet.start_position, bullet.start_velocity, gravity,
+		                                           air_resistance, time);
+		Fvector start_to_target = Fvector().sub(target, start);
+		float const distance = start_to_target.magnitude();
+		if (fis_zero(distance))
+			return;
+
+		start_to_target.mul(1.f / distance);
+		// the collider leaves its previous results in place for such a ray
+		if (!_valid(start) || !_valid(start_to_target) || !_valid(distance))
+			return;
+
+		collide::ray_defs RD(start, start_to_target, distance, CDB::OPT_FULL_TEST, collide::rqtBoth);
+		space.RayQueryStatic(slot.hits, RD);
+		slot.key.set(&RD.start.x, &RD.dir.x, RD.range, RD.flags);
+		slot.ready = true;
+	});
+	m_static_rays_count = count;
+}
+
+collide::rq_results* CBulletManager::static_ray_hits(SBullet const& bullet, collide::ray_defs const& ray)
+{
+	if (!m_static_rays_count || m_Bullets.empty())
+		return nullptr;
+
+	SBullet const* const first = &m_Bullets.front();
+	if ((&bullet < first) || (&bullet >= first + m_Bullets.size()))
+		return nullptr;
+
+	u32 const index = u32(&bullet - first);
+	if (index >= m_static_rays_count)
+		return nullptr;
+
+	ray_prefetch_key asked;
+	asked.set(&ray.start.x, &ray.dir.x, ray.range, ray.flags);
+	return m_static_rays[index].take(asked);
+}
+
 bool CBulletManager::trajectory_check_error(
 	Fvector& previous_position,
 	collide::rq_results& storage,
@@ -920,8 +1007,12 @@ bool CBulletManager::trajectory_check_error(
 	bullet.dir = start_to_target;
 
 	collide::ray_defs RD(start, start_to_target, distance, CDB::OPT_FULL_TEST, collide::rqtBoth);
-	BOOL const result = Level().ObjectSpace.RayQuery(storage, RD, CBulletManager::firetrace_callback, &data,
-	                                                 CBulletManager::test_callback, NULL);
+	collide::rq_results* const static_hits = static_ray_hits(bullet, RD); // mt_bullets_rays
+	BOOL const result = static_hits
+		? Level().ObjectSpace.RayQueryWithStatic(storage, RD, *static_hits, CBulletManager::firetrace_callback,
+		                                         &data, CBulletManager::test_callback, NULL)
+		: Level().ObjectSpace.RayQuery(storage, RD, CBulletManager::firetrace_callback, &data,
+		                               CBulletManager::test_callback, NULL);
 	if (!result || (data.collide_time == 0.f))
 	{
 		add_bullet_point(bullet.start_position, previous_position, bullet.start_velocity, gravity, air_resistance,
