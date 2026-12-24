@@ -1,5 +1,5 @@
 #!/bin/sh
-# mt_hearing 1 against 0 for what a stalker does with a sound: the engine's own functions, cut out of its files and
+# mt_hearing 1, 2 and 3 against 0 for what a stalker does with a sound: the engine's own functions, cut out of its files and
 # compiled with small stand-ins. Address, undefined and thread sanitizers.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -24,6 +24,9 @@ cut() { tr -d '\r' < "$src/xrGame/$1" | sed -n "$2" | sed '$d'; }
 	cut enemy_manager.cpp '/^namespace enemy_zones$/,/^void CEnemyManager::set_visible_enemy_bias/p'
 	cut enemy_manager.cpp '/^bool CEnemyManager::ask_script/,/^int enemy_manager_useful_cache_time/p'
 } > "$out/zones_part.h"
+cut stalker_sound_data_visitor.h '/^enum heard_voice_effect/,/^class CStalkerSoundDataVisitor/p' > "$out/voice_types.h"
+tr -d '\r' < "$src/xrGame/stalker_sound_data_visitor.cpp" | sed -n '/^heard_voice_effect voice_effect(const CAI_Stalker& listener, const/,$p' > "$out/voice_part.h"
+grep -q 'CStalkerSoundDataVisitor::visit' "$out/voice_part.h" && [ -s "$out/voice_types.h" ] || { echo "the voices were not cut"; exit 1; }
 # CMemoryObject::fill_known, as a member of the test's own class
 tr -d '\r' < "$src/xrGame/memory_space_impl.h" | sed -n '/^IC void CMemoryObject<T>::fill_known/,/^}/p' \
 	| sed -e 's/CMemoryObject<T>:://' -e 's/SMemoryObject::fill();/m_enabled = true;/' > "$out/fill_known_part.h"

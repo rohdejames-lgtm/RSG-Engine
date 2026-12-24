@@ -30,6 +30,7 @@
 #include "stalker_planner.h"
 #include "ai_sounds.h"
 #include "relation_cache.h"
+#include "stalker_sound_data_visitor.h"
 #include "hearing_scripts.h"
 #include "enemy_answer_zones.h"
 #include "game_object_space.h"
@@ -441,10 +442,7 @@ void CSoundMemoryManager::heard_in_full(CObject* object, int sound_type, CSound_
 		return;
 
 	if (user_data)
-	{
-		++hearing_scripts::ran();
 		user_data->accept(m_visitor);
-	}
 
 	CObject* self = m_object;
 	VERIFY(self);
@@ -560,7 +558,6 @@ void CSoundMemoryManager::add_heard(const CObject* object, int sound_type, const
 			{
 				stalker->movement().set_mental_state(eMentalStateDanger);
 				CNotYetVisibleObject        new_object;
-				++hearing_scripts::ran();
 				new_object.m_object         = game_object;
 				new_object.m_value          = 1.0f;
 				new_object.m_prev_time      = Device.dwTimeGlobal-1;
@@ -609,7 +606,10 @@ void CSoundMemoryManager::add_heard(const CObject* object, int sound_type, const
 // A decision is used while
 //   * no script has run since that did not promise to change nothing (facts.turn is the turn of now), and
 //   * the listener is in the state the decision starts from (facts.order is m_run.next).
-// Otherwise it is made again, here and now. What needs a script goes the old way: heard_in_full.
+// Otherwise it is made again, here and now. What needs a script goes the old way: heard_in_full. The threshold after such
+// a sound is known beforehand, so the judging goes on behind it; only the answer to "is this my enemy" is not, so sounds
+// of the same source that need it wait until they are given out.
+// A voice (what other stalkers tell by shouting) runs in commit without making anything out of date: see voice_effect.
 // ---------------------------------------------------------------------------------------------------------------------
 enum
 {
@@ -624,9 +624,21 @@ enum
 	heard_placed = 512, // source_vertex, source_at
 	heard_refused = 1024, // decide could not
 	heard_repeated = 2048, // the listener had this source before in this frame
+	heard_waits = 4096, // an earlier sound of this source was refused: the answer is not known here
+	heard_measured = 8192, // loud and threshold are set
+	heard_spoken = 16384, // comes with a voice
+	heard_told = 32768, // which will tell the listener something
+	heard_seen = 65536, // decided so because the source is in sight
+	heard_reason_shift = 20, // hearing_scripts::reason, with heard_refused
 	// Of the listener's sound before from the same source: its answer is not in the cache yet
-	heard_kept = heard_has_relation | heard_remember | heard_enemy_yes | heard_placed,
+	heard_kept = heard_has_relation | heard_remember | heard_enemy_yes | heard_placed | heard_waits,
 };
+
+static bool heard_refuse(Feel::sound_facts& F, hearing_scripts::reason why)
+{
+	F.state |= heard_refused | (unsigned(why) << heard_reason_shift);
+	return (false);
+}
 
 namespace hearing_scripts
 {
@@ -641,6 +653,13 @@ namespace hearing_scripts
 			"judged again %u, in full %u | judgements out of date %u times in %u frames",
 			now.sounds - old.sounds, now.repeated - old.repeated, now.ready - old.ready, now.live - old.live,
 			now.in_full - old.in_full, now.doubted - old.doubted, frames);
+		const auto why = [&](reason r) { return (now.why[r] - old.why[r]); };
+		Msg("*   hearing, beforehand: too quiet %u, voices that told something %u | again without a script in between %u | "
+			"in full: enemy callback %u, hit callback %u, loud and unseen %u, script's table %u, no facts %u, other %u | "
+			"out of date by a script %u, relations %u, enemy_answers_changed %u",
+			now.quiet - old.quiet, now.voices - old.voices, now.late - old.late, why(why_enemy), why(why_hit),
+			why(why_unseen), why(why_note), why(why_no_facts), why(why_other), now.by_script - old.by_script,
+			now.by_relation - old.by_relation, now.by_answers - old.by_answers);
 	}
 }
 
@@ -662,23 +681,8 @@ float CSoundMemoryManager::faded_threshold(float threshold, u32 last_sound_time)
 	));
 }
 
-// The steps of heard_in_full, CHitMemoryManager::add_heard and add_heard in their order, up to what they write.
-// In: facts.p, the relation, type, power, and what is kept of an earlier sound (heard_kept). False: only heard_in_full
-// can do it
-bool CSoundMemoryManager::decide(const CObject* object, float threshold, u32 last_sound_time, Feel::sound_facts& F) const
+float CSoundMemoryManager::loudness(int sound_type, float sound_power) const
 {
-#ifndef MASTER_GOLD
-	if (object && smart_cast<const CActor*>(object) && psAI_Flags.test(aiIgnoreActor))
-		return (false);
-#endif // MASTER_GOLD
-
-	if (!m_sounds || !m_stalker || !m_object->g_Alive())
-		return (false);
-
-	const int sound_type = F.type;
-	float sound_power = F.power;
-	const float faded = faded_threshold(threshold, last_sound_time);
-
 	if (is_sound_type(sound_type, SOUND_TYPE_WEAPON))
 		sound_power *= m_weapon_factor;
 
@@ -694,8 +698,33 @@ bool CSoundMemoryManager::decide(const CObject* object, float threshold, u32 las
 	if (is_sound_type(sound_type, SOUND_TYPE_WORLD))
 		sound_power *= m_world_factor;
 
+	return (sound_power);
+}
+
+// The steps of heard_in_full, CHitMemoryManager::add_heard and add_heard in their order, up to what they write.
+// In: facts.p, the relation, type, power, and what is kept of an earlier sound (heard_kept). False: only heard_in_full
+// can do it
+bool CSoundMemoryManager::decide(const CObject* object, CSound_UserData* voice, float threshold, u32 last_sound_time,
+                                 Feel::sound_facts& F) const
+{
+#ifndef MASTER_GOLD
+	if (object && smart_cast<const CActor*>(object) && psAI_Flags.test(aiIgnoreActor))
+		return (heard_refuse(F, hearing_scripts::why_other));
+#endif // MASTER_GOLD
+
+	if (!m_sounds || !m_stalker || !m_object->g_Alive())
+		return (heard_refuse(F, hearing_scripts::why_other));
+
+	const int sound_type = F.type;
+	const float faded = faded_threshold(threshold, last_sound_time);
+	const float sound_power = loudness(sound_type, F.power);
+
 	F.loud = sound_power;
 	F.threshold = _max(faded, sound_power);
+	F.state |= heard_measured;
+	const bool told = voice && (voice_effect(*m_stalker, voice) != heard_voice_nothing);
+	if (told)
+		F.state |= heard_told;
 	if (!(sound_power >= faded))
 		return (true);
 
@@ -708,7 +737,7 @@ bool CSoundMemoryManager::decide(const CObject* object, float threshold, u32 las
 		(who->g_Team() != m_object->g_Team()))
 	{
 		if (!m_object->m_script_skip_zero_hits && m_object->callback(GameObject::eHit))
-			return (false);
+			return (heard_refuse(F, hearing_scripts::why_hit));
 		if (relation != ALife::eRelationTypeFriend)
 			result |= heard_hit;
 	}
@@ -740,16 +769,11 @@ bool CSoundMemoryManager::decide(const CObject* object, float threshold, u32 las
 
 	if (wanted)
 	{
-		// A loud sound of somebody unseen: the danger state, and visibility, which asks a script
-		const bool heavy_sound = is_sound_type(sound_type, SOUND_TYPE_WEAPON_SHOOTING) ||
-			is_sound_type(sound_type, SOUND_TYPE_WEAPON_BULLET_HIT) ||
-			is_sound_type(sound_type, SOUND_TYPE_WEAPON_EMPTY_CLICKING) || is_sound_type(sound_type, SOUND_TYPE_STEP);
-		if (who && heavy_sound && (sound_power >= 4.f))
-			return (false);
-
 		int useful = enemy_zones::yes;
 		if (who)
 		{
+			if (F.state & heard_waits)
+				return (heard_refuse(F, hearing_scripts::why_waits));
 			heard_enemy answer;
 			if (F.state & heard_remember)
 			{
@@ -762,7 +786,20 @@ bool CSoundMemoryManager::decide(const CObject* object, float threshold, u32 las
 				         ? m_object->memory().enemy().useful_judged(who, relation, answer)
 				         : int(enemy_zones::no);
 			if (useful == enemy_zones::ask)
-				return (false);
+				return (heard_refuse(F, hearing_scripts::why_enemy));
+
+			// A loud sound of somebody alive and unseen: the danger state, and visibility, which asks a script.
+			// A voice may push somebody out of the visual memory first
+			const bool heavy_sound = is_sound_type(sound_type, SOUND_TYPE_WEAPON_SHOOTING) ||
+				is_sound_type(sound_type, SOUND_TYPE_WEAPON_BULLET_HIT) ||
+				is_sound_type(sound_type, SOUND_TYPE_WEAPON_EMPTY_CLICKING) || is_sound_type(sound_type, SOUND_TYPE_STEP);
+			if ((useful == enemy_zones::yes) && heavy_sound && (sound_power >= 4.f) && who->g_Alive())
+			{
+				if (told || !m_object->memory().visual().visible_now(who))
+					return (heard_refuse(F, hearing_scripts::why_unseen));
+				result |= heard_seen;
+			}
+
 			if (answer.store)
 			{
 				F.state &= ~heard_enemy_yes;
@@ -816,9 +853,13 @@ void CSoundMemoryManager::judge(const Feel::sound_given* sounds, size_t count, u
 	float threshold = m_sound_threshold;
 	u32 last_sound_time = m_last_sound_time;
 	bool decides = true;
+	u32 order = 0;
 	for (size_t i = 0; i < count; ++i)
 	{
 		const Feel::sound_given& G = sounds[i];
+		if (!G.plain)
+			continue; // turn 0: if it comes all the same, it and what follows is judged then
+
 		Feel::sound_facts& F = *G.facts;
 		const Feel::sound_facts* same_pair = 0;
 		if (G.who)
@@ -846,29 +887,38 @@ void CSoundMemoryManager::judge(const Feel::sound_given* sounds, size_t count, u
 		}
 		else
 			facts(G.who, F, 0);
-		F.order = u32(i);
+		F.order = order++;
 		F.turn = turn;
 		F.type = G.type;
 		F.power = G.power;
+		if (G.voice)
+			F.state |= heard_spoken;
 		if (!decides)
 			continue;
-		if (!G.plain || !decide(G.who, threshold, last_sound_time, F))
+		if (decide(G.who, G.voice, threshold, last_sound_time, F))
+			F.state |= heard_decided;
+		else
 		{
-			F.state |= heard_refused;
-			decides = false; // the state the next one starts from is not known
-			continue;
+			F.state |= heard_waits;
+			decides = !!(F.state & heard_measured); // else the state the next one starts from is not known
+			if (!decides)
+				continue;
 		}
-		F.state |= heard_decided;
 		threshold = F.threshold;
 		last_sound_time = Device.dwTimeGlobal;
 	}
 }
 
 // False: nothing was done
-bool CSoundMemoryManager::commit(const CObject* object, const Fvector& position, const Feel::sound_facts& F)
+bool CSoundMemoryManager::commit(const CObject* object, const CSound_UserDataPtr& user_data, const Fvector& position,
+                                 const Feel::sound_facts& F)
 {
 	const unsigned state = F.state;
 	const CEntityAlive* const who = static_cast<const CEntityAlive*>(F.p[1]);
+	// The visual memory belongs to the group: others may have pushed somebody out since
+	if ((state & heard_seen) && !m_object->memory().visual().visible_now(who))
+		return (false);
+
 	if (state & (heard_remember | heard_given | heard_note))
 	{
 		heard_enemy answer;
@@ -883,7 +933,22 @@ bool CSoundMemoryManager::commit(const CObject* object, const Fvector& position,
 			return (false);
 	}
 
+	if (state & heard_told)
+	{
+		user_data->accept(m_visitor);
+		++hearing_scripts::count().voices;
+	}
+
 	m_object->sound_callback_known(!!F.p[0], object, F.type, position, F.power);
+	if (!(state & (heard_hit | heard_store)))
+	{
+		if (F.loud < F.threshold)
+			++hearing_scripts::count().quiet;
+		m_sound_threshold = F.threshold;
+		m_last_sound_time = Device.dwTimeGlobal;
+		return (true);
+	}
+
 	if (m_run.turn != F.now)
 		read_self(F.now);
 
@@ -928,6 +993,62 @@ void CSoundMemoryManager::store_heard(const CGameObject* object, const SObjectPa
 	add(sound_object);
 }
 
+// The listener has had this sound: the next judgement counts when it was made from the state the listener is in now
+void CSoundMemoryManager::step(const Feel::sound_facts& F)
+{
+	const bool foreseen = (F.turn == F.now) && (F.order == m_run.next) && (F.state & heard_measured) &&
+		(m_sound_threshold == F.threshold) && (m_last_sound_time == Device.dwTimeGlobal);
+	m_run.next = foreseen ? m_run.next + 1 : u32(-1);
+}
+
+bool CSoundMemoryManager::take(const CObject* object, int sound_type, const CSound_UserDataPtr& user_data,
+                               const Fvector& position, float sound_power, const Feel::sound_facts& F)
+{
+	if ((F.turn != F.now) || (F.order != m_run.next) || !(F.state & heard_decided) || (F.who != object) ||
+		(F.type != sound_type) || (F.power != sound_power) || (!!(F.state & heard_spoken) != !!user_data))
+		return (false);
+
+	if (!commit(object, user_data, position, F))
+		return (false);
+
+	++m_run.next;
+	hearing_scripts::counts& count = hearing_scripts::count();
+	++count.sounds;
+	++count.ready;
+	if (F.state & heard_repeated)
+		++count.repeated;
+	return (true);
+}
+
+// Nothing is written that lasts, when
+//   * the sound stays below the lowest threshold there is, and
+//   * the threshold is at its lowest before the next sound with or without this one: it falls by m_self_sound_factor with
+//     every sound, and nothing in this frame can have raised it above "most", and
+//   * the scripts would throw the stored sound away. Their filter is asked now, not when the callbacks run: a difference
+bool CSoundMemoryManager::misses(const CObject* who, int sound_type, float sound_power, float loudest) const
+{
+	if (!m_stalker || !m_sounds)
+		return (false);
+
+	const float factors[] = {m_weapon_factor, m_item_factor, m_npc_factor, m_anomaly_factor, m_world_factor};
+	float most = loudest;
+	for (float factor : factors)
+	{
+		if (!(factor >= 0.f))
+			return (false);
+		most *= _max(factor, 1.f);
+	}
+	most = _max(most, m_sound_threshold);
+
+	return (
+		(loudness(sound_type, sound_power) < m_min_sound_threshold) &&
+		(m_self_sound_factor >= 0.f) && (m_self_sound_factor <= 1.f) &&
+		(m_decrease_factor > 0.f) && (m_decrease_factor <= 1.f) && m_sound_decrease_quant &&
+		(m_self_sound_factor * most <= m_min_sound_threshold) &&
+		(!who || m_object->sound_unwanted(sound_type, !!m_object->memory().enemy().selected()))
+	);
+}
+
 bool CSoundMemoryManager::heard(CObject* object, int sound_type, CSound_UserDataPtr user_data, const Fvector& position,
                                 float sound_power, const Feel::sound_facts& F)
 {
@@ -942,43 +1063,53 @@ bool CSoundMemoryManager::heard(CObject* object, int sound_type, CSound_UserData
 	if (F.state & heard_repeated)
 		++count.repeated;
 
-	if ((F.who == object) && !user_data)
+	const bool in_step = (F.turn == F.now) && (F.order == m_run.next);
+	const auto reason = [](unsigned state) { return (state >> heard_reason_shift) & 7; };
+	unsigned why = hearing_scripts::why_no_facts;
+	if (F.who == object)
 	{
-		const bool in_step = (F.turn == F.now) && (F.order == m_run.next);
-		if (in_step && (F.state & heard_decided) && (F.type == sound_type) && (F.power == sound_power))
-		{
-			if (commit(object, position, F))
-			{
-				++m_run.next;
-				++count.ready;
-				return (false);
-			}
-		}
-		else if (!(in_step && (F.state & heard_refused)))
+		if (in_step && (F.state & heard_refused) && (reason(F.state) != hearing_scripts::why_waits))
+			why = reason(F.state);
+		else
 		{
 			Feel::sound_facts live = F;
 			live.state &= heard_has_relation;
 			live.type = sound_type;
 			live.power = sound_power;
-			if (decide(object, m_sound_threshold, m_last_sound_time, live) && commit(object, position, live))
+			if (!decide(object, user_data ? &*user_data : 0, m_sound_threshold, m_last_sound_time, live))
+				why = reason(live.state);
+			else if (commit(object, user_data, position, live))
 			{
 				++count.live;
+				if (F.turn == F.now)
+					++count.late;
+				step(F);
 				return (false);
 			}
+			else
+				why = (live.state & heard_seen) ? hearing_scripts::why_unseen : hearing_scripts::why_note;
 		}
 	}
 
 	++count.in_full;
+	++count.why[why];
 	const u32 scripts = hearing_scripts::ran();
 	const u32 relations = relation_cache::changes();
 	const u32 answers = enemy_zones::serial().load(std::memory_order_relaxed);
 	if (F.who != object)
 		++hearing_scripts::ran();
 	heard_in_full(object, sound_type, user_data, position, sound_power, F);
+	step(F);
 	if ((scripts == hearing_scripts::ran()) && (relations == relation_cache::changes()) &&
 		(answers == enemy_zones::serial().load(std::memory_order_relaxed)))
 		return (false);
 	++count.doubted;
+	if (scripts != hearing_scripts::ran())
+		++count.by_script;
+	else if (relations != relation_cache::changes())
+		++count.by_relation;
+	else
+		++count.by_answers;
 	return (true);
 }
 // mt_hearing: end

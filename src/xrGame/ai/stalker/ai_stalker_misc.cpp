@@ -111,6 +111,17 @@ void CAI_Stalker::feel_sound_judge(const Feel::sound_given* sounds, size_t count
 	memory().sound().judge(sounds, count, turn);
 }
 
+bool CAI_Stalker::feel_sound_take(CObject* who, int type, const CSound_UserDataPtr& user_data, const Fvector& position,
+                                  float power, const Feel::sound_facts& facts)
+{
+	return (g_Alive() && !getDestroy() && memory().sound().take(who, type, user_data, position, power, facts));
+}
+
+bool CAI_Stalker::feel_sound_misses(const CObject* who, int type, float power, float loudest) const
+{
+	return (g_Alive() && !getDestroy() && memory().sound().misses(who, type, power, loudest));
+}
+
 ALife::ERelationType CAI_Stalker::tfGetRelationType(const CEntityAlive* tpEntityAlive) const
 {
 	const CInventoryOwner* pOtherIO = const_cast<CEntityAlive*>(tpEntityAlive)->cast_inventory_owner();

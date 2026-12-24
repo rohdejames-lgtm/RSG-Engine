@@ -13,6 +13,18 @@
 class CAI_Stalker;
 class CStalkerSoundData;
 
+// What a listener learns from the voice of another stalker. Reads only
+enum heard_voice_effect
+{
+	heard_voice_nothing = 0,
+	heard_voice_danger, // the speaker's danger, for the listener's own list of dangers
+	heard_voice_enemy, // where the speaker knows its enemy to be, for the visual memory of the listener's group
+};
+
+heard_voice_effect voice_effect(const CAI_Stalker& listener, const CAI_Stalker& speaker);
+// The same for the data of a sound, any thread
+heard_voice_effect voice_effect(const CAI_Stalker& listener, CSound_UserData* voice);
+
 class CStalkerSoundDataVisitor : public CSound_UserDataVisitor
 {
 private:

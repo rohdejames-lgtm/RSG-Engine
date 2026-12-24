@@ -7,8 +7,10 @@
 //   on several cores, some rays each:  what stands between
 //   here, in the old order:            the events
 // So the events and their loudness are those of one sound after the other. The caller waits and works along.
+// mt_hearing 3: a listener to whom a sound makes no difference even without anything between gets no ray and no event.
+// Its random point is taken all the same, so the other rays are the same ones.
 //
-// World: types source, found, dest, point; query, listen, occluders, ray_target, occlusion, push as below.
+// World: types source, found, dest, point; expect (all sources first), query, listen, misses, occluders, ray_target, occlusion, push as below.
 // Parallel: (count, body) calls body(0 .. count - 1), in any order and at the same time.
 template <typename World>
 class hearing_batch
@@ -18,6 +20,7 @@ class hearing_batch
 		typename World::dest dest;
 		typename World::point at, target;
 		float power;
+		bool missed;
 	};
 
 	struct sound
@@ -47,6 +50,8 @@ public:
 	void run(World& world, const Parallel& parallel)
 	{
 		sound* const sounds = m_sounds.data();
+		for (size_t index = 0; index < m_count; ++index)
+			world.expect(sounds[index].source);
 		parallel(m_count, [&world, sounds](size_t index)
 		{
 			sound& S = sounds[index];
@@ -56,7 +61,10 @@ public:
 			{
 				ear E;
 				if (world.listen(S.source, S.found[i], E.dest, E.at, E.power) && E.power > World::least())
+				{
+					E.missed = world.misses(S.source, E.dest, E.power);
 					S.ears.push_back(E);
+				}
 			}
 		});
 
@@ -68,7 +76,8 @@ public:
 				{
 					ear& E = sounds[index].ears[i];
 					E.target = world.ray_target(sounds[index].source);
-					m_rays.push_back(&E);
+					if (!E.missed)
+						m_rays.push_back(&E);
 				}
 
 			const size_t count = m_rays.size();
@@ -85,7 +94,7 @@ public:
 		{
 			sound& S = sounds[index];
 			for (size_t i = 0; i < S.ears.size(); ++i)
-				if (S.ears[i].power > World::least())
+				if (!S.ears[i].missed && S.ears[i].power > World::least())
 					world.push(S.ears[i].dest, S.source, S.ears[i].power);
 			// References are given back on this thread
 			S.found.clear();

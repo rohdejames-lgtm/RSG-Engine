@@ -16,7 +16,7 @@ Console variables, off by default:
 
 | variable | |
 |---|---|
-| `mt_hearing` 0/1/2 | 2: see "Judged beforehand" below. 1 = hearing is a phase on several cores, 2 to 8 by the processor (1 on a single core, never more than `-max-threads`; `CPU::ParallelThreads`). 0 = the old path on the game thread. Same events, same order, same results for every number of threads. The first part needs `snd_mt_update 1`, the second does not. |
+| `mt_hearing` 0/1/2/3 | 2: see "Judged beforehand" below. 3: see "Sounds nobody needs". 1 = hearing is a phase on several cores, 2 to 8 by the processor (1 on a single core, never more than `-max-threads`; `CPU::ParallelThreads`). 0 = the old path on the game thread. Same events, same order, same results for every number of threads. The first part needs `snd_mt_update 1`, the second does not. |
 | `g_heard_enemy_answer_ms` 0..3000 | a noise may be judged with an answer of the script's `is_enemy` up to this old. **Not the same behaviour**: an NPC may take a noise for that of an enemy, or not, by an older answer. Never for the actor; death and relation are always tested now, a hit forgets the answer, and sight and the choice of an enemy ask as often as before. |
 
 ## The phase on several cores (`mt_hearing 1`)
@@ -55,7 +55,17 @@ A decision is used only while it cannot be out of date:
 - the listener is in the state the decision started from (`facts.order`, `m_run.next`).
 
 Otherwise the same function decides again on the game thread. What needs a script (an enemy answer nobody remembers,
-hit callback, voice data, mutants as enemies) goes the way of `mt_hearing 1` (`heard_in_full`).
+hit callback, a loud sound of a living enemy out of sight, mutants as enemies) goes the way of `mt_hearing 1`
+(`heard_in_full`). The threshold after such a sound is known all the same, so the listener's later sounds are decided
+too; only those of the same source that need the enemy answer wait (`heard_waits`).
+
+A loud sound of an enemy that is dead or in sight calls nothing and is decided beforehand. "In sight" is looked at again
+when it is stored: the visual memory belongs to the group, and another member may have pushed the enemy out.
+
+Voices (`CStalkerSoundData`): what a listener learns from the shout of another stalker is worked out beforehand by
+`voice_effect`, with the conditions `CStalkerSoundDataVisitor::visit` itself uses. Mostly it is nothing, as a listener with
+an enemy does not listen. Otherwise the voice is taken on the game thread at its place. It calls no script and writes only
+the listener's dangers and the group's visual memory, so no judgement of others gets out of date.
 
 The enemy callback itself would make everything out of date each time. An answer with a claim (zones, below) does not,
 and neither does one while the script has said `enemy_answers_quiet(true)`: "a callback with a noted table changes
@@ -66,6 +76,23 @@ a condition list, ends a safe zone, or when the answer about the player changes 
 of a zone. A change a script makes while sounds are given out, without telling the engine, counts one frame later.
 
 `ai_counters 1`, every 10 s: `hearing: ... judged beforehand N, judged again N, in full N`. Most should be beforehand.
+The second line says how many were below the threshold ("too quiet"), how many voices told something, how many were judged
+again although no script had run since, the reasons for "in full" (their sum is "in full"), and what made judgements out
+of date (their sum is "out of date").
+
+## Sounds nobody needs (`mt_hearing 3`)
+
+Most sounds arrive below `sound_threshold` and only lower the listener's threshold, which is at its lowest already. With 3
+such a pair of sound and listener is left out before its occlusion ray (`Feel::Sound::feel_sound_misses`,
+`CSoundMemoryManager::misses`): no ray, no event, no judging, no storing for the sound callback. A sound is left out only
+if it has no voice data, would stay below the threshold even with nothing between, no sound of the frame can raise the
+threshold so far that this one would matter for lowering it, and the listener's sound callback is not set or its filter
+(`set_script_sound_filter`, `skip_fight_sounds`) drops the kind. The random point of its ray is still drawn, so all other
+rays stay the same. Only stalkers leave sounds out, not mutants or the player.
+
+**Difference to 2**: the filter is asked when the sound arrives, not when the callback would run. An NPC that loses its
+enemy, or gets another filter, between the two does not get those quiet sounds in its callback. Without `snd_mt_update 1`
+nothing is left out.
 
 ## The enemy question without the script (`enemy_answer_zones.h`)
 
