@@ -101,7 +101,14 @@ namespace luabind { namespace detail
         // daniel040727 I changed the above. It just seems wrong. adopt()
         // should only be called on the wrapper type.
         if (m_classrep->get_class_type() == class_rep::lua_class)
-			m_classrep->bases().front().base->adopt(m_flags & constant, m_object);
+		{
+			// A script may derive from the class of another script: the wrapper belongs to the first class of the
+			// engine below them. m_object points to an object of that class (see class_rep::super_callback)
+			class_rep* wrapped = m_classrep;
+			while (wrapped->get_class_type() == class_rep::lua_class && !wrapped->bases().empty())
+				wrapped = wrapped->bases().front().base;
+			wrapped->adopt(m_flags & constant, m_object);
+		}
 	}
 
 	void object_rep::set_destructor(void(*ptr)(void*))
