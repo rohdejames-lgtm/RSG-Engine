@@ -372,6 +372,26 @@ setpenalty:
   hotcount_set(J2GG(J), pc+1, val);
 }
 
+/* A prototype is freed. Drop its penalties, or the next one at the same address
+** inherits them and is blacklisted for no reason. With 64 slots they were
+** soon overwritten, now they stay.
+*/
+void lj_trace_freepenalty(global_State *g, GCproto *pt)
+{
+  jit_State *J = G2J(g);
+  const BCIns *bc = proto_bc(pt);
+  MSize n;
+  for (n = 0; n < pt->sizebc; n++) {
+    BCOp op = bc_op(bc[n]);
+    if (op == BC_FUNCF || op == BC_FORL || op == BC_ITERL || op == BC_LOOP) {
+      uint32_t i, set = lj_penalty_set(bc+n);
+      for (i = set; i < set + PENALTY_WAYS; i++)
+	if (mref(J->penalty[i].pc, const BCIns) == bc+n)
+	  setmref(J->penalty[i].pc, NULL);
+    }
+  }
+}
+
 /* -- Trace compiler state machine ---------------------------------------- */
 
 /* Start tracing. */

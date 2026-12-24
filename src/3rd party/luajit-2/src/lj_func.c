@@ -19,6 +19,9 @@
 
 void LJ_FASTCALL lj_func_freeproto(global_State *g, GCproto *pt)
 {
+#if LJ_HASJIT
+  lj_trace_freepenalty(g, pt);
+#endif
   lj_mem_free(g, pt, pt->sizept);
 }
 
