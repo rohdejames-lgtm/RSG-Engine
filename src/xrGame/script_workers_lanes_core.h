@@ -61,12 +61,14 @@ namespace script_lanes
 	{
 		double value;
 		bool hit; // false: the lane cannot tell, ask the original
+		bool add; // commit() adds what registers[add_reg][add_key] holds at that moment
 		uint8_t count;
 		int8_t kind;
 		uint32_t observer;
+		uint32_t add_reg, add_key;
 		write writes[max_writes];
 
-		answer() : value(0.0), hit(false), count(0), kind(-1), observer(0)
+		answer() : value(0.0), hit(false), add(false), count(0), kind(-1), observer(0), add_reg(0), add_key(0)
 		{
 		}
 	};
@@ -147,6 +149,7 @@ namespace script_lanes
 			std::atomic<bool> on; // the owner's switch: the copies are complete and the original is the known one
 			std::atomic<bool> broken; // a lane function raised an error
 			std::vector<uint32_t> miss_regs; // registers of the observer the original may write when it runs in the lane's place
+			std::vector<uint64_t> miss_keys; // single entries it may write, whoever the observer is
 
 			kind_data() : version(0), used(false), on(false), broken(false)
 			{
@@ -217,7 +220,8 @@ namespace script_lanes
 		}
 
 		// Runs a lane file in every lane. It gets the table of functions as its argument and returns
-		// { kind = name, version = number, judge = function(observer id, target id, ...), miss_regs = { ... } }
+		// { kind = name, version = number, judge = function(observer id, target id, ...),
+		//   miss_regs = { reg, ... }, miss_keys = { reg, key, reg, key, ... } }
 		int load(const char* file_name, const char* text, size_t size, std::string& error)
 		{
 			if (!m_count)
@@ -300,6 +304,20 @@ namespace script_lanes
 							}
 						}
 						lua_pop(L, 1);
+						data.miss_keys.clear();
+						lua_getfield(L, -3, "miss_keys");
+						if (lua_istable(L, -1))
+						{
+							const int n = int(lua_objlen(L, -1));
+							for (int r = 1; r + 1 <= n; r += 2)
+							{
+								lua_rawgeti(L, -1, r);
+								lua_rawgeti(L, -2, r + 1);
+								data.miss_keys.push_back(reg_key(uint32_t(lua_tonumber(L, -2)), uint32_t(lua_tonumber(L, -1))));
+								lua_pop(L, 2);
+							}
+						}
+						lua_pop(L, 1);
 					}
 				}
 				if (ok)
@@ -356,6 +374,7 @@ namespace script_lanes
 				m_kinds[k].on.store(false);
 				m_kinds[k].name.clear();
 				m_kinds[k].miss_regs.clear();
+				m_kinds[k].miss_keys.clear();
 			}
 			forget_all();
 		}
@@ -482,6 +501,7 @@ namespace script_lanes
 		bool ask(int kind, uint32_t observer, uint32_t target, const double* arguments, int argument_count, void* user, answer& out, job* row = nullptr)
 		{
 			out.hit = false;
+			out.add = false;
 			out.count = 0;
 			out.kind = int8_t(kind);
 			out.observer = observer;
@@ -546,6 +566,7 @@ namespace script_lanes
 			{
 				// What it wrote before it gave up does not count
 				out.count = 0;
+				out.add = false;
 				if (row)
 					row->writes.resize(row_size);
 				counters.no_answer.fetch_add(1, std::memory_order_relaxed);
@@ -558,11 +579,33 @@ namespace script_lanes
 
 		// ---- owner, in the order the original would have been asked ----
 
-		// The answer is used: its writes count from now on
-		void commit(const answer& a)
+		// The answer is used: its writes count from now on. False: the answer needed a register
+		// that the original has written since the last sync; ask the original (and tell missed()).
+		bool commit(answer& a)
 		{
 			if (!a.hit)
-				return;
+				return false;
+			if (a.add)
+			{
+				const uint64_t k = reg_key(a.add_reg, a.add_key);
+				const auto waiting = m_pending_index.find(k);
+				if (waiting != m_pending_index.end())
+					a.value += m_pending[waiting->second].has ? m_pending[waiting->second].value : 0.0;
+				else if (m_unknown.count(k))
+				{
+					if (a.kind >= 0 && a.kind < max_kinds)
+						m_refused[a.kind].fetch_add(1, std::memory_order_relaxed);
+					a.hit = false;
+					return false;
+				}
+				else
+				{
+					const auto found = m_regs.find(k);
+					if (found != m_regs.end())
+						a.value += found->second;
+				}
+				a.add = false;
+			}
 			for (int i = 0; i < a.count; ++i)
 			{
 				const write& w = a.writes[i];
@@ -576,6 +619,7 @@ namespace script_lanes
 					m_pending.push_back(w);
 				}
 			}
+			return true;
 		}
 
 		// The original runs in place of this kind's lane function for this observer: what it
@@ -586,6 +630,8 @@ namespace script_lanes
 				return;
 			for (uint32_t reg : m_kinds[kind].miss_regs)
 				m_unknown.insert(reg_key(reg, observer));
+			for (uint64_t k : m_kinds[kind].miss_keys)
+				m_unknown.insert(k);
 		}
 
 		bool pending() const
@@ -693,6 +739,12 @@ namespace script_lanes
 			}
 			asked += m_no_lane[kind].load(std::memory_order_relaxed);
 			off_or_busy += m_no_lane[kind].load(std::memory_order_relaxed);
+		}
+
+		// Answers a lane gave that commit() could not use
+		uint64_t refused(int kind) const
+		{
+			return (kind >= 0 && kind < max_kinds) ? m_refused[kind].load(std::memory_order_relaxed) : 0;
 		}
 
 		int memory_kb() const
@@ -908,6 +960,20 @@ namespace script_lanes
 			return 1;
 		}
 
+		// add_reg(reg, key): the answer is the returned number plus what the scripts' table holds there
+		// when the answer is committed (a variable that other calls of the same function overwrite)
+		static int api_add_reg(lua_State* L)
+		{
+			const call* c = lane_of(L)->current;
+			if (c)
+			{
+				c->out->add = true;
+				c->out->add_reg = uint32_t(lua_tonumber(L, 1));
+				c->out->add_key = uint32_t(lua_tonumber(L, 2));
+			}
+			return 0;
+		}
+
 		// blob(index) -> text, version; nothing when there is none
 		static int api_blob(lua_State* L)
 		{
@@ -973,6 +1039,7 @@ namespace script_lanes
 			add_function(L, l, "frame", &api_frame);
 			add_function(L, l, "reg", &api_reg);
 			add_function(L, l, "write", &api_write);
+			add_function(L, l, "add_reg", &api_add_reg);
 			add_function(L, l, "blob", &api_blob);
 			add_function(L, l, "log", &api_log);
 			for (const luaL_Reg* accessor = self->m_accessors; accessor && accessor->name; ++accessor)
@@ -1056,6 +1123,7 @@ namespace script_lanes
 		int m_count;
 		kind_data m_kinds[max_kinds];
 		std::atomic<uint64_t> m_no_lane[max_kinds] = {};
+		std::atomic<uint64_t> m_refused[max_kinds] = {};
 		log_function m_log;
 		scope_function m_scope;
 		const luaL_Reg* m_accessors;

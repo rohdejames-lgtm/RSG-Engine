@@ -106,6 +106,8 @@ struct scripts
 static double original(scripts& s, const world& w, uint32_t o, uint32_t t, double a, double b)
 {
 	double v = (a * s.frame_k + s.fact[o]) / (b + s.fact[t] + 1);
+	if (t % 5 == 0)
+		return v + s.actor_marked;
 	const auto seen = s.seen.find(o);
 	const bool seen_t = seen != s.seen.end() && seen->second == double(t);
 	if (world_see(w, o, t))
@@ -214,6 +216,7 @@ static void sync(lanes& all, scripts& s, std::map<uint32_t, bool>& published, st
 		}
 		all.set_reg(2, o, s.marked.count(o) != 0, 1.0);
 	}
+	all.set_reg(2, 0, true, s.actor_marked);
 }
 
 // threads 0: every question asked, committed and flushed by itself, as the game thread does between
@@ -267,11 +270,8 @@ static result run(const std::string& sample, int threads, bool with_keeper)
 				const question& q = list[i];
 				const double arguments[2] = {q.a, q.b};
 				answer a;
-				if (all.ask(kind, q.o, q.t, arguments, 2, &w, a))
-				{
-					all.commit(a);
+				if (all.ask(kind, q.o, q.t, arguments, 2, &w, a) && all.commit(a))
 					r.values[first + i] = a.value;
-				}
 				else
 				{
 					flush();
@@ -321,11 +321,8 @@ static result run(const std::string& sample, int threads, bool with_keeper)
 			for (size_t i = 0; i < list.size(); ++i)
 			{
 				const question& q = list[i];
-				if (answers[i].hit)
-				{
-					all.commit(answers[i]);
+				if (answers[i].hit && all.commit(answers[i]))
 					r.values[first + i] = answers[i].value;
-				}
 				else
 				{
 					flush();
@@ -343,7 +340,8 @@ static result run(const std::string& sample, int threads, bool with_keeper)
 	r.actor_marked = s.actor_marked;
 	uint64_t asked, hit, no_answer, off;
 	all.totals(kind, asked, hit, no_answer, off);
-	CHECK(hit == r.hit_count);
+	CHECK(hit == r.hit_count + all.refused(kind));
+	CHECK(all.refused(kind) > 0 || threads == 0);
 	CHECK(asked == hit + no_answer + off);
 	return r;
 }
