@@ -97,6 +97,7 @@ CAI_Stalker::CAI_Stalker() :
 	m_weapon_shot_effector = NULL;
 	m_sound_user_data_visitor = 0;
 	m_movement_manager = 0;
+	m_best_item_frame = u32(-1);
 	m_group_behaviour = true;
 	m_boneHitProtection = NULL;
 	m_power_fx_factor = flt_max;
@@ -162,6 +163,7 @@ void CAI_Stalker::reinit()
 	m_best_found_item_to_kill = 0;
 	m_best_found_ammo = 0;
 	m_item_actuality = false;
+	m_best_item_frame = u32(-1);
 	m_sell_info_actuality = false;
 
 	m_ce_close = xr_new<CCoverEvaluatorCloseToEnemy>(&movement().restrictions());
@@ -1357,6 +1359,9 @@ void CAI_Stalker::net_Relcase(CObject* O)
 
     if (m_best_item_to_kill && m_best_item_to_kill->object_id() == O->ID())
         m_best_item_to_kill = nullptr;
+
+	// the remembered choice may point at the object that is going away
+	m_best_item_frame = u32(-1);
 
 	if (!g_Alive())
 		return;    

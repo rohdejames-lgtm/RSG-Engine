@@ -454,6 +454,7 @@ void CAI_Stalker::OnItemTake(CInventoryItem* inventory_item)
 {
 	CObjectHandler::OnItemTake(inventory_item);
 	m_item_actuality = false;
+	m_best_item_frame = u32(-1);
 	m_sell_info_actuality = false;
 }
 
@@ -462,6 +463,7 @@ void CAI_Stalker::OnItemDrop(CInventoryItem* inventory_item, bool just_before_de
 	CObjectHandler::OnItemDrop(inventory_item, just_before_destroy);
 
 	m_item_actuality = false;
+	m_best_item_frame = u32(-1);
 	m_sell_info_actuality = false;
 
 	if (!g_Alive())
@@ -478,10 +480,28 @@ void CAI_Stalker::OnItemDrop(CInventoryItem* inventory_item, bool just_before_de
 	brain().CStalkerPlanner::m_storage.set_property(StalkerDecisionSpace::eWorldPropertyCriticallyWounded, false);
 }
 
+// 1: an NPC chooses its best weapon at most once a frame (console: ai_best_weapon_frame_cache). 0: as before.
+// best_weapon(), item_to_kill() and their relatives are not getters: each call asks the script function
+// _g.update_best_weapon and, if that declines, scores every weapon in the inventory. Four planner evaluators
+// and most combat actions call them, so one NPC update repeats the whole choice several times.
+// Off by default because scripts can see it: update_best_weapon (and the npc_on_choose_weapon callback behind
+// it) runs once a frame per NPC, not once per query, and a change the engine is not told about
+// (a weapon running dry, a script changing its own tables) is noticed on the next frame.
+int g_ai_best_weapon_frame_cache = 0;
+
 void CAI_Stalker::update_best_item_info()
 {
 	if (m_bTrading || !m_can_select_weapon)
 		return;
+
+	if (g_ai_best_weapon_frame_cache)
+	{
+		// taking or dropping an item, a new enemy, a removed object and reinit all reset the frame
+		if (m_best_item_frame == Device.dwFrame)
+			return;
+
+		m_best_item_frame = Device.dwFrame;
+	}
 
 	update_best_item_info_impl();
 }
