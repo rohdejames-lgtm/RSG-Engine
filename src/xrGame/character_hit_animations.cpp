@@ -90,8 +90,11 @@ IC void play_cycle(IKinematicsAnimated* CA, const MotionID& m, u8 channel, CBlen
         Msg("! [character_hit_animations.cpp] play_cycle failed to play motion [m.slot %d: m.idx %d]", m.slot, m.idx);
         return;
     }
-	B->blendAmount = power;
-	B->blendPower = power;
+	{
+		xrCriticalSectionGuard guard(CA->dcast_PKinematics()->UCalc_Mutex);
+		B->blendAmount = power;
+		B->blendPower = power;
+	}
 	blend_block = B;
 }
 

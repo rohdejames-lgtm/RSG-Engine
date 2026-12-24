@@ -45,6 +45,9 @@ animation_movement_controller::animation_movement_controller(Fmatrix* _pObjXForm
 		DBG_ClosedCashedDraw( 50000 );
 	}
 #endif
+	m_pKinematicsA->UpdateTracks(); // may call back, so not under the lock
+	// Another thread may be calculating this skeleton
+	xrCriticalSectionGuard guard(m_pKinematicsC->UCalc_Mutex);
 	CBoneInstance& B = m_pKinematicsC->LL_GetBoneInstance(m_pKinematicsC->LL_GetBoneRoot());
 	VERIFY(!B.callback() && !B.callback_param());
 	B.set_callback(bctCustom, RootBoneCallback, this, TRUE);
@@ -90,6 +93,7 @@ void animation_movement_controller::deinitialize()
 #endif
 
 
+	xrCriticalSectionGuard guard(m_pKinematicsC->UCalc_Mutex);
 	CBoneInstance& B = m_pKinematicsC->LL_GetBoneInstance(m_pKinematicsC->LL_GetBoneRoot());
 	VERIFY(B.callback() == RootBoneCallback);
 	VERIFY(B.callback_param() == (void*)this);
@@ -110,6 +114,7 @@ void animation_movement_controller::deinitialize()
 
 void animation_movement_controller::GetInitalPositionBlenSpeed()
 {
+	xrCriticalSectionGuard guard(m_pKinematicsC->UCalc_Mutex);
 	float sv_blend_time = m_control_blend->timeCurrent;
 
 	//u16 root = m_pKinematicsC->LL_GetBoneRoot();
@@ -180,6 +185,7 @@ static void get_animation_root_position(Fmatrix& pos, IKinematics* K, IKinematic
 	VERIFY(K);
 	VERIFY(smart_cast<IKinematics*>(KA) == K);
 
+	xrCriticalSectionGuard guard(K->UCalc_Mutex); // the blend is changed for a moment
 	SKeyTable keys;
 	KA->LL_BuldBoneMatrixDequatize(&K->LL_GetData(0), u8(1 << 0), keys);
 
@@ -304,6 +310,7 @@ void animation_movement_controller::NewBlend(CBlend* B, const Fmatrix& new_matri
 	//CMotion* m_curr = smart_cast<IKinematicsAnimated*>(m_pKinematicsC)->LL_GetRootMotion(m_control_blend->motionID);
 	//CMotion* m_new = smart_cast<IKinematicsAnimated*>(m_pKinematicsC)->LL_GetRootMotion(B->motionID);
 	VERIFY(IsActive( ));
+	xrCriticalSectionGuard guard(m_pKinematicsC->UCalc_Mutex);
 
 	//m_control_blend->timeCurrent = m_control_blend->timeTotal - SAMPLE_SPF;
 	//m_pKinematicsC->Bone_GetAnimPos( m_pObjXForm, 0, u8(-1), true );
@@ -404,6 +411,7 @@ const float percent_blending = 0.2f;
 void animation_movement_controller::SetPosesBlending()
 {
 	VERIFY(IsActive());
+	xrCriticalSectionGuard guard(m_pKinematicsC->UCalc_Mutex);
 	float blending_time = percent_blending * m_control_blend->timeTotal;
 
 	float sv_time = m_control_blend->timeCurrent;
