@@ -82,6 +82,31 @@ LUA_API const char *luaJIT_profile_dumpstack(lua_State *L, const char *fmt,
 /* Speed up the GC userdata walk of this state (one state per process). */
 LUA_API void luaJIT_gc_udhint(lua_State *L);
 
+/* Shortcut for __index metamethods that are C functions of the host and only look into tables.
+** An index with a string key on an object whose __index is the registered function asks 'find' where that
+** function would look, and lj_meta_tget() looks there itself instead of calling the function.
+** The result must be the one the function gives: when in doubt 'find' returns 0 and the function is called.
+** 'find' must not use the Lua API or keep anything, it only reads the memory of the userdata. */
+typedef struct luaJIT_IndexPlan {
+  int ref[3];		/* References in the registry: tables to look into, in this order. */
+  int nref;
+  int getters;		/* One more table or 0: a C function found there is called like __index itself. */
+  int complete;		/* Whatever is in none of the tables is nil. Otherwise the function decides. */
+} luaJIT_IndexPlan;
+typedef int (*luaJIT_IndexFind)(const void *ud, const char *key, size_t len, luaJIT_IndexPlan *plan);
+#define LUAJIT_INDEX_SLOTS	4
+/* find == NULL: 'index' serves tables, and its first upvalue is a table of names for which it gives nil. */
+LUA_API void luaJIT_setindex(lua_State *L, int slot, lua_CFunction index, luaJIT_IndexFind find);
+
+/* Name of the metatable field that marks userdata of the host, and the question for it.
+** 1: the field is there and true, 0: it is not, -1: ask in the usual way. */
+LUA_API void luaJIT_setudatamark(lua_State *L, const char *name);
+LUA_API int luaJIT_udatamark(lua_State *L, int idx);
+
+/* What the trace recorder did in this state: name and count of each reason to give up.
+** Returns NULL behind the last. i = -3: traces started, -2: compiled, -1: given up for good (blacklisted). */
+LUA_API const char *luaJIT_tracestat(lua_State *L, int i, unsigned int *count);
+
 /* Enforce (dynamic) linker error for version mismatches. Call from main. */
 LUA_API void LUAJIT_VERSION_SYM(void);
 

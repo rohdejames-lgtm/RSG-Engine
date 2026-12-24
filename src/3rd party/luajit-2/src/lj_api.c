@@ -1198,3 +1198,37 @@ LUA_API void lua_setallocf(lua_State *L, lua_Alloc f, void *ud)
   g->allocf = f;
 }
 
+
+/* -- Shortcuts for a binding library, see luajit.h ----------------------- */
+
+LUA_API void luaJIT_setindex(lua_State *L, int slot, lua_CFunction index,
+			     luaJIT_IndexFind find)
+{
+  global_State *g = G(L);
+  g->fastindex[slot].index = index;
+  g->fastindex[slot].find = find;
+}
+
+LUA_API void luaJIT_setudatamark(lua_State *L, const char *name)
+{
+  GCstr *s = lj_str_newz(L, name);
+  fixstring(s);  /* Never collected, so its address stands for the name. */
+  setgcref(G(L)->udatamark, obj2gco(s));
+}
+
+LUA_API int luaJIT_udatamark(lua_State *L, int idx)
+{
+  global_State *g = G(L);
+  cTValue *o = index2adr(L, idx);
+  GCtab *mt;
+  cTValue *tv;
+  if (!tvisudata(o) || !gcref(g->udatamark))
+    return -1;
+  mt = tabref(udataV(o)->metatable);
+  if (!mt)
+    return 0;
+  tv = lj_tab_getstr(mt, &gcref(g->udatamark)->str);
+  if (tv && !tvisnil(tv))
+    return tvistruecond(tv);
+  return tabref(mt->metatable) ? -1 : 0;
+}

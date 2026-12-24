@@ -193,6 +193,12 @@ namespace luabind { namespace detail {
         , m_lua_function_metatable(create_lua_function_metatable(L))
     {
         epoch.fetch_add(1);
+
+        // Slot 3 belongs to auto_load of the script engine
+        luaJIT_setindex(L, 0, &class_rep::gettable_dispatcher, &class_rep::find_instance_index);
+        luaJIT_setindex(L, 1, &class_rep::lua_class_gettable, &class_rep::find_instance_index);
+        luaJIT_setindex(L, 2, &class_rep::static_class_gettable, &class_rep::find_static_index);
+        luaJIT_setudatamark(L, "__luabind_class");
     }
 
     class_registry::~class_registry()

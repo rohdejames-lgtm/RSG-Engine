@@ -719,13 +719,16 @@ namespace luabind { namespace detail
 			// cannot cast a constant object to nonconst
 			if (obj->flags() & object_rep::constant) return -1;
 
-			if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->holder_type(), LUABIND_TYPEID(T)))
-				return (obj->flags() & object_rep::constant)?-1:0;
-			if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->const_holder_type(), LUABIND_TYPEID(T)))
-				return (obj->flags() & object_rep::constant)?0:-1;
+			if (obj->crep()->has_holder())
+			{
+				if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->holder_type(), LUABIND_TYPEID(T)))
+					return (obj->flags() & object_rep::constant)?-1:0;
+				if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->const_holder_type(), LUABIND_TYPEID(T)))
+					return (obj->flags() & object_rep::constant)?0:-1;
+			}
 
 			ptrdiff_t d;
-			return implicit_cast(obj->crep(), LUABIND_TYPEID(T), d);
+			return obj->crep()->cast_to(LUABIND_TYPEID(T), d);
 		}
 
 		~pointer_converter() noexcept(false)
@@ -870,12 +873,15 @@ namespace luabind { namespace detail
 			if (obj == nullptr) return -1;
 			ptrdiff_t d;
 
-			if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->holder_type(), LUABIND_TYPEID(T)))
-				return (obj->flags() & object_rep::constant)?-1:0;
-			if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->const_holder_type(), LUABIND_TYPEID(T)))
-				return (obj->flags() & object_rep::constant)?0:1;
+			if (obj->crep()->has_holder())
+			{
+				if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->holder_type(), LUABIND_TYPEID(T)))
+					return (obj->flags() & object_rep::constant)?-1:0;
+				if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->const_holder_type(), LUABIND_TYPEID(T)))
+					return (obj->flags() & object_rep::constant)?0:1;
+			}
 
-			return implicit_cast(obj->crep(), LUABIND_TYPEID(T), d);	
+			return obj->crep()->cast_to(LUABIND_TYPEID(T), d);	
 		}
 
 		template<class T>
@@ -938,14 +944,17 @@ namespace luabind { namespace detail
 			object_rep* obj = is_class_object(L, index);
 			if (obj == nullptr) return -1; // if the type is not one of our own registered types, classify it as a non-match
 
-			if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->holder_type(), LUABIND_TYPEID(T)))
-				return (obj->flags() & object_rep::constant)?-1:0;
-			if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->const_holder_type(), LUABIND_TYPEID(T)))
-				return (obj->flags() & object_rep::constant)?0:1;
+			if (obj->crep()->has_holder())
+			{
+				if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->holder_type(), LUABIND_TYPEID(T)))
+					return (obj->flags() & object_rep::constant)?-1:0;
+				if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->const_holder_type(), LUABIND_TYPEID(T)))
+					return (obj->flags() & object_rep::constant)?0:1;
+			}
 
 			bool const_ = obj->flags() & object_rep::constant;
 			ptrdiff_t d;
-			return implicit_cast(obj->crep(), LUABIND_TYPEID(T), d) + !const_;
+			return obj->crep()->cast_to(LUABIND_TYPEID(T), d) + !const_;
 		}
 
 		template<class T>
@@ -1096,14 +1105,17 @@ namespace luabind { namespace detail
 			object_rep* obj = is_class_object(L, index);
 			if (obj == nullptr) return -1; // if the type is not one of our own registered types, classify it as a non-match
 
-			if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->holder_type(), LUABIND_TYPEID(T)))
-				return (obj->flags() & object_rep::constant)?-1:0;
-			if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->const_holder_type(), LUABIND_TYPEID(T)))
-				return (obj->flags() & object_rep::constant)?0:1;
+			if (obj->crep()->has_holder())
+			{
+				if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->holder_type(), LUABIND_TYPEID(T)))
+					return (obj->flags() & object_rep::constant)?-1:0;
+				if (LUABIND_TYPE_INFO_EQUAL(obj->crep()->const_holder_type(), LUABIND_TYPEID(T)))
+					return (obj->flags() & object_rep::constant)?0:1;
+			}
 
 			bool const_ = obj->flags() & object_rep::constant;
 			ptrdiff_t d;
-			return implicit_cast(obj->crep(), LUABIND_TYPEID(T), d) + !const_;
+			return obj->crep()->cast_to(LUABIND_TYPEID(T), d) + !const_;
 		}
 
 		~const_ref_converter() noexcept(false)

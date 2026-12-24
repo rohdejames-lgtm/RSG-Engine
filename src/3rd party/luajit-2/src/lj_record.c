@@ -523,8 +523,8 @@ static LoopEvent rec_loop(jit_State *J, BCReg ra)
 /* Check if a loop repeatedly failed to trace because it didn't loop back. */
 static int innerloopleft(jit_State *J, const BCIns *pc)
 {
-  ptrdiff_t i;
-  for (i = 0; i < PENALTY_SLOTS; i++)
+  ptrdiff_t i, set = lj_penalty_set(pc);
+  for (i = set; i < set + PENALTY_WAYS; i++)
     if (mref(J->penalty[i].pc, const BCIns) == pc) {
       if ((J->penalty[i].reason == LJ_TRERR_LLEAVE ||
 	   J->penalty[i].reason == LJ_TRERR_LINNER) &&
@@ -1175,9 +1175,17 @@ TRef lj_record_idx(jit_State *J, RecordIndex *ix)
       lj_trace_err(J, LJ_TRERR_NOMM);
   handlemm:
     if (tref_isfunc(ix->mobj)) {  /* Handle metamethod call. */
-      BCReg func = rec_mm_prep(J, ix->val ? lj_cont_nop : lj_cont_ra);
-      TRef *base = J->base + func;
-      TValue *tv = J->L->base + func;
+      BCReg func;
+      TRef *base;
+      TValue *tv;
+      if (!ix->val && lj_meta_fastindex(J2G(J), funcV(&ix->mobjv)) >= 0) {
+	/* The interpreter may not call it, see lj_meta_tget(). So give up here instead of at the C function. */
+	setfuncV(J->L, &J->errinfo, funcV(&ix->mobjv));
+	lj_trace_err_info(J, LJ_TRERR_NYICF);
+      }
+      func = rec_mm_prep(J, ix->val ? lj_cont_nop : lj_cont_ra);
+      base = J->base + func;
+      tv = J->L->base + func;
       base[0] = ix->mobj; base[1] = ix->tab; base[2] = ix->key;
       setfuncV(J->L, tv+0, funcV(&ix->mobjv));
       copyTV(J->L, tv+1, &ix->tabv);

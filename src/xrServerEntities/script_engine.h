@@ -121,6 +121,7 @@ public:
 	void invalidate_functor_cache();
 #endif
 
+public:
 	bool no_file_exists(LPCSTR file_name);
 	void add_no_file(LPCSTR file_name);
 

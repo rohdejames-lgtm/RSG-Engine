@@ -48,6 +48,26 @@ void lj_trace_err_info(jit_State *J, TraceError e)
   lj_err_throw(J->L, LUA_ERRRUN);
 }
 
+/* Names of the reasons for luaJIT_tracestat(). */
+static const char *const trace_errname[] = {
+#define TREDEF(name, msg)	msg,
+#include "lj_traceerr.h"
+};
+
+LUA_API const char *luaJIT_tracestat(lua_State *L, int i, unsigned int *count)
+{
+  jit_State *J = L2J(L);
+  switch (i) {
+  case -3: *count = J->nstart; return "started";
+  case -2: *count = J->nstop; return "compiled";
+  case -1: *count = J->nblacklist; return "blacklisted";
+  }
+  if (i < 0 || i >= (int)LJ_TRERR__MAX || i >= LJ_TRERR_COUNTERS)
+    return NULL;
+  *count = J->nabort[i];
+  return trace_errname[i];
+}
+
 /* -- Trace management ---------------------------------------------------- */
 
 /* The current trace is first assembled in J->cur. The variable length
@@ -329,21 +349,22 @@ static void blacklist_pc(GCproto *pt, BCIns *pc)
 /* Penalize a bytecode instruction. */
 static void penalty_pc(jit_State *J, GCproto *pt, BCIns *pc, TraceError e)
 {
-  uint32_t i, val = PENALTY_MIN;
-  for (i = 0; i < PENALTY_SLOTS; i++)
+  uint32_t i, val = PENALTY_MIN, set = lj_penalty_set(pc);
+  for (i = set; i < set + PENALTY_WAYS; i++)
     if (mref(J->penalty[i].pc, const BCIns) == pc) {  /* Cache slot found? */
       /* First try to bump its hotcount several times. */
       val = ((uint32_t)J->penalty[i].val << 1) +
 	    LJ_PRNG_BITS(J, PENALTY_RNDBITS);
       if (val > PENALTY_MAX) {
+	J->nblacklist++;
 	blacklist_pc(pt, pc);  /* Blacklist it, if that didn't help. */
 	return;
       }
       goto setpenalty;
     }
   /* Assign a new penalty cache slot. */
-  i = J->penaltyslot;
-  J->penaltyslot = (J->penaltyslot + 1) & (PENALTY_SLOTS-1);
+  i = set + J->penaltyslot;
+  J->penaltyslot = (J->penaltyslot + 1) & (PENALTY_WAYS-1);
   setmref(J->penalty[i].pc, pc);
 setpenalty:
   J->penalty[i].val = (uint16_t)val;
@@ -380,6 +401,7 @@ static void trace_start(jit_State *J)
     return;
   }
   setgcrefp(J->trace[traceno], &J->cur);
+  J->nstart++;
 
   /* Setup enough of the current trace to be able to send the vmevent. */
   memset(&J->cur, 0, sizeof(GCtrace));
@@ -461,6 +483,7 @@ static void trace_stop(jit_State *J)
   /* Commit new mcode only after all patching is done. */
   lj_mcode_commit(J, J->cur.mcode);
   J->postproc = LJ_POST_NONE;
+  J->nstop++;
   trace_save(J);
 
   L = J->L;
@@ -501,6 +524,8 @@ static int trace_abort(jit_State *J)
     J->state = LJ_TRACE_ASM;
     return 1;  /* Retry ASM with new MCode area. */
   }
+  if ((uint32_t)e < LJ_TRERR_COUNTERS)
+    J->nabort[e]++;
   /* Penalize or blacklist starting bytecode instruction. */
   if (J->parent == 0 && !bc_isret(bc_op(J->cur.startins)))
     penalty_pc(J, &gcref(J->cur.startpt)->pt, mref(J->cur.startpc, BCIns), e);

@@ -21,6 +21,17 @@ LJ_FUNC int lj_meta_tailcall(lua_State *L, cTValue *tv);
    lj_meta_cache(mt, mm, mmname_str(g, mm)))
 #define lj_meta_fast(L, mt, mm)	lj_meta_fastg(G(L), mt, mm)
 
+/* Is this the __index function of the host that lj_meta_tget() can replace? See luaJIT_setindex(). */
+static LJ_AINLINE int lj_meta_fastindex(global_State *g, GCfunc *fn)
+{
+  int i;
+  if (iscfunc(fn))
+    for (i = 0; i < LUAJIT_INDEX_SLOTS; i++)
+      if (g->fastindex[i].index == fn->c.f)
+	return i;
+  return -1;
+}
+
 /* C helpers for some instructions, called from assembler VM. */
 LJ_FUNCA cTValue *lj_meta_tget(lua_State *L, cTValue *o, cTValue *k);
 LJ_FUNCA TValue *lj_meta_tset(lua_State *L, cTValue *o, cTValue *k);

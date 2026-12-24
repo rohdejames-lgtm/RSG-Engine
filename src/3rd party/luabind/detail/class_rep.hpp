@@ -22,6 +22,8 @@
 
 #pragma once
 
+#include <cstddef>
+#include <new>
 #include <utility>
 #include <list>
 #include <functional>
@@ -111,7 +113,7 @@ namespace luabind { namespace detail
 		// INSTANTIATED!
 		class_rep(lua_State* L, const char* name);
 
-		~class_rep() = default;
+		~class_rep() { free_direct_calls(); }
 
 		// called from the metamethod for __index
 		// the object pointer is passed on the lua stack
@@ -143,7 +145,8 @@ namespace luabind { namespace detail
 
 		const vector_class<base_info>& bases() const throw() { return m_bases; }
 
-		void set_type(LUABIND_TYPE_INFO t) { m_type = t; }
+		void set_type(LUABIND_TYPE_INFO t) { m_type = t; forget_casts(); }
+		void forget_casts() const { for (cast_answer& c : m_casts) c = cast_answer(); }
 		LUABIND_TYPE_INFO type() const throw() { return m_type; }
 		LUABIND_TYPE_INFO holder_type() const throw() { return m_holder_type; }
 		LUABIND_TYPE_INFO const_holder_type() const throw() { return m_const_holder_type; }
@@ -198,6 +201,13 @@ namespace luabind { namespace detail
 		static int static_class_gettable(lua_State* L);
 
 		void* convert_to(LUABIND_TYPE_INFO target_type, const object_rep* obj, void*) const;
+
+		// implicit_cast from this class, with the last answers remembered
+		int cast_to(LUABIND_TYPE_INFO target_type, ptrdiff_t& pointer_offset) const;
+
+		// Tell LuaJIT where the __index functions of instances and classes look (luaJIT_setindex)
+		static int find_instance_index(const void* ud, const char* key, size_t len, luaJIT_IndexPlan* plan);
+		static int find_static_index(const void* ud, const char* key, size_t len, luaJIT_IndexPlan* plan);
 
 		bool has_operator_in_lua(lua_State*, int id);
 
@@ -333,6 +343,39 @@ namespace luabind { namespace detail
 	private:
 
 		void cache_operators(lua_State*);
+
+		// m_getters and m_static_constants as Lua tables, found by the address of the name instead of by comparing
+		// strings. Made at the first use that needs them, and again if members were added after that
+		static int property_getter(lua_State* L);
+		void make_getter_table(lua_State* L);
+		void make_constant_table(lua_State* L);
+		bool getter_table_valid() const { return m_getter_table_ref.is_valid() && m_getter_count == m_getters.size(); }
+		bool constant_table_valid() const { return m_constant_table_ref.is_valid() && m_constant_count == m_static_constants.size(); }
+
+		void make_direct_calls();
+		void free_direct_calls();
+		detail::lua_reference m_getter_table_ref;
+		detail::lua_reference m_constant_table_ref;
+		size_t m_getter_count = 0;
+		size_t m_constant_count = 0;
+
+		// Copies of the functions of methods with a single overload, each in a cache line of its own. The closure in
+		// the method table points to its copy, so a call does not walk method, overload list and overload in memory
+		using direct_call = std::function<int(lua_State*)>;
+		static constexpr size_t direct_call_size = (sizeof(direct_call) + 63) / 64 * 64;
+		direct_call* direct_call_at(size_t i) const { return reinterpret_cast<direct_call*>(m_direct_calls + i * direct_call_size); }
+		void* m_direct_memory = nullptr;
+		char* m_direct_calls = nullptr;
+		size_t m_direct_count = 0;
+
+		// Answers of implicit_cast. A state is used by one thread at a time, and a class_rep belongs to one state
+		struct cast_answer
+		{
+			LUABIND_TYPE_INFO target;
+			ptrdiff_t offset;
+			int steps;
+		};
+		mutable cast_answer m_casts[4] = {};
 
 		// this is a pointer to the type_info structure for
 		// this type

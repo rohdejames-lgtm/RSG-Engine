@@ -113,6 +113,8 @@ namespace luabind { namespace detail
 	{
 		object_rep* obj = static_cast<detail::object_rep*>(lua_touserdata(L, index));
 		if (!obj) return nullptr;
+		const int marked = luaJIT_udatamark(L, index); // the lookup below without making the name first
+		if (marked >= 0) return marked ? obj : nullptr;
 		if (!lua_getmetatable(L, index)) return 0;
 
 		lua_pushstring(L, "__luabind_class");

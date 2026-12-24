@@ -82,6 +82,8 @@ namespace luabind::detail
 
 		inline int call(lua_State* L, bool force_static_call) const;
 
+		const std::function<int(lua_State*)>& function(bool force_static) const { return force_static ? call_fun_static : call_fun; }
+
 		bool has_static() const { return static_cast<bool>(call_fun_static); }
 
 

@@ -122,6 +122,57 @@ static TValue *mmcall(lua_State *L, ASMFunction cont, cTValue *mo,
 
 /* -- C helpers for some instructions, called from assembler VM ----------- */
 
+/* Do the work of a registered __index function, see luaJIT_setindex().
+** Returns the value or NULL if *mo has to be called. That can be another function than before (a getter).
+*/
+static cTValue *meta_fastindex(lua_State *L, cTValue *o, cTValue *k, cTValue **mo)
+{
+  global_State *g = G(L);
+  GCfunc *fn = funcV(*mo);
+  luaJIT_IndexPlan plan;
+  int i, slot = lj_meta_fastindex(g, fn);
+  if (slot < 0 || !tvisstr(k) || (g->hookmask & (LUA_MASKCALL|LUA_MASKRET)))
+    return NULL;
+  if (g->fastindex[slot].find == NULL) {
+    if (tvistab(o) && fn->c.nupvalues > 0 && tvistab(&fn->c.upvalue[0])) {
+      cTValue *tv = lj_tab_getstr(tabV(&fn->c.upvalue[0]), strV(k));
+      if (tv && !tvisnil(tv))
+	return niltv(L);
+    }
+    return NULL;
+  }
+  if (!tvisudata(o) ||
+      !g->fastindex[slot].find(uddata(udataV(o)), strVdata(k), strV(k)->len, &plan))
+    return NULL;
+  for (i = 0; i < plan.nref; i++) {
+    cTValue *t = lj_tab_getint(tabV(registry(L)), plan.ref[i]);
+    cTValue *tv;
+    if (!t || !tvistab(t))
+      return NULL;
+    tv = lj_tab_getstr(tabV(t), strV(k));
+    if (tv && !tvisnil(tv))
+      return tv;
+    if (tabref(tabV(t)->metatable))
+      return NULL;
+  }
+  if (plan.getters) {
+    cTValue *t = lj_tab_getint(tabV(registry(L)), plan.getters);
+    cTValue *tv;
+    if (!t || !tvistab(t))
+      return NULL;
+    tv = lj_tab_getstr(tabV(t), strV(k));
+    if (tv && !tvisnil(tv)) {
+      if (tvisfunc(tv))
+	*mo = tv;
+      return NULL;
+    }
+  }
+  /* The function compares C strings, for it a key with a zero inside is a shorter name. */
+  if (plan.complete && !memchr(strVdata(k), 0, strV(k)->len))
+    return niltv(L);
+  return NULL;
+}
+
 /* Helper for TGET*. __index chain and metamethod. */
 cTValue *lj_meta_tget(lua_State *L, cTValue *o, cTValue *k)
 {
@@ -139,6 +190,9 @@ cTValue *lj_meta_tget(lua_State *L, cTValue *o, cTValue *k)
       return NULL;  /* unreachable */
     }
     if (tvisfunc(mo)) {
+      cTValue *tv = meta_fastindex(L, o, k, &mo);
+      if (tv)
+	return tv;
       L->top = mmcall(L, lj_cont_ra, mo, o, k);
       return NULL;  /* Trigger metamethod call. */
     }
