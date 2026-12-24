@@ -30,6 +30,7 @@ namespace ai_counters
 		npc_cover_look, // SetLessCoverLook, part of npc_sight
 		npc_steps, // foot steps
 		npc_gather, // mt_npc_gather: the batch before the updates
+		net_update, // state of all online objects to their server entities, game thread
 		kind_count
 	};
 
@@ -38,7 +39,7 @@ namespace ai_counters
 		static const char* const names[kind_count] = {
 			"enemy_script", "visible_script", "evaluator_script", "relation", "planner_search", "snapshot_build",
 			"level_objects", "npc_update", "npc_handler", "npc_move", "npc_doors", "npc_obstacles",
-			"npc_animation", "npc_physics", "npc_sight", "npc_cover_look", "npc_steps", "npc_gather"
+			"npc_animation", "npc_physics", "npc_sight", "npc_cover_look", "npc_steps", "npc_gather", "net_update"
 		};
 		return (k >= 0 && k < kind_count) ? names[k] : "?";
 	}

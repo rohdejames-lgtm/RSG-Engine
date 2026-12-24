@@ -5283,6 +5283,9 @@
     <ClInclude Include="ai_compare.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="net_update_split.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="npc_snapshot.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>

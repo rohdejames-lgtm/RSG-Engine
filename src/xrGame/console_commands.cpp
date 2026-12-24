@@ -3602,6 +3602,9 @@ void CCC_RegisterCommands()
 	extern float g_ai_unseen_update_dist;
 	CMD4(CCC_Integer, "ai_unseen_update_ms", &g_ai_unseen_update_ms, 0, 100);
 	CMD4(CCC_Float, "ai_unseen_update_dist", &g_ai_unseen_update_dist, 0.f, 30.f);
+	// The per-frame state of all online objects goes to their server entities on up to this many threads (0 = through packets on one, as before; 64 = all)
+	extern int g_mt_net_update;
+	CMD4(CCC_Integer, "mt_net_update", &g_mt_net_update, 0, 64);
 	// Vision of all NPCs due this frame as one batch on all cores, joined before their updates (0 = inside each update, as before)
 	CMD4(CCC_Integer, "ai_sense_batch", &SchedulerSenseBatch, 0, 1);
 	// Count and time the script calls of NPC thinking, averages to the log every ten seconds (measuring only)
