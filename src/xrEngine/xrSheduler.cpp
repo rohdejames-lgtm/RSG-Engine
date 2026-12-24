@@ -9,6 +9,16 @@ float psShedulerCurrent = 10.f;
 float psShedulerTarget = 10.f;
 const float psShedulerReaction = 0.1f;
 
+// Limits of the adaptive budget, ms. 66 ms lets the scheduler alone hold a frame at 15 fps
+float psShedulerTargetMin = 3.f;
+float psShedulerTargetMax = 66.f;
+
+// Hard-budget mode: fixed budget, checked before every item, with cost prediction. See xrShedulerPolicy.h
+BOOL SchedulerBudgetMode = FALSE;
+float SchedulerBudgetMs = 6.f;
+int SchedulerHeavyUs = 1750;
+int SchedulerMaxHeavy = 3;
+
 //-------------------------------------------------------------------------------------
 void CSheduler::Initialize()
 {
@@ -368,6 +378,17 @@ void CSheduler::ProcessStep()
 	static xr_vector<Item> ItemsProcessed;
 	ItemsProcessed.clear();
 	int i = 0;
+
+	// The first frames of a level load are not budgeted, same as in the adaptive mode
+	const bool hard_budget = SchedulerBudgetMode && Device.dwPrecacheFrame == 0;
+	sheduler_policy::frame_budget budget{
+		u32(SchedulerBudgetMs * 1000.f), u32(SchedulerHeavyUs), u32(SchedulerMaxHeavy)
+	};
+	static xr_vector<Item> ItemsSkipped;
+	ItemsSkipped.clear();
+	u32 max_late = 0;
+	const auto to_us = [](u64 ticks) { return u32(_min<u64>(ticks * 1000000ull / CPU::qpc_freq, u32(-1))); };
+
 	{
 		for (i = 0; i < ItemsBatch.size(); ++i)
 		{
@@ -376,7 +397,7 @@ void CSheduler::ProcessStep()
 				break;
 
 			// Stop if really underestimated the cost of batch, check every 8th item
-			if ((i % 8) == 0 && Device.dwPrecacheFrame == 0 && CPU::QPC() > cycles_limit)
+			if (!hard_budget && (i % 8) == 0 && Device.dwPrecacheFrame == 0 && CPU::QPC() > cycles_limit)
 			{
 				psShedulerTarget += (psShedulerReaction * 3);
 				break;
@@ -385,6 +406,21 @@ void CSheduler::ProcessStep()
 			Item& T = ItemsBatch[i];
 			if (!T.Object)
 				continue;
+
+			if (hard_budget)
+			{
+				const auto decision = budget.ask(to_us(CPU::QPC() - cycles_start), T.cost);
+				if (decision == sheduler_policy::decision::stop)
+					break;
+				if (decision == sheduler_policy::decision::skip)
+				{
+					// Keeps its due time, so it is ahead of everything newer next frame
+					ItemsSkipped.push_back(std::move(T));
+					continue;
+				}
+				max_late = _max(max_late, dwTime - T.dwTimeForExecute);
+			}
+
 			m_current_step_obj = T.Object;
 
 			// Update
@@ -397,7 +433,14 @@ void CSheduler::ProcessStep()
 			u32 dwUpdate = dwMin + iFloor(float(dwMax - dwMin) * scale);
 			clamp(dwUpdate, u32(_max(dwMin, u32(20))), dwMax);
 
+			const u64 update_start = hard_budget ? CPU::QPC() : 0;
 			T.Object->shedule_Update(clampr(Elapsed, u32(1), u32(_max(u32(T.Object->shedule.t_max), u32(1000)))));
+			if (hard_budget)
+			{
+				const u32 cost_us = to_us(CPU::QPC() - update_start);
+				T.cost.add(cost_us);
+				budget.finished(cost_us);
+			}
 
 			// Fill item structure
 			Item TNext;
@@ -405,6 +448,7 @@ void CSheduler::ProcessStep()
 			TNext.dwTimeOfLastExecute = dwTime;
 			TNext.Object = T.Object;
 			TNext.scheduled_name = T.Object->shedule_Name();
+			TNext.cost = T.cost;
 			ItemsProcessed.push_back(std::move(TNext));
 
 			m_current_step_obj = NULL;
@@ -422,6 +466,21 @@ void CSheduler::ProcessStep()
 			ItemsCount,
 			ItemsBatch.size(),
 			i);
+
+	if (SchedulerLog && hard_budget)
+		Msg("Sheduler budget: limit[%u us] spent[%u us] due[%u] run[%u] heavy[%u] skipped[%u] left[%u] max_late[%u ms]",
+			budget.budget_us,
+			to_us(CPU::QPC() - cycles_start),
+			ItemsBatch.size(),
+			budget.started,
+			budget.heavy_started,
+			ItemsSkipped.size(),
+			ItemsBatch.size() - i,
+			max_late);
+
+	// From here on a skipped item is just another one to put back
+	for (auto& T : ItemsSkipped)
+		ItemsProcessed.push_back(std::move(T));
 	
 	// Reinsertion
 	{
@@ -519,6 +578,8 @@ void CSheduler::UpdateDeferred()
 	PROF_EVENT(PROF_CAT(GameLogic));
 
 	cycles_start = CPU::QPC();
+	if (SchedulerBudgetMode)
+		psShedulerCurrent = psShedulerTarget = SchedulerBudgetMs;
 	cycles_limit = CPU::qpc_freq * u64(iCeil(psShedulerCurrent)) / 1000ull + cycles_start;
 
 	// Normal (sheduled)
@@ -531,7 +592,7 @@ void CSheduler::UpdateFinalize()
 {
 	PROF_EVENT(PROF_CAT(GameLogic));
 
-	clamp(psShedulerTarget, 3.f, 66.f);
+	clamp(psShedulerTarget, psShedulerTargetMin, _max(psShedulerTargetMin, psShedulerTargetMax));
 	psShedulerCurrent = 0.9f * psShedulerCurrent + 0.1f * psShedulerTarget;
 	Device.Statistic->fShedulerLoad = psShedulerCurrent;
 

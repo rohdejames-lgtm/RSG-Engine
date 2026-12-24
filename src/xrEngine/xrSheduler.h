@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ISheduled.h"
+#include "xrShedulerPolicy.h"
 
 class ENGINE_API CSheduler
 {
@@ -11,6 +12,7 @@ private:
 		u32 dwTimeForExecute;
 		u32 dwTimeOfLastExecute;
 		ISheduled* Object;
+		sheduler_policy::cost_history cost;
 
 		IC bool operator <(Item& I)
 		{
