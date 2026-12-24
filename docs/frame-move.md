@@ -31,7 +31,7 @@ keep both: some of them count time per update (sound of the zone detector, inert
 
 What is drawn is the state after the second update in both cases. A dialog that another one opens during its update is
 updated once more before it is drawn, as before. What differs: a script that counts its updates instead of time counts
-half as fast (none found among the 69 `Update` functions of the G.A.M.M.A. scripts that are drawn over the game; the one
+half as fast (a text search found none among the 69 `Update` functions of the G.A.M.M.A. scripts that are drawn over the game; the one
 in `ui_main_menu` belongs to the main menu, which has one update). An engine bar with inertia inside a script dialog moves at
 half the speed. With `mt_ui 1` nothing changes.
 
