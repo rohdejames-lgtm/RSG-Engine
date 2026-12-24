@@ -207,6 +207,9 @@
     <ClInclude Include="xrShedulerPolicy.h">
       <Filter>Interfaces\Sheduler</Filter>
     </ClInclude>
+    <ClInclude Include="xrShedulerPriority.h">
+      <Filter>Interfaces\Sheduler</Filter>
+    </ClInclude>
     <ClInclude Include="IRenderable.h">
       <Filter>Interfaces\Render</Filter>
     </ClInclude>

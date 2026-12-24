@@ -259,6 +259,10 @@ void XRay::Engine::GameThread()
 		Device.seqFrameMT.Process(rp_Frame);
 	}
 
+	// ai_priority: only if the picture was done before this thread can fewer NPC updates make the frame shorter
+	if (mt_Scheduler)
+		::Engine.Sheduler.PriorityHeld(!Device.isRendering);
+
     // demonized: While Renderer prepares frame and GPU renders it, use time opportunity to repeatedly call Lua GC with small step value
     // Reduces stutters since less work will be done in main GC step or no work at all
     static auto LuaGC = []()
