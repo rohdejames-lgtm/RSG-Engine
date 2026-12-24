@@ -99,6 +99,8 @@ IC void add_contact_body_effector(dBodyID body, const dContact& c, SGameMtl* mat
 }
 
 
+u32 ph_contacts_met = 0; // counts every contact of CollideIntoGroup, also those that are not kept
+
 IC static int CollideIntoGroup(dGeomID o1, dGeomID o2, dJointGroupID jointGroup, CPHIsland* world,
                                const int& MAX_CONTACTS)
 {
@@ -114,6 +116,7 @@ IC static int CollideIntoGroup(dGeomID o1, dGeomID o2, dJointGroupID jointGroup,
 	VERIFY(o2);
 	VERIFY(&contacts[0].geom);
 	n = dCollide(o1, o2, N, &contacts[0].geom, sizeof(dContact));
+	ph_contacts_met += n;
 
 	if (n > N - 1)
 		n = N - 1;
@@ -282,12 +285,28 @@ IC static int CollideIntoGroup(dGeomID o1, dGeomID o2, dJointGroupID jointGroup,
 	return collided_contacts;
 }
 
+// The boxes around two spaces do not touch: then no box around a geometry of the one touches a geometry of the other, and
+// dCollide goes through all of them to find nothing. The search of the tree is much coarser, it takes the cube
+// around a man for the man
+IC static bool boxes_apart(dGeomID o1, dGeomID o2)
+{
+	if (!dGeomIsSpace(o1) && !dGeomIsSpace(o2))
+		return false; // these are collided without looking at the boxes
+	dReal box1[6], box2[6];
+	dGeomGetAABB(o1, box1);
+	dGeomGetAABB(o2, box2);
+	return box1[0] > box2[1] || box1[1] < box2[0] ||
+		box1[2] > box2[3] || box1[3] < box2[2] ||
+		box1[4] > box2[5] || box1[5] < box2[4];
+}
+
 void NearCallback(CPHObject* obj1, CPHObject* obj2, dGeomID o1, dGeomID o2)
 {
 	PROF_EVENT("CollideDynamic", PROF_CAT(Physics));
 	CPHIsland* island1 = obj1->DActiveIsland();
 	CPHIsland* island2 = obj2->DActiveIsland();
 	obj2->near_callback(obj1);
+	if (boxes_apart(o1, o2)) return;
 	int MAX_CONTACTS = -1;
 	if (!island1->CanMerge(island2, MAX_CONTACTS)) return;
 	if (CollideIntoGroup(o1, o2, ContactGroup, island1, MAX_CONTACTS) != 0)

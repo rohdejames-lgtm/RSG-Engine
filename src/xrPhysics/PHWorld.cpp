@@ -247,6 +247,7 @@ void CPHWorld::Create(bool mt, CObjectSpace* os, CObjectList* lo, CRenderDeviceB
 void CPHWorld::Destroy()
 {
 	r_spatial.clear();
+	near_objects.drop();
 	//xr_delete(m_commander);
 	Mesh.Destroy();
 #ifdef PH_PLAIN
@@ -531,6 +532,7 @@ void CPHWorld::FrameStep(dReal step)
 {
 	if (IsFreezed()) return;
 
+	near_objects.drop(); // left behind only by a fault
 	VERIFY(_valid(step)) ;
 	step *= phTimefactor;
 	// compute contact joints and forces

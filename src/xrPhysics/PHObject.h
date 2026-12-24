@@ -83,13 +83,15 @@ public:
 	virtual void UnFreezeContent();
 	virtual void EnableObject(CPHObject* obj);
 	virtual bool DoCollideObj();
-	virtual bool step_single(dReal step);
+	// nothing_met: DoCollideObj has just found no contact at all in this place, so that collision is not done again
+	virtual bool step_single(dReal step, bool nothing_met = false);
 	void reinit_single();
 	void step_prediction(float time);
 	void step(float time);
 	virtual void PhDataUpdate(dReal step) =0;
 	virtual void PhTune(dReal step) =0;
 	virtual void spatial_move();
+	virtual void spatial_unregister();
 	virtual void InitContact(dContact* c, bool& do_collide, u16 /*material_idx_1*/, u16 /*material_idx_2*/) =0;
 
 	virtual void CutVelocity(float l_limit, float a_limit)
@@ -143,6 +145,22 @@ virtual		IPhysicsShellHolder	*ref_object					()										=0;
 	IC const _flags<CLClassBits>& collide_class_bits() const { return m_collide_class_bits; }
 	void CollideDynamics();
 	virtual CPHObject* dcast_CPHObject() override { return this; }
+
+private:
+	friend class CPHNearObjects;
+	void near_objects_changed();
+};
+
+// As long as it lives, the collisions of one object with others share one search of the spatial tree, see
+// PHNearSearch.h. margin: how far the object will get, more than that costs a search as before. Same thread as the
+// collisions, no physics step meanwhile
+class CPHNearObjects
+{
+public:
+	CPHNearObjects(CPHObject& object, float margin);
+	~CPHNearObjects();
+	CPHNearObjects(const CPHNearObjects&) = delete;
+	CPHNearObjects& operator=(const CPHNearObjects&) = delete;
 };
 
 

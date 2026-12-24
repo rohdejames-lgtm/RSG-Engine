@@ -78,8 +78,36 @@ void CPHObject::check_recently_deactivated()
 	else m_check_count--;
 }
 
+// Another object moves, comes or goes: a remembered search is no longer right
+void CPHObject::near_objects_changed()
+{
+	if (ph_world && ph_world->near_objects.owner() != this)
+		ph_world->near_objects.drop();
+}
+
+CPHNearObjects::CPHNearObjects(CPHObject& object, float margin)
+{
+	ph_world->near_objects.begin(&object, object.SpatialComponent->spatial.sphere.P, object.AABB, margin,
+	                             [](qResultVec& found, const Fvector& center, const Fvector& size)
+	                             {
+		                             g_SpatialSpacePhysic->q_box(found, 0, STYPE_PHYSIC, center, size);
+	                             });
+}
+
+CPHNearObjects::~CPHNearObjects()
+{
+	ph_world->near_objects.drop();
+}
+
+void CPHObject::spatial_unregister()
+{
+	near_objects_changed();
+	ISpatialOwner::spatial_unregister();
+}
+
 void CPHObject::spatial_move()
 {
+	near_objects_changed();
 	get_spatial_params();
 	ISpatialOwner::spatial_move();
 	m_flags.set(st_dirty,TRUE);
@@ -136,7 +164,8 @@ extern u32 g_dead_body_collision;
 
 void CPHObject::CollideDynamics()
 {
-	g_SpatialSpacePhysic->q_box(ph_world->r_spatial, 0, STYPE_PHYSIC, SpatialComponent->spatial.sphere.P, AABB);
+	if (!ph_world->near_objects.take(this, SpatialComponent->spatial.sphere.P, AABB, ph_world->r_spatial))
+		g_SpatialSpacePhysic->q_box(ph_world->r_spatial, 0, STYPE_PHYSIC, SpatialComponent->spatial.sphere.P, AABB);
 	qResultVec& result = ph_world->r_spatial;
 	qResultIt i = result.begin(), e = result.end();
 	for (; i != e; ++i)
@@ -189,9 +218,10 @@ void CPHObject::step_prediction(float time)
 	//the pervious state
 }
 
-bool CPHObject::step_single(dReal step)
+bool CPHObject::step_single(dReal step, bool nothing_met)
 {
-	CollideDynamics();
+	if (!nothing_met)
+		CollideDynamics();
 	bool ret = !m_island.IsObjGroun();
 	if (ret)
 	{
@@ -243,6 +273,7 @@ void CPHObject::UnFreezeContent()
 
 void CPHObject::spatial_register()
 {
+	near_objects_changed();
 	get_spatial_params();
 	ISpatialOwner::spatial_register();
 	m_flags.set(st_dirty,TRUE);
