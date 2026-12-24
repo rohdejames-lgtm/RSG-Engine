@@ -828,6 +828,11 @@ public:
 
 	void set_enable_movement_collision(bool value);
 
+	// ai_priority: 1 critical .. 5 idle, 0 - not a living NPC or switched off
+	u32 ai_priority_tier() const;
+	// At least this tier for time_ms (0 - until taken back); tier 0 takes it back
+	void ai_priority_pin(u32 tier, u32 time_ms);
+
 	CSightParams sight_params();
 
 	void enable_movement(bool enable);

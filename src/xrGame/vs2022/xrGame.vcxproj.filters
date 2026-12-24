@@ -8906,6 +8906,9 @@
     <ClCompile Include="..\npc_frame_build.cpp">
       <Filter>AI\ASpace</Filter>
     </ClCompile>
+    <ClCompile Include="..\ai_priority.cpp">
+      <Filter>AI\ASpace</Filter>
+    </ClCompile>
     <ClCompile Include="..\ai_counters.cpp">
       <Filter>AI\ASpace</Filter>
     </ClCompile>

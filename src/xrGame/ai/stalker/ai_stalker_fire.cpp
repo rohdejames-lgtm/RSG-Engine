@@ -494,11 +494,17 @@ void CAI_Stalker::update_best_item_info()
 	if (m_bTrading || !m_can_select_weapon)
 		return;
 
-	if (g_ai_best_weapon_frame_cache)
+	// Under heavy overload the least important NPCs do the same whatever the variable says (ai_priority)
+	const bool trim = !g_ai_best_weapon_frame_cache && ai_priority::trim(*this);
+	if (g_ai_best_weapon_frame_cache || trim)
 	{
 		// taking or dropping an item, a new enemy, a removed object and reinit all reset the frame
 		if (m_best_item_frame == Device.dwFrame)
+		{
+			if (trim)
+				ai_priority::trimmed(*this);
 			return;
+		}
 
 		m_best_item_frame = Device.dwFrame;
 	}

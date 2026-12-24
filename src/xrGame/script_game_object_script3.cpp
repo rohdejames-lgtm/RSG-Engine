@@ -496,6 +496,9 @@ class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject>
 		.def("wounded", SAFE_WRAP((bool (CScriptGameObject::*)() const)(&CScriptGameObject::wounded)))
 		.def("wounded", SAFE_WRAP((void (CScriptGameObject::*)(bool))(&CScriptGameObject::wounded)))
 
+		.def("ai_priority_tier", &CScriptGameObject::ai_priority_tier)
+		.def("ai_priority_pin", &CScriptGameObject::ai_priority_pin)
+
 		// demonized: Toggle movement collision for stalker NPCs
 		.def("set_enable_movement_collision", &CScriptGameObject::set_enable_movement_collision)
 
