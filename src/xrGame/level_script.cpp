@@ -31,6 +31,7 @@
 #include "map_location.h"
 #include "ui/xrUIXmlParser.h"
 #include "../Include/xrRender/UIRender.h"
+#include "../Include/xrRender/Kinematics.h" // BI_NONE
 #include "physics_world_scripted.h"
 #include "alife_simulator.h"
 #include "alife_time_manager.h"
@@ -2282,6 +2283,37 @@ const Fvector2 world2ui(Fvector pos, bool hud = false, bool allow_offscreen = fa
 	return {res.x, res.y};
 }
 
+// hud_marker_point(id, bone, adjust, pos, ui): where a script's marker for this object is. The same as the script's own way:
+// level.object_by_id, get_bone_id, bone_position (bone "": center), + adjust, world2ui.
+// 0: there is no such object, pos and ui stay. 1: pos is set, not on the screen. 2: pos and ui are set.
+// 3: the model does not have this bone, pos and ui stay; the script has its own answer to that.
+static int hud_marker_point(xr_object_id id, LPCSTR bone, const Fvector& adjust, Fvector& pos, Fvector2& ui)
+{
+	CScriptGameObject* object = get_object_by_id(id);
+	if (!object)
+		return 0;
+
+	Fvector point;
+	if (bone && *bone)
+	{
+		if (!object->object().Visual())
+			return 3;
+		const u16 bone_id = object->bone_id(bone, false);
+		if (bone_id == BI_NONE)
+			return 3;
+		point = object->bone_position(bone_id, false);
+	}
+	else
+		point = object->Center();
+
+	pos.add(point, adjust);
+	const Fvector2 res = world2ui(pos);
+	if ((res.x == -9999.f) || (res.y == 0.f)) // the script's test
+		return 1;
+	ui = res;
+	return 2;
+}
+
 ::luabind::object world2ui_many(::luabind::object points, bool hud, bool allow_offscreen)
 {
 	::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
@@ -3739,6 +3771,7 @@ void CLevel::script_register(lua_State* L)
 		def("world2ui", world2ui),
 		def("world2ui_with_depth", world2ui_with_depth),
 		def("world2ui_many", world2ui_many),
+		def("hud_marker_point", hud_marker_point),
 		def("level_names", game_level_names),
 		def("ui2world", (void (*)(Fvector2, Fvector&, xr_object_id&))&ui2world, pure_out_value<2>() + pure_out_value<3>()),
 		def("ui2world", (void (*)(Fvector&, Fvector&, xr_object_id&))&ui2world, pure_out_value<2>() + pure_out_value<3>()),
