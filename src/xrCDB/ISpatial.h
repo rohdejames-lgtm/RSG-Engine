@@ -221,6 +221,52 @@ public:
 #endif // #ifndef	DLL_API
 
 //////////////////////////////////////////////////////////////////////////
+// ISpatial_DB::q_rays: one ray and what it asks for
+struct spatial_ray
+{
+	Fvector start;
+	Fvector dir; // of length 1
+	float range;
+	u32 wants; // bit k: the objects that have all types of masks[k]
+	const ISpatial* skip; // an object that is not wanted among those of masks[k], if bit k of skip_for is set
+	u32 skip_for;
+};
+
+// The objects of all rays of one q_rays call
+class spatial_ray_answers
+{
+	friend class ISpatial_DB;
+	friend class spatial_rays_walker;
+
+	struct found
+	{
+		u32 ray;
+		u32 what; // bit k: has all types of masks[k] and the ray wants them
+		ISpatial* object;
+	};
+	xr_vector<ISpatialShared> kept; // every object once: it lives as long as the answers
+	xr_vector<found> unsorted, sorted;
+	xr_vector<u32> first; // ray -> its first place in sorted, one more at the end
+
+public:
+	// f(ISpatial*) for each object of masks[k] on this ray, in the order of q_ray, until f returns false
+	template <typename F>
+	void each(u32 ray, u32 k, F&& f) const
+	{
+		for (u32 i = first[ray], end = first[ray + 1]; i != end; ++i)
+			if ((sorted[i].what & (1u << k)) && !f(sorted[i].object))
+				return;
+	}
+
+	void clear()
+	{
+		kept.clear();
+		unsorted.clear();
+		sorted.clear();
+		first.clear();
+	}
+};
+
 class XRCDB_API ISpatial_DB
 {
 private:
@@ -274,6 +320,9 @@ public:
 
 	// query
 	void							q_ray			(xr_vector<ISpatialShared>& R, u32 _o, u32 _mask_and, const Fvector& _start, const Fvector& _dir, float _range);
+	// Many q_ray calls with one walk through the tree and one lock: for every ray the same objects in the same order as
+	// q_ray(R, 0, masks[k], start, dir, range) gives, if nothing moves meanwhile. For rays that start near each other
+	void							q_rays			(spatial_ray_answers& R, const u32 (&masks)[2], const spatial_ray* rays, u32 count, const ISpatial* skip_all);
 	void							q_box			(xr_vector<ISpatialShared>& R, u32 _o, u32 _mask_or, const Fvector& _center, const Fvector& _size);
 	void							q_sphere		(xr_vector<ISpatialShared>& R, u32 _o, u32 _mask_or, const Fvector& _center, const float _radius);
 	void							q_frustum		(xr_vector<ISpatialShared>& R, u32 _o, u32 _mask_or, const CFrustum& _frustum);
