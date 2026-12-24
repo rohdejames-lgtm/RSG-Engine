@@ -8,6 +8,8 @@
 #ifndef _EDITOR
 #include	"../../xrEngine/Render.h"
 #endif
+#include	"../../xrCore/thread_placement.h"
+#include	"../../xrGame/npc_act_core.h"
 
 int psSkeletonUpdate = 32;
 xrCriticalSection wallmarks_cs;
@@ -712,8 +714,99 @@ bool CKinematics::PickBone(const Fmatrix& parent_xform, IKinematics::pick_result
 	return false;
 }
 
+struct CKinematics::wallmark_job
+{
+	CKinematics* model; // 0: cleared or deleted meanwhile
+	const Fmatrix* xform;
+	Fvector start;
+	Fvector dir;
+	ref_shader shader;
+	float size;
+	float ttl;
+	float angle;
+	intrusive_ptr<CSkeletonWallmark> mark;
+};
+
+struct CKinematics::wallmark_batch
+{
+	xr_vector<wallmark_job> jobs; // under wallmarks_cs
+	std::atomic<u32> thread{0}; // who collects, 0 - nobody
+
+	static wallmark_batch& get()
+	{
+		static wallmark_batch batch;
+		return batch;
+	}
+};
+
+void CKinematics::begin_wallmark_batch()
+{
+#if defined(USE_DX10) || defined(USE_DX11)
+	// The older renderers read the vertices out of buffers of the device, which belongs to one thread
+	wallmark_batch::get().thread = GetCurrentThreadId();
+#endif
+}
+
+void CKinematics::end_wallmark_batch()
+{
+	wallmark_batch& batch = wallmark_batch::get();
+	if (batch.thread != GetCurrentThreadId())
+		return;
+
+	xr_vector<wallmark_job> jobs;
+	{
+		xrCriticalSectionGuard guard(wallmarks_cs);
+		jobs.swap(batch.jobs);
+		batch.thread = 0;
+	}
+	if (jobs.empty())
+		return;
+
+	PROF_EVENT("Wallmark batch", PROF_CAT(VFX));
+	npc_act::share(jobs.size(), CPU::ParallelThreads(npc_act::threads_default),
+	               [](size_t lanes, const auto& body)
+	               {
+		               xr_parallel_for(size_t(0), lanes, [&body](size_t lane) { body(lane); });
+	               },
+	               [&jobs](size_t i)
+	               {
+		               wallmark_job& job = jobs[i];
+		               if (job.model)
+			               job.mark = job.model->BuildWallmark(job.xform, job.start, job.dir, job.shader, job.size, job.ttl,
+			                                                   &job.angle);
+	               });
+	for (wallmark_job& job : jobs)
+		if (job.mark)
+			job.model->KeepWallmark(job.mark);
+}
+
 void CKinematics::AddWallmark(const Fmatrix* parent_xform, const Fvector3& start, const Fvector3& dir,
                               ref_shader shader, float size, float ttl)
+{
+	wallmark_batch& batch = wallmark_batch::get();
+	if (batch.thread == GetCurrentThreadId())
+	{
+		wallmark_job job;
+		job.model = this;
+		job.xform = parent_xform;
+		job.start = start;
+		job.dir = dir;
+		job.shader = shader;
+		job.size = size;
+		job.ttl = ttl;
+		job.angle = ::Random.randF(deg2rad(-20.f), deg2rad(20.f));
+		xrCriticalSectionGuard guard(wallmarks_cs);
+		batch.jobs.push_back(job);
+		return;
+	}
+
+	if (intrusive_ptr<CSkeletonWallmark> mark = BuildWallmark(parent_xform, start, dir, shader, size, ttl, 0))
+		KeepWallmark(mark);
+}
+
+intrusive_ptr<CSkeletonWallmark> CKinematics::BuildWallmark(const Fmatrix* parent_xform, const Fvector3& start,
+                                                            const Fvector3& dir, const ref_shader& shader, float size,
+                                                            float ttl, const float* angle)
 {
 	Fvector S, D, normal = {0, 0, 0};
 	// transform ray from world to model
@@ -751,7 +844,7 @@ void CKinematics::AddWallmark(const Fmatrix* parent_xform, const Fvector3& start
 				}
 		}
 	}
-	if (!picked) return;
+	if (!picked) return nullptr;
 
 	// calculate contact point
 	Fvector cp;
@@ -773,20 +866,6 @@ void CKinematics::AddWallmark(const Fmatrix* parent_xform, const Fvector3& start
 		}
 	}
 
-	xrCriticalSectionGuard guard(wallmarks_cs);
-	// find similar wm
-	for (u32 wm_idx = 0; wm_idx < wallmarks.size(); wm_idx++)
-	{
-		intrusive_ptr<CSkeletonWallmark>& wm = wallmarks[wm_idx];
-		if (wm->Similar(shader, cp, 0.02f))
-		{
-			if (wm_idx < wallmarks.size() - 1)
-				wm = wallmarks.back();
-			wallmarks.pop_back();
-			break;
-		}
-	}
-
 	// ok. allocate wallmark
 	intrusive_ptr<CSkeletonWallmark> wm = xr_new<CSkeletonWallmark>(this, parent_xform, shader, cp, RDEVICE.fTimeGlobal, ttl ? ttl : ps_r__WallmarkTTL);
 	wm->m_LocalBounds.set(cp, size * 2.f);
@@ -800,7 +879,7 @@ void CKinematics::AddWallmark(const Fmatrix* parent_xform, const Fvector3& start
 	// build UV projection matrix
 	Fmatrix mView, mRot;
 	BuildMatrix(mView, 1 / (0.9f * size), normal, cp);
-	mRot.rotateZ(::Random.randF(deg2rad(-20.f), deg2rad(20.f)));
+	mRot.rotateZ(angle ? *angle : ::Random.randF(deg2rad(-20.f), deg2rad(20.f)));
 	mView.mulA_43(mRot);
 
 	// fill vertices
@@ -810,8 +889,26 @@ void CKinematics::AddWallmark(const Fmatrix* parent_xform, const Fvector3& start
 		for (U16It b_it = test_bones.begin(); b_it != test_bones.end(); b_it++)
 			S->FillVertices(mView, *wm, normal, size, *b_it);
 	}
+	return wm;
+}
 
-	wallmarks.push_back(wm);
+void CKinematics::KeepWallmark(const intrusive_ptr<CSkeletonWallmark>& mark)
+{
+	xrCriticalSectionGuard guard(wallmarks_cs);
+	// find similar wm
+	ref_shader shader = mark->Shader();
+	for (u32 wm_idx = 0; wm_idx < wallmarks.size(); wm_idx++)
+	{
+		intrusive_ptr<CSkeletonWallmark>& wm = wallmarks[wm_idx];
+		if (wm->Similar(shader, mark->ContactPoint(), 0.02f))
+		{
+			if (wm_idx < wallmarks.size() - 1)
+				wm = wallmarks.back();
+			wallmarks.pop_back();
+			break;
+		}
+	}
+	wallmarks.push_back(mark);
 }
 
 struct zero_wm_pred
@@ -954,6 +1051,12 @@ void CKinematics::ClearWallmarks()
 	//	for (SkeletonWMVecIt it=wallmarks.begin(); it!=wallmarks.end(); it++)
 	//		xr_delete	(*it);
 	wallmarks.clear();
+	// Made in this batch and not worked out yet: gone as well
+	wallmark_batch& batch = wallmark_batch::get();
+	if (batch.thread)
+		for (wallmark_job& job : batch.jobs)
+			if (job.model == this)
+				job.model = 0;
 }
 
 int CKinematics::LL_GetBoneGroups(xr_vector<xr_vector<u16>>& groups)

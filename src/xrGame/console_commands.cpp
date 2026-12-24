@@ -3617,6 +3617,11 @@ void CCC_RegisterCommands()
 	// The per-frame update of the NPCs in phases, several of them on 2 to 8 cores: rays and objects around first, then moving and
 	// shooting in order, then looking and aiming. Includes mt_fire_rays and mt_npc_gather (0 = one NPC after the other, as before)
 	CMD4(CCC_Integer, "mt_npc_act", &npc_act::enabled, 0, 1);
+	// Threads of its two parallel phases, the main thread among them (8 = as before)
+	CMD4(CCC_Integer, "mt_npc_act_threads", &npc_act::threads, 1, npc_act::threads_most);
+	// Bullet marks on bodies: all of a frame at once on 2 to 8 cores (0 = one after the other, as before)
+	extern int g_mt_wallmarks;
+	CMD4(CCC_Integer, "mt_wallmarks", &g_mt_wallmarks, 0, 1);
 	// Look for the physics objects in the way of walking NPCs as one batch on all cores at the start of the frame (0 = when asked, as before)
 	extern int g_mt_npc_gather;
 	CMD4(CCC_Integer, "mt_npc_gather", &g_mt_npc_gather, 0, 1);

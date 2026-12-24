@@ -12,7 +12,7 @@ Read `npc-update.md` first: it says what the update does. Paths are under `src/x
 
 Monsters, the player, weapons and all other objects follow, in the old order. A weapon still comes after
 the NPC that holds it. Threads: `CPU::ParallelThreads(8)`, that is the processors of the process, at most
-8 and at most `-max-threads`; the main thread is one of them. It waits at the end of both parallel phases.
+8 and at most `-max-threads`; the main thread is one of them. `mt_npc_act_threads` changes the 8 (1 to 16). It waits at the end of both parallel phases.
 
 ## Every step: cost and place
 

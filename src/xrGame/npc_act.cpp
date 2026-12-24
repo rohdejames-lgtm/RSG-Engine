@@ -9,6 +9,7 @@
 #include "../xrCore/thread_placement.h"
 
 int npc_act::enabled = 1;
+int npc_act::threads = npc_act::threads_default;
 
 namespace
 {
@@ -121,7 +122,7 @@ void npc_act::update(const xr_vector<CObject*>& objects)
 	// Without NPCs too: the rays and obstacles asked for last frame are dropped there
 	act_flags.assign(act_npcs.size() + 1, 0);
 	act_world world;
-	frame(world, act_npcs.size(), &act_flags.front(), CPU::ParallelThreads(threads_most),
+	frame(world, act_npcs.size(), &act_flags.front(), CPU::ParallelThreads(threads),
 	      [](size_t lanes, const auto& body)
 	      {
 		      xr_parallel_for(size_t(0), lanes, [&body](size_t lane) { body(lane); });

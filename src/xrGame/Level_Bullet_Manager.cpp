@@ -1363,11 +1363,17 @@ void __stdcall CBulletManager::net_Relcase(CObject* object)
     );
 }
 
+// mt_wallmarks 1: the marks the bullets of the last frame leave on bodies are worked out on several cores, after all hits
+int g_mt_wallmarks = 0;
 void CBulletManager::CommitEvents() // @ the start of frame
 {
 	PROF_EVENT("CBulletManager::CommitEvents", PROF_CAT(Physics));
 	if (m_Events.size() > 1000)
 		Msg("! too many bullets during single frame: %d", m_Events.size());
+
+	const bool batch_marks = g_mt_wallmarks && !m_Events.empty() && !g_dedicated_server;
+	if (batch_marks)
+		::Render->batch_SkeletonWallmarks(true);
 
 	for (u32 _it = 0; _it < m_Events.size(); _it++)
 	{
@@ -1443,6 +1449,9 @@ void CBulletManager::CommitEvents() // @ the start of frame
 		}
 	}
 	m_Events.clear_and_reserve();
+
+	if (batch_marks)
+		::Render->batch_SkeletonWallmarks(false);
 
 	if (g_mt_config.test(mtBullets)) {
 		Device.seqParallel.push_back(xr_make_delegate(this, &CBulletManager::UpdateWorkload));
