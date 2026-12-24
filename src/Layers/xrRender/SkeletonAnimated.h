@@ -9,6 +9,7 @@
 #include		"../../Include/xrRender/KinematicsAnimated.h"
 
 #include		<memory>
+#include		<atomic>
 
 //*** Bone Instance *******************************************************************************
 #pragma pack(push,8)
@@ -75,7 +76,8 @@ public:
 #else
 private:
 #endif
-	u32 Update_LastTime;
+	// Read without the lock: a second caller in the same frame returns at once
+	std::atomic<u32> Update_LastTime;
 
 	CBlendInstance* blend_instances;
 
@@ -104,6 +106,10 @@ private:
 	IBlendDestroyCallback* m_blend_destroy_callback;
 	IUpdateTracksCallback* m_update_tracks_callback;
 	// Blending
+	// The drawing threads update and read the tracks inside CalculateBones while NPCs start animations on the
+	// game thread, so the pool, the lists and the two callbacks above are written only under UCalc_Mutex.
+	// A PlayCallback can enter Lua or replace the model (renderable_lock), so it is called without the lock,
+	// unless the caller of UpdateTracks holds it.
 	svector<CBlend, MAX_BLENDED_POOL> blend_pool;
 	BlendSVec blend_cycles[MAX_PARTS];
 	BlendSVec blend_fx;
@@ -116,6 +122,7 @@ protected:
 	void IBlend_Startup();
 	void ChannelFactorsStartup();
 	CBlend* IBlend_Create();
+	void UpdateTracksLocked(float dt, bool b_force, bool leave_blends);
 private:
 	void IBlendSetup(CBlend& B, u16 part, u8 channel, MotionID motion_ID, BOOL bMixing, float blendAccrue,
 	                 float blendFalloff, float Speed, BOOL noloop, PlayCallback Callback, LPVOID CallbackParam);
