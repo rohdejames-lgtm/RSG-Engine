@@ -33,6 +33,14 @@ namespace visible_rules
 		broken // the add-on's functions raised an error, see error(): nothing is answered any more
 	};
 
+	// What the comparison with the script's own number comes to, see rules::compare
+	enum verdict
+	{
+		same_number,
+		light_changed, // the target's brightness changed between the two, and with the new one the numbers are the same
+		different_number
+	};
+
 	// The same for all questions of a frame: what spec.frame() returns, in this order
 	struct frame_values
 	{
@@ -52,6 +60,7 @@ namespace visible_rules
 		bool m_wanted = false; // ... and the script wants the engine to answer in this frame
 		uint32_t m_time = 0;
 		frame_values m_frame;
+		double m_brightness = -1; // of the target in the last answer, -1: not asked for
 		std::vector<std::pair<int, int>> m_classes; // class id: 1 stalker or player, 2 monster, 0 neither
 		std::string m_error;
 
@@ -165,12 +174,14 @@ namespace visible_rules
 			const double distance = q.distance <= 0 ? 0.00001 : q.distance;
 
 			// light
+			m_brightness = -1;
 			double luminocity = q.luminocity;
 			if (r1)
 				luminocity = luminocity <= 0 ? 0.0001 : luminocity;
 			else
 			{
 				const double own = world.target_luminocity();
+				m_brightness = own;
 				luminocity = (own + std::sqrt(own) + f.lights) / m_divisor;
 				if (f.night != 0)
 					luminocity = f.michiko != 0 ? clamped(std::pow(luminocity * 7, 3.0), 0.01, 0.99)
@@ -389,6 +400,25 @@ namespace visible_rules
 			if (r == broken)
 				drop(L);
 			return r;
+		}
+
+		double brightness() const { return m_brightness; }
+
+		// The script has been called right after answer() (write false) gave "first" with the brightness "light". Everything both
+		// read belongs to the game thread, but not the target's brightness: drawing, at the same time on another thread, renews
+		// it once a frame at most (CROS_impl::update). Then the two have worked with different numbers, and either is right.
+		// The proof: the brightness is another one now, and with it the engine comes to the script's number.
+		template <class World, class Same>
+		verdict compare(lua_State* L, World& world, const question& q, double first, double light, double script, const Same& same, double& again)
+		{
+			again = first;
+			if (same(script, first))
+				return same_number;
+			double value = 0;
+			if (answer(L, world, q, false, value) != answered || m_brightness == light || !same(script, value))
+				return different_number;
+			again = value;
+			return light_changed;
 		}
 	};
 }

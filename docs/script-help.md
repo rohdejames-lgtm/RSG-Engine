@@ -106,8 +106,10 @@ works out the same formula while `script[name]` is `original` or `replacement`; 
 - `divisor`, `night_factor`: the numbers in which the known versions of the function differ.
 
 An error in `frame` or `class` is logged and ends the rules until the scripts are loaded again. Values differ from the script's in the last bits
-of a double at most, because x^1.6 comes from another library. Main thread only: `actor_marked` passes from one question to the next, so
-the order of the questions counts. Code: `visible_rules_core.h`, `visible_rules.cpp`; test: `tests/equality/visible.sh` of the add-on.
+of a double at most, because x^1.6 comes from another library. With 2 there is one more reason: drawing renews the target's brightness on another
+thread (`CROS_impl::update`), now and then just between the engine's question and the script's. The report counts these apart (the engine
+comes to the script's number with the new brightness); what it calls different is not explained by that. Main thread only: `actor_marked` passes from one question to the next, so the order of the questions
+counts. Code: `visible_rules_core.h`, `visible_rules.cpp`; tests: `tests/visible_compare/run.sh`, `tests/equality/visible.sh` of the add-on.
 
 ## A friend in the line of fire
 

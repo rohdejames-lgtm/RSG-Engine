@@ -22,9 +22,11 @@ namespace visible_rules
 	int setting = 0;
 
 	static rules the_rules;
-	static u32 answered_count = 0, asked_count = 0, compared_count = 0, different_count = 0;
+	static u32 answered_count = 0, asked_count = 0, compared_count = 0, different_count = 0, light_count = 0;
 	static float worst = 0.f;
-	static float compared_value = 0.f;
+	static float compared_value = 0.f; // the engine's answer, and what it was made of
+	static double compared_light = 0;
+	static question compared_question;
 
 	// Each as the function the script calls (script_game_object*.cpp)
 	class pair_world
@@ -95,6 +97,8 @@ namespace visible_rules
 			if (!alone)
 			{
 				compared_value = float(number);
+				compared_light = the_rules.brightness();
+				compared_question = q;
 				return reply_compare;
 			}
 			value = float(number);
@@ -110,16 +114,25 @@ namespace visible_rules
 
 	void compare(const CCustomMonster* observer, const CGameObject* target, float script_value)
 	{
-		const bool equal = ai_compare::same(ai_compare::kind_visible, script_value, compared_value);
+		pair_world world(observer, target);
+		double again = 0;
+		const verdict found = the_rules.compare(ai().script_engine().lua(), world, compared_question, compared_value, compared_light, script_value,
+			[](double a, double b) { return ai_compare::same(ai_compare::kind_visible, float(a), float(b)); }, again);
+		const bool equal = found != different_number;
 		++compared_count;
+		if (found == light_changed)
+		{
+			++light_count;
+			compared_value = float(again);
+		}
 		if (!equal)
 		{
 			const float difference = _abs(script_value - compared_value);
 			if (difference > worst)
 				worst = difference;
 			if (different_count++ < 5)
-				Msg("! ai_visible_native: [%s] looks at [%s]: rules %f, script %f", *observer->cName(), *target->cName(),
-				    compared_value, script_value);
+				Msg("! ai_visible_native: [%s] looks at [%s]: rules %f, script %f, brightness %f, now %f", *observer->cName(),
+				    *target->cName(), compared_value, script_value, compared_light, world.target_luminocity());
 		}
 		if (ai_compare::enabled)
 			ai_compare::add(ai_compare::kind_visible, "native_visible", observer, target, script_value, compared_value, true, equal, 0,
@@ -135,8 +148,9 @@ namespace visible_rules
 	{
 		if (frames && (answered_count || asked_count))
 			Msg("*   visible value: %.1f by the engine, %.1f left to the script a frame; compared (ai_visible_native 2): %u, different %u, "
-			    "by up to %f", float(answered_count) / frames, float(asked_count) / frames, compared_count, different_count, worst);
-		answered_count = asked_count = compared_count = different_count = 0;
+			    "by up to %f; brightness renewed between the two questions, same with the new one: %u", float(answered_count) / frames,
+			    float(asked_count) / frames, compared_count, different_count, worst, light_count);
+		answered_count = asked_count = compared_count = different_count = light_count = 0;
 		worst = 0.f;
 	}
 
