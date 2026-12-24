@@ -145,6 +145,8 @@ public:
 	CInventoryItem* m_best_ammo;
 	const CInventoryItem* m_best_found_item_to_kill;
 	const CInventoryItem* m_best_found_ammo;
+	// frame of the last weapon choice, u32(-1) when it has to be made again (ai_best_weapon_frame_cache)
+	u32 m_best_item_frame;
 
 	// covers being used
 public:

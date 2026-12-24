@@ -16,6 +16,8 @@
 #include <unordered_map>
 #include <set>
 #include <luabind/class_info.hpp>
+#include <luabind/object.hpp>
+#include <string.h>
 
 #ifdef USE_DEBUGGER
 #	ifndef USE_LUA_STUDIO
@@ -579,6 +581,62 @@ void CScriptEngine::register_script_classes()
 	}
 }
 
+// Finds namespace.identifier with raw reads only and leaves the value on the stack.
+// True only where the full lookup in function_object would return this same value:
+// every part of the namespace is already a loaded table and the identifier holds a value of the wanted type.
+// Anything else (script not loaded yet, wrong type, odd names) answers false and changes nothing.
+static bool find_loaded_object(lua_State* L, LPSTR name_space, LPCSTR identifier, int type)
+{
+	if ((type == LUA_TNIL) || !*name_space || !*identifier)
+		return (false);
+
+	const int top = lua_gettop(L);
+	lua_pushvalue(L, LUA_GLOBALSINDEX);
+	lua_pushstring(L, "_G");
+	lua_rawget(L, -2);
+	// the full lookup tests from _G["_G"] and fetches from the globals table: follow it only while they are one table
+	if (!lua_rawequal(L, -1, -2))
+	{
+		lua_settop(L, top);
+		return (false);
+	}
+	lua_pop(L, 1);
+
+	for (LPSTR part = name_space; ;)
+	{
+		LPSTR dot = strchr(part, '.');
+		if (dot)
+			*dot = 0;
+		const bool named = !!*part;
+		if (named)
+		{
+			lua_pushstring(L, part);
+			lua_rawget(L, -2);
+		}
+		if (dot)
+			*dot = '.';
+		if (!named || !lua_istable(L, -1))
+		{
+			lua_settop(L, top);
+			return (false);
+		}
+		lua_remove(L, -2);
+		if (!dot)
+			break;
+		part = dot + 1;
+	}
+
+	lua_pushstring(L, identifier);
+	lua_rawget(L, -2);
+	if (lua_type(L, -1) != type)
+	{
+		lua_settop(L, top);
+		return (false);
+	}
+	lua_remove(L, -2);
+	return (true);
+}
+
 bool CScriptEngine::function_object(LPCSTR function_to_call, ::luabind::object& object, int type)
 {
 	if (!xr_strlen(function_to_call))
@@ -587,6 +645,19 @@ bool CScriptEngine::function_object(LPCSTR function_to_call, ::luabind::object& 
 	string256 name_space, function;
 
 	parse_script_namespace(function_to_call, name_space, sizeof(name_space), function, sizeof(function));
+
+	// The engine asks for its script callbacks by name on every call (per shot, per NPC pair, per frame).
+	// For a function that is already loaded the steps below walk the namespace three times and build
+	// a chain of luabind temporaries, each a registry reference. One raw walk gives the same value.
+	// The function is still read from its table on every call, so a mod replacing it later is seen at once.
+	if (!m_reload_modules && find_loaded_object(lua(), name_space, function, type))
+	{
+		::luabind::detail::lua_reference reference;
+		reference.set(lua()); // takes the value off the stack
+		object = ::luabind::object(lua(), reference, true);
+		return (true);
+	}
+
 	if (xr_strcmp(name_space, "_G"))
 	{
 		LPSTR file_name = strchr(name_space, '.');

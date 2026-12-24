@@ -258,14 +258,28 @@ void CSoundMemoryManager::add(const CObject* object, int sound_type, const Fvect
 #endif
 
 	// we do not want to save sounds from the teammates and neutrals items
+	// Each relation below is asked once: this runs for every sound an NPC hears, and one answer costs
+	// two registry searches plus rank and reputation lookups. The old conditions asked twice.
 	CEntityAlive *me_entity_alive = m_object;
-	if (object && object->H_Parent() && smart_cast<const CEntityAlive*>(object->H_Parent()) && (me_entity_alive->tfGetRelationType(smart_cast<const CEntityAlive*>(object->H_Parent())) == ALife::eRelationTypeFriend || me_entity_alive->tfGetRelationType(smart_cast<const CEntityAlive*>(object->H_Parent())) == ALife::eRelationTypeNeutral))
-		return;
+	if (object && object->H_Parent())
+	{
+		const CEntityAlive* parent_entity_alive = smart_cast<const CEntityAlive*>(object->H_Parent());
+		if (parent_entity_alive)
+		{
+			const ALife::ERelationType relation = me_entity_alive->tfGetRelationType(parent_entity_alive);
+			if (relation == ALife::eRelationTypeFriend || relation == ALife::eRelationTypeNeutral)
+				return;
+		}
+	}
 
 	const CEntityAlive *who_entity_alive = smart_cast<const CEntityAlive*>(object);
 	// we do not want to save sounds from the teammates and neutrals
-	if (who_entity_alive && me_entity_alive && (me_entity_alive->tfGetRelationType(who_entity_alive) == ALife::eRelationTypeFriend || me_entity_alive->tfGetRelationType(who_entity_alive) == ALife::eRelationTypeNeutral))
-		return;
+	if (who_entity_alive && me_entity_alive)
+	{
+		const ALife::ERelationType relation = me_entity_alive->tfGetRelationType(who_entity_alive);
+		if (relation == ALife::eRelationTypeFriend || relation == ALife::eRelationTypeNeutral)
+			return;
+	}
 
 	if(who_entity_alive && !m_object->memory().enemy().is_useful(who_entity_alive))
 		return;

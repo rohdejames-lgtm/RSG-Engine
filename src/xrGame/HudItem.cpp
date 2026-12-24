@@ -571,7 +571,9 @@ void CHudItem::UpdateCL()
 				if (M.is_empty())
 					continue;
 
-				const auto intervals = M.get_intervals();
+				// a reference: get_intervals() returns the vector itself and plain "auto" copied it,
+				// one allocation per mark on every frame of a marked animation
+				const auto& intervals = M.get_intervals();
 
 				for (const motion_marks::interval& interval : intervals)
 				{

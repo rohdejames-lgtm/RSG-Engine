@@ -697,6 +697,17 @@ void CUIHudStatesWnd::UpdateIndicatorType(CActor* actor, ALife::EInfluenceType t
 	float hit_power = m_zone_cur_power[type];
 	ALife::EHitType hit_type = m_zone_hit_type[type];
 
+	// No zone of this type near: nothing below is needed. This used to be tested after the outfit, helmet,
+	// belt artefacts and boosters had been added up, four times a frame, also with no anomaly anywhere.
+	if (hit_power < EPS)
+	{
+		m_indik[type]->Show(false);
+		//		m_indik[type]->SetTextureColor( c_white );
+		//		SwitchLA( false, type );
+		actor->conditions().SetZoneDanger(0.0f, type);
+		return;
+	}
+
 	CCustomOutfit* outfit = actor->GetOutfit();
 	CHelmet* helmet = smart_cast<CHelmet*>(actor->inventory().ItemFromSlot(HELMET_SLOT));
 	float protect = (outfit) ? outfit->GetDefHitTypeProtection(hit_type) : 0.0f;
@@ -726,15 +737,6 @@ void CUIHudStatesWnd::UpdateIndicatorType(CActor* actor, ALife::EInfluenceType t
 
 	//	float max_power = actor->conditions().GetZoneMaxPower( hit_type );
 	//	protect = protect / max_power; // = 0..1
-
-	if (hit_power < EPS)
-	{
-		m_indik[type]->Show(false);
-		//		m_indik[type]->SetTextureColor( c_white );
-		//		SwitchLA( false, type );
-		actor->conditions().SetZoneDanger(0.0f, type);
-		return;
-	}
 
 	m_indik[type]->Show(true);
 	if (hit_power <= protect)

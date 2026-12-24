@@ -217,9 +217,10 @@ void TargetCrosshair::Update(const SPickParam& pp, bool is_far)
 	}
 	crosshair.SetTransform(mat_aim);
 
-	bool occluded = is_occluded(Fvector().add(pp.defs.start, Fvector().mul(pp.defs.dir, dist)));
+	// The occlusion ray only matters for the near crosshair of an unblocked barrel. Asking that first
+	// saves the far crosshair's ray, which runs the whole view distance every frame for a result nobody reads.
 	float opacity_target = 1.f;
-	if (!is_far && occluded && !pp.barrel_blocked)
+	if (!is_far && !pp.barrel_blocked && is_occluded(Fvector().add(pp.defs.start, Fvector().mul(pp.defs.dir, dist))))
 		opacity_target = settings.occluded_opacity;
 
 	IntegrateOpacity(pp, opacity_target);
