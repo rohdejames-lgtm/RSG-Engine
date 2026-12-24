@@ -47,4 +47,5 @@ echo "== now, rain_wrap 1"; LOOK=1 WRAP=1 now/test $level /dev/null $frames
 now/test $level together.bin 60 > /dev/null; ONE_BY_ONE=1 now/test $level one.bin 60 > /dev/null
 cmp together.bin one.bin && echo "rays together and one by one: same drops, $(stat -c %s one.bin) bytes"
 E2
-cd "$out" && flock -w 5400 /tmp/xray-mt-bench.lock timeout 180 nice -n 19 sh turn.sh "$level"
+turn="flock -w 5400 /tmp/xray-mt-bench.lock timeout 180 nice -n 19"; [ -z "$HAVE_TURN" ] || turn="timeout 180 nice -n 19" # the caller holds the lock already
+cd "$out" && $turn sh turn.sh "$level"
