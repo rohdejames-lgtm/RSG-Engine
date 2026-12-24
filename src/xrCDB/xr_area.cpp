@@ -87,6 +87,27 @@ void CObjectSpace::Load(CDB::build_callback build_callback)
 	Load("$level$", "level.cform", build_callback);
 }
 
+// Name of the folder a file is in: "...\\levels\\l01_escape\\level.cform" gives "l01_escape"
+static bool folder_name(LPCSTR file, string_path& name)
+{
+	int begin = -1, end = -1; // the last two separators
+	for (int i = 0; file[i]; ++i)
+	{
+		if ((file[i] != '\\') && (file[i] != '/'))
+			continue;
+		begin = end;
+		end = i;
+	}
+
+	if ((begin < 0) || (end - begin < 2))
+		return false;
+
+	const int length = end - begin - 1;
+	CopyMemory(name, file + begin + 1, length);
+	name[length] = 0;
+	return true;
+}
+
 void CObjectSpace::Load(LPCSTR path, LPCSTR fname, CDB::build_callback build_callback)
 {
 #ifdef USE_ARENA_ALLOCATOR
@@ -94,10 +115,26 @@ void CObjectSpace::Load(LPCSTR path, LPCSTR fname, CDB::build_callback build_cal
 #endif // #ifdef USE_ARENA_ALLOCATOR
 	IReader* F = FS.r_open(path, fname);
 	R_ASSERT(F);
-	Load(F, build_callback);
+
+	// -cdb_cache: keep each level's collision tree in appdata\\cdb_cache between runs.
+	// Idea from OpenXRay (PR #1881) and IX-Ray. Without the option nothing changes.
+	string_path tree_cache = "";
+	if (strstr(Core.Params, "-cdb_cache") && FS.path_exist("$app_data_root$"))
+	{
+		string_path level_file, level_name, cache_name;
+		FS.update_path(level_file, path, fname);
+		if (folder_name(level_file, level_name))
+		{
+			strconcat(sizeof(cache_name), cache_name, "cdb_cache\\", level_name, ".tree");
+			FS.update_path(tree_cache, "$app_data_root$", cache_name);
+			VerifyPath(tree_cache);
+		}
+	}
+
+	Load(F, build_callback, tree_cache[0] ? tree_cache : 0);
 }
 
-void CObjectSpace::Load(IReader* F, CDB::build_callback build_callback)
+void CObjectSpace::Load(IReader* F, CDB::build_callback build_callback, LPCSTR tree_cache)
 {
 	hdrCFORM H;
 	F->r(&H, sizeof(hdrCFORM));
@@ -120,11 +157,15 @@ void CObjectSpace::Load(IReader* F, CDB::build_callback build_callback)
 	// so the overlap with the rest of the level load is kept. The four syncronize()
 	// calls in the CDB query paths already cover the tree.
 	const DWORD this_thread_id = GetCurrentThreadId();
-	Static.async_cform_load.run([this, this_thread_id]()
+	const xr_string cache_file = tree_cache ? tree_cache : "";
+	Static.async_cform_load.run([this, this_thread_id, cache_file]()
 	{
 		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 		PROF_EVENT("Async cform tree build", PROF_CAT(Scene));
-		Static.build_tree();
+		if (cache_file.empty())
+			Static.build_tree();
+		else
+			Static.build_tree_cached(cache_file.c_str()); // checksum, file read and write all stay on this task
 	});
 }
 
