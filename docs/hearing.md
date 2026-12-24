@@ -80,6 +80,25 @@ The second line says how many were below the threshold ("too quiet"), how many v
 again although no script had run since, the reasons for "in full" (their sum is "in full"), and what made judgements out
 of date (their sum is "out of date").
 
+## Beside the start of the frame (`mt_hearing_ahead 1`, off)
+
+Step 1 of `mt_hearing 1` (who hears what, with its rays) cost the game thread 1.31 ms a frame (M, d-1/2/3-hear2), most of it on that thread
+alone: random points, events, references. It needs nothing the start of the frame makes, except where everybody is. So
+`CLevel::OnFrame`, before anything moves, takes over what the sound task has found and notes the sounds and the places of the listeners around them
+(`hearing_ahead.h`), and a task works beside the start on nothing but these notes and the occlusion model. The game thread makes
+the events of it, in the old order. If no worker was free it does the work itself; if the sound task was not done yet, everything is as without the switch.
+The main thread gets the taking over (about 0.05 ms, E) that the game thread had. Needs `mt_hearing` 1 or more and `snd_mt_update 1`.
+
+**Different**: distance, and the ray, go from where the listener (and a sound that moves along) was at the end of the last
+frame, not after this frame's movement: some centimetres. The rays' random points come from a row of their own. An NPC that
+appears in this very frame does not hear the last frame's sounds. Stopped sounds and listeners that are gone are dropped as before.
+The collector of `lua_gc_pace 2` works on another core while the game thread is in the loops of `mt_hearing`; with one loop less it has less time there.
+
+What must stay after the start: judging and giving out. They read relations, memories, enemies, health and what scripts
+have changed, all of which the start writes (hits, player's scripts).
+
+Test: `tests/hearing` (`ahead`): the old code before everything moves, less what is gone afterwards, against the task, 1 to 8 threads, thread sanitizer.
+
 ## Sounds nobody needs (`mt_hearing 3`)
 
 Most sounds arrive below `sound_threshold` and only lower the listener's threshold, which is at its lowest already. With 3

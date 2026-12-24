@@ -6,7 +6,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 src=$here/../../src
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 cp "$here"/*.cpp "$src"/xrGame/relation_cache.h "$src"/xrGame/first_callbacks.h "$src"/xrGame/heard_answer.h "$src"/xrGame/find_remembered.h \
-	"$src"/xrEngine/hearing_batch.h "$src"/xrEngine/hearing_judge.h "$src"/xrCore/wide_id.h "$out"
+	"$src"/xrEngine/hearing_batch.h "$src"/xrEngine/hearing_ahead.h "$src"/xrEngine/hearing_judge.h "$src"/xrCore/wide_id.h "$out"
 tr -d '\r' < "$src/xrGame/relation_registry.cpp" > "$out/registry.txt"
 {
 	sed -n '/^static relation_cache::table/,/^}/p' "$out/registry.txt"

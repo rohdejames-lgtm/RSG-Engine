@@ -237,6 +237,9 @@
     <ClInclude Include="IGame_Level.h">
       <Filter>Game API</Filter>
     </ClInclude>
+    <ClInclude Include="hearing_ahead.h">
+      <Filter>Game API</Filter>
+    </ClInclude>
     <ClInclude Include="hearing_batch.h">
       <Filter>Game API</Filter>
     </ClInclude>

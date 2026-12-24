@@ -96,6 +96,7 @@ public: // deferred sound events
 private:
 	struct hearing_state;
 	hearing_state* m_hearing; // mt_hearing
+	void hearing_ahead_work();
 public:
 	// Main, global functions
 	IGame_Level();
@@ -137,6 +138,9 @@ public:
 	// who hears them, on several cores, and leaves the same events in the same order
 	void SoundEvent_Collect();
 	void SoundEvent_Collected();
+	// mt_hearing_ahead: main thread, before the objects of the frame move. Sounds the sound task has finished with are heard
+	// by a task beside the start; SoundEvent_Collected takes the result
+	void SoundEvent_Ahead();
 	void SoundEvent_OnDestDestroy(Feel::Sound*);
 	// mt_hearing 2: before the listeners judge the sounds of a frame; scripts may still run here
 	virtual void SoundEvent_BeforeJudging() {}

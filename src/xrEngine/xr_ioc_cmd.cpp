@@ -1168,6 +1168,9 @@ void CCC_Register()
 	// of them, 3: without those too quiet for a listener
 	extern int g_mt_hearing;
 	CMD4(CCC_Integer, "mt_hearing", &g_mt_hearing, 0, 3);
+	// Who hears them is worked out beside the start of the frame, before the game thread runs (0 = by the game thread)
+	extern int g_mt_hearing_ahead;
+	CMD4(CCC_Integer, "mt_hearing_ahead", &g_mt_hearing_ahead, 0, 1);
 
 #ifdef DEBUG
     CMD1(CCC_MotionsStat, "stat_motions");

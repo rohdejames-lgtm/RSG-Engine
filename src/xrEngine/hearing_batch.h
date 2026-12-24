@@ -46,12 +46,17 @@ public:
 		m_sounds[m_count++].source = source;
 	}
 
+	void expect(World& world) const
+	{
+		for (size_t index = 0; index < m_count; ++index)
+			world.expect(m_sounds[index].source);
+	}
+
 	template <typename Parallel>
 	void run(World& world, const Parallel& parallel)
 	{
 		sound* const sounds = m_sounds.data();
-		for (size_t index = 0; index < m_count; ++index)
-			world.expect(sounds[index].source);
+		expect(world);
 		parallel(m_count, [&world, sounds](size_t index)
 		{
 			sound& S = sounds[index];
