@@ -538,8 +538,10 @@ ALife::ERelationType CEntityAlive::tfGetRelationType(const CEntityAlive* tpEntit
 
 bool CEntityAlive::is_relation_enemy(const CEntityAlive* tpEntityAlive) const
 {
-	return ((tfGetRelationType(tpEntityAlive) == ALife::eRelationTypeEnemy) ||
-		(tfGetRelationType(tpEntityAlive) == ALife::eRelationTypeWorstEnemy));
+	// One lookup, not two: for everyone who is not an enemy (all squad mates an NPC sees, on every memory
+	// update) the first comparison fails and the relation used to be worked out a second time.
+	const ALife::ERelationType relation = tfGetRelationType(tpEntityAlive);
+	return ((relation == ALife::eRelationTypeEnemy) || (relation == ALife::eRelationTypeWorstEnemy));
 }
 
 void CEntityAlive::UpdateBloodDrops()
