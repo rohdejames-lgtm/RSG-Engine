@@ -20,7 +20,7 @@ runs (`detail::dead_arguments`): methods, overloads, properties, free functions,
 `pcall` in a script catches it. If nobody does, the callback ends there, the log gets the text and the Lua stack once per place (then at the 10th, 100th
 ... time), and the engine goes on with the answer `nil`/`false`/0/"" or, where that would be harmful, with its own value (`luabind::answer_or`):
 a hit counts as allowed, the engine's formula for visibility is used, accuracy, stance, price and artefact slots stay as they were.
-`level.add_call`: a condition or action that failed is removed, the other calls stay. All other errors in scripts are as fatal as before.
+`level.add_call`: a condition that failed is asked again in the next frame (it may be the queue of all time events or the emission loop), an action has run. All other errors in scripts are as fatal as before.
 
 **Binders, evaluators, actions**: when the C++ part ends, the Lua object no longer points to it (`detail::forget_userdata`), so `self.object` is the same error.
 

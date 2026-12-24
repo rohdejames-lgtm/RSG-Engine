@@ -300,15 +300,21 @@ static void engine_side()
 	CHECK(fatal == 1 + 0 || fatal == 2);
 	CHECK(last_error.find("arithmetic") != std::string::npos && lua_gettop(L) == top);
 
-	// level.add_call: a list of calls, one of them faulty
-	std::vector<std::pair<int, luabind::functor<bool>>> list = {{1, f_good}, {2, f_bool}, {3, f_good}};
-	for (size_t i = 0; i < list.size();)
+	// level.add_call: the engine's rule for a condition, with a loop of the game that meets a removed object in one frame only.
+	// It has to go on afterwards, and so do the calls behind it
+	run("loops = 0 function a_loop() loops = loops + 1 if loops == 2 then return dead:id() == 1 end return false end");
+	luabind::functor<bool> loop = luabind::object_cast<luabind::functor<bool>>(luabind::get_globals(L)["a_loop"]);
+	int others = 0;
+	for (int frame = 0; frame < 5; ++frame)
 	{
 		dead_objects::last_call_failed = false;
-		bool(list[i].second());
-		if (dead_objects::last_call_failed) list.erase(list.begin() + i); else ++i;
+		const bool result = loop();
+		const bool is_true = result && !dead_objects::last_call_failed;
+		CHECK(!is_true && dead_objects::last_call_failed == (frame == 1));
+		others += bool(f_good()) || true;
 	}
-	CHECK(list.size() == 2 && list[0].first == 1 && list[1].first == 3);
+	CHECK(others == 5);
+	run("assert(loops == 5)");
 }
 
 static void binders()
