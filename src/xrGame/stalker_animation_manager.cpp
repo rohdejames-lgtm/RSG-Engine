@@ -31,6 +31,9 @@ CStalkerAnimationManager::CStalkerAnimationManager(CAI_Stalker* object) :
 	m_torso(object),
 	m_legs(object),
 	m_script(object),
+	m_update_step(""),
+	m_faults_told_count(0),
+	m_faults_in_a_row(0),
 	m_start_new_script_animation(false)
 {
 }

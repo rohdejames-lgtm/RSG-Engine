@@ -68,6 +68,24 @@ private:
 	CMissile* m_missile;
 
 private:
+	// What went wrong in update(), and where. The part of it that is running is noted in m_update_step
+	struct update_fault
+	{
+		enum { max_frames = 14 };
+
+		u32 code;
+		u32 count; // of frames
+		u64 address;
+		u64 access; // the address that could not be read or written
+		u64 frames[max_frames];
+	};
+
+	LPCSTR m_update_step;
+	u32 m_faults_told[4]; // causes this NPC has reported already
+	u32 m_faults_told_count;
+	u32 m_faults_in_a_row;
+
+private:
 	bool m_call_script_callback;
 	bool m_call_global_callback;
 	bool m_start_new_script_animation;
@@ -180,6 +198,11 @@ private:
 	IC void play_torso();
 	void play_legs();
 	void update_impl();
+	bool update_caught(update_fault& fault);
+	void report_fault(const update_fault& fault);
+	void report_fault_place(const update_fault& fault) const;
+	void report_fault_state() const;
+	void report_fault_items() const;
 
 private:
 	static void global_play_callback(CBlend* blend);
