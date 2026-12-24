@@ -49,6 +49,7 @@ constexpr const xr_array<u32, 8> bufferSizes = {64, 128, 256, 512, 1024, 2048, 4
 
 void CDetailManager::hw_Load_Shaders()
 {
+#ifndef USE_DX11
 	// Create shader to access constant storage
 	ref_shader S;
 	S.create("details\\set");
@@ -61,6 +62,7 @@ void CDetailManager::hw_Load_Shaders()
 	hwc_s_consts = T1.get("consts");
 	hwc_s_xform = T1.get("xform");
 	hwc_s_array = T1.get("array");
+#endif
 
 	//Prepare descs
 #ifdef USE_DX11
@@ -160,21 +162,33 @@ bool CDetailManager::TexturesReady() const
 	if (objects.empty())
 		return false;
 
-	// Both detail variants bind the first model's shader. First-use uploads
-	// and animated textures can touch the immediate context during binding.
-	for (u32 lod = 0; lod < 2; ++lod)
+	// First-use uploads and animated textures can touch the immediate context during
+	// binding. The models of a level nearly always share one shader.
+	const ShaderElement* checked[2] = {};
+	for (const CDetail* object : objects)
 	{
-		const auto& element = objects.front()->shader->E[lod];
-		if (!element || element->passes.empty() || !element->passes[0])
-			return false;
-		const auto& textures = element->passes[0]->T;
-		if (!textures)
-			continue;
-		for (const auto& entry : *textures)
+		for (u32 lod = 0; lod < 2; ++lod)
 		{
-			CTexture* texture = entry.second._get();
-			if (texture && !texture->can_bind_async())
+			const ShaderElement* element = object->shader->E[lod]._get();
+			if (element && element == checked[lod])
+				continue;
+			checked[lod] = element;
+			if (!element || element->passes.empty())
 				return false;
+			for (u32 n = 0; n < element->passes.size(); ++n)
+			{
+				if (!element->passes[n])
+					return false;
+				const auto& textures = element->passes[n]->T;
+				if (!textures)
+					continue;
+				for (const auto& entry : *textures)
+				{
+					CTexture* texture = entry.second._get();
+					if (texture && !texture->can_bind_async())
+						return false;
+				}
+			}
 		}
 	}
 	return true;
@@ -249,13 +263,15 @@ bool CDetailManager::ShareInstances(CBackend& cmd_list)
 	u32 end = 0;
 	for (auto& models : frame.models)
 		for (DetailModelRange& range : models)
-			end = detail_layout(range, detail_align(end), frame.sun, frame.sun_fade_distance);
+			if (!range.old_format)
+				end = detail_layout(range, detail_align(end), frame.sun, frame.sun_fade_distance);
 	PROF_TAG("Grass shared elements", end);
 	if (!end || !ReserveSharedInstances(end))
 		return false;
 	for (const auto& models : frame.models)
 		for (const DetailModelRange& range : models)
-			if (!CreateSharedView(range.first) || (range.sun_faded_count && !CreateSharedView(range.sun_faded_first)))
+			if (!range.old_format && (!CreateSharedView(range.first) ||
+				(range.sun_faded_count && !CreateSharedView(range.sun_faded_first))))
 				return false;
 
 	auto* context = HW.get_context(cmd_list.context_id);
@@ -268,7 +284,8 @@ bool CDetailManager::ShareInstances(CBackend& cmd_list)
 	}
 	for (const auto& models : frame.models)
 		for (const DetailModelRange& range : models)
-			detail_fill(static_cast<DetailInstance*>(mapped.pData), range, frame.sun, frame.sun_fade_distance);
+			if (!range.old_format)
+				detail_fill(static_cast<DetailInstance*>(mapped.pData), range, frame.sun, frame.sun_fade_distance);
 	context->Unmap(m_shared_instances.upload, 0);
 
 	// Shadow lists are recorded on other contexts. They read a default buffer, whose
@@ -369,6 +386,144 @@ u32 CDetailManager::Render(CBackend& cmd_list, u32 phase, float fade_distance,
 	return submitted;
 }
 
+// Binds one pass of a detail shader with everything but the blades.
+void CDetailManager::BindShader(CBackend& cmd_list, ShaderElement* element, u32 shader_pass, const Fvector4& consts,
+	const Fvector4& wave, const Fvector4& wind, const Fvector4& prev_wave, const Fvector4& prev_wind) const
+{
+	static shared_str strConsts("consts");
+	static shared_str strWave("wave");
+	static shared_str strDir2D("dir2D");
+	static shared_str strXForm("xform");
+
+	// Vanilla grass/trees wind
+	static shared_str strWavePrev("wave_prev");
+	static shared_str strDir2DPrev("dir2D_prev");
+
+	// Grass Benders
+	static shared_str strPrevPos("benders_prevpos");
+	static shared_str strPos("benders_pos");
+	static shared_str strGrassSetup("benders_setup");
+
+	static shared_str strGrassAlign("grass_align");
+	static shared_str strBlenderMode("m_blender_mode");
+
+    static shared_str strWindAnim("ssfx_wind_anim");
+    static shared_str strWindAnimPrev("ssfx_wind_anim_prev");
+    static shared_str strWindSetup("ssfx_wsetup_grass");
+    static shared_str strWindParams("wind_params");
+    const auto& frame = m_detail_frame;
+    const int BendersQty = m_detail_benders_count;
+    //Render state, shaders & so on
+    {
+        PROF_EVENT("Grass shader binding", PROF_CAT(Rendering));
+        cmd_list.set_Element(element, shader_pass);
+    }
+
+    //Bind CBuffers
+    {
+        PROF_EVENT("Grass constant setup", PROF_CAT(Rendering));
+        cmd_list.apply_lmaterial(); //Material ID
+        cmd_list.set_c(strBlenderMode, frame.blender_mode);
+
+        cmd_list.set_c(strConsts, consts);
+        cmd_list.set_c(strWave, wave);
+        cmd_list.set_c(strDir2D, wind);
+        cmd_list.set_c(strXForm, m_detail_full_transform);
+        cmd_list.set_c(strGrassAlign, frame.grass_align);
+        cmd_list.set_c(strWindAnim, frame.wind_anim);
+        cmd_list.set_c(strWindAnimPrev, frame.wind_anim_prev);
+        cmd_list.set_c(strWindSetup, frame.wind_setup);
+        cmd_list.set_c(strWindParams, frame.wind_params);
+
+        cmd_list.set_c(strWavePrev, prev_wave);
+        cmd_list.set_c(strDir2DPrev, prev_wind);
+    }
+
+    if (BendersQty > 1)
+    {
+        PROF_EVENT("Grass bender constants", PROF_CAT(Rendering));
+        cmd_list.set_c(strGrassSetup, frame.bender_setup);
+
+        Fvector4* c_grass;
+        {
+            void* GrassData;
+            cmd_list.get_ConstantDirect(strPos, sizeof(m_detail_grass_pos) + sizeof(m_detail_grass_dir), &GrassData, 0, 0);
+            c_grass = (Fvector4*)GrassData;
+        }
+        VERIFY(c_grass);
+
+        if (c_grass)
+        {
+            c_grass[0].set(m_detail_grass_pos[0]);
+            c_grass[16].set(m_detail_grass_dir[0]);
+
+            for (int Bend = 1; Bend < BendersQty; Bend++)
+            {
+                c_grass[Bend].set(m_detail_grass_pos[Bend]);
+                c_grass[Bend + 16].set(m_detail_grass_dir[Bend]);
+            }
+        }
+
+        Fvector4* c_prev_grass;
+        {
+            void* prev_GrassData;
+            cmd_list.get_ConstantDirect(strPrevPos, sizeof(m_detail_grass_prev_pos) + sizeof(m_detail_grass_prev_dir), &prev_GrassData, 0, 0);
+            c_prev_grass = (Fvector4*)prev_GrassData;
+        }
+        VERIFY(c_prev_grass);
+
+        if (c_prev_grass)
+        {
+            for (int Bend = 0; Bend < BendersQty; Bend++)
+            {
+                c_prev_grass[Bend].set(m_detail_grass_prev_pos[Bend]);
+                c_prev_grass[Bend + 16].set(m_detail_grass_prev_dir[Bend]);
+            }
+        }
+    }
+}
+
+// Shaders from before the structured buffer (DetailInstances.h). The blades go through the
+// constant buffers of the recording context, which no other context writes, so this is as safe
+// on worker threads as the other constants.
+u32 CDetailManager::RenderOldFormat(CBackend& cmd_list, const DetailModelRange& model, u32 var_id, const DetailPass& pass) const
+{
+	PROF_EVENT("Grass old format", PROF_CAT(Rendering));
+	static shared_str strArray("array");
+	static shared_str strExData("exdata");
+	CDetail& Object = *objects[model.model];
+	if (!Object.old_Geom)
+		return 0;
+	cmd_list.set_Geometry(Object.old_Geom);
+
+	u32 submitted = 0;
+	detail_old_draw(*model.slots, var_id, Object.old_batch,
+		[&](const DetailSlotRef& slot)
+		{
+			if (pass.local_light)
+				return detail_old_light_scale(*slot.old, pass.light_position, pass.range_sqr);
+			return pass.shadow ? detail_sun_scale(slot.distance, pass.fade_distance) : 1.f;
+		},
+		[&](DetailOldInstance*& array, Fvector4*& exdata)
+		{
+			// Every call marks the buffer for upload, so it is needed for each draw.
+			void* data = nullptr;
+			cmd_list.get_ConstantDirect(strExData, Object.old_batch * sizeof(Fvector4), &data, nullptr, nullptr);
+			exdata = static_cast<Fvector4*>(data);
+			cmd_list.get_ConstantDirect(strArray, Object.old_batch * sizeof(DetailOldInstance), &data, nullptr, nullptr);
+			array = static_cast<DetailOldInstance*>(data);
+			return array != nullptr;
+		},
+		[&](u32 count)
+		{
+			const u32 verts = count * Object.number_vertices;
+			cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, verts, 0, count * Object.number_indices / 3);
+			cmd_list.stat.r.s_details.add(verts);
+			submitted += count;
+		});
+	return submitted;
+}
+
 u32 CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, const Fvector4& wave, const Fvector4& wind,
 	const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, const DetailPass& pass) const
 #else
@@ -441,6 +596,7 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 									u32 phase, light* L, CDSGraphManager* shadow_graph)
 #endif
 {
+#ifndef USE_DX11
 	static shared_str strConsts("consts");
 	static shared_str strWave("wave");
 	static shared_str strDir2D("dir2D");
@@ -458,89 +614,42 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
 
 	static shared_str strGrassAlign("grass_align");
 	static shared_str strBlenderMode("m_blender_mode");
+#endif
 
 #ifdef USE_DX11
-    static shared_str strWindAnim("ssfx_wind_anim");
-    static shared_str strWindAnimPrev("ssfx_wind_anim_prev");
-    static shared_str strWindSetup("ssfx_wsetup_grass");
-    static shared_str strWindParams("wind_params");
     const auto& frame = m_detail_frame;
     const auto& models = frame.models[var_id];
     if (models.empty())
         return 0;
-
-    const int BendersQty = m_detail_benders_count;
-    //Render state, shaders & so on [only 1st pass]
-    {
-        PROF_EVENT("Grass shader binding", PROF_CAT(Rendering));
-        CDetail& Object = *objects[0];
-        cmd_list.set_Element(Object.shader->E[lod_id], 0);
-    }
-
-    //Bind CBuffers
-    {
-        PROF_EVENT("Grass constant setup", PROF_CAT(Rendering));
-        cmd_list.apply_lmaterial(); //Material ID
-        cmd_list.set_c(strBlenderMode, frame.blender_mode);
-
-        cmd_list.set_c(strConsts, consts);
-        cmd_list.set_c(strWave, wave);
-        cmd_list.set_c(strDir2D, wind);
-        cmd_list.set_c(strXForm, m_detail_full_transform);
-        cmd_list.set_c(strGrassAlign, frame.grass_align);
-        cmd_list.set_c(strWindAnim, frame.wind_anim);
-        cmd_list.set_c(strWindAnimPrev, frame.wind_anim_prev);
-        cmd_list.set_c(strWindSetup, frame.wind_setup);
-        cmd_list.set_c(strWindParams, frame.wind_params);
-
-        cmd_list.set_c(strWavePrev, prev_wave);
-        cmd_list.set_c(strDir2DPrev, prev_wind);
-    }
-
-    if (BendersQty > 1)
-    {
-        PROF_EVENT("Grass bender constants", PROF_CAT(Rendering));
-        cmd_list.set_c(strGrassSetup, frame.bender_setup);
-
-        Fvector4* c_grass;
-        {
-            void* GrassData;
-            cmd_list.get_ConstantDirect(strPos, sizeof(m_detail_grass_pos) + sizeof(m_detail_grass_dir), &GrassData, 0, 0);
-            c_grass = (Fvector4*)GrassData;
-        }
-        VERIFY(c_grass);
-
-        if (c_grass)
-        {
-            c_grass[0].set(m_detail_grass_pos[0]);
-            c_grass[16].set(m_detail_grass_dir[0]);
-
-            for (int Bend = 1; Bend < BendersQty; Bend++)
-            {
-                c_grass[Bend].set(m_detail_grass_pos[Bend]);
-                c_grass[Bend + 16].set(m_detail_grass_dir[Bend]);
-            }
-        }
-
-        Fvector4* c_prev_grass;
-        {
-            void* prev_GrassData;
-            cmd_list.get_ConstantDirect(strPrevPos, sizeof(m_detail_grass_prev_pos) + sizeof(m_detail_grass_prev_dir), &prev_GrassData, 0, 0);
-            c_prev_grass = (Fvector4*)prev_GrassData;
-        }
-        VERIFY(c_prev_grass);
-
-        if (c_prev_grass)
-        {
-            for (int Bend = 0; Bend < BendersQty; Bend++)
-            {
-                c_prev_grass[Bend].set(m_detail_grass_prev_pos[Bend]);
-                c_prev_grass[Bend + 16].set(m_detail_grass_prev_dir[Bend]);
-            }
-        }
-    }
-
     u32 submitted = 0;
+
+    // Models with the same shader follow each other without binding it again.
+    const ShaderElement* bound = nullptr;
+    u32 bound_pass = 0;
+    const auto bind = [&](ShaderElement* element, u32 shader_pass)
+    {
+        if (element == bound && shader_pass == bound_pass)
+            return;
+        BindShader(cmd_list, element, shader_pass, consts, wave, wind, prev_wave, prev_wind);
+        bound = element;
+        bound_pass = shader_pass;
+    };
+    // The old engine cast no shadows from still grass, and its shaders still get that picture.
+    const bool skip_old = pass.shadow && var_id == 0;
+    for (const DetailModelRange& model : models)
+    {
+        ShaderElement* element = objects[model.model]->shader->E[lod_id]._get();
+        if (!model.old_format || skip_old || !element)
+            continue;
+        for (u32 n = 0; n < element->passes.size(); ++n)
+        {
+            bind(element, n);
+            const u32 drawn = RenderOldFormat(cmd_list, model, var_id, pass);
+            if (!n)
+                submitted += drawn;
+        }
+    }
+
     const auto draw = [&](CDetail& Object, u32 instanceCount)
     {
         PROF_EVENT("Grass draw submission", PROF_CAT(Rendering));
@@ -557,19 +666,21 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
         for (const DetailModelRange& range : models)
         {
             CDetail& Object = *objects[range.model];
+            ShaderElement* element = Object.shader->E[lod_id]._get();
             const u32 count = pass.shadow ? range.sun_count : range.count;
             const u32 faded = pass.shadow ? range.sun_faded_count : 0;
-            if (!count && !faded)
+            if (range.old_format || !element || (!count && !faded))
                 continue;
+            bind(element, 0);
             cmd_list.set_Geometry(Object.hw_Geom);
             if (count)
             {
-                cmd_list.SRVSManager.SetVSResource(0, views[range.first / DetailViewStep]);
+                cmd_list.set_VS_Buffer(0, views[range.first / DetailViewStep]);
                 draw(Object, count);
             }
             if (faded)
             {
-                cmd_list.SRVSManager.SetVSResource(0, views[range.sun_faded_first / DetailViewStep]);
+                cmd_list.set_VS_Buffer(0, views[range.sun_faded_first / DetailViewStep]);
                 draw(Object, faded);
             }
         }
@@ -586,6 +697,9 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
     for (const DetailModelRange& model : models)
     {
         CDetail& Object = *objects[model.model];
+        ShaderElement* element = Object.shader->E[lod_id]._get();
+        if (model.old_format || !element)
+            continue;
         PROF_EVENT("Grass model", PROF_CAT(Rendering));
         PROF_TAG("Grass model index", model.model);
         PROF_TAG("Grass candidates", model.count);
@@ -607,7 +721,8 @@ void CDetailManager::hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, 
                 HW.get_context(cmd_list.context_id)->Unmap(currentBuffer, 0);
             }
             // Set here, so that a model without a single blade in the pass binds nothing.
-            cmd_list.SRVSManager.SetVSResource(0, detailSRV_map[cmd_list.context_id].find(currentSize)->second);
+            bind(element, 0);
+            cmd_list.set_VS_Buffer(0, detailSRV_map[cmd_list.context_id].find(currentSize)->second);
             cmd_list.set_Geometry(Object.hw_Geom);
             draw(Object, instanceCount);
             instanceCount = 0;

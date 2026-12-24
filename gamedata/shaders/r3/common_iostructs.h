@@ -422,9 +422,12 @@ struct	v_tree
 //	Details
 struct        v_detail                    
 {
-        float4 pos : POSITION; // (float,float,float,1)
+        float4 pos : POSITION; // (float,float,float,1), w = frac for shaders with detail_buffer
 #ifdef USE_DX11
-        float2 tc : TEXCOORD0; // texcoord
+        // A shader reads one of the two. With float4 array[] it gets misc and its blades from
+        // constants, without it tc and its blades from detail_buffer. The engine looks which.
+        int4 misc : TEXCOORD1; // (u(Q),v(Q),frac,matrix-id)
+        float2 tc : TEXCOORD2; // texcoord
 #else
         int4 misc : TEXCOORD0;        // (u(Q),v(Q),frac,matrix-id)
 #endif

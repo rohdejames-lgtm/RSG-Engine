@@ -9,6 +9,7 @@
 #include "light.h"
 #ifdef USE_DX11
 #include "DetailInstances.h"
+#include <memory>
 #endif
 
 class CDSGraphManager;
@@ -138,6 +139,7 @@ public:
 		SlotItemVec items; // список кустиков
 #ifdef USE_DX11
 		DetailSlotInstances packed[3]; // visible blades by variant, rebuilt when the slot is refreshed
+		std::unique_ptr<DetailOldPart> old; // the same for models with an old shader
 #else
 		SlotItemVec r_items[3]; // список кустиков for render
 #endif
@@ -172,6 +174,7 @@ public:
 		{
 			frame = 0;
 			empty = 1;
+			hidden = false;
 			type = stReady;
 			sx = sz = 0;
 			vis.clear();
@@ -346,6 +349,9 @@ private:
 
 	u32 hw_Render_dump(CBackend& cmd_list, const Fvector4& consts, const Fvector4& wave, const Fvector4& wind,
 		const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, const DetailPass& pass) const;
+	void BindShader(CBackend& cmd_list, ShaderElement* element, u32 shader_pass, const Fvector4& consts, const Fvector4& wave,
+		const Fvector4& wind, const Fvector4& prev_wave, const Fvector4& prev_wind) const;
+	u32 RenderOldFormat(CBackend& cmd_list, const DetailModelRange& model, u32 var_id, const DetailPass& pass) const;
 	xr_map<u32, ID3D11ShaderResourceView*> detailSRV_map[RenderContext::ContextCount];
 	xr_map<u32, ID3D11Buffer*> detailBuffer_map[RenderContext::ContextCount];
 #else
