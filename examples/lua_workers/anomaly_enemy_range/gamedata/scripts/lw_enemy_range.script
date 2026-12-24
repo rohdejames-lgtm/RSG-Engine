@@ -308,6 +308,13 @@ function on_game_start()
 		return
 	end
 
+	-- The version of the file for the modded exes (it is in GAMMA's modpack_patches, too) calls
+	-- is_enemy with a fourth argument that the copy below does not know: leave that one alone
+	if (xr_combat_ignore.on_update_enemy_id) then
+		printf("! lw_enemy_range: xr_combat_ignore.script is not the unmodified one, add-on not used")
+		return
+	end
+
 	original_is_enemy = xr_combat_ignore.is_enemy
 	xr_combat_ignore.is_enemy = function(obj,enemy,no_memory)
 		-- Off, or the worker function is not loaded: the original, untouched

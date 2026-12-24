@@ -31,6 +31,10 @@ namespace ai_counters
 		npc_steps, // foot steps
 		npc_gather, // mt_npc_gather: the batch before the updates
 		net_update, // state of all online objects to their server entities, game thread
+		snapshot_rows, // objects
+		snapshot_pairs, // who may ask about whom, with the next
+		snapshot_relation, // relations looked up again, the others came from the cache
+		workers_post, // handing the frame to the script workers
 		kind_count
 	};
 
@@ -39,7 +43,8 @@ namespace ai_counters
 		static const char* const names[kind_count] = {
 			"enemy_script", "visible_script", "evaluator_script", "relation", "planner_search", "snapshot_build",
 			"level_objects", "npc_update", "npc_handler", "npc_move", "npc_doors", "npc_obstacles",
-			"npc_animation", "npc_physics", "npc_sight", "npc_cover_look", "npc_steps", "npc_gather", "net_update"
+			"npc_animation", "npc_physics", "npc_sight", "npc_cover_look", "npc_steps", "npc_gather", "net_update",
+			"snapshot_rows", "snapshot_pairs", "snapshot_relation", "workers_post"
 		};
 		return (k >= 0 && k < kind_count) ? names[k] : "?";
 	}

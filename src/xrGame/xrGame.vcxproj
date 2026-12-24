@@ -962,6 +962,7 @@
     <ClInclude Include="npc_frame.h" />
     <ClInclude Include="friend_fire_line.h" />
     <ClInclude Include="npc_clear_sphere.h" />
+    <ClInclude Include="npc_frame_parts.h" />
     <ClInclude Include="ai_counters_core.h" />
     <ClInclude Include="ai_counters.h" />
     <ClInclude Include="ai_space_inline.h" />

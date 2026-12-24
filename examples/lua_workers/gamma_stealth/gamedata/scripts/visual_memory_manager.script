@@ -1,11 +1,10 @@
 -- lua_workers example add-on for G.A.M.M.A.: replaces visual_memory_manager.script.
 --
--- This is the file of "290- Atmospherics Shaders Weathers and Reshade Latest - Hippobot" (the same
--- as the one of "G.A.M.M.A. Stealth Crash Fix" and of "45- Stealth Overhaul - xcvb" except for the
--- two numbers below), with one change: get_visible_value works out once per frame what is the same
--- for every pair of that frame. See the comment above frame_facts. Everything after
--- get_visible_value is the original, untouched. It has to be a replacement and cannot be a patch
--- from outside because the function's memory (vision_memory, marked) is local to this file.
+-- G.A.M.M.A. has this file in three mods. They differ in the four settings under VARIANTS below and
+-- in nothing else. Set VARIANT to the one that wins in your load order. This file is that file with
+-- one change: get_visible_value works out once per frame what is the same for every pair of that
+-- frame. See the comment above frame_facts. It has to be a replacement and cannot be a patch from
+-- outside because the function's memory (vision_memory, marked) is local to this file.
 --
 -- It needs no script workers and no new engine; it is here because it is the part of this function
 -- that can be saved without changing its answers. What stays per call is what differs per pair.
@@ -14,10 +13,25 @@
 --     the next frame on for all NPCs, not from the NPC that happens to be updated next;
 --   * the debug print (stealth/debugx) is unchanged, but reads the setting once per frame.
 --
--- Atmospherics: 2.35 and 4. Stealth Crash Fix and Stealth Overhaul: 3.02 and 2. Use the pair of the
--- file that wins in your load order.
-local LUMIN_DIVISOR = 2.35
-local NIGHT_FACTOR = 4
+-- In Mod Organizer the mod further down in the list on screen wins (further up in modlist.txt). In
+-- the profile G.A.M.M.A installs, that is Atmospherics. Where it is switched off it is Stealth
+-- Crash Fix, and only without both of them Stealth Overhaul.
+local VARIANTS = {
+	-- "290- Atmospherics Shaders Weathers and Reshade Latest - Hippobot"
+	atmospherics     = {lumin_divisor = 2.35, night_factor = 4, mark_every_call = false, mark_only_unseen = false},
+	-- "G.A.M.M.A. Stealth Crash Fix"
+	crash_fix        = {lumin_divisor = 3.02, night_factor = 2, mark_every_call = false, mark_only_unseen = false},
+	-- "45- Stealth Overhaul - xcvb"
+	stealth_overhaul = {lumin_divisor = 3.02, night_factor = 2, mark_every_call = true,  mark_only_unseen = true},
+}
+local VARIANT = "atmospherics"
+
+local LUMIN_DIVISOR = VARIANTS[VARIANT].lumin_divisor
+local NIGHT_FACTOR = VARIANTS[VARIANT].night_factor
+-- true: the mark of an NPC the player has hit is looked up on every call; false: only when both are alive
+local MARK_EVERY_CALL = VARIANTS[VARIANT].mark_every_call
+-- true: an NPC that sees the player when hit is not marked, nor is its squad
+local MARK_ONLY_UNSEEN = VARIANTS[VARIANT].mark_only_unseen
 
 -- Visual Memory Manager exports
 -- by Alundaio
@@ -181,14 +195,16 @@ function get_visible_value(npc,who,time_delta,time_quant,luminocity,velocity_fac
 		end
 
 		-- (as in the original, actor_marked keeps its last value for calls that do not get here)
-		if marked[npc:id()] then
-			actor_marked = 50000
-		else
-			actor_marked = 0
+		if not MARK_EVERY_CALL then
+			actor_marked = marked[npc:id()] and 50000 or 0
 		end
 	end
 
 	memory_factor = (memory_factor > 0.01) and memory_factor or 0
+
+	if MARK_EVERY_CALL then
+		actor_marked = marked[npc:id()] and 50000 or 0
+	end
 
 --============== total =============================
 	local shot_mult = pewpewmult
@@ -305,7 +321,7 @@ function actor_on_first_update()
 end
 
 function npc_on_before_hit(npc,shit,bone_id,flags)
-    if shit.draftsman:id() == db.actor:id() then
+    if shit.draftsman:id() == db.actor:id() and not (MARK_ONLY_UNSEEN and npc:see(db.actor)) then
         marked[npc:id()] = marked[npc:id()] or true
         local squad = get_object_squad(npc)
         if squad and squad.commander_id then

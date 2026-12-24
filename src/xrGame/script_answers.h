@@ -22,11 +22,17 @@ namespace script_answers
 		return (uint32_t(observer_id) << 16) | target_id;
 	}
 
+	// No answer is used after this long, whatever limit the caller gives, and a cell
+	// not written for this long may be taken for another pair
+	enum { oldest_ms = 30000 };
+
 	// May this answer be used for the two objects that have these ids now?
 	inline bool usable(const answer& a, uint32_t now_ms, uint32_t max_age_ms, uint32_t observer_serial, uint32_t target_serial)
 	{
 		if (a.spawn_lo[0] != uint16_t(observer_serial) || a.spawn_lo[1] != uint16_t(target_serial))
 			return false; // an id has a new owner
+		if (max_age_ms > oldest_ms)
+			max_age_ms = oldest_ms;
 		// A time in the future is one from before a time reset: not usable either
 		return (now_ms >= a.time_ms) && (now_ms - a.time_ms <= max_age_ms);
 	}
@@ -36,7 +42,7 @@ namespace script_answers
 	public:
 		enum { cell_count = 32768, max_probe = 32 };
 		// A cell not written for this long may be taken for another pair
-		enum { reclaim_ms = 30000 };
+		enum { reclaim_ms = oldest_ms };
 
 		board() : m_cells(new cell[cell_count]), m_dropped(0)
 		{
@@ -74,7 +80,8 @@ namespace script_answers
 					}
 					break;
 				}
-				if (!reusable && now_ms - c.time_ms.load(std::memory_order_relaxed) > reclaim_ms && now_ms > reclaim_ms)
+				// Signed: the cell may be from a newer frame than the one this writer is still at
+				if (!reusable && int32_t(now_ms - c.time_ms.load(std::memory_order_relaxed)) > int32_t(reclaim_ms))
 				{
 					// Remembered, but the key may still sit further on
 					reusable = &c;

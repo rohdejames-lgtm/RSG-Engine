@@ -18,7 +18,7 @@ namespace script_workers
 	extern int max_age_enemy_ms; // console variable lua_workers_max_age_enemy
 	extern int max_age_script_ms; // console variable lua_workers_max_age_script: kinds asked through lua_workers.answer
 	extern int use_jit; // console variable lua_workers_jit
-	extern int mem_mb; // console variable lua_workers_mem_mb: limit for one worker state
+	extern int mem_mb; // console variable lua_workers_mem_mb: limit for one worker state; all 16 must fit the 64 MB arena
 
 	script_answers::boards& boards();
 
@@ -43,7 +43,7 @@ namespace script_workers
 	// Facts published by the game's scripts, for the snapshot builder
 	void publish(u16 id, u32 spawn_serial, u32 slot, float value);
 	void publish_frame(u32 slot, float value);
-	void fill_facts(npc_row& row);
+	void fill_facts(npc_row* rows, size_t count);
 	void fill_frame_facts(npc_frame_head& head);
 
 	// Main thread, right after the snapshot of the frame was built

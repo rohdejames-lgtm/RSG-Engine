@@ -45,3 +45,10 @@ $CXX $flags lua_test.cpp -o lua "$out/libluajit.a" -pthread -ldl -lm
 # The states themselves are not instrumented; this watches what the threads share around them
 $CXX $flags -fsanitize=thread lua_test.cpp -o lua_tsan "$out/libluajit.a" -pthread -ldl -lm
 ./lua_tsan "$root" 8
+
+# The example scripts against the files they copy, where those are on this PC
+game=${XRAY_GAME:-$root/../game}
+$CC -O1 -w -I"$out/lj/src" "$out/lj/src/luajit.c" -o luajit "$out/libluajit.a" -ldl -lm
+# Without the JIT: compiled and interpreted code differ in the 16th digit, so that even an original
+# is not always equal to itself
+./luajit -joff "$here/examples_test.lua" "$root" "$game/gamma-src/Stalker_GAMMA/G.A.M.M.A/modpack_addons" "$game/unpacked/scripts"

@@ -3619,7 +3619,8 @@ void CCC_RegisterCommands()
 	// The counters to the log every ten seconds
 	CMD4(CCC_Integer, "ai_priority_log", &ai_priority::log, 0, 1);
 	CMD1(CCC_AIPriorityStats, "ai_priority_stats");
-	// Write all living objects and who may ask about whom down as plain data once a frame (0 = off; 2 = with the vision pairs)
+	// Living objects and who may ask about whom as plain data, for ai_snapshot_relation and ai_compare. Built only while
+	// one of them is on. Script workers get theirs whatever is set here (0 = off; 2 is the same as 1)
 	CMD4(CCC_Integer, "ai_snapshot", &npc_snapshot::enabled, 0, 2);
 	CMD1(CCC_AISnapshotDump, "ai_snapshot_dump");
 	// The enemy manager takes "enemy by relation" from the snapshot while no relation has changed since it was built (0 = always the live test)
@@ -3634,7 +3635,7 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "lua_workers_max_age_enemy", &script_workers::max_age_enemy_ms, 1, 5000);
 	CMD4(CCC_Integer, "lua_workers_max_age_script", &script_workers::max_age_script_ms, 1, 5000);
 	CMD4(CCC_Integer, "lua_workers_jit", &script_workers::use_jit, 0, 1);
-	CMD4(CCC_Integer, "lua_workers_mem_mb", &script_workers::mem_mb, 1, 48);
+	CMD4(CCC_Integer, "lua_workers_mem_mb", &script_workers::mem_mb, 1, 3);
 	CMD1(CCC_LuaWorkersDump, "lua_workers_dump");
 	// Sampling profiler: prof_sample <samples per second>, prof_sample_all, prof_sample_dump
 	prof_register_commands();

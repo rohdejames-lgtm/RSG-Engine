@@ -20,6 +20,7 @@
 #include "game_object_space.h"
 #include "material_manager.h"
 #include "game_base_space.h"
+#include "npc_snapshot.h"
 
 #define SMALL_ENTITY_RADIUS		0.6f
 #define BLOOD_MARKS_SECT		"bloody_marks"
@@ -76,6 +77,7 @@ CEntityAlive::CEntityAlive() :
 
 CEntityAlive::~CEntityAlive()
 {
+	npc_snapshot::remove_living(this); // normally gone since net_Destroy
 	xr_delete(monster_community);
 	xr_delete(m_material_manager);
 }
@@ -259,11 +261,14 @@ BOOL CEntityAlive::net_Spawn(CSE_Abstract* DC)
 		StartFireParticles(pWound);
 	}
 
+	if (res)
+		npc_snapshot::add_living(this);
 	return (res);
 }
 
 void CEntityAlive::net_Destroy()
 {
+	npc_snapshot::remove_living(this);
 	inherited::net_Destroy();
 }
 

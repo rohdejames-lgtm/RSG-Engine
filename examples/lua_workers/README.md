@@ -12,6 +12,22 @@ add-ons call the original functions and change nothing.
 
 Use one of the two, not both: they answer the same kind (`enemy_range`).
 
+`anomaly_enemy_range` is for the `xr_combat_ignore.script` packed in Anomaly
+1.5.x, `gamma_stealth` for the one of 45- Stealth Overhaul. If either finds the
+version made for the modded exes (it has `on_update_enemy_id`; G.A.M.M.A. brings
+it in `modpack_patches`) it switches itself off and says so in the log.
+
+`gamma_stealth/.../visual_memory_manager.script` replaces a file that three
+G.A.M.M.A. mods bring. Set `VARIANT` at its top to the one that wins:
+
+| `VARIANT` | Mod | When it wins |
+|---|---|---|
+| `atmospherics` (preset) | 290- Atmospherics Shaders Weathers and Reshade Latest | switched on, as in the profile G.A.M.M.A. installs |
+| `crash_fix` | G.A.M.M.A. Stealth Crash Fix | Atmospherics is switched off |
+| `stealth_overhaul` | 45- Stealth Overhaul | neither of the two is switched on |
+
+With the wrong variant NPCs see better or worse than your mods want.
+
 ## The two halves of an add-on
 
 `gamedata/scripts_worker/*.lua` is loaded by the engine into every worker
@@ -47,6 +63,22 @@ lua_workers.compare(kind, npc, target, old)   -- writes differences to logs/ai_c
 lua_workers.engine_route(npc, true)           -- kind "enemy" may stand in for this NPC's enemy callback
 lua_workers.finish("enemy", fn [, pure])      -- fn(npc, target, verdict) on the game's state after such an answer
 ```
+
+## How old the facts are
+
+* Positions: an answer is used for up to `max_age_ms` (200 ms), and the enemy
+  manager keeps a verdict for about 200 ms on top, as it does without workers.
+* Which pairs there are, `pair.relation` and `pair.memory_time`: collected again
+  every quarter of `max_age_ms` (50 ms at 200 ms). Until then a pair an NPC has
+  just got is answered by the game's script. Positions in the rows and
+  `pair.dist` are of the frame itself.
+* Weather, hour, surge, level: published once a frame, so one frame older.
+* Facts about an object (faction, zombied or monster, story id of it or its
+  squad): published when it spawns and again when it is asked about and the
+  last time is more than 5 s ago (`REFRESH_MS`). An NPC that changes its faction
+  or gets a story id is judged by the old one for up to 5 s, plus the age of
+  the answer. Lower `REFRESH_MS`, or call `lua_workers.publish` where the change
+  is made, if a mod needs it sooner.
 
 ## What must stay on the game's state
 

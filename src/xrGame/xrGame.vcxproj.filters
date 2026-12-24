@@ -5298,6 +5298,9 @@
     <ClInclude Include="npc_clear_sphere.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="npc_frame_parts.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="ai_counters_core.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>

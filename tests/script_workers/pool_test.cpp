@@ -425,9 +425,156 @@ static void run_shard_tests(int threads)
 	CHECK(pool.stop());
 }
 
+// A state that is too slow for the frame rate: after three runs it does not come back
+// before the next frame has been posted
+struct slow_state
+{
+	int left;
+	static std::atomic<int> waiting, released;
+
+	slow_state() : left(0) {}
+
+	bool run(int, const npc_frame&, int, const uint32_t*, uint32_t count, out_cell* out, std::string&)
+	{
+		static int runs = 0; // one thread
+		for (uint32_t i = 0; i < count; ++i)
+		{
+			out[i].has = 1;
+			out[i].value = 1.f;
+		}
+		if (++runs % 3 == 0)
+		{
+			const int turn = waiting.fetch_add(1) + 1;
+			while (released.load() < turn)
+				std::this_thread::yield();
+		}
+		return true;
+	}
+
+	bool forget(int, uint16_t, std::string&) { return true; }
+	int memory_kb() const { return 100; }
+	void collect(bool) {}
+};
+
+std::atomic<int> slow_state::waiting(0), slow_state::released(0);
+
+// Frames keep overtaking each other: every observer still has its turn, again and again
+static void run_overload_test()
+{
+	script_answers::board with_memory, without_memory;
+	slow_state own, shards[shard_count];
+	worker_pool<slow_state> pool;
+	pool.set_state(0, &own);
+	for (int i = 0; i < shard_count; ++i)
+		pool.set_shard_state(i, &shards[i]);
+	pool.kinds[0].used = pool.kinds[1].used = true;
+	pool.kinds[0].stateful = true;
+	pool.kinds[0].board = &with_memory;
+	pool.kinds[1].board = &without_memory;
+	pool.set_threads(1);
+
+	const uint32_t frames = 400;
+	std::shared_ptr<npc_frame> frame;
+	for (uint32_t n = 1; n <= frames; ++n)
+	{
+		frame = make_frame(1000 + n * 16, 60);
+		pool.post(frame, 1);
+		slow_state::released.store(int(n) - 1);
+		while (slow_state::waiting.load() < int(n))
+			std::this_thread::yield();
+	}
+	for (const pair_row& pair : frame->pairs[list_enemy])
+	{
+		const npc_row& from = frame->rows[pair.observer_slot];
+		const npc_row& to = frame->rows[pair.target_slot];
+		if (!(pair.flags & pair_tests_passed) || to.kind == kind_actor)
+			continue;
+		script_answers::answer a;
+		for (const script_answers::board* board : {&with_memory, &without_memory})
+		{
+			CHECK(board->read(script_answers::make_key(from.id, to.id), 1, a));
+			CHECK(frame->head.time_ms - a.time_ms < 200 * 16);
+		}
+	}
+	slow_state::released.store(1 << 30);
+	CHECK(pool.stop());
+}
+
+// A thread that gets going only after park() has returned touches no state
+static void run_late_start_test()
+{
+	fake_state state;
+	worker_pool<fake_state> pool;
+	std::atomic<bool> hold(true);
+	std::atomic<int> started(0);
+	pool.set_hooks([&](int)
+	{
+		started.fetch_add(1);
+		while (hold.load())
+			std::this_thread::yield();
+	}, nullptr);
+	pool.set_state(0, &state);
+	pool.set_threads(1);
+	pool.post(make_frame(1000, 60), 1);
+	while (!started.load())
+		std::this_thread::yield();
+	CHECK(pool.park(20000));
+	hold.store(false); // from here on the states may be closed
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	CHECK(state.runs.load() == 0 && state.collects.load() == 0 && state.full_collects.load() == 0);
+	CHECK(pool.stop());
+}
+
+// A run that never returns is noticed without waiting, and parking and stopping do not wait for it
+static void run_stuck_test()
+{
+	// Never destroyed, as in the engine: the thread left behind may still be inside
+	static fake_state& state = *new fake_state();
+	static script_answers::board& board = *new script_answers::board();
+	static worker_pool<fake_state>& pool = *new worker_pool<fake_state>();
+	pool.set_state(0, &state);
+	pool.kinds[0].used = true;
+	pool.kinds[0].board = &board;
+	pool.set_threads(1);
+
+	// Working, but not stuck: every call ends
+	for (uint32_t n = 0; n < 50; ++n)
+	{
+		pool.post(make_frame(1000 + n * 16, 60), 1);
+		CHECK(pool.wait_finished(20000));
+		CHECK(!pool.stuck(100, 2000));
+	}
+
+	fake_state::waiting.store(0);
+	fake_state::gate.store(true);
+	pool.post(make_frame(3000, 60), 1);
+	while (!fake_state::waiting.load())
+		std::this_thread::yield();
+	CHECK(!pool.stuck(16, 2000)); // sees the call for the first time
+	CHECK(!pool.stuck(100000, 2000)); // one long frame is no proof: 100 ms
+	int frames = 0;
+	while (!pool.stuck(100, 2000))
+		CHECK(++frames < 100);
+	CHECK(frames == 18);
+
+	const auto start = std::chrono::steady_clock::now();
+	CHECK(!pool.park(0));
+	CHECK(!pool.stop(10));
+	CHECK(pool.broken());
+	CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
+	pool.post(make_frame(3100, 60), 1); // nothing happens any more
+	const uint64_t runs = state.runs.load();
+	fake_state::gate.store(false);
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	CHECK(state.runs.load() == runs); // it came back after all, found "stop" and ended
+}
+
 int main(int argc, char** argv)
 {
 	const int most = (argc > 1) ? atoi(argv[1]) : 1;
+	run_overload_test();
+	run_late_start_test();
+	run_stuck_test();
 	for (int threads = 1; threads <= most; threads = (threads < 2) ? 2 : threads * 2)
 	{
 		run_tests(threads);
