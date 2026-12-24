@@ -129,8 +129,8 @@ void xrMemory::_destroy()
     if (debug_mode) dbg_dump_str_leaks();
 #endif // DEBUG_MEMORY_MANAGER
 
-	// Release own reference of g_pStringContainer
-	// The actual str_container will be destroyed only when no shared_str instances hold it
+	// No new strings from here on. The container itself is never freed: static objects that are destroyed later still hold
+	// strings, and the process ends anyway
     g_pStringContainer = nullptr;
 
 	xr_delete(g_pSharedMemoryContainer);
