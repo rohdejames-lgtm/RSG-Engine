@@ -2,6 +2,7 @@
 # winabi.sh <out>: LuaJIT with the calling convention of Windows x64 on Linux, and the self test of the game with it.
 # The interpreter and the compiler are built as for Windows (dynasm -D WIN, LJ_ABI_WIN), all C code with -mabi=ms.
 # Between that and libc lies winabi_libc.c. Not covered: unwinding (SEH), the Windows versions of the memory functions.
+# OPT: -O2 or -O3 only. With less gcc keeps a helper's own parameters in the 32 bytes that winabi_clobber.h spoils.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=${ROOT:-$(cd "$here/../.." && pwd)}
