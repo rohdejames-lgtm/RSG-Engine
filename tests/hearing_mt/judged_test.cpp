@@ -23,6 +23,9 @@
 #define CHECK(x) do { if (!(x)) { printf("FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); fflush(stdout); _Exit(1); } } while (0)
 
 typedef uint32_t u32; typedef uint16_t u16; typedef int16_t s16; typedef uint64_t u64; typedef const char* LPCSTR;
+#include "wide_id.h"
+const u32 first_id = 65536; // no id of the test fits into 16 bits; the one at place i of the world has first_id + i
+static int num(xr_object_id id) { return int(u32(id)); }
 #define IC inline
 #define PROF_EVENT(...)
 #define PROF_CAT(x)
@@ -51,7 +54,7 @@ struct Fmatrix { void transform_dir(Fvector& to, const Fvector& from) const { to
 namespace ALife
 {
 	enum ERelationType { eRelationTypeFriend = 0, eRelationTypeNeutral, eRelationTypeEnemy, eRelationTypeWorstEnemy, eRelationTypeDummy = -1 };
-	typedef u16 _OBJECT_ID;
+	typedef xr_object_id _OBJECT_ID;
 }
 enum ESoundTypes
 {
@@ -116,10 +119,10 @@ struct callback_stub
 class CObject
 {
 public:
-	u16 id; CObject* parent = nullptr; bool destroy = false;
+	xr_object_id id; CObject* parent = nullptr; bool destroy = false;
 	Fvector position{0, 0, 0};
 	virtual ~CObject() {}
-	u16 ID() const { return id; }
+	xr_object_id ID() const { return id; }
 	CObject* H_Parent() const { return parent; }
 	bool getDestroy() const { return destroy; }
 	const Fvector& Position() const { return position; }
@@ -185,7 +188,7 @@ namespace MemorySpace
 	{
 		u32 m_level_time = 0, m_last_level_time = 0; bool m_enabled = true;
 		const T* m_object = nullptr; CObjectParams<T> m_object_params{}, m_self_params{}; flags_stub<squad_mask_type> m_squad_mask{squad_mask_type(-1)};
-		bool operator==(u16 id) const { return (m_object ? u16(m_object->ID()) : u16(0xffff)) == id; }
+		bool operator==(xr_object_id id) const { return (m_object ? m_object->ID() : xr_object_id::invalid()) == id; }
 		void fill(const T* game_object, const T* self, const squad_mask_type& mask)
 		{
 			m_last_level_time = m_level_time; m_level_time = Device.dwTimeGlobal;
@@ -209,7 +212,7 @@ namespace MemorySpace
 	};
 }
 using namespace MemorySpace;
-template <typename T> static u16 object_id(const T* object) { return object ? u16(object->ID()) : u16(0xffff); }
+template <typename T> static xr_object_id object_id(const T* object) { return object ? object->ID() : xr_object_id::invalid(); }
 
 struct cached_useful { u32 check_time = 0; u32 asked = 0; bool result = false; };
 struct heard_enemy { bool known = false, store = false, given = false, note = false, note_id = false; cached_useful cache; };
@@ -231,22 +234,22 @@ namespace script_workers
 class CEnemyManager
 {
 public:
-	mutable xr_unordered_flat_map<u16, enemy_zones::claim> m_answer_zones;
+	mutable xr_unordered_flat_map<xr_object_id, enemy_zones::claim> m_answer_zones;
 	u32 m_answer_generation = 0; int m_answer_note = -1;
 	mutable const CEntityAlive* m_asking = nullptr; mutable bool m_asking_claimed = false;
 	enemy_callback_stub m_useful_callback; bool m_worker_route = false;
-	mutable u32 m_note_turn = 0; mutable bool m_note_set = false; mutable u16 m_note_id = 0;
+	mutable u32 m_note_turn = 0; mutable bool m_note_set = false; mutable xr_object_id m_note_id;
 	int zone_answer(const CEntityAlive* object) const;
 	int zone_judged(const CEntityAlive* object, ALife::ERelationType relation, heard_enemy& answer) const;
-	bool write_note(bool set, u16 id) const;
+	bool write_note(bool set, xr_object_id id) const;
 	void answer_note(lua_State* state_with_table_on_top);
 	bool answer_holds(const CEntityAlive* enemy, double true_upto, double false_beyond);
 	void answers_reset();
 	int useful_judged(const CEntityAlive* object, ALife::ERelationType relation, heard_enemy& answer) const;
-	bool take_judged(u16 id, const heard_enemy& answer, u32 turn) const;
+	bool take_judged(xr_object_id id, const heard_enemy& answer, u32 turn) const;
 	u32 useful_until(const CEntityAlive* object, bool answer) const;
 	CCustomMonster* m_object;
-	mutable xr_unordered_flat_map<u16, cached_useful> m_useful_cache;
+	mutable xr_unordered_flat_map<xr_object_id, cached_useful> m_useful_cache;
 	float m_ignore_monster_threshold = 1.f, m_max_ignore_distance = 0.f;
 	mutable bool m_heard = false;
 	mutable const Feel::sound_facts* m_heard_facts = nullptr;
@@ -259,7 +262,7 @@ public:
 	bool relation_enemy(const CEntityAlive* object) const;
 	bool expedient(const CEntityAlive*) const { return false; }
 	float evaluate(const CEntityAlive* object) const { return float(object->ID() % 3); }
-	void forget_useful(u16 id) { m_useful_cache.erase(id); }
+	void forget_useful(xr_object_id id) { m_useful_cache.erase(id); }
 };
 
 class CHitMemoryManager
@@ -304,9 +307,9 @@ public:
 
 struct visual_stub
 {
-	CCustomMonster* owner; std::vector<u16> seen; std::vector<trace_line> log;
+	CCustomMonster* owner; std::vector<xr_object_id> seen; std::vector<trace_line> log;
 	bool visible_now(const CGameObject* o) const { return std::find(seen.begin(), seen.end(), o->ID()) != seen.end(); }
-	void add_not_yet_visible_object(const CNotYetVisibleObject& o) { log.push_back({100, o.m_object ? o.m_object->ID() : -1, int(o.m_update_time), int(o.m_prev_time)}); }
+	void add_not_yet_visible_object(const CNotYetVisibleObject& o) { log.push_back({100, o.m_object ? num(o.m_object->ID()) : -1, int(o.m_update_time), int(o.m_prev_time)}); }
 	void add_visible_object(const CObject* object, float delta);
 };
 struct memory_stub
@@ -315,7 +318,7 @@ struct memory_stub
 	CSoundMemoryManager& sound() { return m_sound; } CHitMemoryManager& hit() { return m_hit; }
 	CEnemyManager& enemy() { return m_enemy; } visual_stub& visual() { return m_visual; }
 };
-struct saved_sound { u16 id; int type; Fvector position; float power; };
+struct saved_sound { xr_object_id id; int type; Fvector position; float power; };
 class CCustomMonster : public CEntityAlive
 {
 public:
@@ -377,7 +380,7 @@ struct world
 {
 	std::vector<CObject*> objects;
 	std::vector<CAI_Stalker*> stalkers;
-	std::map<std::pair<u16, u16>, int> registry; // personal goodwill
+	std::map<std::pair<u32, u32>, int> registry; // personal goodwill
 	int community_table[communities][communities];
 	std::vector<trace_line> trace;
 	xr_vector<CSoundObject> sounds[8]; xr_vector<CHitObject> hits[8]; // of the groups
@@ -401,7 +404,7 @@ struct world
 int CHARACTER_COMMUNITY::relation(int from, int to) { return W->community_table[from][to]; }
 // As RELATION_REGISTRY::GetRelationType: stored goodwill (registry, known by relation_cache::changes), rank and
 // reputation through fixed tables, the table between communities
-static ALife::ERelationType registry_relation(const CInventoryOwner* from, u16 from_id, const CInventoryOwner* to, u16 to_id)
+static ALife::ERelationType registry_relation(const CInventoryOwner* from, xr_object_id from_id, const CInventoryOwner* to, xr_object_id to_id)
 {
 	const auto it = W->registry.find({from_id, to_id});
 	const int stored = it == W->registry.end() ? 0 : it->second;
@@ -411,7 +414,7 @@ static ALife::ERelationType registry_relation(const CInventoryOwner* from, u16 f
 }
 ALife::ERelationType CEntityAlive::tfGetRelationType(const CEntityAlive* other) const
 {
-	switch ((id * 7 + other->id * 3) % 5)
+	switch ((u32(id) * 7 + u32(other->id) * 3) % 5)
 	{
 	case 0: return ALife::eRelationTypeFriend;
 	case 1: return ALife::eRelationTypeNeutral;
@@ -484,7 +487,7 @@ static void look()
 }
 bool enemy_callback_stub::operator()(script_object* self, script_object* enemy) const
 {
-	CAI_Stalker* a = smart_cast<CAI_Stalker*>(W->objects[self->id]); CEntityAlive* b = smart_cast<CEntityAlive*>(W->objects[enemy->id]);
+	CAI_Stalker* a = smart_cast<CAI_Stalker*>(W->objects[u32(self->id) - first_id]); CEntityAlive* b = smart_cast<CEntityAlive*>(W->objects[u32(enemy->id) - first_id]);
 	CHECK(a && b);
 	if (!W->deal)
 	{
@@ -496,7 +499,7 @@ bool enemy_callback_stub::operator()(script_object* self, script_object* enemy) 
 	const CAI_Stalker* other = smart_cast<CAI_Stalker*>(b);
 	const double near_ = 25. + a->kind_seen * 9, far_ = near_ + 30.;
 	const bool answer = dist <= near_ || (dist <= far_ && (int(dist * 64) + b->id) % 3 != 0);
-	W->trace.push_back({5, a->id, b->id, answer});
+	W->trace.push_back({5, num(a->id), num(b->id), answer});
 	if (answer) { if (a->tfGetRelationType(b) >= ALife::eRelationTypeEnemy) { a->storage.has = true; a->storage.enemy_id = b->id; } }
 	else a->storage.has = false;
 	if (other) owner->answer_holds(b, near_, far_);
@@ -553,7 +556,7 @@ static world* make_world(u32 seed)
 		else if (kind < 15) { CActor* a = new CActor; o = a; a->human = true; a->community = int(random() % communities); a->team = 0; }
 		else if (kind < 18 || w->calm) { o = new CGameObject; }
 		else o = new CObject;
-		o->id = u16(i);
+		o->id = xr_object_id(first_id + u32(i));
 		if (CEntityAlive* e = smart_cast<CEntityAlive*>(o)) e->m_enemy_answers = enemy_zones::next_serial();
 		o->position = {float(random() % 100), float(random() % 10), float(random() % 100)};
 		if (CGameObject* g = smart_cast<CGameObject*>(o)) g->location.vertex = random() % 30;
@@ -564,7 +567,7 @@ static world* make_world(u32 seed)
 	for (CObject* o : w->objects)
 		if (!smart_cast<CEntityAlive*>(o) && random() % 2) o->parent = w->stalkers[random() % w->stalkers.size()];
 	for (int i = 0; i < count * 3; ++i)
-		w->registry[{w->stalkers[random() % w->stalkers.size()]->id, u16(random() % count)}] = int(random() % 300) - 150;
+		w->registry[{w->stalkers[random() % w->stalkers.size()]->id, first_id + u32(random() % count)}] = int(random() % 300) - 150;
 	return w;
 }
 
@@ -619,7 +622,7 @@ static std::string dump(const world& w)
 	{
 		CEntityAlive* e = smart_cast<CEntityAlive*>(o);
 		CInventoryOwner* io = smart_cast<CInventoryOwner*>(o);
-		snprintf(line, sizeof line, "o%d %a p%d a%d t%d r%d %d %d\n", o->id, o->position.x, o->parent ? o->parent->id : -1, e ? e->alive : -1, e ? e->team : -1,
+		snprintf(line, sizeof line, "o%d %a p%d a%d t%d r%d %d %d\n", num(o->id), o->position.x, o->parent ? num(o->parent->id) : -1, e ? e->alive : -1, e ? e->team : -1,
 			io ? io->rank : -1, io ? io->reputation : -1, io ? io->community : -1);
 		out += line;
 	}
@@ -627,35 +630,35 @@ static std::string dump(const world& w)
 	{
 		const memory_stub& m = s->mem;
 		u32 bits[2]; memcpy(&bits[0], &m.m_sound.m_sound_threshold, 4);
-		snprintf(line, sizeof line, "s%d thr %08x last %u mental %d sel %d hit %d %u\n", s->id, bits[0], m.m_sound.m_last_sound_time, s->move.mental,
-			m.m_enemy.m_selected ? m.m_enemy.m_selected->id : -1, m.m_hit.m_last_hit_object_id, m.m_hit.m_last_hit_time);
+		snprintf(line, sizeof line, "s%d thr %08x last %u mental %d sel %d hit %d %u\n", num(s->id), bits[0], m.m_sound.m_last_sound_time, s->move.mental,
+			m.m_enemy.m_selected ? num(m.m_enemy.m_selected->id) : -1, num(m.m_hit.m_last_hit_object_id), m.m_hit.m_last_hit_time);
 		out += line;
 		snprintf(line, sizeof line, " note %d %a meta %d\n", s->storage.has, s->storage.has ? s->storage.enemy_id : 0., s->storage.meta); out += line;
 		if (m.m_sound.m_sounds) for (const CSoundObject& so : *m.m_sound.m_sounds)
 		{
 			memcpy(&bits[0], &so.m_power, 4);
-			snprintf(line, sizeof line, " snd %d t%u %u ty%x p%08x v%u %a %a %a s%u %a m%llx e%d\n", so.m_object ? so.m_object->id : -1, so.m_level_time, so.m_last_level_time,
+			snprintf(line, sizeof line, " snd %d t%u %u ty%x p%08x v%u %a %a %a s%u %a m%llx e%d\n", so.m_object ? num(so.m_object->id) : -1, so.m_level_time, so.m_last_level_time,
 				unsigned(so.m_sound_type), bits[0], so.m_object_params.m_level_vertex_id, so.m_object_params.m_position.x, so.m_object_params.m_position.y,
 				so.m_object_params.m_position.z, so.m_self_params.m_level_vertex_id, so.m_self_params.m_position.y, (unsigned long long)so.m_squad_mask.get(), so.m_enabled);
 			out += line;
 		}
 		for (const CHitObject& h : *m.m_hit.m_hits)
 		{
-			snprintf(line, sizeof line, " hit %d t%u %u a%a v%u m%llx\n", h.m_object ? h.m_object->id : -1, h.m_level_time, h.m_last_level_time, h.m_amount,
+			snprintf(line, sizeof line, " hit %d t%u %u a%a v%u m%llx\n", h.m_object ? num(h.m_object->id) : -1, h.m_level_time, h.m_last_level_time, h.m_amount,
 				h.m_object_params.m_level_vertex_id, (unsigned long long)h.m_squad_mask.get());
 			out += line;
 		}
 		for (const saved_sound& ss : s->m_saved_sounds)
 		{
 			memcpy(&bits[0], &ss.power, 4);
-			snprintf(line, sizeof line, " saved %d %x %a %08x\n", ss.id, unsigned(ss.type), ss.position.x, bits[0]);
+			snprintf(line, sizeof line, " saved %d %x %a %08x\n", num(ss.id), unsigned(ss.type), ss.position.x, bits[0]);
 			out += line;
 		}
-		std::vector<std::pair<u16, cached_useful>> cache(m.m_enemy.m_useful_cache.begin(), m.m_enemy.m_useful_cache.end());
+		std::vector<std::pair<xr_object_id, cached_useful>> cache(m.m_enemy.m_useful_cache.begin(), m.m_enemy.m_useful_cache.end());
 		std::sort(cache.begin(), cache.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-		for (const auto& c : cache) { snprintf(line, sizeof line, " cache %d %u %u %d\n", c.first, c.second.check_time, c.second.asked, c.second.result); out += line; }
+		for (const auto& c : cache) { snprintf(line, sizeof line, " cache %d %u %u %d\n", num(c.first), c.second.check_time, c.second.asked, c.second.result); out += line; }
 		for (const trace_line& t : m.m_visual.log) { snprintf(line, sizeof line, " vis %d %d %d %d\n", t.kind, t.a, t.b, t.c); out += line; }
-		for (u16 id : m.m_visual.seen) { snprintf(line, sizeof line, " seen %d\n", id); out += line; }
+		for (xr_object_id id : m.m_visual.seen) { snprintf(line, sizeof line, " seen %d\n", num(id)); out += line; }
 	}
 	for (const auto& r : w.registry) { snprintf(line, sizeof line, "reg %d %d %d\n", r.first.first, r.first.second, r.second); out += line; }
 	for (int a = 0; a < communities; ++a) for (int b = 0; b < communities; ++b) { snprintf(line, sizeof line, "c %d\n", w.community_table[a][b]); out += line; }
@@ -695,7 +698,7 @@ int main(int argc, char** argv)
 			const u16 loud_one = u16(random() % count); // automatic fire: many sounds of one source
 			for (event& E : events)
 			{
-				E.dest = worlds[0]->stalkers[random() % worlds[0]->stalkers.size()]->id;
+				E.dest = u16(worlds[0]->stalkers[random() % worlds[0]->stalkers.size()]->id - first_id);
 				E.who = random() % 3 == 0 ? loud_one : u16(random() % count);
 				E.nobody = random() % 40 == 0;
 				E.type = types[random() % 9];

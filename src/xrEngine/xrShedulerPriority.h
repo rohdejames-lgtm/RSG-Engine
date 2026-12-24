@@ -161,7 +161,8 @@ inline bool may_trim(tier t) { return t >= tier_low; }
 
 // ---------------------------------------------------------------- overload
 
-const float automatic_target_ms = 1000.f / 30.f; // longer frames than this are a visible stutter
+// 50 fps. With 200 NPCs 14 ms gave no more fps than 20 (37.8 and 37.7; 33 ms: 31.1), but steps in earlier
+const float automatic_target_ms = 1000.f / 50.f;
 
 struct overload
 {

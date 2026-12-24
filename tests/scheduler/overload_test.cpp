@@ -138,7 +138,7 @@ int main()
 	{
 		Scene c; c.rest_ms = rest; c.target = target; c.from = from; c.flush = flush;
 		if (rest > 30.f) { c.cost_lo = 610; c.cost_hi = 710; }
-		char name[64]; snprintf(name, sizeof name, "%s rest %.0f, %s%s", target ? "14" : "33", rest, names[int(from)], flush ? ", FLUSH" : "");
+		char name[64]; snprintf(name, sizeof name, "%s rest %.0f, %s%s", target ? "14" : "20", rest, names[int(from)], flush ? ", FLUSH" : "");
 		const Result now = play(c);
 		show(name, now);
 		// One state, whatever it started from, and the time limit holds
@@ -152,7 +152,7 @@ int main()
 		for (float rest : {25.7f, 10.f}) for (float target : {0.f, 14.f}) for (u32 n : {52u, 100u, 200u})
 		{
 			Scene c; c.npcs = n; c.mixed = mixed; c.target = target; c.rest_ms = rest;
-			char name[64]; snprintf(name, sizeof name, "%s rest %.0f, %u NPCs", target ? "14" : "33", rest, n);
+			char name[64]; snprintf(name, sizeof name, "%s rest %.0f, %u NPCs", target ? "14" : "20", rest, n);
 			show(name, play(c));
 		}
 	}
@@ -160,7 +160,7 @@ int main()
 	for (bool mixed : {false, true}) for (float target : {0.f, 14.f}) for (start from : {start::normal, start::overdue})
 	{
 		Scene c; c.mixed = mixed; c.target = target; c.cost_lo *= 3; c.cost_hi *= 3; c.from = from;
-		char name[64]; snprintf(name, sizeof name, "%s, %s, %s", target ? "14" : "33", mixed ? "all classes" : "fight", names[int(from)]);
+		char name[64]; snprintf(name, sizeof name, "%s, %s, %s", target ? "14" : "20", mixed ? "all classes" : "fight", names[int(from)]);
 		const Result now = play(c);
 		show(name, now);
 		CHECK(now.think_worst <= (target ? target : automatic_target_ms) + 3.f);
