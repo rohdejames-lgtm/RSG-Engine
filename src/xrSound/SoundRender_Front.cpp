@@ -6,7 +6,7 @@
 #include "SoundRender_Source.h"
 #include "SoundRender_Front.h"
 
-int psSoundMTUpdate = 0; // snd_mt_update
+int psSoundMTUpdate = 1; // snd_mt_update
 
 CSoundRender_Front::CSoundRender_Front(const ref_sound_data_ptr& owner) :
 	owner_data(owner), emitter(nullptr), handed(false), b2D(FALSE), played_ms(0), sources_done(0)
