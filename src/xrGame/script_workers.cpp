@@ -25,10 +25,14 @@ namespace script_workers
 	int max_age_enemy_ms = 200;
 	int max_age_script_ms = 50;
 	int use_jit = 1;
+	int mem_mb = 8;
 
 	static script_answers::boards the_boards;
 	static worker_pool<worker_state> pool;
 	static worker_state thread_states[max_threads]; // one per worker thread, for functions without memory
+	static worker_state shard_states[shard_count]; // for functions with memory: an observer is always in the same one
+	static bool kind_stateful[max_kinds];
+	static bool any_stateful = false;
 	static bool loaded = false; // worker files are in the states
 	static bool failed = false; // could not start; said so once, tries again after the next script reload
 	static bool broken = false; // a worker thread never came back: off for the rest of the session
@@ -122,7 +126,13 @@ namespace script_workers
 			return false;
 
 		asked.fetch_add(1, std::memory_order_relaxed);
-		if (answer(kind, observer, target, max_age_ms ? max_age_ms : kind_max_age[kind], value, age_ms))
+		// A function with memory: the last answer of any age rather than the original, which would go on
+		// from its own memory, not from the worker's. (The board itself drops answers after 30 s.)
+		if (kind_stateful[kind])
+			max_age_ms = 0x7fffffff;
+		else if (!max_age_ms)
+			max_age_ms = kind_max_age[kind];
+		if (answer(kind, observer, target, max_age_ms, value, age_ms))
 			return true;
 		missed.fetch_add(1, std::memory_order_relaxed);
 		return false;
@@ -138,7 +148,7 @@ namespace script_workers
 		asked.fetch_add(1, std::memory_order_relaxed);
 		float value = 0.f;
 		u32 age = 0;
-		if (!answer(enemy_kind, observer, target, kind_max_age[enemy_kind], value, age))
+		if (!answer(enemy_kind, observer, target, kind_stateful[enemy_kind] ? 0x7fffffff : kind_max_age[enemy_kind], value, age))
 		{
 			missed.fetch_add(1, std::memory_order_relaxed);
 			return false;
@@ -256,8 +266,17 @@ namespace script_workers
 			pool.set_state(i, nullptr);
 			thread_states[i].close();
 		}
+		for (int i = 0; i < shard_count; ++i)
+		{
+			pool.set_shard_state(i, nullptr);
+			shard_states[i].close();
+		}
 		for (int k = 0; k < max_kinds; ++k)
+		{
 			pool.kinds[k].used = false;
+			kind_stateful[k] = false;
+		}
+		any_stateful = false;
 		kind_count = 0;
 		enemy_kind = -1;
 		any_vision = false;
@@ -285,9 +304,10 @@ namespace script_workers
 
 		arena_scope arena;
 		std::string error;
-		for (int i = 0; i < max_threads; ++i)
+		for (int i = 0; i < max_threads + shard_count; ++i)
 		{
-			if (!thread_states[i].create(!!use_jit, 128, 10000000, &worker_print, error))
+			worker_state& state = (i < max_threads) ? thread_states[i] : shard_states[i - max_threads];
+			if (!state.create(!!use_jit, 128, 10000000, &worker_print, error))
 			{
 				Msg("! lua_workers: cannot make a worker state: %s", error.c_str());
 				return false;
@@ -326,16 +346,13 @@ namespace script_workers
 					error = "a file loaded before it already answers kind [" + info.name + "]";
 					ok = false;
 				}
-				else if (info.stateful)
-				{
-					error = "functions with memory (stateful) are not supported yet";
-					ok = false;
-				}
 			}
-			for (int i = 0; i < max_threads && ok; ++i)
+			// A function without memory is in every thread's state, one with memory in every shard
+			for (int i = 0; i < (info.stateful ? shard_count : max_threads) && ok; ++i)
 			{
 				kind_info here;
-				ok = thread_states[i].load(kind, file.name.c_str(), text, size, here, error);
+				worker_state& state = info.stateful ? shard_states[i] : thread_states[i];
+				ok = state.load(kind, file.name.c_str(), text, size, here, error);
 			}
 			FS.r_close(reader);
 
@@ -352,14 +369,17 @@ namespace script_workers
 			slot.errors.store(0);
 			slot.off.store(false);
 			slot.used = true;
+			kind_stateful[kind] = info.stateful;
+			any_stateful |= info.stateful;
 			kind_max_age[kind] = (info.max_age_ms >= 1.0) ? u32(info.max_age_ms)
 				: u32((info.name == "enemy") ? max_age_enemy_ms : max_age_script_ms);
 			if (info.name == "enemy")
 				enemy_kind = kind;
 			any_vision |= (info.list == npc_frame_space::list_vision);
 			++kind_count;
-			Msg("* lua_workers: %s answers kind [%s] (version %g, %s pairs, answers usable for %u ms)", file.name.c_str(),
-			    info.name.c_str(), info.version, info.list == npc_frame_space::list_vision ? "vision" : "enemy", kind_max_age[kind]);
+			Msg("* lua_workers: %s answers kind [%s] (version %g, %s pairs, %s, answers usable for %u ms)", file.name.c_str(),
+			    info.name.c_str(), info.version, info.list == npc_frame_space::list_vision ? "vision" : "enemy",
+			    info.stateful ? "with memory" : "without memory", kind_max_age[kind]);
 		}
 
 		if (!kind_count)
@@ -367,6 +387,8 @@ namespace script_workers
 
 		for (int i = 0; i < max_threads; ++i)
 			pool.set_state(i, &thread_states[i]);
+		for (int i = 0; i < shard_count; ++i)
+			pool.set_shard_state(i, &shard_states[i]);
 		return true;
 	}
 
@@ -442,6 +464,7 @@ namespace script_workers
 			kind.refresh_ms = kind_max_age[k] / 2;
 		}
 		npc_snapshot::wanted_by_workers = any_vision ? 2 : 1;
+		pool.memory_limit_kb.store(mem_mb * 1024, std::memory_order_relaxed);
 		pool.set_threads(setting);
 
 		std::shared_ptr<const npc_frame> frame = npc_snapshot::current();
@@ -451,7 +474,10 @@ namespace script_workers
 
 	void on_level_unload()
 	{
-		park();
+		// What the functions with memory remember belongs to the level that ends: the states
+		// are made again with the first frame of the next one
+		if (park())
+			close_states();
 		the_boards.next_generation();
 		std::lock_guard<std::mutex> guard(facts_lock);
 		object_facts.clear();
@@ -498,6 +524,16 @@ namespace script_workers
 		    pool.counters.frames_posted.load(), pool.counters.frames_overtaken.load(), pool.counters.observers.load(),
 		    pool.counters.judged.load(), pool.counters.written.load(), pool.counters.busy_us.load() / 1000);
 		Msg("*   questions %llu, of them without a usable answer %llu", asked.load(), missed.load());
+		if (any_stateful)
+		{
+			// How evenly the observers of functions with memory spread: a shard is serial
+			Msg("*   shards: %llu %llu %llu %llu %llu %llu %llu %llu observers, %llu objects forgotten",
+			    pool.counters.shard_observers[0].load(), pool.counters.shard_observers[1].load(),
+			    pool.counters.shard_observers[2].load(), pool.counters.shard_observers[3].load(),
+			    pool.counters.shard_observers[4].load(), pool.counters.shard_observers[5].load(),
+			    pool.counters.shard_observers[6].load(), pool.counters.shard_observers[7].load(),
+			    pool.counters.forgotten.load());
+		}
 		for (int k = 0; k < max_kinds; ++k)
 		{
 			const pool_kind& kind = pool.kinds[k];

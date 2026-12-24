@@ -3518,6 +3518,7 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "lua_workers_max_age_enemy", &script_workers::max_age_enemy_ms, 1, 5000);
 	CMD4(CCC_Integer, "lua_workers_max_age_script", &script_workers::max_age_script_ms, 1, 5000);
 	CMD4(CCC_Integer, "lua_workers_jit", &script_workers::use_jit, 0, 1);
+	CMD4(CCC_Integer, "lua_workers_mem_mb", &script_workers::mem_mb, 1, 48);
 	CMD1(CCC_LuaWorkersDump, "lua_workers_dump");
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);
 

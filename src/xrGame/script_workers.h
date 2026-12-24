@@ -18,6 +18,7 @@ namespace script_workers
 	extern int max_age_enemy_ms; // console variable lua_workers_max_age_enemy
 	extern int max_age_script_ms; // console variable lua_workers_max_age_script: kinds asked through lua_workers.answer
 	extern int use_jit; // console variable lua_workers_jit
+	extern int mem_mb; // console variable lua_workers_mem_mb: limit for one worker state
 
 	script_answers::boards& boards();
 

@@ -214,6 +214,76 @@ int main(int argc, char** argv)
 		CHECK(pool.stop());
 	}
 
+	// A function with memory in the eight shards: whatever the number of threads, an observer's
+	// memory is in one state, so every pair counts its frames without a gap; and it forgets
+	{
+		static const char* counting =
+			"return { kind = 'count', stateful = true,\n"
+			"  judge = function(o, t, pair, mem)\n"
+			"    local mine = mem[o.id]\n"
+			"    if not mine then mine = {} mem[o.id] = mine end\n"
+			"    mine[t.id] = (mine[t.id] or 0) + 1\n"
+			"    return mine[t.id]\n"
+			"  end,\n"
+			"  forget = function(mem, id)\n"
+			"    mem[id] = nil\n"
+			"    for _, mine in pairs(mem) do mine[id] = nil end\n"
+			"  end }\n";
+		script_answers::board board;
+		worker_state own[max_threads], shards[shard_count];
+		worker_pool<worker_state> pool;
+		for (int i = 0; i < max_threads; ++i)
+		{
+			CHECK(own[i].create(true, 128, 0, &log_line, error));
+			pool.set_state(i, &own[i]);
+		}
+		for (int i = 0; i < shard_count; ++i)
+		{
+			CHECK(shards[i].create(true, 128, 0, &log_line, error));
+			CHECK(load(shards[i], 1, counting, info, error) && info.stateful);
+			pool.set_shard_state(i, &shards[i]);
+		}
+		pool.set_hooks(nullptr, &log_line);
+		pool.kinds[1].used = true;
+		pool.kinds[1].list = list_enemy;
+		pool.kinds[1].stateful = true;
+		pool.kinds[1].board = &board;
+		pool.memory_limit_kb.store(8 * 1024);
+		pool.set_threads((argc > 2) ? atoi(argv[2]) : 1);
+		auto check = [&](const npc_frame& now, uint16_t from_id, uint16_t to_id, float value)
+		{
+			const pair_row* pair = now.find_pair(list_enemy, from_id, now.row_of_id(from_id)->spawn_serial, to_id, now.row_of_id(to_id)->spawn_serial);
+			script_answers::answer a;
+			if (pair && (pair->flags & pair_tests_passed))
+				CHECK(board.read(script_answers::make_key(from_id, to_id), 1, a) && a.value == value);
+		};
+		std::shared_ptr<npc_frame> last;
+		for (uint32_t n = 1; n <= 40; ++n)
+		{
+			last = make_frame(1000 + n * 50, 100);
+			pool.post(last, 1);
+			CHECK(pool.wait_finished(20000));
+		}
+		for (uint16_t from = 1; from < 100; ++from)
+			for (uint16_t to = 1; to < 100; ++to)
+				if (from != to)
+					check(*last, uint16_t(from * 3), uint16_t(to * 3), 40.f);
+		// The last twenty objects leave and come back as new ones: their counts start again, the others go on
+		pool.post(make_frame(4000, 80), 1);
+		CHECK(pool.wait_finished(20000));
+		last = make_frame(4050, 100);
+		for (int i = 80; i < 100; ++i)
+			last->rows[i].spawn_serial += 1000;
+		pool.post(last, 1);
+		CHECK(pool.wait_finished(20000));
+		for (uint16_t from = 1; from < 100; ++from)
+			for (uint16_t to = 1; to < 100; ++to)
+				if (from != to)
+					check(*last, uint16_t(from * 3), uint16_t(to * 3), (from >= 80 || to >= 80) ? 1.f : 42.f);
+		CHECK(pool.kinds[1].errors.load() == 0 && !pool.kinds[1].off.load());
+		CHECK(pool.stop());
+	}
+
 	// The example worker files load, and the base-game one gives the answers of the rules it copies
 	if (argc > 1)
 	{

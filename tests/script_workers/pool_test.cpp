@@ -2,6 +2,8 @@
 // which pairs are judged, answers on the board, errors, parking, a newer frame.
 #include "test_frame.h"
 #include "script_workers_core.h"
+#include <algorithm>
+#include <map>
 
 using namespace script_workers;
 using namespace npc_frame_space;
@@ -255,11 +257,182 @@ static void run_tests(int threads)
 	}
 }
 
+// A stand-in for a shard's state: remembers how often it judged each pair, and
+// checks that only observers of its own shard ever reach it
+struct memory_state
+{
+	int shard;
+	std::atomic<int> inside;
+	std::map<uint32_t, int> seen; // only ever one thread inside
+	std::vector<uint16_t> forgotten;
+	static std::atomic<int> size_kb;
+
+	memory_state() : shard(-1), inside(0) {}
+
+	bool run(int, const npc_frame& frame, int list, const uint32_t* indices, uint32_t count, out_cell* out, std::string&)
+	{
+		CHECK(inside.fetch_add(1) == 0);
+		for (uint32_t i = 0; i < count; ++i)
+		{
+			const pair_row& pair = frame.pairs[list][indices[i]];
+			const npc_row& from = frame.rows[pair.observer_slot];
+			CHECK(shard < 0 || shard_of(from.id) == shard);
+			out[i].has = 1;
+			out[i].value = float(++seen[script_answers::make_key(from.id, frame.rows[pair.target_slot].id)]);
+		}
+		CHECK(inside.fetch_sub(1) == 1);
+		return true;
+	}
+
+	bool forget(int, uint16_t id, std::string&)
+	{
+		CHECK(inside.fetch_add(1) == 0);
+		forgotten.push_back(id);
+		CHECK(inside.fetch_sub(1) == 1);
+		return true;
+	}
+
+	int memory_kb() const { return size_kb.load(); }
+	void collect(bool) {}
+};
+
+std::atomic<int> memory_state::size_kb(100);
+
+static void run_shard_tests(int threads)
+{
+	script_answers::board with_memory, without_memory;
+	memory_state own[max_threads], shards[shard_count];
+	worker_pool<memory_state> pool;
+	pool.set_hooks(nullptr, [](const char* text)
+	{
+		std::lock_guard<std::mutex> guard(log_lock);
+		log_lines.push_back(text);
+	});
+	for (int i = 0; i < max_threads; ++i)
+		pool.set_state(i, &own[i]);
+	for (int i = 0; i < shard_count; ++i)
+	{
+		shards[i].shard = i;
+		pool.set_shard_state(i, &shards[i]);
+	}
+	pool.kinds[0].used = true;
+	pool.kinds[0].list = list_enemy;
+	pool.kinds[0].stateful = true;
+	pool.kinds[0].board = &with_memory;
+	pool.kinds[1].used = true;
+	pool.kinds[1].list = list_enemy;
+	pool.kinds[1].board = &without_memory;
+	pool.set_threads(threads);
+
+	// Every frame judges every askable pair once, in its observer's shard: after n frames the count is n
+	const uint32_t frames = 30;
+	std::shared_ptr<npc_frame> frame;
+	for (uint32_t n = 1; n <= frames; ++n)
+	{
+		frame = make_frame(1000 + n * 100, 60);
+		pool.post(frame, 1);
+		CHECK(pool.wait_finished(20000));
+	}
+	uint32_t answers = 0, used_shards = 0;
+	for (const pair_row& pair : frame->pairs[list_enemy])
+	{
+		const npc_row& from = frame->rows[pair.observer_slot];
+		const npc_row& to = frame->rows[pair.target_slot];
+		script_answers::answer a;
+		const bool should = (pair.flags & pair_tests_passed) && from.kind != kind_actor && to.kind != kind_actor;
+		CHECK(with_memory.read(script_answers::make_key(from.id, to.id), 1, a) == should);
+		CHECK(without_memory.read(script_answers::make_key(from.id, to.id), 1, a) == should);
+		if (!should)
+			continue;
+		++answers;
+		CHECK(with_memory.read(script_answers::make_key(from.id, to.id), 1, a) && a.value == float(frames));
+	}
+	CHECK(answers > 50);
+	for (int i = 0; i < shard_count; ++i)
+	{
+		used_shards += !shards[i].seen.empty();
+		CHECK(shards[i].forgotten.empty());
+		CHECK(pool.counters.shard_observers[i].load() > 0 || shards[i].seen.empty());
+	}
+	CHECK(used_shards >= 6); // 59 observers: a spread that leaves shards empty would be no spread
+	for (int i = 0; i < max_threads; ++i)
+		CHECK(i < threads || own[i].seen.empty());
+
+	// Ten objects leave: every shard is told to forget each of them once, before its next work
+	pool.post(make_frame(10000, 50), 1);
+	CHECK(pool.wait_finished(20000));
+	for (int i = 0; i < shard_count; ++i)
+	{
+		std::vector<uint16_t> gone = shards[i].forgotten;
+		std::sort(gone.begin(), gone.end());
+		CHECK(gone.size() == 10);
+		for (int n = 0; n < 10; ++n)
+			CHECK(gone[n] == uint16_t((50 + n) * 3));
+		shards[i].forgotten.clear();
+	}
+	CHECK(pool.counters.forgotten.load() == 10);
+	// The same ids with new owners: all are forgotten
+	pool.post(make_frame(10100, 50, 9000), 1);
+	CHECK(pool.wait_finished(20000));
+	for (int i = 0; i < shard_count; ++i)
+	{
+		CHECK(shards[i].forgotten.size() == 50);
+		shards[i].forgotten.clear();
+	}
+	// Nothing changes: nothing to forget
+	pool.post(make_frame(10200, 50, 9000), 1);
+	CHECK(pool.wait_finished(20000));
+	for (int i = 0; i < shard_count; ++i)
+		CHECK(shards[i].forgotten.empty());
+
+	// A state over the limit loses its kinds, with one line in the log
+	{
+		std::lock_guard<std::mutex> guard(log_lock);
+		log_lines.clear();
+	}
+	pool.memory_limit_kb.store(4096);
+	pool.post(make_frame(10300, 50, 9000), 1);
+	CHECK(pool.wait_finished(20000));
+	CHECK(!pool.kinds[0].off.load() && !pool.kinds[1].off.load());
+	memory_state::size_kb.store(5000);
+	pool.post(make_frame(10400, 50, 9000), 1);
+	CHECK(pool.wait_finished(20000));
+	CHECK(pool.kinds[0].off.load() && pool.kinds[1].off.load());
+	{
+		std::lock_guard<std::mutex> guard(log_lock);
+		CHECK(log_lines.size() == 2 && log_lines[0].find("lua_workers_mem_mb") != std::string::npos);
+		log_lines.clear();
+	}
+	memory_state::size_kb.store(100);
+	const uint64_t judged = pool.counters.judged.load();
+	pool.post(make_frame(10500, 50, 9000), 1);
+	CHECK(pool.wait_finished(20000));
+	CHECK(pool.counters.judged.load() == judged);
+
+	// Fewer threads, then more again, while frames keep coming: the memory stays where it is
+	pool.kinds[0].off.store(false);
+	pool.kinds[1].off.store(false);
+	for (uint32_t n = 0; n < 40; ++n)
+	{
+		pool.set_threads(1 + int(n * 7 % uint32_t(threads)));
+		pool.post(make_frame(20000 + n * 100, 50, 9000), 1);
+		if (n % 3 == 0)
+			CHECK(pool.wait_finished(20000));
+	}
+	pool.set_threads(threads);
+	pool.post(make_frame(30000, 50, 9000), 1);
+	CHECK(pool.wait_finished(20000));
+	CHECK(pool.stop());
+}
+
 int main(int argc, char** argv)
 {
 	const int most = (argc > 1) ? atoi(argv[1]) : 1;
 	for (int threads = 1; threads <= most; threads = (threads < 2) ? 2 : threads * 2)
+	{
 		run_tests(threads);
+		run_shard_tests(threads);
+	}
 	printf("script_workers pool (up to %d threads): ok\n", most);
 	return 0;
 }
