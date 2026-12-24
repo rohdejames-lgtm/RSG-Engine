@@ -74,7 +74,13 @@ void CCF_Attachment_Skeleton::BuildState()
 	// calculates its bones every frame
 	xrCriticalSectionTryGuard g(K->UCalc_Mutex);
 	if (!g.owns_lock())
+	{
+		// Bone ids of a replaced model must not reach the hit code: better no hit for a frame
+		xrSRWLockGuard guard(&build_lock, false);
+		if (vis_mask != K->LL_GetBonesVisible())
+			elements.clear_not_free();
 		return;
+	}
 	const Fmatrix& L2W = owner_attachment->XFORM();
 	xrSRWLockGuard guard(&build_lock, false);
 	dwFrame = Device.dwFrame;

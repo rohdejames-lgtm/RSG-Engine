@@ -54,6 +54,7 @@ namespace path_batch
 			context->stamps.assign(vertex_count, 0);
 			context->epoch = 1;
 			contexts.push_back(context);
+			Msg("* mt_paths: %d search spaces for %d vertices each", contexts.size(), vertex_count);
 		}
 
 		Device.Statistic->AI_Path.Begin();
@@ -61,11 +62,15 @@ namespace path_batch
 		xr_parallel_for(u32(0), used, [&next, count](u32 worker)
 		{
 			PROF_EVENT("path_batch", PROF_CAT(Navigation));
+			CPathContext* const previous = g_path_context;
 			g_path_context = contexts[worker];
 			for (u32 i; (i = next++) < count;)
 				if (running[i])
+				{
+					g_path_context->open_all();
 					running[i]->compute();
-			g_path_context = nullptr;
+				}
+			g_path_context = previous;
 		});
 		Device.Statistic->AI_Path.End();
 

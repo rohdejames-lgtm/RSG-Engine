@@ -153,22 +153,39 @@ void XRay::Engine::CalculateBonesThread()
 	if (mt_calc_bones == 2 && spatialsSnapshot.size() >= 8)
 	{
 		// The end of an animation can call Lua, move physics or replace the model, so tracks stay on one thread
-		for (const auto& snapshot : spatialsSnapshot)
+		static const auto skeleton = [](const SpatialSnapshot& snapshot) -> IKinematics*
 		{
-			if (IKinematicsAnimated* animated = snapshot.pKin->dcast_PKinematicsAnimated())
+			// Not snapshot.pKin: the end of an animation may have replaced the model
+			auto renderable = snapshot.ptr->dcast_Renderable();
+			return renderable && renderable->renderable.visual
+				? renderable->renderable.visual->dcast_PKinematics() : nullptr;
+		};
+		for (auto& snapshot : spatialsSnapshot)
+		{
+			IKinematics* pKin = skeleton(snapshot);
+			IKinematicsAnimated* animated = pKin ? pKin->dcast_PKinematicsAnimated() : nullptr;
+			if (!animated)
+				continue;
+
+			if (animated->GetUpdateTracksCalback())
 			{
-				xrCriticalSectionGuard g(snapshot.pKin->UCalc_Mutex);
-				animated->UpdateTracks();
+				// May ask to be called again and moves physics, so this one is calculated here
+				pKin->CalculateBones(TRUE);
+				snapshot.pKin = nullptr;
+				continue;
 			}
+
+			pKin->UCalc_Mutex.Enter();
+			animated->UpdateTracks();
+			if (skeleton(snapshot) == pKin)
+				pKin->UCalc_Mutex.Leave();
 		}
 
 		xr_parallel_for(size_t(0), size_t(spatialsSnapshot.size()), [](size_t i)
 		{
-			// Not snapshot.pKin: the pass above may have replaced the model
-			auto renderable = spatialsSnapshot[i].ptr->dcast_Renderable();
-			IKinematics* pKin = renderable && renderable->renderable.visual
-				? renderable->renderable.visual->dcast_PKinematics() : nullptr;
-			if (pKin)
+			if (!spatialsSnapshot[i].pKin)
+				return;
+			if (IKinematics* pKin = skeleton(spatialsSnapshot[i]))
 				pKin->CalculateBones(TRUE);
 		});
 		return;

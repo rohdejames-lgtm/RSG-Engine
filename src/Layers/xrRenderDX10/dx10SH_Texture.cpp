@@ -208,8 +208,8 @@ void CTexture::apply_load(u32 dwStage)
             textures_load_tasks.run([self]()
             {
                 if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+                self->load_queued = false; // before Load(): the texture may be deleted as soon as that ends
                 self->Load();
-                self->load_queued = false;
             });
         }
         // Bind nothing (or whatever is already there, e.g. mid-flight from an
@@ -775,7 +775,7 @@ void CTexture::Load()
 void CTexture::Unload()
 {
 	PROF_WAIT_LOADING()
-	while (flags.bLoading)
+	while (flags.bLoading || load_taken)
 	{
 		SwitchToThread();
 	}
