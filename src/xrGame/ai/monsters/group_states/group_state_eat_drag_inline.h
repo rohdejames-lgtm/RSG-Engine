@@ -73,9 +73,9 @@ void CStateGroupDragAbstract::initialize()
 					{
 					}
 
-					xr_object_id m_id;
+					u16 m_id;
 
-					bool operator ()(xr_object_id id)
+					bool operator ()(u16 id)
 					{
 						return id == m_id;
 					}

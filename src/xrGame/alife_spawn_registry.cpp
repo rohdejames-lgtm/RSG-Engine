@@ -19,6 +19,17 @@
 #pragma warning(push)
 #pragma warning(disable:4995)
 #include <malloc.h>
+
+// A position, a level vertex (32 bits) and a distance, no object or travel point id: saved as it lies in memory, as before
+static_assert(sizeof(GameGraph::CLevelPoint) == 20, "the saved form of CLevelPoint has changed");
+namespace object_type_traits
+{
+	template <>
+	struct stored_as_bytes<GameGraph::CLevelPoint>
+	{
+		enum { value = true };
+	};
+}
 #pragma warning(pop)
 
 CALifeSpawnRegistry::CALifeSpawnRegistry(LPCSTR section)
