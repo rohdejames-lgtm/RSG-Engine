@@ -25,6 +25,10 @@ namespace PS
 		int m_HandleEffect;
 		int m_HandleActionList;
 
+		// The fields of our effect in the particle manager, which lives as long as we do
+		PAPI::Particle* const* m_Particles;
+		const u32* m_ParticlesCount;
+
 		s32 m_MemDT;
 
 		Fvector m_InitialPosition;
@@ -73,6 +77,7 @@ namespace PS
 
 		IC CPEDef* GetDefinition() { return m_Def; }
 		IC int GetHandleEffect() { return m_HandleEffect; }
+		IC void GetParticles(PAPI::Particle*& particles, u32& count) const { particles = *m_Particles; count = *m_ParticlesCount; }
 		IC int GetHandleActionList() { return m_HandleActionList; }
 
 		virtual void Play();

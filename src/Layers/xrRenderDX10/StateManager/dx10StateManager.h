@@ -54,6 +54,9 @@ private:
 	//	Swaps m_pRState for a variant whose DepthClipEnable matches r3_depth_clip.
 	void ApplyDepthClipOverride();
 
+	//	The state object for m_RDesc, without the shared cache for the few that a frame switches between
+	ID3DRasterizerState* FindRasterizerState();
+
 	void ValidateRDesc();
 	void ValidateDSDesc();
 	void ValidateBDesc();
@@ -94,6 +97,16 @@ private:
 	D3D_RASTERIZER_DESC m_RDesc;
 	D3D_DEPTH_STENCIL_DESC m_DSDesc;
 	D3D_BLEND_DESC m_BDesc;
+
+	//	What FindRasterizerState was asked for last, forgotten by Reset
+	struct KnownRasterizerState
+	{
+		D3D_RASTERIZER_DESC desc;
+		ID3DRasterizerState* state; //	Weak link
+	};
+	static constexpr u32 KnownRasterizerStates = 4;
+	KnownRasterizerState m_KnownR[KnownRasterizerStates];
+	u32 m_KnownRNext;
 
 	bool m_bOverrideScissoring;
 	BOOL m_bOverrideScissoringValue;

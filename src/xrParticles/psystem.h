@@ -279,6 +279,9 @@ namespace PAPI
 		virtual void SetCallback(int effect_id, OnBirthParticleCB b, OnDeadParticleCB d, void* owner, u32 param) =0;
 		virtual void GetParticles(int effect_id, Particle*& particles, u32& cnt) =0;
 		virtual u32 GetParticlesCount(int effect_id) =0;
+		// Where the effect keeps its particles and their number. Good until DestroyEffect; the array itself moves with
+		// SetMaxParticles, so read both each time
+		virtual void GetParticlesPlace(int effect_id, Particle* const*& particles, const u32*& cnt) =0;
 
 		// action
 		virtual ParticleAction* CreateAction(PActionEnum type) =0;

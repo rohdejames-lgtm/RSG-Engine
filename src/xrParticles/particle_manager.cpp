@@ -275,6 +275,14 @@ u32	CParticleManager::GetParticlesCount(int effect_id)
 	return pe->p_count;
 }
 
+void CParticleManager::GetParticlesPlace(int effect_id, Particle* const*& particles, const u32*& cnt)
+{
+	SharedParticleEffect pe = GetEffectPtr(effect_id);
+	R_ASSERT2(pe, "Particle effect does not exist");
+	particles = &pe->particles;
+	cnt = &pe->p_count;
+}
+
 // action
 ParticleAction* CParticleManager::CreateAction(PActionEnum type)
 {

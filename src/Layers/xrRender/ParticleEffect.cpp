@@ -75,6 +75,7 @@ CParticleEffect::CParticleEffect()
 {
 	m_HandleEffect = ParticleManager()->CreateEffect(1);
 	VERIFY(m_HandleEffect>=0);
+	ParticleManager()->GetParticlesPlace(m_HandleEffect, m_Particles, m_ParticlesCount);
 	m_HandleActionList = ParticleManager()->CreateActionList();
 	VERIFY(m_HandleActionList>=0);
 	m_RT_Flags.zero();
@@ -171,7 +172,7 @@ void CParticleEffect::OnFrame(u32 frame_dt)
 
 				PAPI::Particle* particles;
 				u32 p_cnt;
-				ParticleManager()->GetParticles(m_HandleEffect, particles, p_cnt);
+				GetParticles(particles, p_cnt);
 
 				// our actions
 				if (m_Def->m_Flags.is(CPEDef::dfFramed | CPEDef::dfAnimated))
@@ -224,7 +225,7 @@ void CParticleEffect::OnFrame(u32 frame_dt)
 			ParticleManager()->Update(m_HandleEffect, m_HandleActionList, Device.fTimeDelta);
 			PAPI::Particle* particles = NULL;
 			u32 p_cnt = 0;
-			ParticleManager()->GetParticles(m_HandleEffect, particles, p_cnt);
+			GetParticles(particles, p_cnt);
 			if (!particles) return;
 			if (m_Def->m_Flags.is(CPEDef::dfFramed | CPEDef::dfAnimated))
 				m_Def->ExecuteAnimate(particles, p_cnt, Device.fTimeDelta);
@@ -301,7 +302,7 @@ void CParticleEffect::SetBirthDeadCB(PAPI::OnBirthParticleCB bc, PAPI::OnDeadPar
 
 u32 CParticleEffect::ParticlesCount()
 {
-	return ParticleManager()->GetParticlesCount(m_HandleEffect);
+	return *m_ParticlesCount;
 }
 
 //------------------------------------------------------------------------------
@@ -510,13 +511,14 @@ __forceinline void magnitude_sse(Fvector& vec, float& res)
 }
 
 // redraw: the sprites were already drawn this frame, keep their smoothed state
-bool ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, CParticleEffect * pPE, bool redraw)
+// Particles beyond the fog become sprites without area, so that sprite i stays particle i. Returns how many are before it
+u32 ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, CParticleEffect * pPE, bool redraw)
 {
 	float sina = 0.0f, cosa = 0.0f;
 	// Xottab_DUTY: changed angle to be float instead of DWORD
 	// But it must be 0xFFFFFFFF or otherwise some particles won't play
 	float angle = 0xFFFFFFFF;
-
+	u32 visible = 0;
 
 	for (u32 i = 0; i != count; ++i)
 	{
@@ -543,10 +545,15 @@ bool ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, C
 		Fvector wp_eff;
 		pPE->m_XFORM.transform_tiny(wp_eff, m.posI);
 
-		if (Device.vCameraPosition.distance_to_sqr(wp_eff) > _sqr(g_pGamePersistent->Environment().CurrentEnv->fog_distance))
+		// Where it is drawn: without flRT_XFORM the particles are in the world already and m_XFORM may be an old one
+		const Fvector& place = pPE->m_RT_Flags.is(CParticleEffect::flRT_XFORM) ? wp_eff : m.posI;
+		if (Device.vCameraPosition.distance_to_sqr(place) > _sqr(g_pGamePersistent->Environment().CurrentEnv->fog_distance))
 		{
-			return true;
+			for (u32 k = 0; k < 4; ++k, ++pv)
+				pv->set(0.f, 0.f, 0.f, 0, 0.f, 0.f);
+			continue;
 		}
+		++visible;
 
 		Fvector2 lt, rb;
 		lt.set(0.f, 0.f);
@@ -646,7 +653,7 @@ bool ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, C
 			}
 		}
 	}
-	return false;
+	return visible;
 }
 
 #if RENDER == R_R4
@@ -660,7 +667,7 @@ struct Item
 	PAPI::Particle* particles;
 	u32 count; // sprites
 	u32 first; // vertex
-	bool beyond_fog; // ParticleRenderStream found a particle beyond the fog: the effect is not drawn
+	u32 visible; // what ParticleRenderStream returned: 0 when all are beyond the fog, the effect is not drawn then
 };
 
 // Handing this out costs about as much as filling a few hundred sprites
@@ -686,7 +693,7 @@ static void add(dxRender_Visual* visual, u32& sprites)
 		return;
 	Item item = {};
 	item.effect = effect;
-	ParticleManager()->GetParticles(effect->GetHandleEffect(), item.particles, item.count);
+	effect->GetParticles(item.particles, item.count);
 	if (!item.count)
 		return;
 	item.first = sprites * 4;
@@ -734,7 +741,7 @@ void start(CDSGraphManager& graph)
 			jobs.work([](u32 index)
 			{
 				Item& item = items[index];
-				item.beyond_fog = ParticleRenderStream(vertices.data() + item.first, item.count, item.particles, item.effect, false);
+				item.visible = ParticleRenderStream(vertices.data() + item.first, item.count, item.particles, item.effect, false);
 			});
 		});
 }
@@ -774,7 +781,7 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 	// Get a pointer to the particles in gp memory
 	PAPI::Particle* particles;
 	u32 p_cnt;
-	ParticleManager()->GetParticles(m_HandleEffect, particles, p_cnt);
+	GetParticles(particles, p_cnt);
 
 	if (p_cnt > 0)
 	{
@@ -785,7 +792,7 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 #if RENDER == R_R4
 			if (const auto* item = particle_vertices::take(this, redraw))
 			{
-				if (item->beyond_fog)
+				if (!item->visible)
 					return;
 				p_cnt = item->count;
 				particles = item->particles;
@@ -793,11 +800,11 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 			}
 #endif
 			FVF::LIT* pv_start = (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(p_cnt * 4, geom->vb_stride, dwOffset);
-			bool NeedExit = false;
+			u32 visible = p_cnt;
 			if (prepared)
 				CopyMemory(pv_start, prepared, p_cnt * 4 * sizeof(FVF::LIT));
 			else
-				NeedExit = ParticleRenderStream(pv_start, p_cnt, particles, this, redraw);
+				visible = ParticleRenderStream(pv_start, p_cnt, particles, this, redraw);
 
 			dwCount = p_cnt << 2;
 
@@ -815,7 +822,7 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 
 			dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount, geom->vb_stride);
 
-			if (NeedExit)
+			if (!visible)
 				return;
 
 			if (dwCount)
