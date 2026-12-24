@@ -43,6 +43,7 @@ namespace script_trace_calls
 		void opened(lua_State* L, log_function log)
 		{
 			m_state = L;
+			m_registry = lua_topointer(L, LUA_REGISTRYINDEX);
 			m_log = log;
 			m_mode = off;
 			m_count = 0;
@@ -183,8 +184,9 @@ namespace script_trace_calls
 		static void compare_call(lua_State* L, const void* key, int results)
 		{
 			table& t = *current();
-			if (L != t.m_state && lua_topointer(L, LUA_REGISTRYINDEX) != lua_topointer(t.m_state, LUA_REGISTRYINDEX))
-				return; // another state than the game's
+			// Another state than the game's? Do not ask m_state, it can be closed by now. L can be a coroutine
+			if (lua_topointer(L, LUA_REGISTRYINDEX) != t.m_registry)
+				return;
 			const int i = t.find(key);
 			if (i >= 0)
 				t.check(L, i, results);
@@ -257,6 +259,7 @@ namespace script_trace_calls
 		}
 
 		lua_State* m_state = nullptr;
+		const void* m_registry = nullptr;
 		luabind::detail::class_rep* m_class = nullptr;
 		log_function m_log = nullptr;
 		int m_mode = off;

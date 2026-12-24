@@ -91,8 +91,27 @@ int main()
 	run(L, "co = coroutine.wrap(function() for i = 1, 3 do coroutine.yield(work()) end end) r = co() assert(r == co())");
 	CHECK(helper_calls > 0);
 
-	// The scripts start again
+	// Compared in a coroutine as well, not in another state, also when the game's is closed already
+	CHECK(trace_calls.apply(compare));
+	unsigned before = trace_calls.count(id).same;
+	run(L, "coroutine.wrap(function() for i = 1, 10 do object_by_id(i):id() end end)()");
+	CHECK(trace_calls.count(id).same == before + 10);
+	before = trace_calls.count(id).same;
 	lua_close(L);
+	for (thing* t : things) t->luabind_userdata = luabind::userdata_slot();
+	CHECK(luabind::detail::after_call != nullptr);
+	{
+		using namespace luabind;
+		lua_State* late = luaL_newstate();
+		luaL_openlibs(late);
+		open(late);
+		module(late)[class_<thing>("game_object").def("id", &thing::id), def("object_by_id", &object_by_id)];
+		run(late, "for i = 1, 10 do object_by_id(i):id() end");
+		CHECK(trace_calls.count(id).same == before);
+		lua_close(late);
+	}
+
+	// The scripts start again
 	for (thing* t : things) t->luabind_userdata = luabind::userdata_slot();
 	L = new_engine(compiled);
 	run(L, script);
