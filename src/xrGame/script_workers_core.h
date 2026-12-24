@@ -88,6 +88,7 @@ namespace script_workers
 			for (int i = 0; i < shard_count; ++i)
 			{
 				m_shard_states[i] = nullptr;
+				m_shard_next[i] = 0;
 				m_shard_taken[i].store(false);
 			}
 		}
@@ -166,6 +167,9 @@ namespace script_workers
 				m_last_frame = with_memory ? next->frame : nullptr;
 				if (m_job && !m_job->finished())
 					counters.frames_overtaken.fetch_add(1, std::memory_order_relaxed);
+				// Go on where the frame before was left, or the observers at the end would never have their turn
+				if (m_job)
+					next->first_observer = m_job->first_observer + m_job->next_observer.load(std::memory_order_relaxed);
 				next->serial = ++m_serial;
 				m_newest.store(next->serial, std::memory_order_release);
 				m_job.swap(next);
@@ -242,17 +246,14 @@ namespace script_workers
 			uint32_t generation;
 			uint64_t serial;
 			std::atomic<uint32_t> next_observer; // the one counter all threads take their chunks from
+			uint32_t first_observer; // the row that counts as number 0, modulo the number of rows
 			std::atomic<int> shards_left; // shards that still have observers of this frame to do
 			std::atomic<bool> shard_done[shard_count];
-			uint32_t shard_row[shard_count]; // how far a shard came; only the thread that has taken the shard
 
-			job() : generation(0), serial(0), next_observer(0), shards_left(0)
+			job() : generation(0), serial(0), next_observer(0), first_observer(0), shards_left(0)
 			{
 				for (int i = 0; i < shard_count; ++i)
-				{
 					shard_done[i].store(false);
-					shard_row[i] = 0;
-				}
 			}
 
 			bool finished() const
@@ -355,9 +356,10 @@ namespace script_workers
 			const uint32_t rows = uint32_t(j.frame->rows.size());
 			while (!superseded(j))
 			{
-				const uint32_t observer = j.next_observer.fetch_add(1, std::memory_order_relaxed);
-				if (observer >= rows)
+				const uint32_t number = j.next_observer.fetch_add(1, std::memory_order_relaxed);
+				if (number >= rows)
 					break;
+				const uint32_t observer = (j.first_observer % rows + number) % rows;
 				if (judge_all(*state, false, j, observer))
 					counters.observers.fetch_add(1, std::memory_order_relaxed);
 			}
@@ -369,8 +371,11 @@ namespace script_workers
 			if (j.shards_left.load(std::memory_order_relaxed) == 0)
 				return;
 			const uint32_t rows = uint32_t(j.frame->rows.size());
-			for (int shard = 0; shard < shard_count && !superseded(j); ++shard)
+			// Another shard first in every frame, for frames that are overtaken. Halved because
+			// work() puts the shards first in every second frame only.
+			for (int i = 0; i < shard_count && !superseded(j); ++i)
 			{
+				const int shard = int((j.serial / 2 + uint64_t(i)) % shard_count);
 				if (j.shard_done[shard].load(std::memory_order_acquire))
 					continue;
 				bool taken = false;
@@ -381,9 +386,12 @@ namespace script_workers
 				{
 					if (state)
 						run_forgets(shard, *state);
-					uint32_t row = j.shard_row[shard];
-					for (; state && row < rows && !superseded(j); ++row)
+					// From where the shard's last frame was left
+					const uint32_t first = rows ? m_shard_next[shard] % rows : 0;
+					uint32_t done = 0;
+					for (; state && done < rows && !superseded(j); ++done)
 					{
+						const uint32_t row = (first + done) % rows;
 						if (shard_of(j.frame->rows[row].id) != shard)
 							continue;
 						if (judge_all(*state, true, j, row))
@@ -392,8 +400,8 @@ namespace script_workers
 							counters.shard_observers[shard].fetch_add(1, std::memory_order_relaxed);
 						}
 					}
-					j.shard_row[shard] = row;
-					if (!state || row >= rows)
+					m_shard_next[shard] = first + done;
+					if (!state || done >= rows)
 					{
 						j.shard_done[shard].store(true, std::memory_order_release);
 						j.shards_left.fetch_sub(1, std::memory_order_release);
@@ -565,6 +573,7 @@ namespace script_workers
 		State* m_states[max_threads];
 		State* m_shard_states[shard_count];
 		std::atomic<bool> m_shard_taken[shard_count];
+		uint32_t m_shard_next[shard_count]; // the row a shard goes on at; only the thread that has taken the shard
 		std::vector<uint16_t> m_forget[shard_count]; // under m_lock
 		std::shared_ptr<const npc_frame> m_last_frame; // under m_lock; only while there are kinds with memory
 		thread_hook m_on_thread;

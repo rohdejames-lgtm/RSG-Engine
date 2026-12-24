@@ -425,9 +425,85 @@ static void run_shard_tests(int threads)
 	CHECK(pool.stop());
 }
 
+// A state that is too slow for the frame rate: after three runs it does not come back
+// before the next frame has been posted
+struct slow_state
+{
+	int left;
+	static std::atomic<int> waiting, released;
+
+	slow_state() : left(0) {}
+
+	bool run(int, const npc_frame&, int, const uint32_t*, uint32_t count, out_cell* out, std::string&)
+	{
+		static int runs = 0; // one thread
+		for (uint32_t i = 0; i < count; ++i)
+		{
+			out[i].has = 1;
+			out[i].value = 1.f;
+		}
+		if (++runs % 3 == 0)
+		{
+			const int turn = waiting.fetch_add(1) + 1;
+			while (released.load() < turn)
+				std::this_thread::yield();
+		}
+		return true;
+	}
+
+	bool forget(int, uint16_t, std::string&) { return true; }
+	int memory_kb() const { return 100; }
+	void collect(bool) {}
+};
+
+std::atomic<int> slow_state::waiting(0), slow_state::released(0);
+
+// Frames keep overtaking each other: every observer still has its turn, again and again
+static void run_overload_test()
+{
+	script_answers::board with_memory, without_memory;
+	slow_state own, shards[shard_count];
+	worker_pool<slow_state> pool;
+	pool.set_state(0, &own);
+	for (int i = 0; i < shard_count; ++i)
+		pool.set_shard_state(i, &shards[i]);
+	pool.kinds[0].used = pool.kinds[1].used = true;
+	pool.kinds[0].stateful = true;
+	pool.kinds[0].board = &with_memory;
+	pool.kinds[1].board = &without_memory;
+	pool.set_threads(1);
+
+	const uint32_t frames = 400;
+	std::shared_ptr<npc_frame> frame;
+	for (uint32_t n = 1; n <= frames; ++n)
+	{
+		frame = make_frame(1000 + n * 16, 60);
+		pool.post(frame, 1);
+		slow_state::released.store(int(n) - 1);
+		while (slow_state::waiting.load() < int(n))
+			std::this_thread::yield();
+	}
+	for (const pair_row& pair : frame->pairs[list_enemy])
+	{
+		const npc_row& from = frame->rows[pair.observer_slot];
+		const npc_row& to = frame->rows[pair.target_slot];
+		if (!(pair.flags & pair_tests_passed) || to.kind == kind_actor)
+			continue;
+		script_answers::answer a;
+		for (const script_answers::board* board : {&with_memory, &without_memory})
+		{
+			CHECK(board->read(script_answers::make_key(from.id, to.id), 1, a));
+			CHECK(frame->head.time_ms - a.time_ms < 200 * 16);
+		}
+	}
+	slow_state::released.store(1 << 30);
+	CHECK(pool.stop());
+}
+
 int main(int argc, char** argv)
 {
 	const int most = (argc > 1) ? atoi(argv[1]) : 1;
+	run_overload_test();
 	for (int threads = 1; threads <= most; threads = (threads < 2) ? 2 : threads * 2)
 	{
 		run_tests(threads);
