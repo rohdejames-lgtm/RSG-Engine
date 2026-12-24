@@ -30,3 +30,5 @@ with open(out + "/skeleton.inc", "w") as f:
     f.write(cut(skeleton, r"CBlend\* CKinematicsAnimated::LL_PlayCycle\(u16 part, MotionID motion_ID, BOOL bMixing"))
     f.write(cut(skeleton, r"CBlend\* CKinematicsAnimated::LL_PlayCycle\(u16 part, MotionID motion_ID, BOOL bMixIn"))
     f.write(cut(skeleton, r"CBlend\* CKinematicsAnimated::PlayCycle\(MotionID motion_ID"))
+with open(out + "/global.inc", "w") as f:
+    f.write(cut("stalker_animation_global.cpp", r"MotionID CStalkerAnimationManager::global_critical_hit\("))
