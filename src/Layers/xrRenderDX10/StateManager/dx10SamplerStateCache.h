@@ -2,6 +2,8 @@
 #define	dx10SamplerStateCache_included
 #pragma once
 
+#include <mutex>
+
 
 class dx10SamplerStateCache
 {
@@ -42,15 +44,28 @@ private:
 	typedef ID3DSamplerState IDeviceState;
 	typedef D3D_SAMPLER_DESC StateDecs;
 
+	// One sampler for one pair of anisotropy and mip bias. Owned by its record until ClearStateArray
+	struct StateVariant
+	{
+		u32 m_uiMaxAnisotropy;
+		float m_uiMipLODBias;
+		IDeviceState* m_pState;
+	};
+
 	struct StateRecord
 	{
 		u32 m_crc;
-		IDeviceState* m_pState;
+		IDeviceState* m_pState; // the variant in use, not a reference of its own
+		xr_vector<StateVariant> m_Variants;
 	};
+
+	// Recording threads read m_StateArray while GetState may append: it must never move its records
+	static const u32 MaxStates = 1024;
 
 private:
 	void CreateState(StateDecs desc, IDeviceState** ppIState);
 	SHandle FindState(const StateDecs& desc, u32 StateCRC);
+	void SelectVariants();
 
 	void PrepareSamplerStates(
 		HArray& samplers,
@@ -64,6 +79,7 @@ private:
 private:
 	//	This must be cleared on device destroy
 	xr_vector<StateRecord> m_StateArray;
+	std::mutex m_Lock; // GetState, the two setters and ClearStateArray; not the readers
 
 	SHandle m_aPSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];
 	SHandle m_aVSSamplers[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT];

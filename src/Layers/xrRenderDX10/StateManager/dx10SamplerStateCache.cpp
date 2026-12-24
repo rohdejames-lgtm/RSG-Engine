@@ -10,8 +10,7 @@ dx10SamplerStateCache SSManager;
 dx10SamplerStateCache::dx10SamplerStateCache():
 	m_uiMaxAnisotropy(1), m_uiMipLODBias(0.0f)
 {
-	static const int iMaxRSStates = 10;
-	m_StateArray.reserve(iMaxRSStates);
+	m_StateArray.reserve(MaxStates);
 	ResetDeviceState();
 }
 
@@ -23,6 +22,7 @@ dx10SamplerStateCache::~dx10SamplerStateCache()
 dx10SamplerStateCache::SHandle dx10SamplerStateCache::GetState(D3D_SAMPLER_DESC& desc)
 {
 	SHandle hResult;
+	std::lock_guard<std::mutex> lock(m_Lock);
 
 	//	MaxAnisitropy is reset by ValidateState if not aplicable
 	//	to the filter mode used.
@@ -38,8 +38,11 @@ dx10SamplerStateCache::SHandle dx10SamplerStateCache::GetState(D3D_SAMPLER_DESC&
 	{
 		StateRecord rec;
 		rec.m_crc = crc;
+		rec.m_pState = nullptr;
 		CreateState(desc, &rec.m_pState);
+		rec.m_Variants.push_back({m_uiMaxAnisotropy, m_uiMipLODBias, rec.m_pState});
 		hResult = m_StateArray.size();
+		R_ASSERT2(hResult < MaxStates, "too many different texture samplers");
 		m_StateArray.push_back(rec);
 	}
 
@@ -81,9 +84,12 @@ dx10SamplerStateCache::SHandle dx10SamplerStateCache::FindState(const StateDecs&
 
 void dx10SamplerStateCache::ClearStateArray()
 {
+	std::lock_guard<std::mutex> lock(m_Lock);
 	for (u32 i = 0; i < m_StateArray.size(); ++i)
 	{
-		_RELEASE(m_StateArray[i].m_pState);
+		for (StateVariant& variant : m_StateArray[i].m_Variants)
+			_RELEASE(variant.m_pState);
+		m_StateArray[i].m_pState = nullptr;
 	}
 
 	m_StateArray.clear_not_free();
@@ -170,36 +176,60 @@ void dx10SamplerStateCache::CSApplySamplers(u32 context_id, HArray& samplers)
 #endif
 
 
+// Puts the sampler for the current anisotropy and mip bias in use in every record. Anisotropy changes twice a
+// frame (the scene pass switches it on and off): this used to release and create every sampler each time, which
+// cost time and pulled samplers away from command lists being recorded on other threads. Now each one is made
+// once and kept, so a recording thread always reads a living sampler
+void dx10SamplerStateCache::SelectVariants()
+{
+	for (u32 i = 0; i < m_StateArray.size(); ++i)
+	{
+		StateRecord& rec = m_StateArray[i];
+		if (!rec.m_pState)
+			continue;
+
+		IDeviceState* found = nullptr;
+		for (const StateVariant& variant : rec.m_Variants)
+		{
+			if (variant.m_uiMaxAnisotropy == m_uiMaxAnisotropy && variant.m_uiMipLODBias == m_uiMipLODBias)
+			{
+				found = variant.m_pState;
+				break;
+			}
+		}
+
+		if (!found)
+		{
+			StateDecs desc;
+			rec.m_pState->GetDesc(&desc);
+
+			//	MaxAnisitropy is reset by ValidateState if not aplicable
+			//	to the filter mode used.
+			//	Reason: all checks for aniso applicability are done
+			//	in ValidateState.
+			desc.MaxAnisotropy = m_uiMaxAnisotropy;
+			desc.MipLODBias = m_uiMipLODBias;
+			dx10StateUtils::ValidateState(desc);
+			CreateState(desc, &found);
+			if (!found)
+				continue;
+			rec.m_Variants.push_back({m_uiMaxAnisotropy, m_uiMipLODBias, found});
+		}
+
+		rec.m_pState = found;
+	}
+}
+
 void dx10SamplerStateCache::SetMaxAnisotropy(u32 uiMaxAniso)
 {
+	std::lock_guard<std::mutex> lock(m_Lock);
 	clamp(uiMaxAniso, (u32)1, (u32)16);
 
 	if (m_uiMaxAnisotropy == uiMaxAniso)
 		return;
 
 	m_uiMaxAnisotropy = uiMaxAniso;
-
-	for (u32 i = 0; i < m_StateArray.size(); ++i)
-	{
-		StateRecord& rec = m_StateArray[i];
-		StateDecs desc;
-
-		if (!rec.m_pState)
-			continue;
-
-		rec.m_pState->GetDesc(&desc);
-
-		//	MaxAnisitropy is reset by ValidateState if not aplicable
-		//	to the filter mode used.
-		//	Reason: all checks for aniso applicability are done
-		//	in ValidateState.
-		desc.MaxAnisotropy = m_uiMaxAnisotropy;
-		dx10StateUtils::ValidateState(desc);
-
-		//	This can cause fragmentation if called too often
-		rec.m_pState->Release();
-		CreateState(desc, &rec.m_pState);
-	}
+	SelectVariants();
 }
 
 void dx10SamplerStateCache::SetMipLODBias(float uiMipLODBias)
@@ -216,25 +246,13 @@ void dx10SamplerStateCache::SetMipLODBias(float uiMipLODBias)
             Msg("- UPSCALING : Auto Mip-Map disabled by command.");
     }
 
+    std::lock_guard<std::mutex> lock(m_Lock);
+
     if (m_uiMipLODBias == uiMipLODBias)
         return;
 
     m_uiMipLODBias = uiMipLODBias;
-
-    for (u32 i = 0; i < m_StateArray.size(); ++i)
-    {
-        StateRecord& rec = m_StateArray[i];
-        StateDecs desc;
-
-        rec.m_pState->GetDesc(&desc);
-
-        desc.MipLODBias = m_uiMipLODBias;
-        dx10StateUtils::ValidateState(desc);
-
-        // This can cause fragmentation if called too often
-        rec.m_pState->Release();
-        CreateState(desc, &rec.m_pState);
-    }
+    SelectVariants();
 }
 
 
