@@ -188,6 +188,35 @@ static u32 npc_script_flags(lua_State* L, CScriptGameObject* npc)
 	return flags;
 }
 
+// The ids of what best_enemy() and active_item() give, 65535 for nil
+u16 CScriptGameObject::best_enemy_id()
+{
+	const CScriptGameObject* enemy = GetBestEnemy();
+	return enemy ? enemy->ID() : u16(-1);
+}
+
+u16 CScriptGameObject::active_item_id()
+{
+	const CScriptGameObject* item = GetActiveItem();
+	return item ? item->ID() : u16(-1);
+}
+
+// object:position():distance_to_sqr(other:position())
+float npc_distance_to_sqr(CScriptGameObject* object, lua_State* L, CScriptGameObject* other)
+{
+	if (!object || !other)
+	{
+		luaL_error(L, "distance_to_sqr: object is nil");
+		return 0.f;
+	}
+	return object->Position().distance_to_sqr(other->Position());
+}
+
+static u32 level_frame()
+{
+	return Device.dwFrame;
+}
+
 #pragma optimize("s",on)
 void script_help_register(lua_State* L)
 {
@@ -197,5 +226,10 @@ void script_help_register(lua_State* L)
 		// Belongs to Lua until add_evaluator takes it over, as one made by a constructor
 		def("property_evaluator_npc", (CScriptPropertyEvaluator* (*)(LPCSTR, double)) &property_evaluator_npc, adopt<0>()),
 		def("property_evaluator_npc", (CScriptPropertyEvaluator* (*)(LPCSTR, double, bool)) &property_evaluator_npc, adopt<0>())
+	];
+
+	module(L, "level")
+	[
+		def("frame", &level_frame)
 	];
 }
