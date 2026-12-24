@@ -538,8 +538,9 @@ ALife::ERelationType CEntityAlive::tfGetRelationType(const CEntityAlive* tpEntit
 
 bool CEntityAlive::is_relation_enemy(const CEntityAlive* tpEntityAlive) const
 {
-	return ((tfGetRelationType(tpEntityAlive) == ALife::eRelationTypeEnemy) ||
-		(tfGetRelationType(tpEntityAlive) == ALife::eRelationTypeWorstEnemy));
+	// Asked once: the answer cannot change between two calls in one expression
+	const ALife::ERelationType relation = tfGetRelationType(tpEntityAlive);
+	return ((relation == ALife::eRelationTypeEnemy) || (relation == ALife::eRelationTypeWorstEnemy));
 }
 
 void CEntityAlive::UpdateBloodDrops()
