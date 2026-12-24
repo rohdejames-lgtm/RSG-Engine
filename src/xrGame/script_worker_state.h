@@ -41,7 +41,8 @@ namespace script_workers
 		typedef void (*log_function)(const char* text);
 
 		worker_state() : m_lua(nullptr), m_log(nullptr), m_run_ref(LUA_NOREF), m_add_ref(LUA_NOREF),
-		                 m_forget_ref(LUA_NOREF), m_hook_count(0)
+		                 m_forget_ref(LUA_NOREF), m_traceback_ref(LUA_NOREF), m_collect_ref(LUA_NOREF),
+		                 m_hook_count(0), m_collect_error_logged(false)
 		{
 		}
 
@@ -70,40 +71,14 @@ namespace script_workers
 				return false;
 			}
 
-			open(luaopen_base, "");
-			open(luaopen_math, LUA_MATHLIBNAME);
-			open(luaopen_string, LUA_STRLIBNAME);
-			open(luaopen_table, LUA_TABLIBNAME);
-			open(luaopen_bit, LUA_BITLIBNAME);
-			open(luaopen_jit, LUA_JITLIBNAME);
-			// ffi is not a global of its own accord, and there is no require here
-			lua_pushcfunction(m_lua, luaopen_ffi);
-			lua_pushstring(m_lua, LUA_FFILIBNAME);
-			lua_call(m_lua, 1, 1);
-			lua_setglobal(m_lua, "ffi");
-			luaJIT_setmode(m_lua, 0, LUAJIT_MODE_ENGINE | (jit ? LUAJIT_MODE_ON : LUAJIT_MODE_OFF));
-
-			// print goes to the engine's log; nothing here may read or run files
-			lua_pushlightuserdata(m_lua, this);
-			lua_pushcclosure(m_lua, &lua_print, 1);
-			lua_setglobal(m_lua, "print");
-			static const char* const removed[] = {"dofile", "loadfile", "load", "loadstring", "module", "require", "package", "io", "os", "debug"};
-			for (const char* name : removed)
+			m_collect_error_logged = false;
+			setup_arguments arguments = {this, jit, mcode_kb};
+			if (lua_cpcall(m_lua, &setup, &arguments))
 			{
-				lua_pushnil(m_lua);
-				lua_setglobal(m_lua, name);
+				error = text_at(-1);
+				close();
+				return false;
 			}
-
-			lua_pushstring(m_lua, npc_frame_space::ffi_text());
-			lua_setglobal(m_lua, "__lw_text");
-			lua_pushnumber(m_lua, double(sizeof(npc_row)));
-			lua_setglobal(m_lua, "__lw_row_size");
-			lua_pushnumber(m_lua, double(sizeof(pair_row)));
-			lua_setglobal(m_lua, "__lw_pair_size");
-			lua_pushnumber(m_lua, double(sizeof(npc_frame_head)));
-			lua_setglobal(m_lua, "__lw_head_size");
-			lua_pushnumber(m_lua, double(mcode_kb));
-			lua_setglobal(m_lua, "__lw_mcode_kb");
 
 			if (luaL_loadbuffer(m_lua, prelude(), strlen(prelude()), "=lua_workers") || protected_call(0, 3, error))
 			{
@@ -134,6 +109,9 @@ namespace script_workers
 				return false;
 			}
 			const int top = lua_gettop(m_lua);
+			// The table is looked at outside of a protected call, where a finalizer of a file loaded
+			// before must not run
+			lua_gc(m_lua, LUA_GCSTOP, 0);
 			std::string chunk_name = std::string("@") + file_name;
 			bool ok = !luaL_loadbuffer(m_lua, text, size, chunk_name.c_str());
 			if (!ok)
@@ -186,6 +164,7 @@ namespace script_workers
 				ok = !protected_call(2, 0, error);
 			}
 			lua_settop(m_lua, top);
+			lua_gc(m_lua, LUA_GCRESTART, 0);
 			return ok;
 		}
 
@@ -232,22 +211,96 @@ namespace script_workers
 			return m_lua ? lua_gc(m_lua, LUA_GCCOUNT, 0) : 0;
 		}
 
-		// A little cleaning after each piece of work, all of it when the thread has nothing to do
+		// A little cleaning after each piece of work, all of it when the thread has nothing to do.
+		// Protected: LuaJIT hands on the error of a finalizer (ffi.gc), and the collector itself may
+		// ask for memory. Such an error ends this round only; the first one goes to the log.
 		void collect(bool everything)
 		{
-			if (m_lua)
-				lua_gc(m_lua, everything ? LUA_GCCOLLECT : LUA_GCSTEP, 0);
+			if (!m_lua)
+				return;
+			lua_rawgeti(m_lua, LUA_REGISTRYINDEX, m_collect_ref);
+			lua_pushboolean(m_lua, everything);
+			if (!lua_pcall(m_lua, 1, 0, 0))
+				return;
+			if (!m_collect_error_logged && m_log)
+			{
+				m_collect_error_logged = true;
+				const std::string text = std::string("! lua_workers: error while collecting garbage: ") +
+					((lua_type(m_lua, -1) == LUA_TSTRING) ? lua_tostring(m_lua, -1) : "(error that is not a text)");
+				m_log(text.c_str());
+			}
+			lua_pop(m_lua, 1);
 		}
 
 	private:
 		worker_state(const worker_state&);
 		worker_state& operator=(const worker_state&);
 
-		void open(lua_CFunction function, const char* name)
+		struct setup_arguments
 		{
-			lua_pushcfunction(m_lua, function);
-			lua_pushstring(m_lua, name);
-			lua_call(m_lua, 1, 0);
+			worker_state* self;
+			bool jit;
+			int mcode_kb;
+		};
+
+		static void open(lua_State* L, lua_CFunction function, const char* name)
+		{
+			lua_pushcfunction(L, function);
+			lua_pushstring(L, name);
+			lua_call(L, 1, 0);
+		}
+
+		// Everything a new state is given before the first Lua code runs in it
+		static int setup(lua_State* L)
+		{
+			const setup_arguments& arguments = *static_cast<setup_arguments*>(lua_touserdata(L, 1));
+			open(L, luaopen_base, "");
+			open(L, luaopen_math, LUA_MATHLIBNAME);
+			open(L, luaopen_string, LUA_STRLIBNAME);
+			open(L, luaopen_table, LUA_TABLIBNAME);
+			open(L, luaopen_bit, LUA_BITLIBNAME);
+			open(L, luaopen_jit, LUA_JITLIBNAME);
+			// ffi is not a global of its own accord, and there is no require here
+			lua_pushcfunction(L, luaopen_ffi);
+			lua_pushstring(L, LUA_FFILIBNAME);
+			lua_call(L, 1, 1);
+			lua_setglobal(L, "ffi");
+			luaJIT_setmode(L, 0, LUAJIT_MODE_ENGINE | (arguments.jit ? LUAJIT_MODE_ON : LUAJIT_MODE_OFF));
+
+			// print goes to the engine's log; nothing here may read or run files
+			lua_pushlightuserdata(L, arguments.self);
+			lua_pushcclosure(L, &lua_print, 1);
+			lua_setglobal(L, "print");
+			static const char* const removed[] = {"dofile", "loadfile", "load", "loadstring", "module", "require", "package", "io", "os", "debug"};
+			for (const char* name : removed)
+			{
+				lua_pushnil(L);
+				lua_setglobal(L, name);
+			}
+
+			lua_pushstring(L, npc_frame_space::ffi_text());
+			lua_setglobal(L, "__lw_text");
+			lua_pushnumber(L, double(sizeof(npc_row)));
+			lua_setglobal(L, "__lw_row_size");
+			lua_pushnumber(L, double(sizeof(pair_row)));
+			lua_setglobal(L, "__lw_pair_size");
+			lua_pushnumber(L, double(sizeof(npc_frame_head)));
+			lua_setglobal(L, "__lw_head_size");
+			lua_pushnumber(L, double(arguments.mcode_kb));
+			lua_setglobal(L, "__lw_mcode_kb");
+
+			// Made once: making a function for every call could start the collector outside of a protected call
+			lua_pushcfunction(L, &traceback);
+			arguments.self->m_traceback_ref = luaL_ref(L, LUA_REGISTRYINDEX);
+			lua_pushcfunction(L, &collect_garbage);
+			arguments.self->m_collect_ref = luaL_ref(L, LUA_REGISTRYINDEX);
+			return 0;
+		}
+
+		static int collect_garbage(lua_State* L)
+		{
+			lua_gc(L, lua_toboolean(L, 1) ? LUA_GCCOLLECT : LUA_GCSTEP, 0);
+			return 0;
 		}
 
 		std::string text_at(int index)
@@ -286,6 +339,7 @@ namespace script_workers
 				lua_pushliteral(L, "(error that is not a text)");
 				return 1;
 			}
+			lua_tostring(L, 1); // a number becomes a text here, not outside of the protected call
 			return 1;
 		}
 
@@ -298,7 +352,7 @@ namespace script_workers
 		int protected_call(int arguments, int results, std::string& error)
 		{
 			const int base = lua_gettop(m_lua) - arguments;
-			lua_pushcfunction(m_lua, &traceback);
+			lua_rawgeti(m_lua, LUA_REGISTRYINDEX, m_traceback_ref);
 			lua_insert(m_lua, base);
 			if (m_hook_count > 0)
 				lua_sethook(m_lua, &count_hook, LUA_MASKCOUNT, m_hook_count);
@@ -370,7 +424,8 @@ namespace script_workers
 
 		lua_State* m_lua;
 		log_function m_log;
-		int m_run_ref, m_add_ref, m_forget_ref;
+		int m_run_ref, m_add_ref, m_forget_ref, m_traceback_ref, m_collect_ref;
 		int m_hook_count;
+		bool m_collect_error_logged;
 	};
 }

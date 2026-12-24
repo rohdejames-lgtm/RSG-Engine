@@ -165,6 +165,39 @@ int main(int argc, char** argv)
 		same_as_expected(slow, *frame);
 	}
 
+	// An error in a finalizer: it goes to the log once, and the state goes on working. The
+	// collector runs in collect() and may also start while a call is being prepared.
+	for (int jit = 1; jit >= 0; --jit)
+	{
+		log_lines.clear();
+		worker_state careless;
+		CHECK(careless.create(!!jit, 0, 0, &log_line, error));
+		CHECK(load(careless, 1, "local function f() error('in a finalizer') end\n"
+		                        "return { kind = 'gc', judge = function() ffi.gc(ffi.new('int[1]'), f) return true end }", info, error));
+		CHECK(run_one(careless, 1, *frame, 0, out, error) && out.value == 1.f);
+		for (int i = 0; i < 3; ++i)
+			careless.collect(true);
+		CHECK(log_lines.size() == 1 && log_lines[0].find("in a finalizer") != std::string::npos);
+		for (int i = 0; i < 5000; ++i)
+		{
+			run_one(careless, 1, *frame, 0, out, error); // may fail: the collector also runs inside the judge
+			if (i % 10 == 0)
+				careless.collect(false);
+		}
+		CHECK(log_lines.size() == 1);
+		CHECK(load(careless, 0, enemy_file, info, error));
+		for (int i = 0; i < 6000; ++i)
+			careless.collect(true); // a round ends at the first error: one finalizer each
+		same_as_expected(careless, *frame);
+		CHECK(!load(careless, 2, "error(5, 0)", info, error) && error == "5");
+	}
+	log_lines.clear();
+
+	// The limits of all states together fit the 64 MB arena, whatever the console asks for
+	for (int mb = 1; mb <= 48; ++mb)
+		CHECK(state_limit_kb(mb, 65536) * (max_threads + shard_count) <= 65536 && state_limit_kb(mb, 65536) <= mb * 1024);
+	CHECK(state_limit_kb(3, 65536) == 3 * 1024);
+
 	// Two states know nothing of each other
 	{
 		worker_state a, b;

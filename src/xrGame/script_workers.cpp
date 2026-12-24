@@ -26,7 +26,7 @@ namespace script_workers
 	int max_age_enemy_ms = 200;
 	int max_age_script_ms = 50;
 	int use_jit = 1;
-	int mem_mb = 8;
+	int mem_mb = 3;
 
 	// Everything a worker thread touches. Never destroyed: a thread whose function does not return is
 	// left behind and may still be in here while the game's static objects go at exit.
@@ -526,7 +526,7 @@ namespace script_workers
 			kind.refresh_ms = kind_max_age[k] / 2;
 		}
 		npc_snapshot::wanted_by_workers = any_vision ? 2 : 1;
-		pool.memory_limit_kb.store(mem_mb * 1024, std::memory_order_relaxed);
+		pool.memory_limit_kb.store(state_limit_kb(mem_mb, XR_WORKER_ARENA_KB(nullptr)), std::memory_order_relaxed);
 		pool.set_threads(setting < 0 ? auto_thread_count() : setting);
 
 		std::shared_ptr<const npc_frame> frame = npc_snapshot::current();

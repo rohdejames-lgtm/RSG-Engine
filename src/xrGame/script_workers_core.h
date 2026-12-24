@@ -49,6 +49,15 @@ namespace script_workers
 	// threads can change without moving memory.
 	static const int shard_count = 8;
 
+	// Limit for one state, KB: what the console variable asks for, but never more than its share.
+	// All states at their limit fit into the arena, with an eighth of it left over for what the
+	// allocator needs around them.
+	inline int state_limit_kb(int wanted_mb, int arena_kb)
+	{
+		const int share = arena_kb / 8 * 7 / (int(max_threads) + shard_count);
+		return (wanted_mb * 1024 < share) ? wanted_mb * 1024 : share;
+	}
+
 	inline int shard_of(uint16_t id)
 	{
 		return int(((uint32_t(id) * 2654435761u) >> 16) % shard_count);
