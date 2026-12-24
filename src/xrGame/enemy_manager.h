@@ -15,6 +15,9 @@
 
 class CAI_Stalker;
 
+struct lua_State;
+#include "enemy_answer_zones.h"
+
 struct cached_useful
 {
     u32 check_time = 0;
@@ -52,6 +55,14 @@ private:
 	bool m_worker_route; // lua_workers.engine_route: a script worker answer may stand in for the callback
 	mutable bool m_heard; // inside is_useful_heard
 	mutable const Feel::sound_facts* m_heard_facts; // inside is_useful_heard of mt_hearing
+	// enemy_answer_zones.h
+	mutable xr_unordered_flat_map<u16, enemy_zones::claim> m_answer_zones;
+	u32 m_answer_generation;
+	int m_answer_note; // the table whose field enemy_id the callback writes, in the registry of the scripts; -1 none
+	mutable const CEntityAlive* m_asking; // the callback is running about this one
+	mutable bool m_asking_claimed;
+	int zone_answer(const CEntityAlive* object) const;
+	bool write_note(bool set, u16 id) const;
 	CEntityAlive const* m_smart_cover_enemy;
 
 private:
@@ -71,6 +82,11 @@ protected:
 
 public:
 	CEnemyManager(CCustomMonster* object);
+	virtual ~CEnemyManager();
+	// enemy_answer_zones.h. answer_note: 0 - none. answer_holds: false when the claim was not taken
+	void answer_note(lua_State* state_with_table_on_top);
+	bool answer_holds(const CEntityAlive* enemy, double true_upto, double false_beyond);
+	void answers_reset();
 	virtual void reload(LPCSTR section);
 	virtual bool useful(const CEntityAlive* object) const;
 	virtual bool is_useful(const CEntityAlive* object) const;

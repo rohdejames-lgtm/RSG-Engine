@@ -20,7 +20,12 @@ cut() { tr -d '\r' < "$src/xrGame/$1" | sed -n "$2" | sed '$d'; }
 	cut enemy_manager.cpp '/^bool CEnemyManager::is_useful(/,/^\/\/ The relation test in front of the script/p'
 	cut enemy_manager.cpp '/^int enemy_manager_useful_cache_time/,/^float CEnemyManager::do_evaluate/p'
 } > "$out/enemy_part.h"
-for part in sound hit enemy; do [ -s "$out/${part}_part.h" ] || { echo "nothing cut for $part"; exit 1; }; done
+{
+	cut enemy_manager.cpp '/^namespace enemy_zones$/,/^void CEnemyManager::set_visible_enemy_bias/p'
+	cut enemy_manager.cpp '/^bool CEnemyManager::ask_script/,/^int enemy_manager_useful_cache_time/p'
+} > "$out/zones_part.h"
+cp "$src"/xrGame/enemy_answer_zones.h "$out"
+for part in sound hit enemy zones; do [ -s "$out/${part}_part.h" ] || { echo "nothing cut for $part"; exit 1; }; done
 grep -q 'CSoundMemoryManager::heard(' "$out/sound_part.h" && grep -q 'CHitMemoryManager::add_heard' "$out/hit_part.h" \
 	&& grep -q 'heard_facts' "$out/enemy_part.h" || { echo "the new functions were not cut"; exit 1; }
 cd "$out"
@@ -29,4 +34,8 @@ build -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined judged
 ./judged
 build -O1 -g -fsanitize=thread judged_test.cpp -o judged_tsan
 ./judged_tsan threads
+build -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined zones_test.cpp -o zones
+./zones
+build -O1 -g -fsanitize=thread zones_test.cpp -o zones_tsan
+./zones_tsan threads
 echo "tests/hearing_mt: ok"
