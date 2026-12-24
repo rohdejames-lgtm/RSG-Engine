@@ -319,6 +319,8 @@ void CMovementManager::teleport(u32 game_vertex_id)
 void CMovementManager::clear_path()
 {
 	m_detail_path_manager->m_path.clear();
+	// Both share the waiting flag. A level request left in the queue would be made twice
+	level_path_builder().remove();
 	detail_path_builder().remove();
 }
 

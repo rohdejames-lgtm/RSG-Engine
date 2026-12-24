@@ -512,13 +512,11 @@ public:
 
 	ICF void remove_from_seq_parallel(const xr_delegate<void()>& delegate)
 	{
-		xr_vector<xr_delegate<void()>>::iterator I = std::find(
-			seqParallel.begin(),
-			seqParallel.end(),
-			delegate
-		);
-		if (I != seqParallel.end())
-			seqParallel.erase(I);
+		// Emptied, not erased: a job may do this while GameThread walks the list,
+		// and moving the entries would make it skip someone else's job
+		for (auto& it : seqParallel)
+			if (it == delegate)
+				it.clear();
 	}
 
 	//AVO: elapsed famed counter (by alpet)
