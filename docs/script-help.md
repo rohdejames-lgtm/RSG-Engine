@@ -69,6 +69,7 @@ Engine side and reasons: `docs/hearing.md`.
 | `enemy_answers_changed()` | all zones end |
 | `enemy_answers_frame(f)` / `enemy_answers_frame()` | `f()` is called once per frame before the first answer from a zone, for the script to look for changes; none |
 | `enemy_answers_given()`, `enemy_answers_asked()` | answers from zones and calls of callbacks since the start |
+| `enemy_answers_counting()` | true with `ai_counters 1`: a script may count for the log why it claimed nothing |
 
 The distance is that of `enemy:position():distance_to(npc:position())`. Zones end by themselves when one of the two
 goes offline, on script reload, level change and load.

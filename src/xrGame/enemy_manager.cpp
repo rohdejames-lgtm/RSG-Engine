@@ -86,6 +86,7 @@ namespace enemy_zones
 	u32 frame_looked = u32(-1);
 	uint32_t given = 0; // answers taken from a zone
 	uint32_t asked = 0; // answers of the callback
+	counts count = {};
 	uint32_t scripts_generation = 1; // tables of an older state of the scripts are gone with it
 
 	void scripts_closing()
@@ -108,13 +109,34 @@ namespace enemy_zones
 		if (frame_looked == Device.dwFrame)
 			return;
 		frame_looked = Device.dwFrame;
+		++count.looks;
 		if (frame_function)
 			(*frame_function)();
+	}
+
+	void report(uint32_t frames)
+	{
+		static counts before = {};
+		count.given = given;
+		count.asked = asked;
+		const counts now = count, old = before;
+		before = now;
+		if (!frames)
+			return;
+#define XR_SINCE(name) (now.name - old.name)
+		Msg("*   enemy zones: answered %u, script asked %u (no table %u, no claim %u, changed: all %u npc %u enemy %u, between %u)"
+			" | claims %u, refused %u, npcs cleared %u | changes: all %u, objects %u | looks %u in %u frames",
+			XR_SINCE(given), XR_SINCE(asked), XR_SINCE(no_table), XR_SINCE(no_claim), XR_SINCE(old_world), XR_SINCE(old_self),
+			XR_SINCE(old_other), XR_SINCE(between), XR_SINCE(claims), XR_SINCE(claims_refused), XR_SINCE(cleared),
+			XR_SINCE(world_changes), XR_SINCE(object_changes), XR_SINCE(looks), frames);
+#undef XR_SINCE
 	}
 }
 
 void CEnemyManager::answers_reset()
 {
+	if (!m_answer_zones.empty())
+		++enemy_zones::count.cleared;
 	m_answer_zones.clear();
 	if (m_answer_note < 0)
 		return;
@@ -142,7 +164,11 @@ void CEnemyManager::answer_note(lua_State* state)
 bool CEnemyManager::answer_holds(const CEntityAlive* enemy, double true_upto, double false_beyond)
 {
 	if (!enemy || (m_asking != enemy) || (m_answer_note < 0) || !enemy_zones::valid(true_upto, false_beyond))
+	{
+		++enemy_zones::count.claims_refused;
 		return (false);
+	}
+	++enemy_zones::count.claims;
 
 	enemy_zones::claim& claim = m_answer_zones[enemy->ID()];
 	claim.world = enemy_zones::world().load(std::memory_order_relaxed);
@@ -185,9 +211,16 @@ bool CEnemyManager::write_note(bool set, u16 id) const
 // The callback's answer about "object" where the script said what it will be; enemy_zones::ask otherwise
 int CEnemyManager::zone_answer(const CEntityAlive* entity_alive) const
 {
-	if ((m_answer_note < 0) || (m_answer_generation != enemy_zones::scripts_generation) ||
-		(m_answer_zones.find(entity_alive->ID()) == m_answer_zones.end()))
+	if ((m_answer_note < 0) || (m_answer_generation != enemy_zones::scripts_generation))
+	{
+		++enemy_zones::count.no_table;
 		return (enemy_zones::ask);
+	}
+	if (m_answer_zones.find(entity_alive->ID()) == m_answer_zones.end())
+	{
+		++enemy_zones::count.no_claim;
+		return (enemy_zones::ask);
+	}
 
 	// The zones are about two that are alive, as the script's first lines are
 	if (!m_object->g_Alive() || !entity_alive->g_Alive())
@@ -204,7 +237,17 @@ int CEnemyManager::zone_answer(const CEntityAlive* entity_alive) const
 	                                       m_object->m_enemy_answers, entity_alive->m_enemy_answers,
 	                                       entity_alive->Position().distance_to(m_object->Position()));
 	if (answer == enemy_zones::ask)
+	{
+		if (zone->second.world != enemy_zones::world().load(std::memory_order_relaxed))
+			++enemy_zones::count.old_world;
+		else if (zone->second.self != m_object->m_enemy_answers)
+			++enemy_zones::count.old_self;
+		else if (zone->second.other != entity_alive->m_enemy_answers)
+			++enemy_zones::count.old_other;
+		else
+			++enemy_zones::count.between;
 		return (answer);
+	}
 
 	// What the callback writes: the enemy's id with "true" when npc:relation(enemy) is at least "enemy", nil with
 	// "false"
