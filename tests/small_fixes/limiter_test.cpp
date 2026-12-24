@@ -1,4 +1,5 @@
-// The waiting loop of the frame limiter: every frame lasts as long as it should, and how much of the wait is slept.
+// The waiting loop of the frame limiter on the real clock: how long the frames are and how much of the wait is slept. Only
+// printed, because it depends on what else this PC does; what must hold is checked in limiter_clock_test.cpp.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -23,16 +24,16 @@ int main()
 	for (auto& r : runs)
 	{
 		ps_framelimiter = r.limit; ps_framelimiter_sleep = r.sleep; paused = r.pause;
-		const double want = r.limit ? 1000.0 / r.limit : 1000.0 / 60; double longest = 0, spent = 0; wait_part(); auto last = watch::now(); const auto begin = last;
+		const double want = r.limit ? 1000.0 / r.limit : 1000.0 / 60; double shortest = 1e9, longest = 0, spent = 0; wait_part(); auto last = watch::now(); const auto begin = last;
 		for (int i = 0; i < 100; ++i)
 		{
 			std::this_thread::sleep_for(std::chrono::milliseconds(i % 7)); // the frame's work
 			const double c = cpu(); wait_part(); spent += cpu() - c;
 			const auto now = watch::now(); const double ms = std::chrono::duration<double, std::milli>(now - last).count(); last = now;
-			if (ms < want - 0.05) { std::printf("%s: a frame of only %.3f ms\n", r.name, ms); return 1; }
+			if (ms < shortest) shortest = ms;
 			if (ms > longest) longest = ms;
 		}
-		std::printf("%-16s wanted %.2f ms, mean %.2f, longest %.2f, processor time of the wait %.2f ms a frame\n", r.name, want,
-			std::chrono::duration<double, std::milli>(last - begin).count() / 100, longest, spent / 100);
+		std::printf("%-16s wanted %.2f ms, mean %.2f, shortest %.2f, longest %.2f, processor time of the wait %.2f ms a frame\n", r.name, want,
+			std::chrono::duration<double, std::milli>(last - begin).count() / 100, shortest, longest, spent / 100);
 	}
 }
