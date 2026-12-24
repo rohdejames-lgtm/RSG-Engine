@@ -68,6 +68,10 @@ lua_workers.finish("enemy", fn [, pure])      -- fn(npc, target, verdict) on the
 
 * Positions: an answer is used for up to `max_age_ms` (200 ms), and the enemy
   manager keeps a verdict for about 200 ms on top, as it does without workers.
+* Which pairs there are, `pair.relation` and `pair.memory_time`: collected again
+  every quarter of `max_age_ms` (50 ms at 200 ms). Until then a pair an NPC has
+  just got is answered by the game's script. Positions in the rows and
+  `pair.dist` are of the frame itself.
 * Weather, hour, surge, level: published once a frame, so one frame older.
 * Facts about an object (faction, zombied or monster, story id of it or its
   squad): published when it spawns and again when it is asked about and the

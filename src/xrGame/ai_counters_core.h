@@ -15,14 +15,19 @@ namespace ai_counters
 		evaluator_script, // every script property evaluator (friend in line of fire is one of them)
 		relation, // is_relation_enemy in CEnemyManager::useful
 		planner_search, // graph search in CProblemSolver::solve
-		snapshot_build, // ai_snapshot: rows and pairs
+		snapshot_build, // the NPC snapshot, all of it: the next three are parts of it
+		snapshot_rows, // objects
+		snapshot_pairs, // who may ask about whom, with the next
+		snapshot_relation, // relations looked up again, the others came from the cache
+		workers_post, // handing the frame to the script workers
 		kind_count
 	};
 
 	inline const char* name(int k)
 	{
 		static const char* const names[kind_count] = {
-			"enemy_script", "visible_script", "evaluator_script", "relation", "planner_search", "snapshot_build"
+			"enemy_script", "visible_script", "evaluator_script", "relation", "planner_search", "snapshot_build",
+			"snapshot_rows", "snapshot_pairs", "snapshot_relation", "workers_post"
 		};
 		return (k >= 0 && k < kind_count) ? names[k] : "?";
 	}

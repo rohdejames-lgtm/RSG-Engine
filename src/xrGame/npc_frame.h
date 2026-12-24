@@ -127,7 +127,35 @@ struct npc_frame
 		memset(&head, 0, sizeof(head));
 	}
 
-	// The builder fills rows (any order) and pairs (any order) and calls this once
+	// Empty again, with the memory kept
+	void restart()
+	{
+		if (slot_of_id.empty())
+			slot_of_id.assign(65536, npc_frame_space::no_slot);
+		for (const npc_row& row : rows)
+			slot_of_id[row.id] = npc_frame_space::no_slot;
+		rows.clear();
+		for (int list = 0; list < npc_frame_space::list_count; ++list)
+		{
+			pairs[list].clear();
+			first_pair[list].clear();
+		}
+		memset(&head, 0, sizeof(head));
+	}
+
+	// After restart() and the rows: gives out the slots. The caller then adds pairs in the
+	// order of their slots, and the entries of first_pair with them.
+	void index_rows()
+	{
+		for (size_t i = 0; i < rows.size(); ++i)
+		{
+			rows[i].slot = uint16_t(i);
+			slot_of_id[rows[i].id] = uint16_t(i);
+		}
+		head.row_count = uint32_t(rows.size());
+	}
+
+	// The slow way: rows and pairs in any order, then this once
 	void finish()
 	{
 		using namespace npc_frame_space;

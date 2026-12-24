@@ -3569,7 +3569,8 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "ai_sense_batch", &SchedulerSenseBatch, 0, 1);
 	// Count and time the script calls of NPC thinking, averages to the log every ten seconds (measuring only)
 	CMD4(CCC_Integer, "ai_counters", &ai_counters::enabled, 0, 1);
-	// Write all living objects and who may ask about whom down as plain data once a frame (0 = off; 2 = with the vision pairs)
+	// Living objects and who may ask about whom as plain data, for ai_snapshot_relation and ai_compare. Built only while
+	// one of them is on. Script workers get theirs whatever is set here (0 = off; 2 is the same as 1)
 	CMD4(CCC_Integer, "ai_snapshot", &npc_snapshot::enabled, 0, 2);
 	CMD1(CCC_AISnapshotDump, "ai_snapshot_dump");
 	// The enemy manager takes "enemy by relation" from the snapshot while no relation has changed since it was built (0 = always the live test)

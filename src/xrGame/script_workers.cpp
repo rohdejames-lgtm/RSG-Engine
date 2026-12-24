@@ -5,6 +5,7 @@
 #include "script_workers_auto.h"
 #include "npc_snapshot.h"
 #include "ai_compare.h"
+#include "ai_counters.h"
 #include "GameObject.h"
 #include "Actor.h"
 #include "script_game_object.h"
@@ -53,7 +54,6 @@ namespace script_workers
 	static u32 kind_max_age[max_kinds];
 	static bool kind_file_age[max_kinds]; // the worker file gives the maximum age itself, not the console variable
 	static int enemy_kind = -1;
-	static bool any_vision = false;
 
 	// For the miss rate: questions an answer could have served, and those it did not
 	static std::atomic<u64> asked(0), missed(0);
@@ -277,21 +277,25 @@ namespace script_workers
 		frame_facts[slot] = value;
 	}
 
-	void fill_facts(npc_row& row)
+	void fill_facts(npc_row* rows, size_t count)
 	{
 		std::lock_guard<std::mutex> guard(facts_lock);
 		if (object_facts.empty())
 			return;
-		const auto found = object_facts.find(row.id);
-		if (found == object_facts.end())
-			return;
-		if (found->second.spawn_serial != row.spawn_serial)
+		for (size_t i = 0; i < count; ++i)
 		{
-			object_facts.erase(found);
-			return;
+			npc_row& row = rows[i];
+			const auto found = object_facts.find(row.id);
+			if (found == object_facts.end())
+				continue;
+			if (found->second.spawn_serial != row.spawn_serial)
+			{
+				object_facts.erase(found);
+				continue;
+			}
+			row.script_set = found->second.set;
+			memcpy(row.script, found->second.value, sizeof(row.script));
 		}
-		row.script_set = found->second.set;
-		memcpy(row.script, found->second.value, sizeof(row.script));
 	}
 
 	void fill_frame_facts(npc_frame_head& head)
@@ -330,7 +334,6 @@ namespace script_workers
 		any_stateful = false;
 		kind_count = 0;
 		enemy_kind = -1;
-		any_vision = false;
 		loaded = false;
 	}
 
@@ -431,7 +434,6 @@ namespace script_workers
 				enemy_kind = kind;
 			kind_file_age[kind] = info.max_age_ms >= 1.0;
 			kind_max_age[kind] = kind_file_age[kind] ? u32(info.max_age_ms) : console_max_age(kind);
-			any_vision |= (info.list == npc_frame_space::list_vision);
 			++kind_count;
 			Msg("* lua_workers: %s answers kind [%s] (version %g, %s pairs, %s, answers usable for %u ms)", file.name.c_str(),
 			    info.name.c_str(), info.version, info.list == npc_frame_space::list_vision ? "vision" : "enemy",
@@ -454,7 +456,7 @@ namespace script_workers
 	{
 		broken = true;
 		pool.park(0); // the other threads sleep from now on
-		npc_snapshot::wanted_by_workers = 0;
+		npc_snapshot::wanted_by_workers = npc_snapshot::worker_wish();
 		Msg("! lua_workers: a worker function did not return within %u s; script workers are off until the game is restarted", stuck_ms / 1000);
 	}
 
@@ -499,7 +501,7 @@ namespace script_workers
 					close_states();
 					pool.set_threads(0);
 				}
-				npc_snapshot::wanted_by_workers = 0;
+				npc_snapshot::wanted_by_workers = npc_snapshot::worker_wish();
 			}
 			failed = false;
 			return;
@@ -521,7 +523,10 @@ namespace script_workers
 			}
 		}
 
-		// Answers follow the console variables at once
+		// Answers follow the console variables at once. The snapshot is built for the kinds that work,
+		// and only with what they ask for.
+		npc_snapshot::worker_wish wish;
+		wish.with_actor = !!actor_pairs;
 		for (int k = 0; k < max_kinds; ++k)
 		{
 			pool_kind& kind = pool.kinds[k];
@@ -531,15 +536,25 @@ namespace script_workers
 			if (!kind_file_age[k])
 				kind_max_age[k] = console_max_age(k);
 			// Worked out again when half its time is over, so that NPCs never have to wait for it
-			kind.refresh_ms = kind_max_age[k] / 2;
+			const u32 refresh = kind_max_age[k] / 2;
+			kind.refresh_ms = refresh;
+			if (kind.off.load(std::memory_order_relaxed))
+				continue;
+			// A pair an NPC has only just got is seen by the workers after a quarter of the maximum age at the latest
+			const u32 interval = _max(refresh / 2, u32(1));
+			uint32_t& wanted = wish.interval_ms[kind.list];
+			wanted = wanted ? _min(wanted, interval) : interval;
 		}
-		npc_snapshot::wanted_by_workers = any_vision ? 2 : 1;
+		npc_snapshot::wanted_by_workers = wish;
 		pool.memory_limit_kb.store(state_limit_kb(mem_mb, XR_WORKER_ARENA_KB(nullptr)), std::memory_order_relaxed);
 		pool.set_threads(setting < 0 ? auto_thread_count() : setting);
 
 		std::shared_ptr<const npc_frame> frame = npc_snapshot::current();
-		if (frame && frame->head.frame == Device.dwFrame)
+		if (wish.any() && frame && frame->head.frame == Device.dwFrame)
+		{
+			ai_counters::scope counter(ai_counters::workers_post);
 			pool.post(frame, the_boards.generation());
+		}
 	}
 
 	void on_level_unload()
