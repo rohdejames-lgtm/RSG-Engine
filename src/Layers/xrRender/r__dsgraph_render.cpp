@@ -27,6 +27,7 @@
 
 using namespace R_dsgraph;
 
+extern ENGINE_API int mt_bones_no_wait;
 extern float r_ssaDISCARD;
 extern float r_ssaDONTSORT;
 extern float r_ssaHZBvsTEX;
@@ -1295,6 +1296,29 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O)
 
 			}
 
+			const auto draw_object = [&](IRenderable* renderable, bool bind)
+			{
+				if (i_mask[CDSGraphManager::fl_normal] && bind)
+					set_Object(renderable);
+
+				renderable->renderable_Render_safed(dcast_IPortalTraverser());
+				if (dbg)
+				{
+					++dbg->dynamic_rendered;
+					if (opt_bucket)
+						++dbg->dynamic_rendered_opt;
+					else
+						++dbg->dynamic_rendered_noopt;
+				}
+
+				if (i_mask[CDSGraphManager::fl_normal] && bind)
+					set_Object();
+			};
+#if RENDER != R_R1
+			const bool poses_first = mt_bones_no_wait != 0;
+			lstVisible.clear();
+#endif
+
 			// Determine visibility for dynamic part of scene
 			for (u32 o_it = 0; o_it < lstRenderables.size(); o_it++)
 			{
@@ -1382,25 +1406,34 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O)
 #endif
 						const bool bind = !(spatial->spatial.type & STYPE_PARTICLE) || renderable->renderable.bus_values || (renderable->renderable.bus_mask & bus_live_bits)
 							|| (ShaderBus::tint_lane && ShaderBus::tint_lane->bound_forced);
-						if (i_mask[CDSGraphManager::fl_normal] && bind)
-							set_Object(renderable);
-
-						renderable->renderable_Render_safed(dcast_IPortalTraverser());
-						if (dbg)
+#if RENDER != R_R1
+						if (poses_first)
 						{
-							++dbg->dynamic_rendered;
-							if (opt_bucket)
-								++dbg->dynamic_rendered_opt;
-							else
-								++dbg->dynamic_rendered_noopt;
+							lstVisible.push_back({renderable, bind});
+							break;
 						}
-
-						if (i_mask[CDSGraphManager::fl_normal] && bind)
-							set_Object();
+#endif
+						draw_object(renderable, bind);
 						break;
 					}
 				}
 			}
+#if RENDER != R_R1
+			// The bones task and the other views work through the same bodies at the same time. Each takes the poses that
+			// nobody is at, so they no longer queue up behind one body after the other. Then the objects follow in the
+			// order of before, with short locks
+			if (poses_first)
+			{
+				{
+					PROF_EVENT("Capture: poses", PROF_CAT(Animation));
+					for (const VisibleObject& object : lstVisible)
+						object.renderable->renderable_TryPose(false);
+				}
+				for (const VisibleObject& object : lstVisible)
+					draw_object(object.renderable, object.bind);
+				lstVisible.clear();
+			}
+#endif
 #if defined(USE_DX10) || defined(USE_DX11)
 			// tagged objects the frame drew nowhere join the forward mask draw, in the main capture
 			if (i_mask[CDSGraphManager::fl_normal] && bus_hidden_bits)
