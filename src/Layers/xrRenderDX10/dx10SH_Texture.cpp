@@ -267,8 +267,8 @@ void CTexture::apply_load(CBackend& cmd_list, u32 dwStage)
         // here (this can run on the render thread mid-gameplay just as easily as on a
         // loading-screen thread during level load - neither is safe in the MT build).
         // Queue the (re)load the same way _CreateTexture() does for new textures instead;
-        // bLoading guards against re-queuing every call while that's in flight.
-        if (!flags.bLoading)
+        // load_queued guards against re-queuing every call while that's waiting or in flight.
+        if (!flags.bLoading && !load_queued.exchange(true))
         {
 #ifdef DEBUG
             Msg("* [TexReload] queued: %s", cName.c_str());
@@ -280,6 +280,7 @@ void CTexture::apply_load(CBackend& cmd_list, u32 dwStage)
             {
                 if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
                 self->Load();
+                self->load_queued = false;
             });
         }
         // Bind nothing (or whatever is already there, e.g. mid-flight from an
@@ -608,6 +609,12 @@ void CTexture::Load()
 {
 	PROF_EVENT("CTexture::Load", PROF_CAT(Streaming));
 
+	if (flags.bLoaded || load_taken.exchange(true)) return;
+	struct release
+	{
+		xr_atomic_bool& taken;
+		~release() { taken = false; }
+	} on_exit{load_taken};
 	if (flags.bLoaded || flags.bLoading) return;
 	flags.bLoading = true;
 	flags.bLoaded = false;

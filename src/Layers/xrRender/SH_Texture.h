@@ -103,6 +103,11 @@ public: //	Public class members (must be encapsulated furthur)
 #endif	//	USE_DX10
 	} flags;
 
+#if defined(USE_DX10) || defined(USE_DX11)
+	xr_atomic_bool load_queued{false}; // a load task is waiting or running
+	xr_atomic_bool load_taken{false}; // a thread is inside Load(), the flags alone cannot decide who
+#endif
+
 	xr_atomic_u32 dwLastUsedFrame{0}; // Multiple deferred contexts can bind the same texture.
     // Set by owners that copy the surface instead of applying it, eviction skips these
     bool bNoEvict = false;
