@@ -139,7 +139,9 @@ void ISpatial::Unregister()
 
 void ISpatial::Move()
 {
-	if (spatial.node_ptr)
+	// The bounds of the node are written in calls for this very object only, so its own thread may read them without
+	// the lock. Most moves stay inside: they no longer wait for the searches of other threads, nor these for them
+	if (spatial.node_ptr && !spatial_inside())
 	{
         xrSRWLockGuard guard(&spatial.space->db_lock, false);
         if (spatial.node_ptr)
@@ -154,7 +156,7 @@ void ISpatial::Move()
 	}
 	else
 	{
-		//*** we are not registered yet, or already unregistered
+		//*** inside its node, not registered yet, or already unregistered
 		//*** ignore request
 	}
 }
