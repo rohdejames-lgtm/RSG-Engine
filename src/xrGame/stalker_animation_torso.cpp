@@ -85,13 +85,15 @@ void CStalkerAnimationManager::torso_play_callback(CBlend* blend)
 	}
 }
 
+// Free animations exist for a standing body only. An NPC that calms down is still crouched for some frames: the ones
+// of a crouched body in danger fit then
 MotionID CStalkerAnimationManager::no_object_animation(const EBodyState& body_state) const
 {
 	const CAI_Stalker& stalker = object();
 	const stalker_movement_manager_smart_cover& movement = stalker.movement();
 	const xr_vector<CAniVector>& animation = m_data_storage->m_part_animations.A[body_state].m_torso.A[0].A;
 
-	if (eMentalStateFree == movement.mental_state())
+	if ((eMentalStateFree == movement.mental_state()) && (eBodyStateStand == body_state))
 	{
 		VERIFY3(
 			eBodyStateStand == movement.body_state(),
@@ -167,7 +169,7 @@ MotionID CStalkerAnimationManager::unknown_object_animation(u32 slot, const EBod
 		return (animation_stand[12].A[1]);
 	}
 
-	if (eMentalStateFree == movement.mental_state())
+	if ((eMentalStateFree == movement.mental_state()) && (eBodyStateStand == body_state))
 	{
 		VERIFY3(
 			eBodyStateStand == movement.body_state(),

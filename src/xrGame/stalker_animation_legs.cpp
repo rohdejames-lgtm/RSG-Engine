@@ -153,7 +153,9 @@ MotionID CStalkerAnimationManager::legs_move_animation()
 		(movement.mental_state() != eMentalStateFree)
 	);
 
-	if (eMentalStateDanger != movement.mental_state())
+	// calming down but still crouched: as in danger, see no_object_animation
+	const bool crouched_free = (eMentalStateFree == movement.mental_state()) && (eBodyStateStand != body_state());
+	if ((eMentalStateDanger != movement.mental_state()) && !crouched_free)
 	{
 		m_target_speed = movement.speed(eMovementDirectionForward);
 		m_last_non_zero_speed = m_target_speed;
@@ -252,15 +254,16 @@ MotionID CStalkerAnimationManager::legs_no_move_animation()
 	const xr_vector<MotionID>& animation = m_data_storage->m_part_animations.A[body_state].m_in_place->A;
 
 	stalker_movement_manager_smart_cover& movement = object().movement();
+	const bool is_free = (movement.mental_state() == eMentalStateFree) && (body_state == eBodyStateStand);
 	const SBoneRotation& body_orientation = movement.body_orientation();
 	float current = body_orientation.current.yaw;
 	float target = body_orientation.target.yaw;
 	if (angle_difference(target, current) < EPS_L)
 	{
 		//		float					head_current = movement.head_orientation().current.yaw;
-		if ((movement.mental_state() != eMentalStateFree) || !object().sight().turning_in_place())
+		if (!is_free || !object().sight().turning_in_place())
 		{
-			if (movement.mental_state() == eMentalStateFree)
+			if (is_free)
 				return (animation[1]);
 
 			if (body_state == eBodyStateCrouch)
@@ -275,13 +278,13 @@ MotionID CStalkerAnimationManager::legs_no_move_animation()
 
 	if (left_angle(current, target))
 	{
-		if (movement.mental_state() == eMentalStateFree)
+		if (is_free)
 			return (animation[4]);
 
 		return (animation[2]);
 	}
 
-	if (movement.mental_state() == eMentalStateFree)
+	if (is_free)
 		return (animation[5]);
 
 	return (animation[3]);
