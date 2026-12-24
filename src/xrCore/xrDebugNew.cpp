@@ -3,6 +3,7 @@
 
 #include "xrdebug.h"
 #include "os_clipboard.h"
+#include "crash_frames.h"
 
 #include <sal.h>
 #include <dxerr.h>
@@ -86,6 +87,7 @@ namespace crash_saving
 #include "mezz_stringbuffer.h"
 #include "../3rd party/stackwalker/include/StackWalker.h"
 class xr_StackWalker : public StackWalker {
+    u32 lines = 0;
 public:
     xr_StackWalker() : StackWalker(StackWalker::StackWalkOptions::RetrieveSymbol
         | StackWalker::StackWalkOptions::RetrieveLine
@@ -103,6 +105,7 @@ protected:
         if (s.find("ERROR: SymGetLineFromAddr64") != std::string::npos) return;
         if (sLowered.find("filename not available") != std::string::npos) return;
         if (sLowered.find("function-name not available") != std::string::npos) return;
+        if (++lines > 1000) return; // an endless recursion
         trim(s);
         Msg("%s", s.c_str());
     }
@@ -667,7 +670,7 @@ typedef BOOL (WINAPI* MINIDUMPWRITEDUMP)(HANDLE hProcess, DWORD dwPid, HANDLE hF
     CONST PMINIDUMP_CALLBACK_INFORMATION CallbackParam
     );
 
-void save_mini_dump (_EXCEPTION_POINTERS* pExceptionInfo)
+void save_mini_dump (_EXCEPTION_POINTERS* pExceptionInfo, DWORD thread_id = ::GetCurrentThreadId())
 {
     // firstly see if dbghelp.dll is around and has the function we need
 // look next to the EXE first, as the one in System32 might be old
@@ -735,7 +738,7 @@ void save_mini_dump (_EXCEPTION_POINTERS* pExceptionInfo)
             {
                 _MINIDUMP_EXCEPTION_INFORMATION ExInfo;
 
-                ExInfo.ThreadId = ::GetCurrentThreadId();
+                ExInfo.ThreadId = thread_id;
                 ExInfo.ExceptionPointers = pExceptionInfo;
                 ExInfo.ClientPointers = NULL;
 
@@ -806,77 +809,336 @@ void format_message(LPSTR buffer, const u32& buffer_size)
 #endif //-!_EDITOR
 
 #ifdef NO_BUG_TRAP
-//AVO: simplify function
-LONG WINAPI UnhandledFilter(_EXCEPTION_POINTERS* pExceptionInfo)
+// The first part of the report goes to a file of its own, <log>_crash.log, before anything that needs a working heap,
+// free locks or much stack. All of that can be what broke. Addresses only, the pdb has their names:
+// llvm-symbolizer --obj=<exe> --relative-address 0x...
+static struct
 {
-    xrLogger::SetImmediateMode(true);
-	string256 error_message;
-	format_message(error_message, sizeof(error_message));
+	volatile LONG started;
+	HANDLE file;
+	CONTEXT context;
+	crash_frames frames;
+	crash_frames candidates;
+	crash_text line;
+	DWORD64 modules[32];
+	string_path path;
+} first_report;
 
-	CONTEXT save = *pExceptionInfo->ContextRecord;
-	//    BuildStackTrace(pExceptionInfo);
-	*pExceptionInfo->ContextRecord = save;
+static void first_report_line()
+{
+	DWORD written;
+	first_report.line.add("\r\n");
+	WriteFile(first_report.file, first_report.line.data, first_report.line.size, &written, nullptr);
+	first_report.line.clear();
+}
 
-    if (Debug.get_crashhandler())
-        Debug.get_crashhandler()();
-
-	if (shared_str_initialized)
-		Msg("stack trace:\n");
-
-    LogStackTrace(nullptr, true);
-
-	if (!IsDebuggerPresent())
+static void first_report_frames(const crash_frames& frames)
+{
+	const DWORD64 exe = DWORD64(GetModuleHandleA(nullptr));
+	crash_text& line = first_report.line;
+	for (unsigned i = 0; i < frames.kept(); ++i)
 	{
-		os_clipboard::copy_to_clipboard("stack trace:\r\n\r\n");
+		if (i == crash_frames::first_max && frames.skipped())
+		{
+			line.add("  ... ").number(frames.skipped()).add(" frames more ...");
+			first_report_line();
+		}
+		unsigned number;
+		const DWORD64 address = frames.get(i, number);
+		DWORD64 base = 0;
+		line.add("  ").number(number).add(" ");
+		if (!RtlLookupFunctionEntry(address, &base, nullptr))
+			line.hex(address);
+		else if (base == exe)
+			line.add("exe+").hex(address - base);
+		else
+		{
+			unsigned m = 0;
+			while (m < 32 && first_report.modules[m] && first_report.modules[m] != base)
+				++m;
+			if (m < 32)
+				first_report.modules[m] = base;
+			line.add("module ").hex(base).add("+").hex(address - base);
+		}
+		first_report_line();
 	}
+}
 
-	//    string4096 buffer;
-	//    for (int i = 0; i < g_stackTraceCount; ++i)
-	//    {
-	//        if (shared_str_initialized)
-	//            Msg("%s", g_stackTrace[i]);
-	//        xr_sprintf(buffer, sizeof(buffer), "%s\r\n", g_stackTrace[i]);
-	//#ifdef DEBUG
-	//        if (!IsDebuggerPresent())
-	//            os_clipboard::update_clipboard(buffer);
-	//#endif //-DEBUG
-	//    }
-
-	if (*error_message)
+static void first_report_walk()
+{
+	CONTEXT& c = first_report.context;
+	bool cut = false;
+	__try
 	{
-		if (shared_str_initialized)
-			Msg("\n%s", error_message);
-
-		xr_strcat(error_message, sizeof(error_message), "\r\n");
-#ifdef DEBUG
-        if (!IsDebuggerPresent())
-            os_clipboard::update_clipboard(buffer);
-#endif //-DEBUG
+		while (c.Rip && first_report.frames.count < 200000)
+		{
+			first_report.frames.add(c.Rip);
+			const DWORD64 rsp = c.Rsp;
+			DWORD64 base, establisher;
+			void* data;
+			if (PRUNTIME_FUNCTION f = RtlLookupFunctionEntry(c.Rip, &base, nullptr))
+				RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, c.Rip, f, &c, &data, &establisher, nullptr);
+			else if (first_report.frames.count == 1)
+			{
+				// A function without unwind data uses no stack, and a call to nowhere has left its return address
+				c.Rip = *(const DWORD64*)c.Rsp;
+				c.Rsp += 8;
+			}
+			else
+				cut = true;
+			if (cut || c.Rsp <= rsp)
+				break;
+		}
 	}
-
-	if (pExceptionInfo->ExceptionRecord)
+	__except (EXCEPTION_EXECUTE_HANDLER)
 	{
-		Msg("at address 0x%p", pExceptionInfo->ExceptionRecord->ExceptionAddress);
+		cut = true;
 	}
-	//return EXCEPTION_CONTINUE_EXECUTION;
+	if (!cut)
+		return;
 
-    xrLogger::FlushLog();
+	// Compiled Lua has no unwind data. What looks like a return address further up is better than nothing
+	__try
+	{
+		const DWORD64 top = DWORD64(((const NT_TIB*)NtCurrentTeb())->StackBase);
+		for (DWORD64 at = c.Rsp & ~DWORD64(7); at < top && first_report.candidates.count < crash_frames::first_max; at += 8)
+		{
+			const DWORD64 value = *(const DWORD64*)at;
+			DWORD64 base;
+			if (value > 0x10000 && RtlLookupFunctionEntry(value, &base, nullptr))
+				first_report.candidates.add(value);
+		}
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+	}
+}
 
+static void write_first_report(const _EXCEPTION_POINTERS* info)
+{
+	if (InterlockedExchange(&first_report.started, 1))
+		return;
+
+	__try
+	{
+		lstrcpynA(first_report.path, xrLogger::GetLogPath(), sizeof(first_report.path) - 16);
+		int length = lstrlenA(first_report.path);
+		if (length > 4 && first_report.path[length - 4] == '.')
+			first_report.path[length - 4] = 0;
+		lstrcatA(first_report.path, "_crash.log");
+		first_report.file = CreateFileA(first_report.path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS,
+		                                FILE_ATTRIBUTE_NORMAL, nullptr);
+		if (first_report.file == INVALID_HANDLE_VALUE)
+			return;
+
+		crash_text& line = first_report.line;
+		const EXCEPTION_RECORD& record = *info->ExceptionRecord;
+		SYSTEMTIME now;
+		GetLocalTime(&now);
+		line.number(now.wYear, 10, 4).add("-").number(now.wMonth, 10, 2).add("-").number(now.wDay, 10, 2).add(" ")
+		    .number(now.wHour, 10, 2).add(":").number(now.wMinute, 10, 2).add(":").number(now.wSecond, 10, 2)
+		    .add(" thread ").number(GetCurrentThreadId()).add(" exception ").hex(record.ExceptionCode)
+		    .add(record.ExceptionCode == EXCEPTION_STACK_OVERFLOW ? " (stack overflow)" : "")
+		    .add(" at ").hex(DWORD64(record.ExceptionAddress)).add(" exe ").hex(DWORD64(GetModuleHandleA(nullptr)));
+		for (DWORD i = 0; i < record.NumberParameters && i < 4; ++i)
+			line.add(i ? " " : " parameters ").hex(record.ExceptionInformation[i]);
+		first_report_line();
+
+		const CONTEXT& c = *info->ContextRecord;
+		line.add("rax ").hex(c.Rax).add(" rcx ").hex(c.Rcx).add(" rdx ").hex(c.Rdx).add(" rbx ").hex(c.Rbx)
+		    .add(" rsp ").hex(c.Rsp).add(" rbp ").hex(c.Rbp).add(" rsi ").hex(c.Rsi).add(" rdi ").hex(c.Rdi)
+		    .add(" r8 ").hex(c.R8).add(" r9 ").hex(c.R9);
+		first_report_line();
+
+		first_report.context = c;
+		first_report_walk();
+		line.add("stack:");
+		first_report_line();
+		first_report_frames(first_report.frames);
+		if (first_report.candidates.count)
+		{
+			line.add("the stack ends here (compiled Lua?), addresses found above it:");
+			first_report_line();
+			first_report_frames(first_report.candidates);
+		}
+		// Last, because it needs the lock of the module list
+		for (unsigned m = 0; m < 32 && first_report.modules[m]; ++m)
+		{
+			static string_path name;
+			GetModuleFileNameA(HMODULE(first_report.modules[m]), name, sizeof(name));
+			line.add("module ").hex(first_report.modules[m]).add(" = ").add(name);
+			first_report_line();
+		}
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+	}
+}
+
+struct crash_info
+{
+	_EXCEPTION_POINTERS* pointers;
+	DWORD thread_id;
+	HANDLE thread; // of the crashed thread, null when the report runs on that thread
+	DWORD last_error;
+};
+
+// The report goes on when one part of it crashes
+static void report_step(const char* name, void (*step)(const crash_info&), const crash_info& info)
+{
+	__try
+	{
+		step(info);
+	}
+	__except (EXCEPTION_EXECUTE_HANDLER)
+	{
+		if (first_report.file && first_report.file != INVALID_HANDLE_VALUE)
+		{
+			first_report.line.clear();
+			first_report.line.add("this part of the report crashed: ").add(name);
+			first_report_line();
+		}
+	}
+}
+
+static void report_dump(const crash_info& info)
+{
 # ifdef USE_OWN_MINI_DUMP
-	save_mini_dump(pExceptionInfo);
+	save_mini_dump(info.pointers, info.thread_id);
 # endif // USE_OWN_MINI_DUMP
+}
 
-    if (IsDebuggerPresent())
-        DebugBreak();
+static void report_console(const crash_info&)
+{
+	if (Debug.get_crashhandler())
+		Debug.get_crashhandler()();
+}
 
+static void report_lua_stack(const crash_info&)
+{
+	if (shared_str_initialized)
+	{
+		Msg("stack trace:\n");
+		printLuaStack();
+		Msg("\n");
+	}
+}
+
+static void report_stack(const crash_info& info)
+{
+	if (!shared_str_initialized)
+		return;
+	auto s = xr_StackWalker();
+	if (info.thread)
+		s.ShowCallstack(info.thread, info.pointers->ContextRecord);
+	else
+		s.ShowCallstack();
+}
+
+static void report_message(const crash_info& info)
+{
+	if (!IsDebuggerPresent())
+		os_clipboard::copy_to_clipboard("stack trace:\r\n\r\n");
+
+	string256 error_message;
+	SetLastError(info.last_error);
+	format_message(error_message, sizeof(error_message));
+	if (*error_message && shared_str_initialized)
+		Msg("\n%s", error_message);
+
+	if (info.pointers->ExceptionRecord)
+		Msg("at address 0x%p", info.pointers->ExceptionRecord->ExceptionAddress);
+}
+
+static void report_crash(const crash_info& info)
+{
+	// The dump first: it needs the least of the engine
+	report_step("dump", report_dump, info);
+	xrLogger::SetImmediateMode(true);
+	report_step("console variables", report_console, info);
+	report_step("lua stack", report_lua_stack, info);
+	report_step("stack", report_stack, info);
+	report_step("message", report_message, info);
+	xrLogger::FlushLog();
+}
+
+static void show_crash_window(HWND active, HWND owner)
+{
 	ShowCursor(true);
-	ShowWindow(GetActiveWindow(), SW_FORCEMINIMIZE);
+	ShowWindow(active, SW_FORCEMINIMIZE);
 	MessageBox(
-		GetTopWindow(NULL),
+		owner,
 		"Unhandled exception occured. See log for details",
 		"Fatal Error",
 		MB_OK | MB_ICONERROR | MB_SYSTEMMODAL
 	);
+}
+
+// After a stack overflow the crashed thread has only what SetThreadStackGuarantee keeps free, too little for the report
+static struct
+{
+	volatile LONG started;
+	crash_info info;
+	HANDLE done;
+	HWND active;
+	bool window;
+} overflow_report;
+
+static DWORD WINAPI overflow_report_thread(void*)
+{
+	report_crash(overflow_report.info);
+	SetEvent(overflow_report.done);
+	if (overflow_report.window)
+		show_crash_window(overflow_report.active, nullptr);
+	return 0;
+}
+
+static void report_overflow(_EXCEPTION_POINTERS* pExceptionInfo, DWORD last_error, bool window)
+{
+	if (InterlockedExchange(&overflow_report.started, 1))
+		return;
+	crash_info& info = overflow_report.info;
+	info.pointers = pExceptionInfo;
+	info.thread_id = GetCurrentThreadId();
+	info.last_error = last_error;
+	overflow_report.active = GetActiveWindow();
+	overflow_report.window = window;
+	overflow_report.done = CreateEventA(nullptr, TRUE, FALSE, nullptr);
+	if (!overflow_report.done ||
+		!DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &info.thread, 0, FALSE, DUPLICATE_SAME_ACCESS))
+		return;
+	const HANDLE thread = CreateThread(nullptr, 1024 * 1024, overflow_report_thread, nullptr, 0, nullptr);
+	// The crashed thread may hold a lock that the report needs: then what is written by now has to do
+	if (thread && WaitForSingleObject(overflow_report.done, 60000) == WAIT_OBJECT_0 && window)
+		WaitForSingleObject(thread, INFINITE);
+}
+
+void report_stack_overflow(_EXCEPTION_POINTERS* pExceptionInfo)
+{
+	const DWORD last_error = GetLastError();
+	write_first_report(pExceptionInfo);
+	report_overflow(pExceptionInfo, last_error, false);
+}
+
+//AVO: simplify function
+LONG WINAPI UnhandledFilter(_EXCEPTION_POINTERS* pExceptionInfo)
+{
+	const DWORD last_error = GetLastError();
+	write_first_report(pExceptionInfo);
+
+	if (pExceptionInfo->ExceptionRecord && pExceptionInfo->ExceptionRecord->ExceptionCode == EXCEPTION_STACK_OVERFLOW)
+	{
+		report_overflow(pExceptionInfo, last_error, true);
+		return (EXCEPTION_CONTINUE_SEARCH);
+	}
+
+	const crash_info info = {pExceptionInfo, GetCurrentThreadId(), nullptr, last_error};
+	report_crash(info);
+
+    if (IsDebuggerPresent())
+        DebugBreak();
+
+	show_crash_window(GetActiveWindow(), GetTopWindow(NULL));
 	//    TerminateProcess(GetCurrentProcess(), 1);
 
 	return (EXCEPTION_CONTINUE_SEARCH);
@@ -971,6 +1233,12 @@ LONG WINAPI UnhandledFilter(_EXCEPTION_POINTERS* pExceptionInfo)
         Debug.get_on_dialog() (false);
 #endif // USE_OWN_ERROR_MESSAGE_WINDOW
     return (EXCEPTION_CONTINUE_SEARCH);
+}
+#endif //-NO_BUG_TRAP
+
+#ifndef NO_BUG_TRAP
+void report_stack_overflow(_EXCEPTION_POINTERS*)
+{
 }
 #endif //-NO_BUG_TRAP
 
@@ -1164,6 +1432,10 @@ void debug_on_thread_spawn()
 #else // USE_BUG_TRAP
 	//std::set_terminate (_terminate);
 #endif // USE_BUG_TRAP
+
+	// Kept free for the exception filter when the stack of this thread is full
+	ULONG stack_for_filter = 32 * 1024;
+	SetThreadStackGuarantee(&stack_for_filter);
 
 	_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 	signal(SIGABRT, abort_handler);

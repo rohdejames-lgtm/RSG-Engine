@@ -1243,7 +1243,7 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 	return 0;
 }
 
-int stack_overflow_exception_filter(int exception_code)
+int stack_overflow_exception_filter(int exception_code, _EXCEPTION_POINTERS* info)
 {
 	if (exception_code == EXCEPTION_STACK_OVERFLOW)
 	{
@@ -1251,6 +1251,8 @@ int stack_overflow_exception_filter(int exception_code)
 		// at this point, the stack is not yet unwound.
 		// Instead, signal that the handler (the __except block)
 		// is to be executed.
+		// It no longer knows where the overflow was, so the report comes first.
+		report_stack_overflow(info);
 		return EXCEPTION_EXECUTE_HANDLER;
 	}
 	else
@@ -1316,7 +1318,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 	{
 		WinMain_impl(hInstance, hPrevInstance, lpCmdLine, nCmdShow);
 	}
-	__except (stack_overflow_exception_filter(GetExceptionCode()))
+	__except (stack_overflow_exception_filter(GetExceptionCode(), GetExceptionInformation()))
 	{
 		_resetstkoflw();
 		FATAL("stack overflow");
