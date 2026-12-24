@@ -74,6 +74,10 @@ public:
 	IC USEFULE_CALLBACK& useful_callback();
 	void remove_links(CObject* object);
 
+	// Ask the script again on the next check instead of using the cached answer
+	void forget_useful() { m_useful_cache.clear(); }
+	void forget_useful(u16 id) { m_useful_cache.erase(id); }
+
 public:
 	void ignore_monster_threshold(const float& ignore_monster_threshold);
 	void restore_ignore_monster_threshold();

@@ -74,6 +74,9 @@ bool CEnemyManager::is_useful(const CEntityAlive* entity_alive) const
 }
 
 int enemy_manager_useful_cache_time = 200;
+// Lifetime of a "yes, an enemy" answer about anyone but the actor, 0 - same as the others.
+// Death and relation changes are checked before the cache, so they are never late
+int enemy_manager_useful_cache_enemy_time = 0;
 bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 {
 	PROF_EVENT("CEnemyManager::useful", PROF_CAT(AI));
@@ -104,17 +107,27 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 
     // demonized: Cache useful checks to avoid expensive Lua calls
     u32 current_time = Device.dwTimeGlobal;
-    auto& cache = m_useful_cache[entity_alive->ID()]; // create if not exists
-    if (current_time < cache.check_time)
-        return cache.result;
+    const auto cached = m_useful_cache.find(entity_alive->ID());
+    if (cached != m_useful_cache.end() && current_time < cached->second.check_time)
+        return cached->second.result;
 
     bool result = (m_useful_callback ? m_useful_callback(m_object->lua_game_object(), entity_alive->lua_game_object()) : true);
 
     // Add id based jitter so that next updates will be spread between frames for different entities
     int jitter = (entity_alive->ID() % 97 + 1) * (entity_alive->ID() & 1 ? -1 : 1);
-    u32 next_time = current_time + _max(0, enemy_manager_useful_cache_time + jitter);
+    int cache_time = enemy_manager_useful_cache_time;
+    if (result && enemy_manager_useful_cache_enemy_time > cache_time && !smart_cast<const CActor*>(entity_alive))
+    {
+        cache_time = enemy_manager_useful_cache_enemy_time;
+        // Spread by the pair, otherwise everyone who fights the same enemy asks in the same frame
+        const u32 pair = (u32(m_object->ID()) * 2654435761u) ^ (u32(entity_alive->ID()) * 2246822519u);
+        jitter = int((pair >> 16) % u32(cache_time / 2 + 1)) - cache_time / 4;
+    }
+
+    // Looked up again: the script may have changed the cache
+    auto& cache = m_useful_cache[entity_alive->ID()];
     cache.result = result;
-    cache.check_time = next_time;
+    cache.check_time = current_time + _max(0, cache_time + jitter);
 
 	return result;
 }
@@ -226,7 +239,7 @@ void CEnemyManager::reload(LPCSTR section)
 	m_last_enemy = 0;
 	m_last_enemy_change = 0;
 	m_useful_callback.clear();
-	m_useful_cache.clear();
+	forget_useful();
 	VERIFY(m_ready_to_save);
 }
 
@@ -243,7 +256,7 @@ void CEnemyManager::set_ready_to_save()
 void CEnemyManager::remove_links(CObject* object)
 {
 	// Object ids are reused, the next owner of this one must not inherit the answer
-	m_useful_cache.erase(object->ID());
+	forget_useful(object->ID());
 
 	// since we use no members in CEntityAlive during search,
 	// we just use the pinter itself, we can just statically cast object

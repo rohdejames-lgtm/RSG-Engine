@@ -113,6 +113,7 @@ void CHitMemoryManager::add(float amount, const Fvector& vLocalDir, const CObjec
 	{
 		m_last_hit_object_id = who->ID();
 		m_last_hit_time = Device.dwTimeGlobal;
+		m_object->memory().enemy().forget_useful(who->ID());
 	}
 
 	object().callback(GameObject::eHit)(

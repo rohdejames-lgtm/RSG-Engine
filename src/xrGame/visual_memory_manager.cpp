@@ -430,6 +430,11 @@ u32 CVisualMemoryManager::get_prev_time(const CGameObject* game_object) const
 	return (game_object->ps_Element(game_object->ps_Size() - 2).dwTime);
 }
 
+// How long a fully seen target is kept without asking the script how visible it is, 0 - always ask.
+// The sum is clamped just above the threshold, so any answer but a negative one changes nothing.
+// Losing sight of the target, a higher threshold or a negative answer all lead to a new question at once
+int visible_value_cache_time = 0;
+
 bool CVisualMemoryManager::visible(const CGameObject* game_object, float time_delta)
 {
 	VERIFY(game_object);
@@ -481,8 +486,20 @@ bool CVisualMemoryManager::visible(const CGameObject* game_object, float time_de
 	}
 
 	object->m_update_time = Device.dwTimeGlobal;
-	object->m_value += get_visible_value(game_object, distance, object_distance, time_delta,
+
+	const float threshold = current_state().m_visibility_threshold;
+	if (visible_value_cache_time && object->m_value >= threshold && Device.dwTimeGlobal < object->m_ask_time)
+	{
+		object->m_value = _min(object->m_value, threshold + EPS_L);
+		object->m_prev_time = get_prev_time(game_object);
+		return (true);
+	}
+
+	const float step = get_visible_value(game_object, distance, object_distance, time_delta,
 	                                     get_object_velocity(game_object, *object), object_luminocity(game_object));
+	object->m_value += step;
+	object->m_ask_time = (step >= 0.f && !smart_cast<const CActor*>(game_object))
+		? Device.dwTimeGlobal + visible_value_cache_time : 0;
 	clamp(object->m_value, 0.f, current_state().m_visibility_threshold + EPS_L);
 	object->m_prev_time = get_prev_time(game_object);
 

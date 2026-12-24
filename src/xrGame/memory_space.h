@@ -49,6 +49,7 @@ namespace MemorySpace
 		float m_value;
 		u32 m_update_time;
 		u32 m_prev_time;
+		u32 m_ask_time = 0; // see visible_value_cache_time
 	};
 
 	struct SObjectParams
