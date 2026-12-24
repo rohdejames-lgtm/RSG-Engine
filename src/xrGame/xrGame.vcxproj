@@ -964,6 +964,8 @@
     <ClInclude Include="npc_clear_sphere.h" />
     <ClInclude Include="ai_counters_core.h" />
     <ClInclude Include="ai_counters.h" />
+    <ClInclude Include="lua_counters.h" />
+    <ClInclude Include="lua_counters_core.h" />
     <ClInclude Include="ai_space_inline.h" />
     <ClInclude Include="alife_abstract_registry.h" />
     <ClInclude Include="alife_abstract_registry_inline.h" />
@@ -2649,6 +2651,10 @@
     <ClCompile Include="npc_frame_build.cpp" />
     <ClCompile Include="ai_priority.cpp" />
     <ClCompile Include="ai_counters.cpp" />
+    <ClCompile Include="lua_counters.cpp">
+      <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
     <ClCompile Include="path_batch.cpp" />
     <ClCompile Include="ai_stalker_alife.cpp" />
     <ClCompile Include="alife_anomalous_zone.cpp" />

@@ -1,0 +1,82 @@
+fields	true 2 2 3 18
+chain	true true 8 3
+copy	true 99 1
+reference	true 1 11
+type	true userdata userdata function
+tostring	true vector game_object task CTime
+same metatable	true true true
+gc in metatable	true function function
+metatable hook	true saved42 function
+not equal	true false true true
+eq without operator	false ! No such operator [__eq] defined in class [game_object]
+eq vectors	false ! No such operator [__eq] defined in class [vector]
+eq operator	true true false true true
+table keys	true nil 2 3 nil 3
+own fields	true 5 2
+field again	true nil x
+nil key	true
+concat	false ! No such operator [__concat] defined in class [game_object]
+arithmetic	false ! No such operator [__add] defined in class [vector]
+call	false ! No such operator [__call] defined in class [game_object]
+length	false [string "..."]:32: attempt to get length of upvalue 'o' (a userdata value)
+const	true 1
+const to nonconst	true 2
+missing argument	true nil sim_default_2
+many	true 12000
+kept	true 251001
+weak keys	true 1
+weak values	true nil true
+fields die	true
+fields live	true table true
+tasks	true x y
+lua class	true true yes looks 1
+lua class on plain data	true 4 28 1 6
+handed over	true
+constructed wrapped	true false
+coroutine	true 2
+after coroutine	true 2
+engine: sum 601900.0 yes 500 name yes
+finalized	20
+tasks alive 0
+closed: tasks 0 evaluators 0 errors 0
+fields	true 2 2 3 18
+chain	true true 8 3
+copy	true 99 1
+reference	true 1 11
+type	true userdata userdata function
+tostring	true vector game_object task CTime
+same metatable	true true true
+gc in metatable	true function function
+metatable hook	true saved42 function
+not equal	true false true true
+eq without operator	false ! No such operator [__eq] defined in class [game_object]
+eq vectors	false ! No such operator [__eq] defined in class [vector]
+eq operator	true true false true true
+table keys	true nil 2 3 nil 3
+own fields	true 5 2
+field again	true nil x
+nil key	true
+concat	false ! No such operator [__concat] defined in class [game_object]
+arithmetic	false ! No such operator [__add] defined in class [vector]
+call	false ! No such operator [__call] defined in class [game_object]
+length	false [string "..."]:32: attempt to get length of upvalue 'o' (a userdata value)
+const	true 1
+const to nonconst	true 2
+missing argument	true nil sim_default_2
+many	true 12000
+kept	true 251001
+weak keys	true 1
+weak values	true nil true
+fields die	true
+fields live	true table true
+tasks	true x y
+lua class	true true yes looks 1
+lua class on plain data	true 4 28 1 6
+handed over	true
+constructed wrapped	true false
+coroutine	true 2
+after coroutine	true 2
+engine: sum 601900.0 yes 500 name yes
+finalized	20
+tasks alive 0
+closed: tasks 0 evaluators 0 errors 0

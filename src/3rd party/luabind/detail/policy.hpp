@@ -667,6 +667,7 @@ namespace luabind { namespace detail
 			assert(crep && "you are trying to use an unregistered type");
 
 			// create the struct to hold the object
+			crep->count_made(class_rep::made_for_pointer);
 			void* obj = lua_newuserdata(L, sizeof(object_rep));
 			//new(obj) object_rep(ptr, crep, object_rep::owner, destructor_s<T>::apply);
 			new(obj) object_rep(ptr, crep, 0, nullptr);
@@ -760,6 +761,7 @@ namespace luabind { namespace detail
 			void* obj_rep;
 			void* held;
 
+			crep->count_made(class_rep::made_for_value);
 			std::tie(obj_rep,held) = crep->allocate(L);
 
 			void* object_ptr;
@@ -908,6 +910,7 @@ namespace luabind { namespace detail
 			assert(crep && "you are trying to use an unregistered type");
 
 			// create the struct to hold the object
+			crep->count_made(class_rep::made_for_pointer);
 			void* obj = lua_newuserdata(L, sizeof(object_rep));
 			assert(obj && "internal error, please report");
 			// we send 0 as destructor since we know it will never be called
@@ -977,6 +980,7 @@ namespace luabind { namespace detail
 			T* ptr = &ref;
 
 			// create the struct to hold the object
+			crep->count_made(class_rep::made_for_pointer);
 			void* obj = lua_newuserdata(L, sizeof(object_rep));
 			assert(obj && "internal error, please report");
 			new(obj) object_rep(ptr, crep, 0, 0);
@@ -1030,6 +1034,7 @@ namespace luabind { namespace detail
 			T const* ptr = &ref;
 
 			// create the struct to hold the object
+			crep->count_made(class_rep::made_for_pointer);
 			void* obj = lua_newuserdata(L, sizeof(object_rep));
 			assert(obj && "internal error, please report");
 			new(obj) object_rep(const_cast<T*>(ptr), crep, object_rep::constant, nullptr);

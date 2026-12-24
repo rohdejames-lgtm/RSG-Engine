@@ -7,6 +7,7 @@
 #define _LJ_GC_H
 
 #include "lj_obj.h"
+#include "luajit.h"
 
 /* Garbage collector states. Order matters. */
 enum {
@@ -44,6 +45,13 @@ enum {
 #define black2gray(x)	((x)->gch.marked &= (uint8_t)~LJ_GC_BLACK)
 #define fixstring(s)	((s)->marked |= LJ_GC_FIXED)
 #define markfinalized(x)	((x)->gch.marked |= LJ_GC_FINALIZED)
+
+/* Counting, see luaJIT_gc_count. */
+LJ_DATA luaJIT_GCCount *lj_gc_counted;
+LJ_DATA global_State *lj_gc_counted_g;
+#define lj_gc_countobj(g, kind, sz) \
+  { if (LJ_UNLIKELY(lj_gc_counted != NULL) && lj_gc_counted_g == (g)) { \
+      lj_gc_counted->kind++; lj_gc_counted->kind##_bytes += (sz); } }
 
 /* Collector. */
 LJ_FUNC size_t lj_gc_separateudata(global_State *g, int all);

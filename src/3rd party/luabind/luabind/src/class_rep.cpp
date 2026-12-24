@@ -61,6 +61,8 @@ namespace luabind { namespace detail
 #endif
 
 
+bool luabind::detail::class_rep::counting = false;
+
 luabind::detail::class_rep::class_rep(LUABIND_TYPE_INFO type
 	, const char* name
 	, lua_State* L
@@ -528,6 +530,7 @@ int luabind::detail::class_rep::constructor_dispatcher(lua_State* L)
 		void* obj_rep;
 		void* held;
 
+		crep->count_made(class_rep::made_by_script);
 		std::tie(obj_rep,held) = crep->allocate(L);
 
 		const construct_rep::overload_t& overload = rep->overloads[match_index];
@@ -1126,6 +1129,7 @@ int luabind::detail::class_rep::construct_lua_class_callback(lua_State* L)
 	void* obj_ptr;
 	void* held_storage;
 
+	crep->count_made(class_rep::made_by_script);
 	std::tie(obj_ptr, held_storage) = crep->allocate(L);
 	(new(obj_ptr) object_rep(crep, flags, ref))->set_object(held_storage);
 

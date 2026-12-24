@@ -26,7 +26,9 @@
 
 namespace luabind { namespace detail
 {
-	int pcall(lua_State *L, int nargs, int nresults)
+	pcall_observer_fun pcall_observer = nullptr;
+
+	static int unobserved_pcall(lua_State *L, int nargs, int nresults)
 	{
 		pcall_callback_fun e = get_pcall_callback();
 		int en = 0;
@@ -40,6 +42,17 @@ namespace luabind { namespace detail
 		int result = lua_pcall(L, nargs, nresults, en);
 		if ( en )
 			lua_remove(L, en);  // remove pcall_callback
+		return result;
+	}
+
+	int pcall(lua_State *L, int nargs, int nresults)
+	{
+		const pcall_observer_fun observer = pcall_observer;
+		if (!observer)
+			return unobserved_pcall(L, nargs, nresults);
+		observer(L, nargs);
+		const int result = unobserved_pcall(L, nargs, nresults);
+		observer(L, -1);
 		return result;
 	}
 
