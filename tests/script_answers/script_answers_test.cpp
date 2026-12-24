@@ -59,6 +59,9 @@ int main()
 		CHECK(!usable(a, 1150, 200, 1, 7 ^ 0x3333));
 		CHECK(!usable(a, 1150, 200, 100 ^ 0x5555, 2));
 		CHECK(usable(a, 1150, 200, 0x10000u | (100 ^ 0x5555), 7 ^ 0x3333)); // only the low half is kept
+		// However long the caller would wait: after half a minute an answer is none any more
+		CHECK(usable(a, 1000 + board::reclaim_ms, 0x7fffffff, 100 ^ 0x5555, 7 ^ 0x3333));
+		CHECK(!usable(a, 1001 + board::reclaim_ms, 0x7fffffff, 100 ^ 0x5555, 7 ^ 0x3333));
 	}
 
 	// More pairs than cells: writes fail cleanly, what was written reads back right

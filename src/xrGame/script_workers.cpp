@@ -163,7 +163,7 @@ namespace script_workers
 
 		asked.fetch_add(1, std::memory_order_relaxed);
 		// A function with memory: the last answer of any age rather than the original, which would go on
-		// from its own memory, not from the worker's. (The board itself drops answers after 30 s.)
+		// from its own memory, not from the worker's; script_answers::usable ends that after 30 s.
 		if (kind_stateful[kind])
 			max_age_ms = 0x7fffffff;
 		else if (!max_age_ms)
