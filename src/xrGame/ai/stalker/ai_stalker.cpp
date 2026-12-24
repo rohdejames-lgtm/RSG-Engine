@@ -49,6 +49,7 @@
 #include "../../mt_config.h"
 #include "../../ai_counters.h"
 #include "../../npc_act.h"
+#include "../../material_manager.h"
 #include "../../effectorshot.h"
 #include "../../visual_memory_manager.h"
 #include "../../danger_manager.h"
