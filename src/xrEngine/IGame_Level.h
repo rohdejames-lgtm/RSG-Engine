@@ -138,8 +138,9 @@ public:
 	// who hears them, on several cores, and leaves the same events in the same order
 	void SoundEvent_Collect();
 	void SoundEvent_Collected();
-	// mt_hearing_ahead: main thread, before the objects of the frame move. Sounds the sound task has finished with are heard
-	// by a task beside the start; SoundEvent_Collected takes the result
+	// mt_hearing_ahead: main thread, in the start of the frame, outside of its parallel loops: before the objects move, and
+	// again after that. Once the sound task is done, its sounds are heard by a task beside the start; SoundEvent_Collected
+	// takes the result. Does nothing when this frame's sounds are taken already
 	void SoundEvent_Ahead();
 	void SoundEvent_OnDestDestroy(Feel::Sound*);
 	// mt_hearing 2: before the listeners judge the sounds of a frame; scripts may still run here

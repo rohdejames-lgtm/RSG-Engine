@@ -108,24 +108,9 @@ void Vision::feel_vision_query(Fmatrix& mFull)
 	
 	Frustum.CreateFromMatrix(mFull, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
 
-	// Traverse object database
-	g_SpatialSpace->q_frustum
-	(
-		r_spatial,
-		0,
-		STYPE_VISIBLEFORAI,
-		Frustum
-	);
-
-	// Determine visibility for dynamic part of scene
-	seen.clear_and_reserve();
-	for (u32 o_it = 0; o_it < r_spatial.size(); o_it++)
-	{
-		const ISpatialShared& spatial = r_spatial[o_it];
-		CObject* object = spatial->dcast_CObject();
-		if (object && feel_vision_isRelevant(object))
-			seen.push_back(object);
-	}
+	// Everything in the object database that this one may see
+	g_SpatialSpace->q_frustum_objects(seen, STYPE_VISIBLEFORAI, Frustum);
+	seen.erase(std::remove_if(seen.begin(), seen.end(), [this](CObject* object) { return !feel_vision_isRelevant(object); }), seen.end());
 	if (seen.size() > 1)
 	{
 		std::sort(seen.begin(), seen.end());

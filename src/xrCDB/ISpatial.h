@@ -326,6 +326,9 @@ public:
 	void							q_box			(xr_vector<ISpatialShared>& R, u32 _o, u32 _mask_or, const Fvector& _center, const Fvector& _size);
 	void							q_sphere		(xr_vector<ISpatialShared>& R, u32 _o, u32 _mask_or, const Fvector& _center, const float _radius);
 	void							q_frustum		(xr_vector<ISpatialShared>& R, u32 _o, u32 _mask_or, const CFrustum& _frustum);
+	// The game objects (dcast_CObject) among them, in the same order, without a reference to any: for callers that no
+	// object can be destroyed under, like everything the game thread and its tasks do
+	void							q_frustum_objects	(xr_vector<CObject*>& R, u32 _mask_or, const CFrustum& _frustum);
 };
 
 XRCDB_API extern ISpatial_DB* g_SpatialSpace;

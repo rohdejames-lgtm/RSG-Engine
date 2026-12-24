@@ -1127,6 +1127,8 @@ void CLevel::OnAfterFrameMove()
 	ai_priority::on_frame_moved();
 	npc_snapshot::on_frame_moved();
 	script_workers::on_frame_moved();
+	// The last chance before the game thread does it
+	SoundEvent_Ahead();
 }
 
 void CLevel::OnFrame()
@@ -1223,6 +1225,8 @@ void CLevel::OnFrame()
 		ai_counters::scope counter(ai_counters::level_objects);
 		inherited::OnFrame();
 	}
+	// The sound task of the last frame often ends only after OnFrame has begun. Nothing if its sounds are taken already
+	SoundEvent_Ahead();
 	moving_objects::gather_done();
 #if XRCORE_PROFILER == PROFILER_OPTICK
 	PROF_TAG("stalker UpdateCL", g_prof_stalker_updates.exchange(0));

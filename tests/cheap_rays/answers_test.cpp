@@ -22,6 +22,9 @@ xrXRC::xrXRC() {}
 xrXRC::~xrXRC() {}
 void CDB::COLLIDER::frustum_query(const CDB::MODEL*, const CFrustum&) {}
 void ISpatial_DB::q_frustum(xr_vector<ISpatialShared>&, u32, u32, const CFrustum&) {}
+#if __has_include("../xrCDB/ray_four_spheres.h") // the engine's files after the change
+void ISpatial_DB::q_frustum_objects(xr_vector<CObject*>&, u32, const CFrustum&) {}
+#endif
 int CObjectSpace::GetNearest(xr_vector<ISpatialShared>&, xr_vector<CObject*>&, const Fvector&, float, CObject*) { return 0; }
 CObjectSpace::CObjectSpace() {}
 CObjectSpace::~CObjectSpace() {}

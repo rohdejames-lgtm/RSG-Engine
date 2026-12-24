@@ -87,10 +87,16 @@ alone: random points, events, references. It needs nothing the start of the fram
 `CLevel::OnFrame`, before anything moves, takes over what the sound task has found and notes the sounds and the places of the listeners around them
 (`hearing_ahead.h`), and a task works beside the start on nothing but these notes and the occlusion model. The game thread makes
 the events of it, in the old order. If no worker was free it does the work itself; if the sound task was not done yet, everything is as without the switch.
+
+At 160 NPCs the sound task was hardly ever done that early: it starts at the end of a frame and works through the first 2 ms
+of the next one, `CLevel::OnFrame` begins at 1.4 ms (M, q-1-all, s160-*-on), so with the switch the game thread still did
+the work in 95 to 98 % of the frames that had any. The start therefore asks again after the objects have moved (3.0 to 3.5 ms)
+and at its end (`OnAfterFrameMove`), 1.3 to 2 ms before the game thread begins.
 The main thread gets the taking over (about 0.05 ms, E) that the game thread had. Needs `mt_hearing` 1 or more and `snd_mt_update 1`.
 
 **Different**: distance, and the ray, go from where the listener (and a sound that moves along) was at the end of the last
-frame, not after this frame's movement: some centimetres. The rays' random points come from a row of their own. An NPC that
+frame, not after this frame's movement: some centimetres. Taken over by one of the later questions, they go from where it is
+after the movement, as without the switch. The rays' random points come from a row of their own. An NPC that
 appears in this very frame does not hear the last frame's sounds. Stopped sounds and listeners that are gone are dropped as before.
 The collector of `lua_gc_pace 2` works on another core while the game thread is in the loops of `mt_hearing`; with one loop less it has less time there.
 
