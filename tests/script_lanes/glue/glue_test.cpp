@@ -402,6 +402,42 @@ int main(int argc, char** argv)
 		CHECK(visible_answer(monsters[1], monsters[2], 1, 2, 0, 0, 0, 0, 0, 0, value) == 1);
 	}
 
+	// luabind also serves the renderer's shader scripts, which have a Lua state of their own. A shader made while lane
+	// answers wait for the game's scripts must neither take them nor end the lanes
+	{
+		new_game_state();
+		setting = 1;
+		set_world(0);
+		on_frame_moved();
+		float value;
+		visible_answer(monsters[1], monsters[2], 1, 2, 0, 0, 0, 0, 0, 0, value);
+		on_frame_moved();
+		int answered = 0;
+		u32 last = 0;
+		for (u32 t = 2; t <= objects && !luabind::detail::pcall_before; ++t) // until one of them has written something
+		{
+			answered += visible_answer(monsters[1], monsters[t], 1, 2, 0, 0, 0, 0, 0, 0, value) == 1;
+			last = t;
+		}
+		CHECK(answered > 0);
+		CHECK(luabind::detail::pcall_before);
+		const size_t lines = engine_log.size();
+		lua_State* const shaders = luaL_newstate();
+		if (luabind::detail::pcall_before)
+			luabind::detail::pcall_before(shaders);
+		CHECK(lua_gettop(shaders) == 0);
+		CHECK(luabind::detail::pcall_before); // still waiting for the game's scripts
+		lua_close(shaders);
+		CHECK(engine_log.size() == lines);
+		// a coroutine of the game's scripts is the game's state
+		lua_State* const thread = lua_newthread(game);
+		if (luabind::detail::pcall_before)
+			luabind::detail::pcall_before(thread);
+		CHECK(!luabind::detail::pcall_before);
+		lua_pop(game, 1);
+		CHECK(visible_answer(monsters[1], monsters[last], 1, 2, 0, 0, 0, 0, 0, 0, value) == 1);
+	}
+
 	// The scripts' side raises an error: lanes are off, the game goes on with the scripts
 	{
 		new_game_state();
