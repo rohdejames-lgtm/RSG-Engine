@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "ai_priority.h"
+#include "ai_counters.h"
 #include "Level.h"
 #include "../xrEngine/device.h"
 #include "../xrEngine/IGame_Level.h"
@@ -153,6 +154,7 @@ namespace ai_priority
 		if (npc.shedule_tier > tier_critical)
 			npc.shedule_tier = tier_critical;
 		s.found.level = tier_critical;
+		s.found.kept = npc.shedule_kept = true;
 		s.found.score = 1000.f * float(tier_count - tier_critical); // until the next look
 	}
 
@@ -185,6 +187,44 @@ namespace ai_priority
 		dump();
 	}
 
+	// ai_counters 1: one line every ten seconds, what the scheduler did with the NPCs since the last one
+	static void write_period()
+	{
+		static u32 start = 0;
+		static bool counting = false;
+		counters& c = ::Engine.Sheduler.priority_period;
+		if (!ai_counters::enabled || !counting)
+		{
+			counting = !!ai_counters::enabled;
+			start = Device.dwTimeContinual;
+			c = counters();
+			return;
+		}
+		const u32 ms = Device.dwTimeContinual - start;
+		if (ms < 10000)
+			return;
+
+		u32 updates = 0, delayed = 0, forced = 0;
+		for (u32 i = tier_critical; i < tier_count; ++i)
+		{
+			updates += c.updates[i];
+			delayed += c.delayed[i];
+			forced += c.forced[i];
+		}
+		const u32 frames = _max(c.passes, 1u);
+		const overload& o = ::Engine.Sheduler.priority;
+		Msg("* ai_priority, %u frames, the priorities decided in %u: %.1f NPC updates a frame, %.2f per NPC and second, put off %u %%,"
+			" overdue %u %% | load %.2f, squeeze %.1f, frame %.1f ms, thinking %.1f ms | critical/high/normal/low/idle:"
+			" updates %u/%u/%u/%u/%u, longest wait %u/%u/%u/%u/%u ms%s",
+			c.passes, c.acted, float(updates) / float(frames), float(updates) * 1000.f / float(ms) / float(_max(u32(npcs.size()), 1u)),
+			delayed * 100 / _max(updates, 1u), forced * 100 / _max(updates, 1u), o.level, o.squeeze, o.frame_ms, o.think_ms,
+			c.updates[1], c.updates[2], c.updates[3], c.updates[4], c.updates[5],
+			c.longest_wait[1], c.longest_wait[2], c.longest_wait[3], c.longest_wait[4], c.longest_wait[5],
+			g_pGameLevel->schedulerFlush ? " | SCHEDULER FLUSH IS ON" : "");
+		c = counters();
+		start = Device.dwTimeContinual;
+	}
+
 	void on_frame_moved()
 	{
 		if (!SchedulerPriority || !g_pGameLevel || !g_pGameLevel->bReady || Device.Paused())
@@ -209,11 +249,13 @@ namespace ai_priority
 				if (!npc->m_priority.judged)
 					judge_npc(*npc);
 				npc->shedule_tier = npc->m_priority.found.level;
+				npc->shedule_kept = npc->m_priority.found.kept;
 			}
 			if (active)
 				give_places();
 		}
 		write_log();
+		write_period();
 	}
 
 	void dump()

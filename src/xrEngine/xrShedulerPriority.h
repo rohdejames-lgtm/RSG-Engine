@@ -47,6 +47,7 @@ struct importance
 {
 	tier level = tier_none;
 	float score = 0.f; // larger is more important; orders the NPCs of one tier
+	bool kept = false; // on screen, companion, fights the player, just hit, pinned: gives way last also without a place in a top tier
 };
 
 inline tier rule(const facts& f)
@@ -77,6 +78,7 @@ inline importance judge(const facts& f)
 	if (f.pinned != tier_none && f.pinned < result.level)
 		result.level = f.pinned;
 
+	result.kept = f.on_screen || f.companion || f.pinned != tier_none || result.level == tier_critical;
 	result.score = 1000.f * float(tier_count - result.level) - std::min(f.distance, 500.f);
 	if (f.pinned != tier_none)
 		result.score += 500.f;
@@ -119,6 +121,41 @@ inline unsigned wait_limit(tier t, unsigned interval, float level)
 	return longest <= interval ? interval : interval + unsigned(float(longest - interval) * give_way(t, level));
 }
 
+// If even that is more than the ceiling of a frame lets through, the waits go on growing, one step after the other in
+// this order, until it fits. Without it the ceiling alone decided and everybody got late, the important too.
+// The first round stays below the second that one update can make up for (see longest_wait), for everybody
+enum rank : unsigned char { rank_idle, rank_low, rank_normal, rank_kept, rank_high, rank_critical };
+struct squeeze_step { rank who; unsigned wait_ms; };
+const squeeze_step squeeze_steps[] = {
+	{rank_idle, 900}, {rank_low, 900}, {rank_normal, 900}, {rank_kept, 650}, {rank_high, 350},
+	{rank_idle, 2000}, {rank_low, 2000}, {rank_normal, 2000}, {rank_kept, 950}, {rank_high, 450}, {rank_critical, 300},
+	{rank_idle, 2700}, {rank_low, 2700}, {rank_normal, 2700}, {rank_kept, 2000}, {rank_high, 900}, {rank_critical, 600},
+};
+const float squeeze_first_round = 5.f; // the steps below a second
+const float squeeze_most = float(sizeof(squeeze_steps) / sizeof(squeeze_steps[0]));
+
+inline rank rank_of(tier t, bool kept)
+{
+	return t <= tier_critical ? rank_critical : t == tier_high ? rank_high : t == tier_normal ? (kept ? rank_kept : rank_normal)
+		: t == tier_low ? rank_low : rank_idle;
+}
+
+// The longest wait with the first `squeeze` steps taken; the last of them may be taken in part. 0: wait_limit
+inline unsigned squeezed_limit(tier t, bool kept, unsigned interval, float level, float squeeze)
+{
+	unsigned wait = wait_limit(t, interval, level);
+	const rank who = rank_of(t, kept);
+	for (const squeeze_step& s : squeeze_steps)
+	{
+		if (squeeze <= 0.f)
+			break;
+		if (s.who == who && s.wait_ms > wait)
+			wait += unsigned(float(s.wait_ms - wait) * std::min(squeeze, 1.f));
+		squeeze -= 1.f;
+	}
+	return wait;
+}
+
 // Optional parts of an update are left out only as the very last step, and only by those who matter least
 inline bool may_trim(tier t) { return t >= tier_low; }
 
@@ -130,6 +167,8 @@ struct overload
 {
 	float level = 0.f;    // 0 - everything as without ai_priority, 1 - every tier but the critical gives way fully
 	bool trim = false;    // leave out optional parts
+	float need = 0.f;     // average of the need below
+	float squeeze = 0.f;  // steps of squeeze_steps taken: every tier has given way and it is still too much
 	float frame_ms = 0.f; // averages over about a quarter of a second
 	float think_ms = 0.f;
 	float rest_ms = 0.f;  // the frame without NPC thinking; a single frame counts with two targets at most
@@ -139,13 +178,14 @@ struct overload
 	unsigned triggers = 0;
 	double active_ms = 0.0;
 
-	void reset_averages() { frame_ms = think_ms = rest_ms = held = behind = over_s = level = 0.f; trim = false; }
+	void reset_averages() { frame_ms = think_ms = rest_ms = held = behind = over_s = level = need = squeeze = 0.f; trim = false; }
 
 	// Once a frame. think: time spent on NPC updates. was_held: the game thread was still busy when the picture was
 	// done; if it was not, NPCs thinking less would not make a frame shorter, and they are left alone.
 	// was_behind: plan() could not let everyone through who was due. Such a frame is short only because work was left
 	// over, so it must not count as the load being gone
-	void frame(float sample_ms, float think, bool was_held, bool was_behind, float target_ms)
+	// needed: thinking a frame that would meet every deadline, as a share of the ceiling (see plan)
+	void frame(float sample_ms, float think, bool was_held, bool was_behind, float target_ms, float needed = 0.f)
 	{
 		if (level > 0.f)
 			active_ms += sample_ms;
@@ -178,9 +218,17 @@ struct overload
 				level = std::min(level + seconds * std::min(std::max((frame_ms / target_ms - 1.f) * 2.f, 0.2f), 1.f), 1.f);
 			}
 		}
-		else if (level > 0.f && behind < 0.05f && (frame_ms < target_ms * 0.85f || held < 0.3f || think_ms < target_ms * 0.05f))
+		// Waits that were squeezed come back first; as long as they are, the load is not gone
+		else if (level > 0.f && squeeze == 0.f && behind < 0.05f && (frame_ms < target_ms * 0.85f || held < 0.3f || think_ms < target_ms * 0.05f))
 			level = std::max(level - seconds / 3.f, 0.f); // back in 3 s at the fastest
 		// Between the two marks nothing moves, so the state does not flicker
+
+		// A tenth too much takes a step in 2.5 s. One long frame moves the average, not the waits
+		need += (std::min(needed, 3.f) - need) * share;
+		if (level >= 1.f && need > 1.f)
+			squeeze = std::min(squeeze + seconds * std::min((need - 1.f) * 4.f, 3.f), squeeze_most);
+		else if (squeeze > 0.f && need < 0.97f)
+			squeeze = std::max(squeeze - seconds * std::min((0.97f - need) * 4.f, 3.f), 0.f);
 
 		if (level >= 0.9f)
 			trim = true;
@@ -225,8 +273,8 @@ struct request
 // (work up to a deadline) / (time left until it) over all deadlines. Ageing is built in: the deadline of a waiting NPC
 // comes nearer until it is the first of all, so nobody starves, whatever its tier.
 // ceiling_us: no more than this a frame, however late they are (the first one always runs).
-// Returns true if more was due than that.
-inline bool plan(request* first, request* last, unsigned now, unsigned frame_time, unsigned ceiling_us)
+// Returns true if more was due than that. need: the work of this frame that meets every deadline, as a share of the ceiling
+inline bool plan(request* first, request* last, unsigned now, unsigned frame_time, unsigned ceiling_us, float* need = nullptr)
 {
 	const auto earlier = [](const request& a, const request& b)
 	{
@@ -245,6 +293,9 @@ inline bool plan(request* first, request* last, unsigned now, unsigned frame_tim
 		if (left == frame_time)
 			must = sum;
 	}
+
+	if (need)
+		*need = float(budget / std::max(ceiling_us, 1u));
 
 	request* place = first;
 	if (must > ceiling_us)
@@ -292,5 +343,7 @@ struct counters
 	unsigned delayed[tier_count] = {};      // of these: put off by ai_priority, for one frame or more
 	unsigned longest_wait[tier_count] = {}; // ms between two updates
 	unsigned trimmed[tier_count] = {};      // optional parts left out
+	unsigned forced[tier_count] = {};       // updates made because the longest wait was over
+	unsigned passes = 0, acted = 0;         // scheduler passes, and those in which the priorities decided
 };
 }
