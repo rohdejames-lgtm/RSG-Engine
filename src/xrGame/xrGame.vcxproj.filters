@@ -3315,6 +3315,12 @@
     <ClInclude Include="alife_storage_manager.h">
       <Filter>AI\ALife\update_manager\storage_manager</Filter>
     </ClInclude>
+    <ClInclude Include="save_pair.h">
+      <Filter>AI\ALife\update_manager\storage_manager</Filter>
+    </ClInclude>
+    <ClInclude Include="save_worker.h">
+      <Filter>AI\ALife\update_manager\storage_manager</Filter>
+    </ClInclude>
     <ClInclude Include="alife_storage_manager_inline.h">
       <Filter>AI\ALife\update_manager\storage_manager</Filter>
     </ClInclude>

@@ -10,6 +10,7 @@
 #include "UICursor.h"
 #include "game_base_space.h"
 #include "level.h"
+#include "alife_storage_manager.h"
 #include "stalker_animation_data_storage.h"
 #include "stalker_velocity_holder.h"
 
@@ -713,6 +714,8 @@ void CGamePersistent::OnFrame()
 
 	if (!m_pMainMenu->IsActive())
 		m_pMainMenu->DestroyInternal(false);
+
+	CALifeStorageManager::poll_save(); // also in pause and with the menu open
 
 	if (!g_pGameLevel) return;
 	if (!g_pGameLevel->bReady) return;

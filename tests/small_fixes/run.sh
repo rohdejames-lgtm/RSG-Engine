@@ -16,5 +16,8 @@ for v in now before; do
 	"$out/$v/tail"
 	if "$out/$v/tail" late; then test $v = now; else test $v = before; fi
 	"$out/$v/limiter"
+	sed 's/std::chrono::high_resolution_clock/test_clock/g' "$out/$v/limiter_part.h" > "$out/$v/limiter_clock_part.h"
+	$cxx "$out/$v/limiter_clock_test.cpp" -o "$out/$v/limiter_clock"
+	if "$out/$v/limiter_clock"; then test $v = now; else test $v = before; fi
 done
 echo "small_fixes: passed"

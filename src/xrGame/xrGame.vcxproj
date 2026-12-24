@@ -1042,6 +1042,8 @@
     <ClInclude Include="alife_spawn_registry_header_inline.h" />
     <ClInclude Include="alife_spawn_registry_inline.h" />
     <ClInclude Include="alife_storage_manager.h" />
+    <ClInclude Include="save_pair.h" />
+    <ClInclude Include="save_worker.h" />
     <ClInclude Include="alife_storage_manager_inline.h" />
     <ClInclude Include="alife_story_registry.h" />
     <ClInclude Include="alife_story_registry_inline.h" />

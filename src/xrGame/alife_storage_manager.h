@@ -30,9 +30,20 @@ public:
 	IC CALifeStorageManager(xrServer* server, LPCSTR section);
 	virtual ~CALifeStorageManager();
 	bool load(LPCSTR save_name = 0);
-	void save(LPCSTR save_name = 0, bool update_name = true);
+	void save(LPCSTR save_name = 0, bool update_name = true, bool beside_the_game = false);
 	void save(NET_Packet& net_packet);
-	static bool last_save_failed(); // the last call of save() left no new file
+
+	// With mt_save the save command only collects what is to be saved; packing and writing go on beside the game, and the
+	// older save stays until the new one is complete. Everything that reads, lists, renames or deletes saves calls
+	// finish_save() first. All of these are for the game's thread
+	static void finish_save(); // waits for it, then does what is left: list of files, log, scripts, when_saved()
+	static void poll_save(); // each frame: finish_save() if there is nothing to wait for
+	static void when_saved(void (*report)(bool failed)); // called once, now if no save is on its way
+	static bool last_save_failed(); // the last save that was asked for left no new file; waits for it
+	static void save_asked(); // it counts as failed until it is there, also if it is refused
+	static void before_crash_save(); // any thread
+
+	static void show_save_text(LPCSTR text, LPCSTR save_name); // on the screen
 };
 
 #include "alife_storage_manager_inline.h"
