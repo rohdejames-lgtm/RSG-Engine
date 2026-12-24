@@ -52,6 +52,7 @@ class CPHWorld : public pureFrame,
 
 	CPHMesh Mesh;
 	PH_OBJECT_STORAGE m_objects;
+	xr_vector<CPHObject*> m_step_islands;
 	PH_OBJECT_STORAGE m_freezed_objects;
 	PH_OBJECT_STORAGE m_recently_disabled_objects;
 	PH_UPDATE_OBJECT_STORAGE m_update_objects;

@@ -60,6 +60,7 @@ BOOL g_bLoaded = FALSE;
 ref_light precache_light = 0;
 
 BOOL mt_calc_bones = TRUE;
+ENGINE_API int mt_particles_split = 0;
 BOOL psLua_ParallelGC = TRUE;
 BOOL psLua_ParallelGC_debug = FALSE;
 
@@ -451,6 +452,9 @@ void CRenderDevice::on_idle()
         g_pGamePersistent->UpdateParticles();
     }
     secondary_tasks.run(&XRay::Engine::PreRenderThread);
+    // Without mt_particles the particle manager updates them on this thread instead
+    if (psDeviceFlags.test(mtParticles))
+        particle_task.run(&XRay::Engine::ParticleThread);
 
 	// Precache
 	if (dwPrecacheFrame)
@@ -609,6 +613,7 @@ void CRenderDevice::on_idle()
 		frame_record.join[0] = CPU::QPC();
 	{
 		PROF_EVENT("secondary_tasks.wait", PROF_CAT(Wait));
+		particle_task.wait();
 		secondary_tasks.wait();
 	}
 	if (record)
@@ -741,6 +746,7 @@ void CRenderDevice::Run()
 	seqAppEnd.Process(rp_AppEnd);
 
 	calculate_bones_tasks.wait();
+	particle_task.wait();
 	secondary_tasks.wait();
 	ParticleWorkerCallback.clear();
 }

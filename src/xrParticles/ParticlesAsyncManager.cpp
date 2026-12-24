@@ -24,13 +24,19 @@ void CParticlesAsync::Start()
 
 	{
 		PROF_EVENT("Particle Update", PROF_CAT(VFX));
-        for (intrusive_ptr<CPS_Instance>& particle: g_pGamePersistent->ps_active)
+        auto& active = g_pGamePersistent->ps_active;
+        const auto update = [&active](size_t i)
         {
-            if (particle->m_bDead)
-                continue;
+            if (!active[i]->m_bDead)
+                Instance.UpdateParticle(active[i]);
+        };
 
-            Instance.UpdateParticle(particle);
-        }
+        // A handful of systems costs less than handing them out
+        if (mt_particles_split && active.size() >= 16)
+            xr_parallel_for(size_t(0), size_t(active.size()), update);
+        else
+            for (size_t i = 0; i < active.size(); ++i)
+                update(i);
     }
 
     PROF_EVENT("Particle Shedule", PROF_CAT(VFX));
@@ -47,11 +53,7 @@ void CParticlesAsync::Wait()
 	if (psDeviceFlags.test(mtParticles))
 	{
 		PROF_EVENT("Particles Wait", PROF_CAT(Wait));
-        xrSpinWait w;
-		while (Instance.IsStarted)
-		{
-            w();
-		}
+		Device.particle_task.wait();
 	}
 }
 

@@ -42,14 +42,14 @@ public:
 		Device.seqParallel.push_back(xr_make_delegate(this, &CDetailPathBuilder::process));
 	}
 
-	void process_impl(bool separate_computing = true)
+	void compute()
 	{
-		PROF_EVENT("CDetailPathBuilder::process_impl", PROF_CAT(Navigation));
-		if (separate_computing)
-			m_object->m_wait_for_distributed_computation = false;
-
+		PROF_EVENT("CDetailPathBuilder::compute", PROF_CAT(Navigation));
 		m_object->detail().build_path(*m_level_path, m_path_vertex_index);
+	}
 
+	void apply()
+	{
 		m_object->on_build_path();
 
 		if (m_object->detail().failed())
@@ -60,7 +60,9 @@ public:
 
 	void __stdcall process()
 	{
-		process_impl(true);
+		m_object->m_wait_for_distributed_computation = false;
+		compute();
+		apply();
 	}
 
 	IC void remove()

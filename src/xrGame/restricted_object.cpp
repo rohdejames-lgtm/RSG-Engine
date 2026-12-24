@@ -140,6 +140,7 @@ bool CRestrictedObject::accessible(const Fvector& position, float radius) const
 	Fsphere sphere;
 	sphere.P = position;
 	sphere.R = radius;
+	path_batch::restriction_lock lock;
 	return (Level().space_restriction_manager().accessible(object().ID(), sphere));
 }
 
@@ -152,6 +153,7 @@ bool CRestrictedObject::accessible(u32 level_vertex_id) const
 bool CRestrictedObject::accessible(u32 level_vertex_id, float radius) const
 {
 	VERIFY(ai().level_graph().valid_vertex_id(level_vertex_id));
+	path_batch::restriction_lock lock;
 	return (Level().space_restriction_manager().accessible(object().ID(), level_vertex_id, radius));
 }
 
@@ -167,6 +169,7 @@ void CRestrictedObject::add_border(u32 start_vertex_id, float radius) const
 		if (accessible(start_vertex_id))
 		{
 			m_applied = true;
+			path_batch::restriction_lock lock;
 			Level().space_restriction_manager().add_border(object().ID(), start_vertex_id, radius);
 		}
 
@@ -184,6 +187,7 @@ void CRestrictedObject::add_border(const Fvector& start_position, const Fvector&
 		if (accessible(start_position))
 		{
 			m_applied = true;
+			path_batch::restriction_lock lock;
 			Level().space_restriction_manager().add_border(object().ID(), start_position, dest_position);
 		}
 
@@ -201,6 +205,7 @@ void CRestrictedObject::add_border(u32 start_vertex_id, u32 dest_vertex_id) cons
 		if (accessible(start_vertex_id))
 		{
 			m_applied = true;
+			path_batch::restriction_lock lock;
 			Level().space_restriction_manager().add_border(object().ID(), start_vertex_id, dest_vertex_id);
 		}
 	STOP_PROFILE;
@@ -213,7 +218,9 @@ void CRestrictedObject::remove_border() const
 
 		VERIFY(!m_removed);
 		m_removed = true;
-		if (m_applied)
+		if (g_path_context)
+			g_path_context->open_all();
+		else if (m_applied)
 			Level().space_restriction_manager().remove_border(object().ID());
 		m_applied = false;
 

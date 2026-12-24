@@ -365,7 +365,7 @@ IC u32 CLevelGraph::value(const u32 vertex_id, const_iterator& i) const
 
 IC bool CLevelGraph::is_accessible(const u32 vertex_id) const
 {
-	return (valid_vertex_id(vertex_id) && m_access_mask[vertex_id]);
+	return (valid_vertex_id(vertex_id) && m_access_mask[vertex_id] && !(g_path_context && g_path_context->masked(vertex_id)));
 }
 
 IC void CLevelGraph::set_invalid_vertex(u32& vertex_id, CVertex** vertex) const
@@ -639,24 +639,30 @@ IC void CLevelGraph::clear_mask_no_check(const xr_vector<u32>& mask)
 
 IC void CLevelGraph::set_mask(u32 vertex_id)
 {
-	VERIFY(m_access_mask[vertex_id]);
+	VERIFY(g_path_context || m_access_mask[vertex_id]);
 	set_mask_no_check(vertex_id);
 }
 
 IC void CLevelGraph::set_mask_no_check(u32 vertex_id)
 {
-	m_access_mask[vertex_id] = false;
+	if (g_path_context)
+		g_path_context->mask(vertex_id);
+	else
+		m_access_mask[vertex_id] = false;
 }
 
 IC void CLevelGraph::clear_mask(u32 vertex_id)
 {
-	VERIFY(!m_access_mask[vertex_id]);
+	VERIFY(g_path_context || !m_access_mask[vertex_id]);
 	clear_mask_no_check(vertex_id);
 }
 
 IC void CLevelGraph::clear_mask_no_check(u32 vertex_id)
 {
-	m_access_mask[vertex_id] = true;
+	if (g_path_context)
+		g_path_context->unmask(vertex_id);
+	else
+		m_access_mask[vertex_id] = true;
 }
 
 template <typename P>

@@ -18,6 +18,7 @@
 #include "path_manager.h"
 #include "graph_engine_space.h"
 #include "profiler.h"
+#include "path_batch.h"
 
 #ifndef AI_COMPILER
 #	include "operator_condition.h"

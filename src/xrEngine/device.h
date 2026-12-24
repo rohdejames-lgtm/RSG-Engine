@@ -280,7 +280,7 @@ public:
 	// Each field has one writer, and the hub reads them after the join
 	struct FrameRecord
 	{
-		enum { task_pre_render, task_parallel_render, task_bones, task_game, task_count };
+		enum { task_pre_render, task_parallel_render, task_bones, task_game, task_particles, task_count };
 
 		u32 frame;
 		u64 start;
@@ -509,6 +509,8 @@ public:
 	// Multi-threading
 	xr_task_group secondary_tasks;
 	xr_task_group calculate_bones_tasks;
+	// On its own so the renderer can wait for the particles alone
+	xr_task_group particle_task;
 
 	ICF void remove_from_seq_parallel(const xr_delegate<void()>& delegate)
 	{

@@ -774,7 +774,7 @@ void PAFollow::Execute(ParticleEffect* effect, const float dt, float& tm_max)
 
 	if (max_radiusSqr < P_MAXFLOAT)
 	{
-		for (u32 i = 0; i < effect->p_count - 1; i++)
+		for (u32 i = 0; i + 1 < effect->p_count; i++)
 		{
 			Particle& m = effect->particles[i];
 
@@ -791,7 +791,7 @@ void PAFollow::Execute(ParticleEffect* effect, const float dt, float& tm_max)
 	}
 	else
 	{
-		for (u32 i = 0; i < effect->p_count - 1; i++)
+		for (u32 i = 0; i + 1 < effect->p_count; i++)
 		{
 			Particle& m = effect->particles[i];
 
@@ -1668,8 +1668,14 @@ void PAVortex::Transform(const Fmatrix& m)
 // Turbulence
 #include "noise.h"
 
-static int noise_start = 1;
 extern void noise3Init();
+
+static void noise_prepare()
+{
+	// The others wait until the first caller has filled the tables
+	static const bool ready = (noise3Init(), true);
+	(void)ready;
+}
 
 #ifndef _EDITOR
 
@@ -1794,11 +1800,7 @@ void PATurbulence::Execute(ParticleEffect* effect, const float dt, float& tm_max
 		TAL_SCOPED_TASK_NAMED( "PATurbulence::Execute()" );
 #endif // _GPA_ENABLED
 
-	if (noise_start)
-	{
-		noise_start = 0;
-		noise3Init();
-	};
+	noise_prepare();
 
 	age += dt;
 
@@ -1866,10 +1868,7 @@ void PATurbulence::Execute(ParticleEffect* effect, const float dt, float& tm_max
 
 void PATurbulence::Execute(ParticleEffect *effect, const float dt, float& tm_max)
 {
-	if ( noise_start ) {
-		noise_start = 0;
-		noise3Init();
-	};
+	noise_prepare();
 
     pVector pV;
     pVector vX;

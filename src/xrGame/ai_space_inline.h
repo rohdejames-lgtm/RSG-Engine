@@ -38,6 +38,9 @@ IC CEF_Storage& CAI_Space::ef_storage() const
 
 IC CGraphEngine& CAI_Space::graph_engine() const
 {
+	if (g_path_context)
+		return (*g_path_context->engine);
+
 	VERIFY(m_graph_engine);
 	return (*m_graph_engine);
 }

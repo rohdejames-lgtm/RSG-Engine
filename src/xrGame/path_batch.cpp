@@ -1,0 +1,102 @@
+#include "stdafx.h"
+#include "path_batch.h"
+#include "ai_space.h"
+#include "level_graph.h"
+#include "game_graph.h"
+#include "graph_engine.h"
+#include "movement_manager.h"
+#include "level_path_manager.h"
+#include "detail_path_manager.h"
+#include "level_path_builder.h"
+
+__declspec(thread) CPathContext* g_path_context = nullptr;
+
+namespace path_batch
+{
+	int workers = 0;
+
+	static xr_vector<CLevelPathBuilder*> queued;
+	static xr_vector<CLevelPathBuilder*> running;
+	static xr_vector<CPathContext*> contexts; // one per worker, made when first needed
+	static xrCriticalSection restrictions;
+
+	restriction_lock::restriction_lock()
+	{
+		if (g_path_context)
+			restrictions.Enter();
+	}
+
+	restriction_lock::~restriction_lock()
+	{
+		if (g_path_context)
+			restrictions.Leave();
+	}
+
+	static void run()
+	{
+		if (queued.empty())
+			return;
+
+		running.swap(queued);
+
+		// Any step here can cancel a request, which leaves an empty entry
+		for (u32 i = 0; i < running.size(); ++i)
+			if (running[i])
+				running[i]->object().prepare_level_path();
+
+		const u32 count = running.size();
+		const u32 used = _min(count, u32(_max(workers, 1)));
+		const u32 vertex_count = ai().level_graph().header().vertex_count();
+		while (contexts.size() < used)
+		{
+			CPathContext* context = xr_new<CPathContext>();
+			context->engine = xr_new<CGraphEngine>(_max(vertex_count, u32(ai().game_graph().header().vertex_count())));
+			context->stamps.assign(vertex_count, 0);
+			context->epoch = 1;
+			contexts.push_back(context);
+		}
+
+		Device.Statistic->AI_Path.Begin();
+		xr_atomic_u32 next(0);
+		xr_parallel_for(u32(0), used, [&next, count](u32 worker)
+		{
+			PROF_EVENT("path_batch", PROF_CAT(Navigation));
+			g_path_context = contexts[worker];
+			for (u32 i; (i = next++) < count;)
+				if (running[i])
+					running[i]->compute();
+			g_path_context = nullptr;
+		});
+		Device.Statistic->AI_Path.End();
+
+		for (u32 i = 0; i < running.size(); ++i)
+			if (running[i])
+				running[i]->object().finish_level_path();
+
+		running.clear();
+	}
+
+	void add(CLevelPathBuilder* builder)
+	{
+		// run() is one entry of seqParallel, so nothing else in that list runs beside it
+		if (queued.empty())
+			Device.seqParallel.push_back(xr_delegate<void()>(&run));
+		queued.push_back(builder);
+	}
+
+	void remove(CLevelPathBuilder* builder)
+	{
+		queued.erase(std::remove(queued.begin(), queued.end(), builder), queued.end());
+		std::replace(running.begin(), running.end(), builder, (CLevelPathBuilder*)nullptr);
+	}
+
+	void free_contexts()
+	{
+		for (CPathContext* context : contexts)
+		{
+			xr_delete(context->engine);
+			xr_delete(context);
+		}
+		contexts.clear();
+	}
+}

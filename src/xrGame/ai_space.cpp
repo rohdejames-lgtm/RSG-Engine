@@ -155,6 +155,7 @@ void CAI_Space::unload(bool reload)
 	script_engine().unload();
 
 	xr_delete(m_doors_manager);
+	path_batch::free_contexts();
 	xr_delete(m_graph_engine);
 	xr_delete(m_level_graph);
 
