@@ -13,6 +13,12 @@ another kind, or not closer than `max_distance` to the object, is not given to t
 callback would run, so lifting the filter also counts for sounds that are already stored. The engine's own hearing and
 memory do not change. The filter is gone after net_destroy; one set in the binder's net_spawn stays.
 
+    npc:skip_fight_sounds(true)
+
+In addition, while such a filter is set: no sound callback at all as long as `npc:best_enemy()` is something, asked
+when the callback would run. For callbacks that return in that case, as `xr_danger`'s does. In a fight of 200 NPCs the
+sound callbacks made about a quarter of the script garbage (docs/lua-garbage.md). Gone after net_destroy.
+
 ## Hits of nothing
 
     npc:skip_zero_hits(true)
@@ -54,6 +60,7 @@ writes an error to the log and answers false.
   themselves are made, with their messages; `in_smart_cover()` says true there, as always.
 - `npc:best_enemy_id()`, `npc:active_item_id()`: 65535 for none.
 - `npc:distance_to_sqr(other)`: `npc:position():distance_to_sqr(other:position())`.
+- `npc:distance_to(other)`: `npc:position():distance_to(other:position())`, without the two vectors.
 - `level.frame()`: `device().frame`.
 
 ## Enemy answers by distance

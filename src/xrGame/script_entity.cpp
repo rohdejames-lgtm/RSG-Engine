@@ -47,6 +47,7 @@ void CScriptEntity::init()
 {
 	m_current_sound = 0;
 	m_script_sound_filter.clear();
+	m_script_skip_fight_sounds = false;
 	m_script_state_goal = npc_evaluator::state_goal();
 	m_script_skip_zero_hits = false;
 	ResetScriptData();
@@ -618,6 +619,7 @@ void CScriptEntity::net_Destroy()
 	m_initialized = false;
 	// Not in net_Spawn: the script binder's net_spawn runs before that and may have set it already
 	m_script_sound_filter.clear();
+	m_script_skip_fight_sounds = false;
 	m_script_skip_zero_hits = false;
 	m_script_state_goal = npc_evaluator::state_goal();
 }
@@ -799,7 +801,8 @@ void CScriptEntity::process_sound_callbacks()
 	{
 		// Asked for each sound: a callback may move the object or change the filter
 		if (m_script_sound_filter.on &&
-			m_script_sound_filter.drops((*I).m_sound_type, (*I).m_position, object().Position()))
+			(m_script_sound_filter.drops((*I).m_sound_type, (*I).m_position, object().Position()) ||
+				(m_script_skip_fight_sounds && object().lua_game_object()->GetBestEnemy())))
 			continue;
 
 		PROF_EVENT("Sound: deferred Lua hearing callback", PROF_CAT(Script));

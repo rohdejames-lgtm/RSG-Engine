@@ -49,6 +49,14 @@ void CScriptGameObject::skip_zero_hits(bool skip)
 		entity->m_script_skip_zero_hits = skip;
 }
 
+// While the object has a best_enemy() its sound callback is not called. Belongs to set_script_sound_filter: without a
+// filter every sound is delivered
+void CScriptGameObject::skip_fight_sounds(bool skip)
+{
+	if (CScriptEntity* entity = script_entity(this, "skip_fight_sounds"))
+		entity->m_script_skip_fight_sounds = skip;
+}
+
 static npc_evaluator::state_goal::part goal_part(const ::luabind::object& wanted)
 {
 	npc_evaluator::state_goal::part part;
@@ -218,6 +226,17 @@ float npc_distance_to_sqr(CScriptGameObject* object, lua_State* L, CScriptGameOb
 		return 0.f;
 	}
 	return object->Position().distance_to_sqr(other->Position());
+}
+
+// object:position():distance_to(other:position()), the same bits
+float npc_distance_to(CScriptGameObject* object, lua_State* L, CScriptGameObject* other)
+{
+	if (!object || !other)
+	{
+		luaL_error(L, "distance_to: object is nil");
+		return 0.f;
+	}
+	return object->Position().distance_to(other->Position());
 }
 
 // enemy_answer_zones.h

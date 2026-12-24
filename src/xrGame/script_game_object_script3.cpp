@@ -40,6 +40,7 @@
 using namespace luabind;
 
 float npc_distance_to_sqr(CScriptGameObject* object, lua_State* L, CScriptGameObject* other); // script_help_export.cpp
+float npc_distance_to(CScriptGameObject* object, lua_State* L, CScriptGameObject* other);
 
 class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject> &&instance)
 {
@@ -792,11 +793,13 @@ class_<CScriptGameObject> script_register_game_object2(class_<CScriptGameObject>
 		.def("set_script_sound_filter", SAFE_WRAP(&CScriptGameObject::set_script_sound_filter))
 		.def("set_script_sound_filter", SAFE_WRAP(&CScriptGameObject::clear_script_sound_filter))
 		.def("skip_zero_hits", SAFE_WRAP(&CScriptGameObject::skip_zero_hits))
+		.def("skip_fight_sounds", SAFE_WRAP(&CScriptGameObject::skip_fight_sounds))
 		.def("set_state_goal", SAFE_WRAP(&CScriptGameObject::set_state_goal))
 		.def("best_enemy_id", &CScriptGameObject::best_enemy_id)
 		.def("enemy_answer_holds", &CScriptGameObject::enemy_answer_holds)
 		.def("enemy_answers_changed", &CScriptGameObject::enemy_answers_changed)
 		.def("active_item_id", SAFE_WRAP(&CScriptGameObject::active_item_id))
 		.def("distance_to_sqr", &npc_distance_to_sqr, raw<2>())
+		.def("distance_to", &npc_distance_to, raw<2>())
 		;
 }
