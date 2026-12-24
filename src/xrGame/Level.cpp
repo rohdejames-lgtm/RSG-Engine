@@ -61,9 +61,9 @@
 #include "alife_simulator.h"
 #include "alife_object_registry.h"
 
+#include "ai/stalker/ai_stalker.h"
 #ifdef DEBUG
 #include "level_debug.h"
-#include "ai/stalker/ai_stalker.h"
 #include "PhysicObject.h"
 #include "PHDebug.h"
 #include "debug_text_tree.h"
