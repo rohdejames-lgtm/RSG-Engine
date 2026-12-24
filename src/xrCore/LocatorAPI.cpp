@@ -1290,7 +1290,7 @@ void CLocatorAPI::file_from_archive(IReader*& R, LPCSTR fname, const file_open_d
 	}
 
 	// Compressed
-	u8* dest = xr_alloc<u8>(desc.size_real);
+	u8* dest = xr_alloc_raw<u8>(desc.size_real);
 	rtc_decompress(dest, desc.size_real, ptr + ptr_offs, desc.size_compressed);
 	R = xr_new<CTempReader>(dest, desc.size_real, 0);
 	UnmapViewOfFile(ptr);

@@ -162,7 +162,7 @@ void XRay::Engine::CalculateBonesThread()
 			}
 		}
 
-		xr_parallel_for(size_t(0), spatialsSnapshot.size(), [](size_t i)
+		xr_parallel_for(size_t(0), size_t(spatialsSnapshot.size()), [](size_t i)
 		{
 			// Not snapshot.pKin: the pass above may have replaced the model
 			auto renderable = spatialsSnapshot[i].ptr->dcast_Renderable();

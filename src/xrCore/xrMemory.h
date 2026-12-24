@@ -54,13 +54,16 @@ public:
 #endif // DEBUG_MEMORY_MANAGER
 
 	u32 stat_calls;
+	// Set while the statistics are shown: every thread writes stat_calls, so counting slows them all
+	bool stat_calls_on;
 	s32 stat_counter;
 public:
 	void dbg_register(void* _p, size_t _size, const char* _name);
 	void dbg_unregister(void* _p);
 	void dbg_check();
 
-	size_t mem_usage(bool assert = true);
+	// true walks and checks the whole heap, which is slow. false asks Windows
+	size_t mem_usage(bool assert = false);
 	void mem_compact();
 	void mem_counter_set(u32 _val) { stat_counter = _val; }
 	u32 mem_counter_get() { return stat_counter; }
@@ -103,12 +106,18 @@ extern XRCORE_API xrMemory Memory;
 template <class T>
 IC T* xr_alloc(u32 count) { return (T*)Memory.mem_alloc(count*sizeof(T), typeid(T).name()); }
 template <class T>
+IC T* xr_alloc_raw(u32 count) { return (T*)Memory.mem_alloc(count*sizeof(T), typeid(T).name(), false); }
+template <class T>
 IC void xr_free(T*& P) { if (P) { Memory.mem_free((void*)P); P = NULL; }; }
 IC void* xr_malloc(size_t size) { return Memory.mem_alloc(size, "xr_malloc"); }
 IC void* xr_realloc(void* P, size_t size) { return Memory.mem_realloc(P, size, "xr_realloc"); }
 #else // DEBUG_MEMORY_NAME
 template <class T>
 IC T* xr_alloc(u32 count) { return (T*)Memory.mem_alloc(count * sizeof(T)); }
+
+// Not cleared, for buffers that are filled at once
+template <class T>
+IC T* xr_alloc_raw(u32 count) { return (T*)Memory.mem_alloc(count * sizeof(T), false); }
 
 template <class T>
 IC void xr_free(T*& P)

@@ -254,7 +254,7 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
 			//_VB[i]->Unlock		();
 			//	TODO: DX10: Check fragmentation.
 			//	Check if buffer is less then 2048 kb
-			BYTE* pData = xr_alloc<BYTE>(vCount * vSize);
+			BYTE* pData = xr_alloc_raw<BYTE>(vCount * vSize);
 			fs->r(pData, vCount * vSize);
 			dx10BufferUtils::CreateVertexBuffer(&_VB[i], pData, vCount * vSize);
 			xr_free(pData);
@@ -284,7 +284,7 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
 
 			//	TODO: DX10: Check fragmentation.
 			//	Check if buffer is less then 2048 kb
-			BYTE* pData = xr_alloc<BYTE>(iCount * 2);
+			BYTE* pData = xr_alloc_raw<BYTE>(iCount * 2);
 			fs->r(pData, iCount * 2);
 			dx10BufferUtils::CreateIndexBuffer(&_IB[i], pData, iCount * 2);
 			xr_free(pData);

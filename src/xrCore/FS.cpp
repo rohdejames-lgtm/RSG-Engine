@@ -145,6 +145,7 @@ void* FileDownload(LPCSTR file_name, const int& file_handle, u32& file_size)
 #ifdef DEBUG_MEMORY_NAME
         , "FILE in memory"
 #endif // DEBUG_MEMORY_NAME
+		, false
 	);
 
 	int r_bytes = _read(file_handle, buffer, file_size);
