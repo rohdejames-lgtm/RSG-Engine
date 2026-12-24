@@ -53,6 +53,8 @@
 #include "../../inventory.h"
 
 #include "../../trajectories.h"
+#include "../../npc_act.h"
+#include "../../npc_act_core.h"
 #include "script_hit.h"
 #include "../../xrServerEntities/script_engine.h"
 
@@ -858,7 +860,7 @@ int g_mt_fire_rays = 0; // console variable mt_fire_rays, 0 = off
 
 namespace
 {
-	const u32 fire_ray_count = 5;
+	const u32 fire_ray_count = npc_act::fire_rays;
 
 	// What one ray met. Whether it is a friend or an enemy is decided later, on the calling thread
 	struct fire_ray_hit
@@ -945,18 +947,30 @@ namespace
 // Called on the main thread before the object updates, while no task of the frame runs yet
 void CAI_Stalker::trace_fire_rays()
 {
+	const size_t count = fire_rays_begin();
+	if (!count)
+		return;
+
+	PROF_EVENT("trace_fire_rays", PROF_CAT(AI));
+	if (count > 1)
+		xr_parallel_for(size_t(0), count, [](size_t i) { fire_rays_trace(i); });
+	else
+		fire_rays_trace(0);
+	fire_rays_end();
+}
+
+size_t CAI_Stalker::fire_rays_begin()
+{
+	fire_ray_jobs.clear();
 	{
 		xrCriticalSectionGuard guard(&fire_ray_lock);
 		fire_ray_ids.swap(fire_ray_requests);
 	}
 
-	if (fire_ray_ids.empty())
-		return;
+	// Workers ask too: not in the order in which they came
+	std::sort(fire_ray_ids.begin(), fire_ray_ids.end());
 
-	PROF_EVENT("trace_fire_rays", PROF_CAT(AI));
-
-	// Same order as update_can_kill_info; the rays themselves follow below
-	fire_ray_jobs.clear();
+	// As update_can_kill_info; the rays themselves follow in fire_rays_trace
 	for (u16 id : fire_ray_ids)
 	{
 		CAI_Stalker* stalker = smart_cast<CAI_Stalker*>(Level().Objects.net_Find(id));
@@ -978,63 +992,35 @@ void CAI_Stalker::trace_fire_rays()
 		fire_ray_jobs.push_back(job);
 	}
 	fire_ray_ids.clear();
+	return fire_ray_jobs.size();
+}
 
-	if (fire_ray_jobs.size() > 1)
-	{
-		xr_parallel_for(size_t(0), size_t(fire_ray_jobs.size()), [](size_t i)
-		{
-			PROF_EVENT("fire_rays_trace", PROF_CAT(AI));
-			fire_rays_trace(fire_ray_jobs[i], fire_ray_jobs[i].m_stalker->rq_storage);
-		});
-	}
-	else
-	{
-		for (fire_ray_job& job : fire_ray_jobs)
-			fire_rays_trace(job, job.m_stalker->rq_storage);
-	}
+void CAI_Stalker::fire_rays_trace(size_t index)
+{
+	PROF_EVENT("fire_rays_trace", PROF_CAT(AI));
+	fire_ray_job& job = fire_ray_jobs[index];
+	::fire_rays_trace(job, job.m_stalker->rq_storage);
+}
 
-	// The relation tests and the early exits of can_kill_entity_from, in its order
+void CAI_Stalker::fire_rays_end()
+{
 	for (const fire_ray_job& job : fire_ray_jobs)
 	{
 		CAI_Stalker& stalker = *job.m_stalker;
-		stalker.m_pick_distance = 0.f;
-
-		bool can_kill_enemy = false;
-		for (u32 i = 0; i < fire_ray_count; ++i)
+		const npc_act::fire_answer answer = npc_act::fire_line(job.m_hits, [&stalker](const CEntityAlive* entity)
 		{
-			const fire_ray_hit& hit = job.m_hits[i];
-			if (hit.m_entity)
-			{
-				if (stalker.is_relation_enemy(hit.m_entity))
-					stalker.m_can_kill_enemy = true;
-				else
-					stalker.m_can_kill_member = true;
-			}
-			stalker.m_pick_distance = _max(stalker.m_pick_distance, hit.m_pick_distance);
-
-			if (i < 2)
-			{
-				if (stalker.m_can_kill_member && stalker.m_can_kill_enemy)
-					break;
-
-				continue;
-			}
-
-			if (i == 2)
-				can_kill_enemy = stalker.m_can_kill_enemy;
-			else
-				stalker.m_can_kill_enemy = can_kill_enemy;
-
-			if (stalker.m_can_kill_member)
-				break;
-		}
+			return stalker.is_relation_enemy(entity);
+		});
+		stalker.m_can_kill_enemy = answer.enemy;
+		stalker.m_can_kill_member = answer.member;
+		stalker.m_pick_distance = answer.distance;
 	}
 	fire_ray_jobs.clear();
 }
 
 void CAI_Stalker::update_can_kill_info()
 {
-	if (g_mt_fire_rays && (m_pick_request_frame != Device.dwFrame))
+	if ((g_mt_fire_rays || npc_act::enabled) && (m_pick_request_frame != Device.dwFrame))
 	{
 		// Asked this frame, so probably again in the next one: its batch will have the answer ready
 		m_pick_request_frame = Device.dwFrame;

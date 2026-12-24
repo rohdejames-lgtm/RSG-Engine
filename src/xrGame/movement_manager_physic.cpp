@@ -212,6 +212,35 @@ Fvector CMovementManager::path_position(const float& time_to_check)
 
 float movement_manager_move_along_path_query_pos_threshold = 0.25f;
 float movement_manager_move_along_path_query_pos_threshold_sqr = 0.25f * 0.25f;
+void CMovementManager::find_nearest_objects(CPHMovementControl* movement_control, const Fvector& position)
+{
+	if (m_nearest_objects_query_pos.distance_to_sqr(position) <= movement_manager_move_along_path_query_pos_threshold_sqr)
+		return;
+
+	m_nearest_objects.clear_not_free();
+	Level().ObjectSpace.GetNearest(m_nearest_objects, position,
+		DISTANCE_PHISICS_ENABLE_CHARACTERS + movement_manager_move_along_path_query_pos_threshold + (movement_control->IsCharacterEnabled()
+			? 0.5f
+			: 0.f), &object());
+	m_nearest_objects_query_pos = position;
+}
+
+// The first steps of move_along_path without its writes. If the path changes before the NPC moves, move_along_path
+// finds itself too far from this place and asks again
+void CMovementManager::find_nearest_objects_ahead(CPHMovementControl* movement_control, float time_delta)
+{
+	if (!move_along_path() || !movement_control->CharacterExist() || (time_delta < EPS))
+		return;
+
+	Fvector dir_to_target;
+	float dist, dist_to_target;
+	u32 current_travel_point = detail().m_current_travel_point;
+	const Fvector position = path_position(old_desirable_speed(), object().Position(), time_delta, current_travel_point,
+	                                       dist, dist_to_target, dir_to_target);
+	if (dist_to_target >= EPS_L)
+		find_nearest_objects(movement_control, position);
+}
+
 void CMovementManager::move_along_path(CPHMovementControl* movement_control, Fvector& dest_position, float time_delta)
 {
 	START_PROFILE("Build Path/Move Along Path", PROF_CAT(Navigation))
@@ -293,15 +322,7 @@ void CMovementManager::move_along_path(CPHMovementControl* movement_control, Fve
 		Device.Statistic->Physics.Begin();
 
 		// получить физ. объекты в радиусе
-        if (m_nearest_objects_query_pos.distance_to_sqr(dest_position) > movement_manager_move_along_path_query_pos_threshold_sqr)
-        {
-            m_nearest_objects.clear_not_free();
-            Level().ObjectSpace.GetNearest(m_nearest_objects, dest_position,
-                DISTANCE_PHISICS_ENABLE_CHARACTERS + movement_manager_move_along_path_query_pos_threshold + (movement_control->IsCharacterEnabled()
-                    ? 0.5f
-                    : 0.f), &object());
-            m_nearest_objects_query_pos = dest_position;
-        }
+        find_nearest_objects(movement_control, dest_position);
 
 		// установить позицию
 		VERIFY(dist >= 0.f);

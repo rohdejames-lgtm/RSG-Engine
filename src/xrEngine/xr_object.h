@@ -143,6 +143,8 @@ public:
 
 	ICF void IAmNotACrowAnyMore() { Props.crow = false; }
 	virtual BOOL AlwaysTheCrow() { return FALSE; }
+	// Living NPCs, which IGame_Level::OnObjectsUpdate may update first and together
+	virtual bool UpdateCL_in_phases() const { return false; }
 	ICF bool AmICrow() const { return !!Props.crow; }
 
 	// Network

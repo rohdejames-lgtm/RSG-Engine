@@ -11,6 +11,7 @@
 #include "ai_debug.h"
 #include "alife_simulator.h"
 #include "ai_counters.h"
+#include "npc_act.h"
 #include "npc_snapshot.h"
 #include "ai_priority.h"
 #include "ai_compare.h"
@@ -3604,6 +3605,9 @@ void CCC_RegisterCommands()
 	// Trace the friend/enemy fire rays of NPCs as one batch on all cores at the start of the frame (0 = when asked, as before)
 	extern int g_mt_fire_rays;
 	CMD4(CCC_Integer, "mt_fire_rays", &g_mt_fire_rays, 0, 1);
+	// The per-frame update of the NPCs in phases, several of them on 2 to 8 cores: rays and objects around first, then moving and
+	// shooting in order, then looking and aiming. Includes mt_fire_rays and mt_npc_gather (0 = one NPC after the other, as before)
+	CMD4(CCC_Integer, "mt_npc_act", &npc_act::enabled, 0, 1);
 	// Look for the physics objects in the way of walking NPCs as one batch on all cores at the start of the frame (0 = when asked, as before)
 	extern int g_mt_npc_gather;
 	CMD4(CCC_Integer, "mt_npc_gather", &g_mt_npc_gather, 0, 1);

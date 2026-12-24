@@ -5313,6 +5313,12 @@
     <ClInclude Include="friend_fire_line.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="npc_act.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="npc_act_core.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="npc_clear_sphere.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
@@ -7656,6 +7662,9 @@
     </ClCompile>
     <ClCompile Include="moving_objects_static.cpp">
       <Filter>AI\AComponents\moving_objects</Filter>
+    </ClCompile>
+    <ClCompile Include="npc_act.cpp">
+      <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="moving_object.cpp">
       <Filter>AI\AComponents\moving_objects\moving_object</Filter>
