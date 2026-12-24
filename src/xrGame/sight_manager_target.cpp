@@ -14,6 +14,7 @@
 #include "ai_space.h"
 #include "ai/stalker/ai_stalker_space.h"
 #include "detail_path_manager.h"
+#include "ai_counters.h"
 
 void CSightManager::SetPointLookAngles(const Fvector& tPosition, float& yaw, float& pitch, Fvector const& look_position,
                                        const CGameObject* object)
@@ -142,6 +143,7 @@ void CSightManager::SetLessCoverLook(const CLevelGraph::CVertex* tpNode, bool bD
 
 void CSightManager::SetLessCoverLook(const CLevelGraph::CVertex* tpNode, float fMaxHeadTurnAngle, bool bDifferenceLook)
 {
+	ai_counters::scope counter(ai_counters::npc_cover_look);
 	float fAngleOfView, range, fMaxSquare = -1.f, fBestAngle = object().movement().m_head.target.yaw;
 	m_object->update_range_fov(range, fAngleOfView, m_object->eye_range, m_object->eye_fov);
 	fAngleOfView = (fAngleOfView / 180.f * PI) / 2.f;
@@ -169,6 +171,23 @@ void CSightManager::SetLessCoverLook(const CLevelGraph::CVertex* tpNode, float f
 				break;
 			}
 		}
+	}
+
+	// The search below reads nothing but this and the cover values of the nodes, which never change.
+	// While the NPC stands, or walks along one straight piece of its path, the input stays the same
+	static_assert(sizeof(cover_look_input) == 4 * sizeof(float) + 2 * sizeof(void*), "padding would be compared");
+	cover_look_input input;
+	input.m_body_yaw = object().movement().m_body.target.yaw;
+	input.m_head_yaw = fBestAngle;
+	input.m_field_of_view = fAngleOfView;
+	input.m_max_head_turn = fMaxHeadTurnAngle;
+	input.m_node = tpNode;
+	input.m_next_node = (bDifferenceLook && bOk) ? tpNextNode : 0;
+	if (m_cover_look_valid && !memcmp(&input, &m_cover_look_input, sizeof(input)))
+	{
+		object().movement().m_head.target.yaw = m_cover_look_angle;
+		object().movement().m_head.target.pitch = 0;
+		return;
 	}
 
 	if (!bDifferenceLook || !bOk)
@@ -219,7 +238,10 @@ void CSightManager::SetLessCoverLook(const CLevelGraph::CVertex* tpNode, float f
 			fBestAngle = fSingleIncrement;
 	}
 
-	object().movement().m_head.target.yaw = angle_normalize_signed(fBestAngle);
+	m_cover_look_input = input;
+	m_cover_look_angle = angle_normalize_signed(fBestAngle);
+	m_cover_look_valid = true;
+	object().movement().m_head.target.yaw = m_cover_look_angle;
 	object().movement().m_head.target.pitch = 0;
 	VERIFY(_valid(object().movement().m_head.target.yaw));
 }

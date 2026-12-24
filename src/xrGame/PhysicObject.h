@@ -77,6 +77,9 @@ private:
 	CBlend* m_anim_blend;
 	moving_bones_snd_player* bones_snd_player;
 	anim_script_callback m_anim_script_callback;
+	// "is_ai_obstacle" of section m_ai_obstacle_section, read once in Load
+	shared_str m_ai_obstacle_section;
+	bool m_ai_obstacle;
 private:
 	//Creating
 	void CreateBody(CSE_ALifeObjectPhysic* po);

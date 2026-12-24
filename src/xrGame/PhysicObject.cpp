@@ -27,7 +27,8 @@ CPhysicObject::CPhysicObject(void):
 	bones_snd_player(0),
 	m_net_updateData(0),
 	m_just_after_spawn(false),
-	m_activated(false)
+	m_activated(false),
+	m_ai_obstacle(true)
 {
 #ifdef CPHYSICOBJECT_CHANGE
 	m_physic_contact_callback = NULL;
@@ -357,6 +358,9 @@ void CPhysicObject::Load(LPCSTR section)
 	inherited::Load(section);
 	CPHSkeleton::Load(section);
 
+	m_ai_obstacle_section = cNameSect();
+	m_ai_obstacle = !!(READ_IF_EXISTS(pSettings, r_bool, m_ai_obstacle_section, "is_ai_obstacle", true));
+
 #ifdef CPHYSICOBJECT_CHANGE
 	m_physic_contact_callback = READ_IF_EXISTS(pSettings, r_string, cNameSect_str(), "on_physic_contact", NULL);
 	if (m_physic_contact_callback && strlen(m_physic_contact_callback))
@@ -576,6 +580,11 @@ Msg("%s",(*I).first);
 //////////////////////////////////////////////////////////////////////////
 bool CPhysicObject::is_ai_obstacle() const
 {
+	// Asked for every physics object around every walking NPC, every frame. Writes nothing here:
+	// mt_npc_gather asks from several threads
+	if (m_ai_obstacle_section.size() && (m_ai_obstacle_section == cNameSect()))
+		return m_ai_obstacle;
+
 	return !!(READ_IF_EXISTS(pSettings, r_bool, cNameSect(), "is_ai_obstacle", true));
 }
 
