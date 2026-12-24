@@ -213,7 +213,12 @@ void XRay::Engine::GameThread()
 	{
 		PROF_EVENT("seqParallel", PROF_CAT(GameLogic));
 		for (u32 pit = 0; pit < Device.seqParallel.size(); pit++)
-			Device.seqParallel[pit]();
+		{
+			// By value: the job may add others and move the list
+			const auto job = Device.seqParallel[pit];
+			if (!job.empty())
+				job();
+		}
 		Device.seqParallel.clear();
 	}
 
