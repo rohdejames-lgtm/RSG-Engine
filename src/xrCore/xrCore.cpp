@@ -132,6 +132,7 @@ void xrCore::_initialize(LPCSTR _ApplicationName, xrLogger::LogCallback cb, BOOL
 		// Apply after commandline.txt is parsed, before filesystem/game workers
 		// start. Process affinity also constrains the existing log thread.
 		CPU::ApplyAffinity(CPU::ID, Core.ParamsData.test(ECoreParams::no_cpu_affinity));
+		CPU::LimitWorkers(Core.Params);
 	}
 	if (init_fs)
 	{

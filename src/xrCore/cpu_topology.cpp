@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "cpu_topology.h"
+#include <concrt.h>
 #include <intrin.h>
 #include <cstring>
 #include <map>
@@ -116,6 +117,32 @@ unsigned CPU::GetProcessThreadCount()
 	if (!GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask))
 		return 0;
 	return Detail::CountProcessors(processMask & systemMask);
+}
+
+// The pool behind xr_task_group and xr_parallel_for. Without -max-threads it uses every
+// logical processor the process is allowed to run on
+void CPU::LimitWorkers(const char* params)
+{
+	const unsigned available = GetProcessThreadCount();
+	const char* option = params ? std::strstr(params, "-max-threads") : nullptr;
+	unsigned limit = 0;
+	if (!option || sscanf_s(option, "-max-threads %u", &limit) != 1 || limit < 1 || (available && limit >= available))
+	{
+		Msg("* CPU workers: all %u allowed logical processors", available);
+		return;
+	}
+	// The main thread is not part of the pool
+	const unsigned workers = limit > 1 ? limit - 1 : 1;
+	try
+	{
+		concurrency::Scheduler::SetDefaultSchedulerPolicy(concurrency::SchedulerPolicy(2,
+			concurrency::MinConcurrency, 1u, concurrency::MaxConcurrency, workers));
+		Msg("* CPU workers: %u and the main thread, set by -max-threads", workers);
+	}
+	catch (const concurrency::default_scheduler_exists&)
+	{
+		Msg("! CPU workers: -max-threads ignored, the worker pool already runs");
+	}
 }
 
 void CPU::ApplyAffinity(_processor_info& processor, bool disabled)

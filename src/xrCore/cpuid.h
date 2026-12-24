@@ -64,6 +64,7 @@ namespace CPU
 	void DetectTopology(_processor_info& processor);
 	void LogTopology(const _processor_info& processor);
 	void ApplyAffinity(_processor_info& processor, bool disabled = false);
+	void LimitWorkers(const char* params); // -max-threads N, before the first parallel task
 	unsigned GetProcessThreadCount(); // zero if a single-group mask is unavailable
 }
 
