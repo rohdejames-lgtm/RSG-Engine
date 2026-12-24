@@ -19,7 +19,8 @@
 
 // Everything that writes to the relation registry, or puts another one in its place, ends in relation_written():
 // SetGoodwill, ForceSetGoodwill, SetCommunityGoodwill (the Change... calls end there), ClearRelations and
-// clear_relation_registry. The same for relation_cache alone: CALifeRegistryContainer::load and CAI_Space::set_alife.
+// clear_relation_registry. The same for relation_cache alone:
+// CALifeSimulatorBase::reload (a new container), CALifeRegistryContainer::load and CAI_Space::set_alife.
 // An entry made by objects() is empty and answers as a missing one. After the write, so that nobody stores what
 // was there before under the new number.
 static relation_cache::table s_relation_cache;

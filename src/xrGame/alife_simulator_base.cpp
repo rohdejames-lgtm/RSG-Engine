@@ -8,6 +8,7 @@
 
 #include "pch_script.h"
 #include "alife_simulator_base.h"
+#include "relation_cache.h"
 #include "alife_simulator_header.h"
 #include "alife_time_manager.h"
 #include "alife_spawn_registry.h"
@@ -91,6 +92,7 @@ void CALifeSimulatorBase::reload(LPCSTR section)
 	m_smart_terrains = xr_new<CALifeSmartTerrainRegistry>();
 	m_groups = xr_new<CALifeGroupRegistry>();
 	m_registry_container = xr_new<CALifeRegistryContainer>();
+	relation_cache::changed(); // an empty relation registry
 	m_upgrade_manager = xr_new<inventory::upgrade::Manager>();
 	m_initialized = true;
 }
