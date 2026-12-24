@@ -30,6 +30,8 @@ namespace Feel
 		CObject* m_owner;
 		CFrustum Frustum;
 		xrSRWLock lock_query, lock_visible;
+		// One item's results: the ray task holds lock_visible shared for its whole pass, like the readers
+		xrSRWLock lock_result;
 
 		void o_new(CObject* E);
 		void o_delete(CObject* E);
@@ -68,6 +70,7 @@ namespace Feel
                 feel_visible.clear_and_free();
                 return;
             }			
+			xrSRWLockGuard result_guard(&lock_result, true);
 			for (const feel_visible_Item& item : feel_visible)
 			{
 				if (item.O && !item.O->getDestroy() && positive(item.fuzzy))
@@ -82,6 +85,7 @@ namespace Feel
 				return feel_zero_point;
 
 			xrSRWLockGuard guard(&lock_visible, true);
+			xrSRWLockGuard result_guard(&lock_result, true);
 			auto it = std::find_if(feel_visible.begin(), feel_visible.end(),
 				[_O](const feel_visible_Item& item) {
                     if (g_ai_enhanced_vision)

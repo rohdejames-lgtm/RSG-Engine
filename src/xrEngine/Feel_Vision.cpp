@@ -174,9 +174,25 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold)
 {
 	RQR.r_clear();
 	xrSRWLockGuard guard(&lock_visible, true);
-	xr_vector<feel_visible_Item>::iterator I = feel_visible.begin(), E = feel_visible.end();
-	for (; I != E; I++)
+	xr_vector<feel_visible_Item>::iterator Dst = feel_visible.begin(), E = feel_visible.end();
+	for (; Dst != E; Dst++)
 	{
+		// Trace on a copy and store it whole, so a reader never gets a half-updated item
+		feel_visible_Item Item = *Dst;
+		feel_visible_Item* I = &Item;
+		struct SStore
+		{
+			xrSRWLock& lock;
+			feel_visible_Item& dst;
+			const feel_visible_Item& src;
+
+			~SStore()
+			{
+				xrSRWLockGuard guard(&lock, false);
+				dst = src;
+			}
+		} store = {lock_result, *Dst, Item};
+
 		if (0 == I->O->CFORM())
 		{
 			I->fuzzy = -1;
