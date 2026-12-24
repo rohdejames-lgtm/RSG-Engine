@@ -21,6 +21,13 @@
 // OR OTHER DEALINGS IN THE SOFTWARE.
 #include "luabind_api.h"
 #include <luabind/error.hpp>
+#include <luabind/detail/class_rep.hpp>
+#include <luabind/detail/method_rep.hpp>
+#include <luabind/detail/overload_rep_impl.hpp>
+#include <luabind/dead_object.hpp>
+#include <luabind/wrapper_base.hpp>
+#include <luabind/lua_include.hpp>
+#include <cstring>
 
 namespace luabind
 {
@@ -94,4 +101,33 @@ namespace luabind
 		return pregister_callback;
 	}
 
+}
+
+int luabind::dead_objects::raise = 1;
+bool luabind::dead_objects::last_call_failed = false;
+
+static const char dead_object_text[] = "the script kept an object that the game has removed";
+
+bool luabind::dead_objects::is_error(lua_State* L, int index)
+{
+	const char* text = lua_type(L, index) == LUA_TSTRING ? lua_tostring(L, index) : nullptr;
+	return text && std::strstr(text, dead_object_text);
+}
+
+int luabind::detail::raise_dead(lua_State* L, const char* owner, const char* name)
+{
+	return luaL_error(L, "%s%s%s: %s", owner ? owner : "", owner ? ":" : "", name ? name : "?", dead_object_text);
+}
+
+void luabind::detail::forget_userdata(const wrap_base& wrapper)
+{
+	const wrapped_self_t& self = wrap_access::ref(wrapper);
+	if (!dead_objects::raise || !self.m_strong_ref.is_valid())
+		return; // belongs to Lua, so no script has it any more
+	lua_State* L = self.state();
+	self.m_strong_ref.get(L);
+	if (object_rep* obj = is_class_object(L, -1))
+		if (!(obj->flags() & object_rep::owner) && !obj->crep()->has_holder())
+			obj->set_object(nullptr);
+	lua_pop(L, 1);
 }

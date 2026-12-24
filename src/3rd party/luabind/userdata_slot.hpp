@@ -21,6 +21,9 @@ namespace luabind
 		userdata_slot& operator=(const userdata_slot&) { return *this; }
 
 		bool empty() const { return !m_serial; }
+		// The engine object is gone, only the pointers of scripts are left (dead_object.hpp). After release
+		void set_dead() { m_serial = dead_serial; }
+		bool dead() const { return m_serial == dead_serial; }
 		// serial is that of the class_rep, unique among all Lua states there ever were
 		bool push(lua_State* L, unsigned serial) const;
 		// Keeps the userdata on top of the stack
@@ -30,6 +33,7 @@ namespace luabind
 		void release(lua_State* L);
 
 	private:
+		static constexpr unsigned dead_serial = ~0u; // no class_rep has it
 		unsigned m_serial;
 		int m_ref;
 	};

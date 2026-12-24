@@ -1185,6 +1185,7 @@ namespace luabind
 #ifndef LUABIND_NO_ERROR_CHECKING
 			o.set_sig_fun(&detail::get_signature<Ts...>::apply);
 #endif
+			o.set_dead_check(&detail::dead_constructor_arguments<imdexlib::typelist<Ts...>, Policies...>);
 			o.set_arity(detail::calc_arity<sizeof...(Ts)>::template apply<Policies...>());
 			this->add_constructor(std::move(o));
             return std::move(*this);
@@ -1205,6 +1206,7 @@ namespace luabind
 #ifndef LUABIND_NO_ERROR_CHECKING
 			o.set_sig_fun(&detail::get_signature<Ts...>::apply);
 #endif
+			o.set_dead_check(&detail::dead_constructor_arguments<imdexlib::typelist<Ts...>, Policies...>);
 			o.set_arity(detail::calc_arity<sizeof...(Ts)>::template apply<Policies...>());
 			this->add_constructor(std::move(o));
             return std::move(*this);

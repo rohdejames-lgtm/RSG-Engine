@@ -33,6 +33,18 @@
 
 namespace luabind { namespace detail
 {
+    template<typename... Policies, typename... ConstructorArgs, size_t... Indices>
+    bool dead_constructor_arguments_impl(lua_State* L, const imdexlib::typelist<ConstructorArgs...>, const std::index_sequence<Indices...>)
+    {
+        return dead_objects::raise && (false || ... || is_dead_parameter<ConstructorArgs, Indices + 1, Policies...>(L, int(Indices) + 2));
+    }
+
+    template<typename Arguments, typename... Policies>
+    bool dead_constructor_arguments(lua_State* L)
+    {
+        return dead_constructor_arguments_impl<Policies...>(L, Arguments(), std::make_index_sequence<Arguments::size()>());
+    }
+
     template<typename T, typename... Policies>
     struct construct_class
     {

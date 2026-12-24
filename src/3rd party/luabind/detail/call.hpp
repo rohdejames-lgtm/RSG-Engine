@@ -163,6 +163,8 @@ namespace luabind { namespace detail
         {
             const int nargs = lua_gettop(L);
             const auto indices = std::make_index_sequence<sizeof...(Args)>();
+            if (dead_arguments<ResInitWithOffset, Policies...>(L, imdexlib::typelist<Args...>(), indices))
+                return dead_call;
             auto converters = generateConverters<ResInitWithOffset, Args...>(indices, policies);
 
             callApply<ResInitWithOffset, WrappedClass>(std::forward<Fn>(fn), L, converters, indices, imdexlib::typelist<Args...>(), policies, std::is_void<T>());
@@ -183,6 +185,8 @@ namespace luabind { namespace detail
                  typename... Policies>
         static int call(T(C::*f)(Args...), WrappedClass*, lua_State* L, const policy_cons<Policies...> policies)
         {
+            if (dead_objects::raise && is_dead_argument<most_derived_t<C, WrappedClass>>(L, 1))
+                return dead_call;
             return call<WrappedClass, 2>(f, L, imdexlib::typelist<Args...>(), policies);
         }
 
@@ -192,6 +196,8 @@ namespace luabind { namespace detail
 	             typename... Policies>
         static int call(T(C::*f)(Args...) const, WrappedClass*, lua_State* L, const policy_cons<Policies...> policies)
         {
+            if (dead_objects::raise && is_dead_argument<most_derived_t<C, WrappedClass>>(L, 1))
+                return dead_call;
             return call<WrappedClass, 2>(f, L, imdexlib::typelist<Args...>(), policies);
         }
 

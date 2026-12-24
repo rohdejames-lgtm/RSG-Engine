@@ -710,12 +710,7 @@ private:
 #ifndef LUABIND_NO_EXCEPTIONS
 				throw error(L);
 #else
-				error_callback_fun e = get_error_callback();
-				if (e) e(L);
-	
-				assert(0 && "the lua function threw an error and exceptions are disabled."
-					"if you want to handle this error use luabind::set_error_callback()");
-				
+				survive_error(L, 1);
 #endif
 			}
 			detail::lua_reference ref;
@@ -824,15 +819,7 @@ private:
 #ifndef LUABIND_NO_EXCEPTIONS
 				throw luabind::error(L);
 #else
-				error_callback_fun e = get_error_callback();
-				if (e) e(L);
-                else
-                {
-
-                    assert(0 && "the lua function threw an error and exceptions are disabled."
-                        "if you want to handle this error use luabind::set_error_callback()");
-                    
-                }
+				survive_error(L, 0);
 #endif
 			}
 		}
@@ -850,12 +837,7 @@ private:
 #ifndef LUABIND_NO_EXCEPTIONS
 				throw luabind::error(L);
 #else
-				error_callback_fun e = get_error_callback();
-				if (e) e(L);
-	
-				assert(0 && "the lua function threw an error and exceptions are disabled."
-					"if you want to handle this error use luabind::set_error_callback()");
-				
+				survive_error(L, 1);
 #endif
 			}
 			detail::lua_reference ref;

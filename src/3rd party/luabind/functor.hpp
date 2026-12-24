@@ -28,6 +28,7 @@
 #include <luabind/detail/convert_to_lua.hpp>
 #include <luabind/detail/pcall.hpp>
 #include <luabind/error.hpp>
+#include <luabind/dead_object.hpp>
 #include <luabind/detail/stack_utils.hpp>
 
 namespace luabind
@@ -174,12 +175,7 @@ namespace luabind
 #ifndef LUABIND_NO_EXCEPTIONS
 						throw luabind::error(L);
 #else
-						error_callback_fun e = get_error_callback();
-						if (e) e(L);
-	
-						assert(0 && "the lua function threw an error and exceptions are disabled."
-							"if you want to handle this error use luabind::set_error_callback()");
-						
+						survive_error(L, 0);
 #endif
 					}
 				}
@@ -217,12 +213,7 @@ namespace luabind
 #ifndef LUABIND_NO_EXCEPTIONS
 						throw luabind::error(L);
 #else
-						error_callback_fun e = get_error_callback();
-						if (e) e(L);
-	
-						assert(0 && "the lua function threw an error and exceptions are disabled."
-							"if you want to handle this error use luabind::set_error_callback()");
-						
+						survive_error(L, 1);
 #endif
 					}
 
@@ -242,7 +233,7 @@ namespace luabind
 #endif
 					}
 #endif
-					return converter.apply(L, LUABIND_DECORATE_TYPE(Ret), -1);
+					return take_answer<Ret>(L, converter);
 				}
 
 				template<typename... Policies>
@@ -280,12 +271,7 @@ namespace luabind
 #ifndef LUABIND_NO_EXCEPTIONS
 						throw error(L);
 #else
-						error_callback_fun e = get_error_callback();
-						if (e) e(L);
-	
-						assert(0 && "the lua function threw an error and exceptions are disabled."
-							"if you want to handle this error use luabind::set_error_callback()");
-						
+						survive_error(L, 1);
 #endif
 					}
 
@@ -305,7 +291,7 @@ namespace luabind
 #endif
 					}
 #endif
-					return converter.apply(L, LUABIND_DECORATE_TYPE(Ret), -1);
+					return take_answer<Ret>(L, converter);
 				}
 
 			private:
@@ -382,12 +368,7 @@ namespace luabind
 #ifndef LUABIND_NO_EXCEPTIONS
 						throw luabind::error(L);
 #else
-						error_callback_fun e = get_error_callback();
-						if (e) e(L);
-	
-						assert(0 && "the lua function threw an error and exceptions are disabled."
-							"if you want to handle this error use luabind::set_error_callback()");
-						
+						survive_error(L, 0);
 #endif
 					}
 				}
@@ -421,12 +402,7 @@ namespace luabind
 #ifndef LUABIND_NO_EXCEPTIONS
 						throw error(L); 
 #else
-						error_callback_fun e = get_error_callback();
-						if (e) e(L);
-	
-						assert(0 && "the lua function threw an error and exceptions are disabled."
-							"if you want to handle this error use luabind::set_error_callback()");
-						
+						survive_error(L, 0);
 #endif
 					}
 				}
