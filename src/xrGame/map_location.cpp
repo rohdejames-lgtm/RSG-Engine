@@ -783,7 +783,12 @@ bool CRelationMapLocation::Update()
 	shared_str sname;
 
 	if (bAlive == false)
-		sname = "deadbody_location";
+	{
+		// made once: building a shared_str from a literal takes the global string lock and hashes the text,
+		// and this ran for every corpse marker on every map update
+		static const shared_str deadbody_location = "deadbody_location";
+		sname = deadbody_location;
+	}
 	else
 		sname = RELATION_REGISTRY().GetSpotName(m_last_relation);
 
