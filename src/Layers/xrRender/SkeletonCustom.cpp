@@ -103,6 +103,9 @@ CKinematics::CKinematics()
 
 	m_is_original_lod = false;
 	UCalc_ThisFrame = false;
+	CurrentFrame = 0;
+	Matrix_Prev.identity();
+	Matrix_Temp.identity();
 }
 
 CKinematics::~CKinematics()
@@ -132,6 +135,7 @@ void CKinematics::IBoneInstances_Create()
 	bone_instances = xr_alloc<CBoneInstance>(size);
 	for (u32 i = 0; i < size; i++)
 		bone_instances[i].construct();
+	pose_changed();
 }
 
 void CKinematics::IBoneInstances_Destroy()
@@ -459,6 +463,7 @@ void CKinematics::Spawn()
 	// bones
 	for (u32 i = 0; i < bones->size(); i++)
 		bone_instances[i].construct();
+	pose_changed();
 	Update_Callback = NULL;
 	CalculateBones_Invalidate();
 	// wallmarks
@@ -525,6 +530,7 @@ void CKinematics::LL_SetBoneVisible(u16 bone_id, BOOL val, BOOL bRecursive)
 
 		bone_instances[bone_id].mRenderTransform.mul_43(bone_instances[bone_id].mTransform,
 			(*bones)[bone_id]->m2b_transform);
+		pose_changed();
 	}
 	else
 	{
@@ -564,6 +570,7 @@ void CKinematics::LL_SetBonesVisible(u64 mask)
 				(*bones)[bone_id]->m2b_transform);
 		}
 	}
+	pose_changed();
 	CalculateBones_Invalidate();
 	Visibility_Invalidate();
 }
@@ -610,6 +617,8 @@ bool CKinematics::CopyBonesFrom(IKinematics* _from)
 				copy_bone(id, src_id);
 		}
 	}
+
+	pose_changed();
 
 	// Bounds of the copied pose
 	vis.box = from->vis.box;

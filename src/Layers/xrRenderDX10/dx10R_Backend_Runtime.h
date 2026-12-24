@@ -652,6 +652,7 @@ IC void CBackend::set_Constants(R_constant_table* C)
 	// caching
 	if (ctable == C) return;
 	ctable = C;
+	forget_constants();
 	xforms.unmap();
 	hemi.unmap();
 	bus_object.unmap();

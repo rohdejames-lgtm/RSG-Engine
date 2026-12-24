@@ -178,6 +178,7 @@ void CKinematics::CLBone(const CBoneData* bd, CBoneInstance& bi, const Fmatrix* 
 		bi.callback()(&bi);
 
 	bi.mRenderTransform.mul_43(bi.mTransform, bd->m2b_transform);
+	pose_changed();
 }
 
 void CKinematics::Bone_GetAnimPos(Fmatrix& pos, u16 id, u8 mask_channel, bool ignore_callbacks)

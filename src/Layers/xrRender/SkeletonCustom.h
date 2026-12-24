@@ -6,6 +6,7 @@
 #include		"../../xrEngine/bone.h"
 #include		"../../Include/xrRender/Kinematics.h"
 #include "../../xrEngine/IRenderable.h"
+#include "BonePalette.h"
 #include <optional>
 
 // refs
@@ -128,6 +129,11 @@ protected:
 	u32 CurrentFrame;
 	Fmatrix	Matrix_Prev;
 	Fmatrix Matrix_Temp;
+	BonePalette palette;
+	// Goes up after every write to an mRenderTransform. The writers hold UCalc_Mutex or have the model for themselves,
+	// so there is nothing to add up between threads
+	xr_atomic_u32 pose_number{1};
+	void pose_changed() { pose_number.store(pose_number.load(std::memory_order_relaxed) + 1, std::memory_order_release); }
 
 	// Globals
 	CInifile* pUserData;

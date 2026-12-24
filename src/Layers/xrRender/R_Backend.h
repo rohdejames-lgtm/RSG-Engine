@@ -180,6 +180,23 @@ private:
 	ALIGN(16) R_constants constants;
 	R_constant_table* ctable;
 
+public:
+	// Constants that every draw asks for. Looked up at the first question after a table was bound
+	struct SkinnedConstants
+	{
+		R_constant* wvp_prev;
+		R_constant* bones;
+		R_constant* bones_prev;
+	};
+	const SkinnedConstants& skinned_constants();
+	R_constant* base_texture_constant();
+private:
+	SkinnedConstants m_skinned_constants;
+	R_constant* m_base_texture_constant;
+	bool m_skinned_known;
+	bool m_base_texture_known;
+	ICF void forget_constants() { m_skinned_known = m_base_texture_known = false; }
+
 	// Shaders/State
 	ID3DState* state;
 	ID3DPixelShader* ps;
@@ -507,6 +524,17 @@ public:
 	ICF void set_ca(R_constant* C, u32 e, float x, float y, float z, float w)
 	{
 		if (C) constants.seta(C, e, x, y, z, w);
+	}
+	// count vectors from the start of an array of float4, as set_ca one after the other
+	ICF void set_ca_rows(R_constant* C, const Fvector4* rows, u32 count)
+	{
+		if (!C) return;
+#if defined(USE_DX10) || defined(USE_DX11)
+		constants.seta_rows(C, rows, count);
+#else
+		for (u32 e = 0; e < count; ++e)
+			constants.seta(C, e, rows[e]);
+#endif
 	}
 #if defined(USE_DX10) || defined(USE_DX11)
 	ICF void set_c(R_constant* C, float A) { if (C) constants.set(C, A); }
