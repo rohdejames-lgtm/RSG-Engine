@@ -12,14 +12,14 @@ namespace award_system
 	{
 		m_kill_count = 0;
 		m_art_take_time = 0;
-		m_bearer_id = u16(-1);
+		m_bearer_id = xr_object_id::invalid();
 	}
 
 	void player_state_cherub::reset_game()
 	{
 		m_kill_count = 0;
 		m_art_take_time = 0;
-		m_bearer_id = u16(-1);
+		m_bearer_id = xr_object_id::invalid();
 		m_bearer_name = "";
 	}
 
@@ -37,7 +37,7 @@ namespace award_system
 	{
 		if (ps->GameID == m_bearer_id)
 		{
-			m_bearer_id = u16(-1);
+			m_bearer_id = xr_object_id::invalid();
 			m_bearer_name = "";
 		}
 	}
@@ -46,12 +46,12 @@ namespace award_system
 	{
 		if (ps->GameID == m_bearer_id)
 		{
-			m_bearer_id = u16(-1);
+			m_bearer_id = xr_object_id::invalid();
 			m_bearer_name = "";
 		}
 	}
 
-	void player_state_cherub::OnPlayerKilled(u16 killer_id, u16 target_id, u16 weapon_id,
+	void player_state_cherub::OnPlayerKilled(xr_object_id killer_id, xr_object_id target_id, xr_object_id weapon_id,
 	                                         std::pair<KILL_TYPE, SPECIAL_KILL_TYPE> kill_type)
 	{
 		struct hit_fetcher
@@ -82,7 +82,7 @@ namespace award_system
 		if (killer_id != tmp_player_state->GameID)
 			return;
 
-		if (m_bearer_id == u16(-1))
+		if (!m_bearer_id.valid())
 			return;
 
 		if (m_bearer_name == tmp_player_state->getName())

@@ -102,7 +102,7 @@ namespace script_workers
 		float value[16];
 	};
 	static std::mutex facts_lock;
-	static std::unordered_map<u16, facts> object_facts;
+	static std::unordered_map<u32, facts> object_facts;
 	static float frame_facts[16];
 
 	// The game's finish functions, by kind. They belong to the game's Lua state.
@@ -253,7 +253,7 @@ namespace script_workers
 
 	// ---- facts from scripts ----
 
-	void publish(u16 id, u32 spawn_serial, u32 slot, float value)
+	void publish(u32 id, u32 spawn_serial, u32 slot, float value)
 	{
 		if (slot >= 16)
 			return;

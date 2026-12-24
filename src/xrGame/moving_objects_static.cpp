@@ -27,7 +27,7 @@ namespace
 
 	struct gather_request
 	{
-		u16 m_id;
+		xr_object_id m_id;
 		Fvector m_position;
 		float m_radius;
 	};

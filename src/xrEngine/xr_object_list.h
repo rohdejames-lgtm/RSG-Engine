@@ -9,8 +9,9 @@ class ENGINE_API CObjectList
 {
 private:
 	// data
-	//. xr_map<u32,CObject*> map_NETID;
-	CObject* map_NETID[0xffff];
+	// One slot for every possible id, also for the invalid one (always empty), so a lookup stays one
+	// comparison and one read. 8 MB, made with the level.
+	CObject* map_NETID[xr_wide_id_max + 1];
 
 private:
 	typedef xr_vector<CObject*> Objects;
@@ -76,12 +77,12 @@ public:
 	u32 net_Export(NET_Packet* P, u32 _start, u32 _count); // return next start
 	void net_Import(NET_Packet* P);
 
-	ICF CObject* net_Find(u16 ID) const
+	ICF CObject* net_Find(xr_object_id ID) const
 	{
-		if (ID == u16(-1))
+		if (ID.value() > xr_wide_id_max)
 			return (0);
 
-		return (map_NETID[ID]);
+		return (map_NETID[ID.value()]);
 	}
 
 	void o_crow(CObject* O);

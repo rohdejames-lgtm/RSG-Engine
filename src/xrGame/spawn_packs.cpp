@@ -23,7 +23,7 @@ namespace
 	// Packet version whose layout peek_graph_vertex reads.
 	const u16 PEEKED_SPAWN_VERSION = 128;
 	static_assert(SPAWN_VERSION == PEEKED_SPAWN_VERSION, "peek_graph_vertex mirrors Spawn_Read for version 128; update both");
-	static_assert(XRAI_CURRENT_VERSION == 10, "CGameGraphBuilder::readable_version lists the all.spawn layouts the pack readers walk; update it");
+	static_assert(XRAI_CURRENT_VERSION == 10, "CGameGraph::readable_version lists the all.spawn layouts the pack readers walk; update it");
 
 	// The level.ai versions the CLevelGraph constructor accepts; keep in sync with it.
 	bool level_ai_loadable(const u32 version)
@@ -164,7 +164,13 @@ namespace
 		packet.r_vec3(angle);
 		if (!has_bytes(packet, 4 * sizeof(u16)))
 			return u32(-1);
-		packet.r_advance(4 * sizeof(u16)); // RespawnTime, ID, ID_Parent, ID_Phantom
+		packet.r_advance(sizeof(u16)); // RespawnTime
+		for (u32 i = 0; i < 3; ++i) // ID, ID_Parent, ID_Phantom
+		{
+			if (!has_bytes(packet, sizeof(u16)))
+				return u32(-1);
+			packet.r_wide_id();
+		}
 		if (!has_bytes(packet, 2 * sizeof(u16)))
 			return u32(-1);
 		const u16 flags = packet.r_u16();
@@ -178,8 +184,11 @@ namespace
 		if (!has_bytes(packet, client_data_size + 2 * sizeof(u16) + sizeof(u16)))
 			return u32(-1);
 		packet.r_advance(client_data_size); // client data
-		packet.r_advance(2 * sizeof(u16)); // spawn id, state size
-		return packet.r_u16(); // CSE_ALifeObject::m_tGraphID, first field of every alife object's state
+		packet.r_wide_id(); // spawn id
+		if (!has_bytes(packet, 2 * sizeof(u16)))
+			return u32(-1);
+		packet.r_advance(sizeof(u16)); // state size
+		return packet.r_wide_id(); // CSE_ALifeObject::m_tGraphID, first field of every alife object's state
 	}
 
 	LPCSTR pack_level_name(const CSpawnPacks::SPack& pack, u32 pack_vertex_id)
@@ -561,7 +570,7 @@ namespace
 		xrGUID guid{};
 		chunk->r(&guid, sizeof(guid));
 		chunk->close();
-		if (!CGameGraphBuilder::readable_version(version))
+		if (!CGameGraph::readable_version(version))
 		{
 			Msg("! [spawn_overlays] pack %s: spawn version %d is not readable, skipped", name, version);
 			FS.r_close(file);
@@ -640,13 +649,13 @@ namespace
 	void build_legacy_vertices(CSpawnPacks::SPack& pack, const CGameGraph& graph)
 	{
 		const u32 count = pack.graph->header().vertex_count();
-		pack.legacy_vertices.assign(count, u16(-1));
+		pack.legacy_vertices.assign(count, u32(-1));
 		u32 moved = 0, missing = 0;
 		for (u32 pack_vertex_id = 0; pack_vertex_id < count; ++pack_vertex_id)
 		{
 			if (pack_vertex_id < pack.vertex_map.size() && pack.vertex_map[pack_vertex_id] != u32(-1))
 			{
-				pack.legacy_vertices[pack_vertex_id] = u16(pack.vertex_map[pack_vertex_id]);
+				pack.legacy_vertices[pack_vertex_id] = pack.vertex_map[pack_vertex_id];
 				continue;
 			}
 			const LPCSTR level_name = pack_level_name(pack, pack_vertex_id);
@@ -658,7 +667,7 @@ namespace
 				++missing;
 				continue;
 			}
-			pack.legacy_vertices[pack_vertex_id] = u16(vertex_id);
+			pack.legacy_vertices[pack_vertex_id] = vertex_id;
 			if (distance > 0.f)
 				++moved;
 		}
@@ -965,7 +974,7 @@ u32 CSpawnPacks::add_objects(STemplates& templates, const CGameGraph& graph)
 		{
 			build_legacy_vertices(pack, graph);
 			IReader* header = records->open_chunk(0);
-			pack.legacy_spawn_ids.assign(header ? header->r_u32() : 0, u16(-1));
+			pack.legacy_spawn_ids.assign(header ? header->r_u32() : 0, u32(-1));
 			if (header)
 				header->close();
 		}
@@ -982,7 +991,7 @@ u32 CSpawnPacks::add_objects(STemplates& templates, const CGameGraph& graph)
 			{
 				if (IReader* id_chunk = vertex->open_chunk(0))
 				{
-					pack_spawn_id = id_chunk->r_u16();
+					id_chunk->r_id(pack_spawn_id);
 					id_chunk->close();
 				}
 			}
@@ -998,7 +1007,7 @@ u32 CSpawnPacks::add_objects(STemplates& templates, const CGameGraph& graph)
 				else if (present)
 				{
 					++present_count;
-					if (pack_spawn_id < pack.legacy_spawn_ids.size())
+					if (pack_spawn_id.valid() && pack_spawn_id < pack.legacy_spawn_ids.size())
 						pack.legacy_spawn_ids[pack_spawn_id] = match;
 				}
 				else if (level_missing && cut(reason))
@@ -1050,7 +1059,7 @@ u32 CSpawnPacks::add_objects(STemplates& templates, const CGameGraph& graph)
 			if (std::none_of(pack.appended.begin(), pack.appended.end(), [object_level](const SPack::SAppendedLevel& level) { return level.id == object_level; }))
 				note_drift(pack, templates, known_end, known_index, graph, *dynamic_object);
 			++pack_added;
-			if (pack_spawn_id < pack.legacy_spawn_ids.size())
+			if (pack_spawn_id.valid() && pack_spawn_id < pack.legacy_spawn_ids.size())
 				pack.legacy_spawn_ids[pack_spawn_id] = dynamic_object->m_tSpawnID;
 		}
 		vertices->close();
@@ -1213,7 +1222,7 @@ void CSpawnPacks::legacy_save(const xrGUID& save_guid)
 		}
 }
 
-bool CSpawnPacks::take_legacy(xr_vector<u16>& vertices, xr_vector<u16>& spawn_ids)
+bool CSpawnPacks::take_legacy(xr_vector<u32>& vertices, xr_vector<u32>& spawn_ids)
 {
 	for (auto* pack : m_packs)
 	{

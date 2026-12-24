@@ -49,6 +49,17 @@ _G.ipairs = function(t, ...)
     return m.__ipairs(t, ...)
 end
 
+-- Object ids go up to 1048575 now, 65535 is still "no object". _g.script takes every id from 65535 up for an error
+-- and warns from 64000 objects on
+_G._ALIFE_WARNING = 1000000
+local alife_object_ = _G.alife_object
+_G.alife_object = function(id)
+	if type(id) == "number" and id > 65535 then
+		return alife():object(id)
+	end
+	return alife_object_(id)
+end
+
 _G.printf_me = function(s, ...)
 	printf("[Modded Exes] " .. s, ...)
 end

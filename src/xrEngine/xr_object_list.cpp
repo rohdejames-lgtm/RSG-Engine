@@ -27,7 +27,7 @@ BOOL debug_destroy = TRUE;
 CObjectList::CObjectList() :
 	m_owner_thread_id(GetCurrentThreadId())
 {
-	ZeroMemory(map_NETID, 0xffff * sizeof(CObject*));
+	ZeroMemory(map_NETID, sizeof(map_NETID));
 }
 
 CObjectList::~CObjectList()
@@ -324,7 +324,7 @@ void CObjectList::ProcessDestroyQueueImpl(Objects& queue)
 void CObjectList::net_Register(CObject* O)
 {
 	R_ASSERT(O);
-	R_ASSERT(O->ID() < 0xffff);
+	R_ASSERT(O->ID().valid() && O->ID().value() <= xr_wide_id_max);
 
 	map_NETID[O->ID()] = O;
 
@@ -335,8 +335,7 @@ void CObjectList::net_Register(CObject* O)
 
 void CObjectList::net_Unregister(CObject* O)
 {
-	//R_ASSERT (O->ID() < 0xffff);
-	if (O->ID() < 0xffff) //demo_spectator can have 0xffff
+	if (O->ID().valid() && O->ID().value() <= xr_wide_id_max) //demo_spectator can have 0xffff
 		map_NETID[O->ID()] = NULL;
 	/*
 	 xr_map<u32,CObject*>::iterator it = map_NETID.find(O->ID());
@@ -362,7 +361,7 @@ u32 CObjectList::net_Export(NET_Packet* _Packet, u32 start, u32 max_object_size)
 			             : objects_sleeping[start - objects_active.size()];
 		if (P->net_Relevant() && !P->getDestroy())
 		{
-			Packet.w_u16(u16(P->ID()));
+			Packet.w_id(P->ID());
 			Packet.w_chunk_open8(position);
 			//Msg ("cl_export: %d '%s'",P->ID(),*P->cName());
 			P->net_Export(Packet);
@@ -399,8 +398,8 @@ void CObjectList::net_Import(NET_Packet* Packet)
 
 	while (!Packet->r_eof())
 	{
-		u16 ID;
-		Packet->r_u16(ID);
+		xr_object_id ID;
+		Packet->r_id(ID);
 		u8 size;
 		Packet->r_u8(size);
 		CObject* P = net_Find(ID);

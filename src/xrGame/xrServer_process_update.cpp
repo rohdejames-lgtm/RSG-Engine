@@ -20,10 +20,10 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 	while (!P.r_eof())
 	{
 		// find entity
-		u16 ID;
+		xr_object_id ID;
 		u8 size;
 
-		P.r_u16(ID);
+		P.r_id(ID);
 		P.r_u8(size);
 		u32 _pos = P.r_tell();
 		CSE_Abstract* E = ID_to_entity(ID);
@@ -76,7 +76,7 @@ void xrServer::Update_from_objects(u32 threads)
 		if (!O->net_Relevant() || O->getDestroy())
 			return true;
 
-		CSE_Abstract* E = ID_to_entity(u16(O->ID()));
+		CSE_Abstract* E = ID_to_entity(O->ID());
 		if (!E)
 			return true;
 		if (on_worker && !E->cast_alife_object())
@@ -127,10 +127,10 @@ void xrServer::Process_save(NET_Packet& P, ClientID sender)
 	while (!P.r_eof())
 	{
 		// find entity
-		u16 ID;
+		xr_object_id ID;
 		u16 size;
 
-		P.r_u16(ID);
+		P.r_id(ID);
 		P.r_u16(size);
 		s32 _pos_start = P.r_tell();
 		CSE_Abstract* E = ID_to_entity(ID);

@@ -154,10 +154,23 @@ namespace luabind { namespace detail
 		}
 	};
 
+	// Classes that say so with a typedef double luabind_number are numbers in Lua. They have value() and
+	// from_number(double). By value or const reference only: a plain reference stays an error.
+	template<class T, class = void>
+	struct is_number_class : std::false_type {};
+
+	template<class T>
+	struct is_number_class<T, std::void_t<typename T::luabind_number>> : std::true_type {};
+
+	template<class T>
+	struct is_number_argument : is_number_class<std::remove_const_t<T>> {};
+	template<class T>
+	struct is_number_argument<T&> : std::bool_constant<std::is_const_v<T> && is_number_class<std::remove_const_t<T>>::value> {};
+
 	template<class T>
 	struct is_primitive
 	{
-		static constexpr bool value = std::is_array_v<T> && std::is_convertible_v<T, const char*>;
+		static constexpr bool value = (std::is_array_v<T> && std::is_convertible_v<T, const char*>) || is_number_argument<T>::value;
 	};
 
 #define LUABIND_INTEGER_TYPE(type) \
@@ -231,6 +244,8 @@ namespace luabind { namespace detail
 				"or a value from one lua state into another");
 			v.pushvalue();
 		}
+		template<class T, std::enable_if_t<is_number_class<T>::value, int> = 0>
+		void apply(lua_State* L, const T& v) { lua_pushnumber(L, (lua_Number)v.value()); }
 		void apply(lua_State* L, int v) { lua_pushnumber(L, (lua_Number)v); }
 		void apply(lua_State* L, short v) { lua_pushnumber(L, (lua_Number)v); }
 		void apply(lua_State* L, char v) { lua_pushnumber(L, (lua_Number)v); }
@@ -262,6 +277,25 @@ namespace luabind { namespace detail
 			static int match(lua_State* L, luabind::detail::by_const_reference<prim>, int index) { return match(L, detail::by_value<prim>(), index); } \
 			static int match(lua_State* L, luabind::detail::by_value<const prim>, int index) { return match(L, detail::by_value<prim>(), index); } \
 			static int match(lua_State* L, luabind::detail::by_value<prim>, int index)
+
+		template<class T, std::enable_if_t<is_number_class<T>::value, int> = 0>
+		T apply(lua_State* L, luabind::detail::by_value<T>, int index)
+		{
+			return T::from_number(lua_isnil(L, index) ? 0. : static_cast<double>(lua_tonumber(L, index)));
+		}
+		template<class T, std::enable_if_t<is_number_class<T>::value, int> = 0>
+		T apply(lua_State* L, luabind::detail::by_value<const T>, int index) { return apply(L, luabind::detail::by_value<T>(), index); }
+		template<class T, std::enable_if_t<is_number_class<T>::value, int> = 0>
+		T apply(lua_State* L, luabind::detail::by_const_reference<T>, int index) { return apply(L, luabind::detail::by_value<T>(), index); }
+		template<class T, std::enable_if_t<is_number_class<T>::value, int> = 0>
+		static int match(lua_State* L, luabind::detail::by_value<T>, int index)
+		{
+			return lua_isnil(L, index) || lua_type(L, index) == LUA_TNUMBER ? 0 : -1;
+		}
+		template<class T, std::enable_if_t<is_number_class<T>::value, int> = 0>
+		static int match(lua_State* L, luabind::detail::by_value<const T>, int index) { return match(L, luabind::detail::by_value<T>(), index); }
+		template<class T, std::enable_if_t<is_number_class<T>::value, int> = 0>
+		static int match(lua_State* L, luabind::detail::by_const_reference<T>, int index) { return match(L, luabind::detail::by_value<T>(), index); }
 
 		PRIMITIVE_CONVERTER(bool)
 		{

@@ -206,9 +206,9 @@ void CSE_Abstract::Spawn_Write(NET_Packet& tNetPacket, BOOL bLocal)
 	tNetPacket.w_vec3(o_Position);
 	tNetPacket.w_vec3(o_Angle);
 	tNetPacket.w_u16(RespawnTime);
-	tNetPacket.w_u16(ID);
-	tNetPacket.w_u16(ID_Parent);
-	tNetPacket.w_u16(ID_Phantom);
+	tNetPacket.w_id(ID);
+	tNetPacket.w_id(ID_Parent);
+	tNetPacket.w_id(ID_Phantom);
 
 	s_flags.set(M_SPAWN_VERSION,TRUE);
 	if (bLocal)
@@ -232,7 +232,7 @@ void CSE_Abstract::Spawn_Write(NET_Packet& tNetPacket, BOOL bLocal)
 		tNetPacket.w(&*client_data.begin(), client_data_size);
 	}
 
-	tNetPacket.w_u16(m_tSpawnID);
+	tNetPacket.w_id(m_tSpawnID);
 	//	tNetPacket.w_float			(m_spawn_probability);
 	//	tNetPacket.w_u32			(m_spawn_flags.get());
 	//	tNetPacket.w_stringZ		(m_spawn_control);
@@ -289,9 +289,9 @@ BOOL CSE_Abstract::Spawn_Read(NET_Packet& tNetPacket)
 	tNetPacket.r_vec3(o_Position);
 	tNetPacket.r_vec3(o_Angle);
 	tNetPacket.r_u16(RespawnTime);
-	tNetPacket.r_u16(ID);
-	tNetPacket.r_u16(ID_Parent);
-	tNetPacket.r_u16(ID_Phantom);
+	tNetPacket.r_id(ID);
+	tNetPacket.r_id(ID_Parent);
+	tNetPacket.r_id(ID_Phantom);
 
 	tNetPacket.r_u16(s_flags.flags);
 
@@ -338,7 +338,7 @@ BOOL CSE_Abstract::Spawn_Read(NET_Packet& tNetPacket)
 		client_data.clear();
 
 	if (m_wVersion > 79)
-		tNetPacket.r_u16(m_tSpawnID);
+		tNetPacket.r_id(m_tSpawnID);
 
 	if (m_wVersion < 112)
 	{

@@ -1432,8 +1432,8 @@ u32 CCustomZone::ef_weapon_type() const
 	return (m_ef_weapon_type);
 }
 
-void CCustomZone::CreateHit(u16 id_to,
-                            u16 id_from,
+void CCustomZone::CreateHit(xr_object_id id_to,
+                            xr_object_id id_from,
                             const Fvector& hit_dir,
                             float hit_power,
                             s16 bone_id,
@@ -1444,7 +1444,7 @@ void CCustomZone::CreateHit(u16 id_to,
 	if (OnServer())
 	{
 		if (m_owner_id != u32(-1))
-			id_from = (u16)m_owner_id;
+			id_from = m_owner_id;
 
 		NET_Packet l_P;
 		Fvector hdir = hit_dir;

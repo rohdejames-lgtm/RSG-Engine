@@ -183,7 +183,7 @@ namespace npc_snapshot
 	{
 		if (!object)
 			return no_slot;
-		const u16 slot = frame.slot_of_id[object->ID()];
+		const u16 slot = frame.find_slot(object->ID());
 		return (slot != no_slot && static_cast<const CObject*>(all_living[members[slot]].entity) == object) ? slot : no_slot;
 	}
 

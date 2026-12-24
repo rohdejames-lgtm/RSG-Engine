@@ -192,7 +192,7 @@ namespace script_workers
 		}
 
 		// An object left the game: the kind's forget(mem, id), when it has one
-		bool forget(int slot, uint16_t id, std::string& error)
+		bool forget(int slot, uint32_t id, std::string& error)
 		{
 			if (!m_lua)
 				return true;

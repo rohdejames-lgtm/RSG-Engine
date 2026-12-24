@@ -17,7 +17,7 @@ struct RPoint
 	Fvector A;
 	u32 TimeToUnfreeze;
 	bool bBlocked;
-	u16 BlockedByID;
+	xr_object_id BlockedByID;
 	u32 BlockTime;
 
 	RPoint()
@@ -30,7 +30,7 @@ struct RPoint
 		BlockTime = 0;
 	}
 
-	bool operator ==(const u16& ID) const { return (bBlocked && BlockedByID == ID); }
+	bool operator ==(const xr_object_id& ID) const { return (bBlocked && BlockedByID == ID); }
 };
 
 struct Bonus_Money_Struct
@@ -79,16 +79,16 @@ struct game_PlayerState
 
 	u16 ping;
 
-	u16 GameID;
+	xr_object_id GameID;
 
-	u16 lasthitter;
-	u16 lasthitweapon;
+	xr_object_id lasthitter;
+	xr_object_id lasthitweapon;
 	s8 skin;
 	u32 RespawnTime;
 	u32 DeathTime;
 	s16 money_delta;
 	u8 m_bCurrentVoteAgreed;
-	DEF_DEQUE(OLD_GAME_ID, u16);
+	DEF_DEQUE(OLD_GAME_ID, xr_object_id);
 	OLD_GAME_ID mOldIDs;
 	s32 money_added;
 	DEF_VECTOR(MONEY_BONUS, Bonus_Money_Struct);
@@ -111,8 +111,8 @@ struct game_PlayerState
 	void resetFlag(u16 f);
 	LPCSTR getName() const { return m_account.name().c_str(); }
 	//void	setName					(LPCSTR s){xr_strcpy(name,s);}
-	void SetGameID(u16 NewID);
-	bool HasOldID(u16 ID);
+	void SetGameID(xr_object_id NewID);
+	bool HasOldID(xr_object_id ID);
 	bool IsSkip() const { return testFlag(GAME_PLAYER_FLAG_SKIP); }
 
 	s16 frags() const { return m_iRivalKills - m_iSelfKills - m_iTeamKills; }

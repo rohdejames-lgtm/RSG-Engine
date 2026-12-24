@@ -672,6 +672,7 @@
     <ClInclude Include="buffer_vector_inline.h" />
     <ClInclude Include="ChooseTypes.H" />
     <ClInclude Include="client_id.h" />
+    <ClInclude Include="wide_id.h" />
     <ClInclude Include="clsid.h" />
     <ClInclude Include="Coder.hpp" />
     <ClInclude Include="compression_ppmd_stream.h" />

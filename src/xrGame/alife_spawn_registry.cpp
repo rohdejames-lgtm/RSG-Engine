@@ -230,14 +230,14 @@ void CALifeSpawnRegistry::remap_legacy(const ALife::D_OBJECT_P_MAP& objects)
 
 	const auto vertex = [&](GameGraph::_GRAPH_ID& id, const CSE_ALifeDynamicObject& object)
 	{
-		R_ASSERT3(id < m_legacy_vertices.size() && m_legacy_vertices[id] != u16(-1), "Saved object has no vertex in the assembled graph", object.name_replace());
+		R_ASSERT3(id < m_legacy_vertices.size() && m_legacy_vertices[id] != u32(-1), "Saved object has no vertex in the assembled graph", object.name_replace());
 		id = m_legacy_vertices[id];
 	};
 	for (const auto& I : objects)
 	{
 		CSE_ALifeDynamicObject& object = *I.second;
 		vertex(object.m_tGraphID, object);
-		object.m_tSpawnID = object.m_tSpawnID < m_legacy_spawn_ids.size() ? m_legacy_spawn_ids[object.m_tSpawnID] : ALife::_SPAWN_ID(-1);
+		object.m_tSpawnID = object.m_tSpawnID.valid() && object.m_tSpawnID < m_legacy_spawn_ids.size() ? ALife::_SPAWN_ID(m_legacy_spawn_ids[object.m_tSpawnID]) : ALife::_SPAWN_ID(-1);
 		if (auto* changer = smart_cast<CSE_ALifeLevelChanger*>(&object))
 			vertex(changer->m_tNextGraphID, object);
 		if (auto* monster = smart_cast<CSE_ALifeMonsterAbstract*>(&object))

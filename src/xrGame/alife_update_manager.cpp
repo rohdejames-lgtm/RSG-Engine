@@ -205,7 +205,7 @@ bool CALifeUpdateManager::change_level(NET_Packet& net_packet)
 	Fvector holder_safe_angles = Fvector().set(flt_max,flt_max,flt_max);
 	CSE_ALifeObject* holder = 0;
 
-	net_packet.r(&graph().actor()->m_tGraphID, sizeof(graph().actor()->m_tGraphID));
+	net_packet.r_id(graph().actor()->m_tGraphID);
 	net_packet.r(&graph().actor()->m_tNodeID, sizeof(graph().actor()->m_tNodeID));
 	net_packet.r_vec3(graph().actor()->o_Position);
 	net_packet.r_vec3(graph().actor()->o_Angle);
@@ -274,6 +274,7 @@ void CALifeUpdateManager::new_game(LPCSTR save_name)
 
 	unload();
 	reload(m_section);
+	g_wide_ids_written = 0;
 	spawns().load(save_name);
 	graph().on_load();
 	server().PerformIDgen(0x0000);
@@ -294,6 +295,7 @@ void CALifeUpdateManager::new_game(LPCSTR save_name)
 #endif // #ifdef DEBUG
 
 	Msg("* New game is successfully created!");
+	Msg("* %u game objects, %u object ids left", u32(objects().objects().size()), server().free_id_count());
 }
 
 extern xr_task_group level_load;
@@ -393,8 +395,8 @@ void CALifeUpdateManager::jump_to_level(LPCSTR level_name) const
 #endif // #ifndef MASTER_GOLD
 		float min_dist = flt_max;
 		Fvector current = ai().game_graph().vertex(graph().actor()->m_tGraphID)->game_point();
-		GameGraph::_GRAPH_ID n = ai().game_graph().header().vertex_count();
-		for (GameGraph::_GRAPH_ID i = 0; i < n; ++i)
+		const u32 n = ai().game_graph().header().vertex_count();
+		for (u32 i = 0; i < n; ++i)
 			if (ai().game_graph().vertex(i)->level_id() == level.id())
 			{
 				float distance = ai().game_graph().vertex(i)->game_point().distance_to_sqr(current);
@@ -414,7 +416,7 @@ void CALifeUpdateManager::jump_to_level(LPCSTR level_name) const
 		dest = (GameGraph::_GRAPH_ID)evaluator.selected_vertex_id();
 	NET_Packet net_packet;
 	net_packet.w_begin(M_CHANGE_LEVEL);
-	net_packet.w(&dest, sizeof(dest));
+	net_packet.w_id(dest);
 
 	u32 vertex_id = ai().game_graph().vertex(dest)->level_vertex_id();
 	net_packet.w(&vertex_id, sizeof(vertex_id));

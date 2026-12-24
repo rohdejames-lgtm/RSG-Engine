@@ -61,13 +61,13 @@ static int npc_friend_in_fire_line(CScriptGameObject* npc, CScriptGameObject* en
 	ids.pushvalue();
 	const int table = lua_gettop(L);
 	const int count = int(lua_objlen(L, table));
-	const u16 self = npc->ID();
+	const xr_object_id self = npc->ID();
 	int found = -1;
 	for (int i = 1; (i <= count) && (found < 0); ++i)
 	{
 		lua_rawgeti(L, table, i);
 		const bool number = lua_type(L, -1) == LUA_TNUMBER;
-		const u16 id = number ? u16(lua_tointeger(L, -1)) : u16(-1);
+		const xr_object_id id = number ? xr_object_id::from_number(lua_tonumber(L, -1)) : xr_object_id::invalid();
 		lua_pop(L, 1);
 		if (!number || (id == self))
 			continue;

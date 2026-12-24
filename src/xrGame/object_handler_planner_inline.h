@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include "object_handler_space.h"
+
 IC CAI_Stalker& CObjectHandlerPlanner::object() const
 {
 	VERIFY(m_object);
@@ -16,7 +18,7 @@ IC CAI_Stalker& CObjectHandlerPlanner::object() const
 
 IC u32 CObjectHandlerPlanner::action_state_id(_condition_type action_id) const
 {
-	return (action_id & 0xffff);
+	return (action_id & ObjectHandlerSpace::state_mask);
 }
 
 IC u32 CObjectHandlerPlanner::current_action_state_id() const

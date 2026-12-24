@@ -224,7 +224,7 @@ CObject::CObject() :
 {
 	// Transform
 	Props.storage = 0;
-	setID((u16)-1);
+	setID(xr_object_id::invalid());
 
 	Parent = NULL;
 

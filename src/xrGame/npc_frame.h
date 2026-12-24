@@ -17,8 +17,9 @@
 #define NPC_FRAME_TEXT(...) NPC_FRAME_TEXT_(__VA_ARGS__)
 
 #define NPC_ROW_FIELDS \
-	uint16_t id; \
+	uint32_t id; /* 65535 is no object, ids go beyond it (xrCore/wide_id.h) */ \
 	uint16_t slot; \
+	uint16_t script_set; /* bit n: script[n] was published by a script */ \
 	uint32_t spawn_serial; /* tells the new owner of a reused id from the old one */ \
 	uint8_t kind; /* npc_frame_space::row_kind */ \
 	uint8_t flags; /* npc_frame_space::row_flags */ \
@@ -32,8 +33,7 @@
 	int32_t monster_community; \
 	int32_t rank; \
 	int32_t reputation; \
-	uint16_t enemy_id; /* selected enemy, 0xffff = none */ \
-	uint16_t script_set; /* bit n: script[n] was published by a script */ \
+	uint32_t enemy_id; /* selected enemy, 0xffff = none */ \
 	uint32_t level_vertex; \
 	float pos[3]; \
 	float center[3]; \
@@ -77,7 +77,7 @@ struct npc_frame_head
 	NPC_HEAD_FIELDS
 };
 
-static_assert(sizeof(npc_row) == 164, "npc_row has padding: scripts would read wrong fields");
+static_assert(sizeof(npc_row) == 168, "npc_row has padding: scripts would read wrong fields");
 static_assert(sizeof(pair_row) == 16, "pair_row has padding");
 static_assert(sizeof(npc_frame_head) == 88, "npc_frame_head has padding");
 
@@ -120,7 +120,7 @@ struct npc_frame
 	std::vector<npc_row> rows; // dense, slot = index
 	std::vector<pair_row> pairs[npc_frame_space::list_count]; // sorted by observer, then target
 	std::vector<uint32_t> first_pair[npc_frame_space::list_count]; // per slot: start of its range; one more entry at the end
-	std::vector<uint16_t> slot_of_id; // 65536 entries, no_slot = not present
+	std::vector<uint16_t> slot_of_id; // 65536 entries, more once there is a higher id; no_slot = not present
 
 	npc_frame()
 	{
@@ -143,15 +143,26 @@ struct npc_frame
 		memset(&head, 0, sizeof(head));
 	}
 
+	void set_slot(size_t row)
+	{
+		const uint32_t id = rows[row].id;
+		if (id >= slot_of_id.size())
+			slot_of_id.resize(size_t(id) + 4096, npc_frame_space::no_slot);
+		rows[row].slot = uint16_t(row);
+		slot_of_id[id] = uint16_t(row);
+	}
+
+	uint16_t find_slot(uint32_t id) const
+	{
+		return id < slot_of_id.size() ? slot_of_id[id] : npc_frame_space::no_slot;
+	}
+
 	// After restart() and the rows: gives out the slots. The caller then adds pairs in the
 	// order of their slots, and the entries of first_pair with them.
 	void index_rows()
 	{
 		for (size_t i = 0; i < rows.size(); ++i)
-		{
-			rows[i].slot = uint16_t(i);
-			slot_of_id[rows[i].id] = uint16_t(i);
-		}
+			set_slot(i);
 		head.row_count = uint32_t(rows.size());
 	}
 
@@ -161,10 +172,7 @@ struct npc_frame
 		using namespace npc_frame_space;
 		slot_of_id.assign(65536, no_slot);
 		for (size_t i = 0; i < rows.size(); ++i)
-		{
-			rows[i].slot = uint16_t(i);
-			slot_of_id[rows[i].id] = uint16_t(i);
-		}
+			set_slot(i);
 		head.row_count = uint32_t(rows.size());
 
 		for (int list = 0; list < list_count; ++list)
@@ -186,15 +194,15 @@ struct npc_frame
 		}
 	}
 
-	const npc_row* row_of_id(uint16_t id) const
+	const npc_row* row_of_id(uint32_t id) const
 	{
-		const uint16_t slot = slot_of_id.empty() ? npc_frame_space::no_slot : slot_of_id[id];
+		const uint16_t slot = find_slot(id);
 		return (slot == npc_frame_space::no_slot) ? nullptr : &rows[slot];
 	}
 
 	// The pair of two objects that are both the ones this frame saw under these ids
-	const pair_row* find_pair(int list, uint16_t observer_id, uint32_t observer_serial,
-	                          uint16_t target_id, uint32_t target_serial) const
+	const pair_row* find_pair(int list, uint32_t observer_id, uint32_t observer_serial,
+	                          uint32_t target_id, uint32_t target_serial) const
 	{
 		const npc_row* observer = row_of_id(observer_id);
 		const npc_row* target = row_of_id(target_id);
@@ -234,8 +242,8 @@ namespace npc_frame_space
 	// "Is the target an enemy by relation", as tested when the frame was built:
 	// 1 yes, 0 no, -1 the frame cannot tell (no frame, a relation changed since,
 	// pair not in it, or one of the ids has a new owner)
-	inline int stored_relation_enemy(const npc_frame* frame, uint32_t changes_now, uint16_t observer_id,
-	                                 uint32_t observer_serial, uint16_t target_id, uint32_t target_serial)
+	inline int stored_relation_enemy(const npc_frame* frame, uint32_t changes_now, uint32_t observer_id,
+	                                 uint32_t observer_serial, uint32_t target_id, uint32_t target_serial)
 	{
 		if (!frame || frame->head.relation_counter != changes_now)
 			return -1;

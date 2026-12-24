@@ -188,7 +188,7 @@ CActor::CActor() : CEntityAlive(), current_ik_cam_shift(0)
     m_fFeelGrenadeTime = 1.0f;
 
 	m_holder = NULL;
-	m_holderID = u16(-1);
+	m_holderID = xr_object_id::invalid();
 
 
 #ifdef DEBUG
@@ -225,8 +225,8 @@ CActor::CActor() : CEntityAlive(), current_ik_cam_shift(0)
 #endif
 	//-Alundaio
 	m_entity_condition = NULL;
-	m_iLastHitterID = u16(-1);
-	m_iLastHittingWeaponID = u16(-1);
+	m_iLastHitterID = xr_object_id::invalid();
+	m_iLastHittingWeaponID = xr_object_id::invalid();
 	m_statistic_manager = NULL;
 	//-----------------------------------------------------------------------------------
 	m_memory = g_dedicated_server ? 0 : xr_new<CActorMemory>(this);
@@ -1605,7 +1605,7 @@ void CActor::detach_Vehicle(bool bForce)
 
 		m_holder->detach_Actor();
 		m_holder = NULL;
-		m_holderID = u16(-1);
+		m_holderID = xr_object_id::invalid();
 
 		SetCallbacks();
 		IKinematicsAnimated *V = smart_cast<IKinematicsAnimated *>(Visual());
@@ -1661,7 +1661,7 @@ bool CActor::use_HolderEx(CHolderCustom* object, bool bForce)
 				SetCallbacks();
 
 				m_holder = NULL;
-				m_holderID = u16(-1);
+				m_holderID = xr_object_id::invalid();
 
 				IKinematicsAnimated* V = smart_cast<IKinematicsAnimated*>(Visual()); R_ASSERT(V);
 				V->PlayCycle(m_anims->m_normal.legs_idle);
@@ -1753,7 +1753,7 @@ void CActor::on_requested_spawn(CObject *object)
 	character_physics_support()->movement()->SetVelocity(oHolder->ExitVelocity());
 
 	m_holder = NULL;
-	m_holderID = (u16)(-1);
+	m_holderID = xr_object_id::invalid();
 
 	use_HolderEx(oHolder, true);
 
@@ -2098,7 +2098,7 @@ void CActor::shedule_Update(u32 DT)
 	Check_for_AutoPickUp();
 };
 
-void SetActorVisibility(u16 who_id, float value)
+void SetActorVisibility(xr_object_id who_id, float value)
 {
     if (!IsGameTypeSingle())
         return;
@@ -2160,7 +2160,7 @@ void CActor::SetVisibilityValue(float value)
     m_visibility_tgt = value;
 }
 
-void CActor::SetVisibilityFromObject(u16 who_id, float value)
+void CActor::SetVisibilityFromObject(xr_object_id who_id, float value)
 {
     clamp(value, 0.f, 1.f);
 

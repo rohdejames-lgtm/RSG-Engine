@@ -57,7 +57,7 @@ void CGrenade::Load(LPCSTR section)
 void CGrenade::Hit(SHit* pHDS)
 {
 	if (ALife::eHitTypeExplosion == pHDS->hit_type && m_grenade_detonation_threshold_hit < pHDS->damage() && CExplosive
-		::Initiator() == u16(-1))
+		::Initiator() == 0xffff)
 	{
 		CExplosive::SetCurrentParentID(pHDS->who->ID());
 		Destroy();
@@ -244,7 +244,7 @@ void CGrenade::PutNextToSlot()
 		m_pInventory->Ruck(this);
 
 		this->u_EventGen(P, GEG_PLAYER_ITEM2RUCK, this->H_Parent()->ID());
-		P.w_u16(this->ID());
+		P.w_id(this->ID());
 		this->u_EventSend(P);
 	}
 	else
@@ -271,7 +271,7 @@ void CGrenade::PutNextToSlot()
 			if (m_pInventory->Slot(pNext->BaseSlot(), pNext))
 			{
 				pNext->u_EventGen(P, GEG_PLAYER_ITEM2SLOT, pNext->H_Parent()->ID());
-				P.w_u16(pNext->ID());
+				P.w_id(pNext->ID());
 				P.w_u16(pNext->BaseSlot());
                 P.w_u8(0); // do activate
 				pNext->u_EventSend(P);

@@ -885,8 +885,8 @@ namespace
 	};
 
 	xrCriticalSection fire_ray_lock;
-	xr_vector<u16> fire_ray_requests;
-	xr_vector<u16> fire_ray_ids;
+	xr_vector<xr_object_id> fire_ray_requests;
+	xr_vector<xr_object_id> fire_ray_ids;
 	xr_vector<fire_ray_job> fire_ray_jobs;
 
 	// ray_query_callback without the relation test
@@ -956,7 +956,7 @@ void CAI_Stalker::trace_fire_rays()
 
 	// Same order as update_can_kill_info; the rays themselves follow below
 	fire_ray_jobs.clear();
-	for (u16 id : fire_ray_ids)
+	for (xr_object_id id : fire_ray_ids)
 	{
 		CAI_Stalker* stalker = smart_cast<CAI_Stalker*>(Level().Objects.net_Find(id));
 		if (!stalker || stalker->getDestroy() || !stalker->g_Alive())

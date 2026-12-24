@@ -20,7 +20,7 @@
 
 CPda::CPda(void)
 {
-	m_idOriginalOwner = u16(-1);
+	m_idOriginalOwner = xr_object_id::invalid();
 	m_SpecificChracterOwner = NULL;
 	TurnOff();
 	m_bZoomed = false;

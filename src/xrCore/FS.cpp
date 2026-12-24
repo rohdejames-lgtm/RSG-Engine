@@ -316,6 +316,19 @@ void IWriter::w_chunk(u32 type, void* data, u32 size)
 	close_chunk();
 }
 
+void IWriter::w_wide_id(u32 value)
+{
+	if (!xr_wide_id_needs_escape(value))
+	{
+		w_u16(static_cast<u16>(value));
+		return;
+	}
+	R_ASSERT2(value <= xr_wide_id_max, "An id is beyond the largest one the engine can store");
+	w_u16(static_cast<u16>(xr_wide_id_escape));
+	w_u32(xr_wide_id_mark | value);
+	g_wide_ids_written.fetch_add(1, std::memory_order_relaxed);
+}
+
 void IWriter::w_sdir(const Fvector& D)
 {
 	Fvector C;
@@ -446,6 +459,18 @@ void IReader::r(void* p, int cnt)
     }
 #endif
 };
+
+u32 IReader::r_wide_id()
+{
+	u32 value = r_u16();
+	if (value != xr_wide_id_escape || elapsed() < int(sizeof(u32)))
+		return value;
+	u32 marked;
+	CopyMemory(&marked, pointer(), sizeof(marked));
+	if (xr_wide_id_unmark(marked, value))
+		advance(sizeof(marked));
+	return value;
+}
 
 IC BOOL is_term(char a) { return (a == 13) || (a == 10); };
 IC u32 IReader::advance_term_string()

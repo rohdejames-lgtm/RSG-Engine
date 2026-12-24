@@ -34,8 +34,8 @@ namespace ai_compare
 		uint32_t time_ms;
 		int kind;
 		const char* kind_name; // for kind_script: the script's own name of the kind, may be null
-		uint16_t observer_id;
-		uint16_t target_id;
+		uint32_t observer_id;
+		uint32_t target_id;
 		const char* observer_section;
 		const char* target_section;
 		float old_value;

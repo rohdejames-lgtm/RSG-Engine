@@ -263,7 +263,7 @@ struct memory_state
 {
 	int shard;
 	std::atomic<int> inside;
-	std::map<uint32_t, int> seen; // only ever one thread inside
+	std::map<uint64_t, int> seen; // only ever one thread inside
 	std::vector<uint16_t> forgotten;
 	static std::atomic<int> size_kb;
 

@@ -1,134 +1,149 @@
 ////////////////////////////////////////////////////////////////////////////
 //	Module 		: id_generator.h
 //	Created 	: 28.08.2003
-//  Modified 	: 28.08.2003
+//  Modified 	: 24.12.2026
 //	Author		: Dmitriy Iassenev and Oles' Shyshkovtsov
 //	Description : ID generation class template
 ////////////////////////////////////////////////////////////////////////////
 
 #pragma once
 
-template <
-	typename TIME_ID,
-	typename TYPE_ID,
-	typename VALUE_ID,
-	typename BLOCK_ID,
-	typename CHUNK_ID,
-	VALUE_ID tMinValue,
-	VALUE_ID tMaxValue,
-	CHUNK_ID tBlockSize,
-	VALUE_ID tInvalidValueID = tMaxValue,
-	TIME_ID tStartTime = 0>
-class CID_Generator
+#include <algorithm>
+#include "../xrCore/wide_id.h"
+
+// Hands out ids from 0 to tMaxValue. An id is free again after vfFreeID; of the free ones those that were
+// freed longest ago go first, by blocks of 256.
+//
+// Ids below tLowEnd fit in 16 bits everywhere: in packets, saves and scripts. They are handed out in the same
+// order as ever, and the high ones only when fewer than LOW_RESERVE low ones are left. The reserve keeps an
+// id that was just freed from being used again at once. 65535 is the invalid id and is never handed out;
+// 65534 stands for the escape of the stored form and is only given to an old save that asks for it.
+template <typename TIME_ID, unsigned int tLowEnd, unsigned int tMaxValue>
+class CWideIDGenerator
 {
-private:
-	struct SID_Block
+	static const unsigned int BLOCK_SIZE = 256;
+	static const unsigned int LOW_BLOCKS = (xr_wide_id_invalid + 1) / BLOCK_SIZE;
+	static const unsigned int BLOCKS = (tMaxValue + 1) / BLOCK_SIZE;
+	static const unsigned int LOW_RESERVE = 1024;
+	static const unsigned int HIGH_RESERVE = 1024;
+
+	static_assert(tLowEnd <= xr_wide_id_invalid && tLowEnd > xr_wide_id_invalid - BLOCK_SIZE, "the low ids end in their last block");
+	static_assert(tMaxValue <= xr_wide_id_max && (tMaxValue + 1) % BLOCK_SIZE == 0 && BLOCKS > LOW_BLOCKS, "whole blocks");
+
+	struct SBlock
 	{
-		CHUNK_ID m_tCount;
-		TIME_ID m_tTimeID;
-		TYPE_ID m_tpIDs[tBlockSize];
+		unsigned int m_count;
+		TIME_ID m_time;
+		unsigned char m_ids[BLOCK_SIZE];
 
-		IC SID_Block() : m_tCount(0)
+		bool operator<(const SBlock& b) const
 		{
-		}
-
-		IC bool operator<(const SID_Block& b) const
-		{
-			return (m_tCount && ((m_tTimeID < b.m_tTimeID) || !b.m_tCount));
+			return (m_count && ((m_time < b.m_time) || !b.m_count));
 		}
 	};
 
-private:
-	enum
-	{
-		m_tBlockCount = u32(tMaxValue - tMinValue) / tBlockSize + 1,
-	};
+	SBlock m_blocks[BLOCKS];
+	unsigned int m_low_reserve = LOW_RESERVE;
+	unsigned int m_low_free;
+	unsigned int m_high_free; // in the open blocks
+	unsigned int m_open; // high blocks from here on were never used
+	bool m_special[BLOCK_SIZE]; // ids of the last low block that are not handed out: true = taken on request
 
-private:
-	u32 m_available_count;
-	SID_Block m_tppBlocks [m_tBlockCount];
+	static bool special(unsigned int id) { return id >= tLowEnd && id < xr_wide_id_invalid; }
 
-private:
-	IC BLOCK_ID tfGetBlockByValue(VALUE_ID tValueID)
+	unsigned int take(SBlock& block)
 	{
-		BLOCK_ID l_tBlockID = BLOCK_ID((tValueID - tMinValue) / tBlockSize);
-		R_ASSERT2(l_tBlockID < m_tBlockCount, "Requesting ID is invalid!");
-		return (l_tBlockID);
+		const unsigned int index = static_cast<unsigned int>(&block - m_blocks);
+		--(index < LOW_BLOCKS ? m_low_free : m_high_free);
+		return index * BLOCK_SIZE + block.m_ids[--block.m_count];
 	}
 
-	IC VALUE_ID tfGetFromBlock(SID_Block& l_tID_Block, VALUE_ID tValueID)
+	void open_until(unsigned int blocks)
 	{
-		VERIFY(l_tID_Block.m_tCount);
-		BLOCK_ID l_tBlockID = BLOCK_ID(&l_tID_Block - m_tppBlocks);
-
-		if (l_tID_Block.m_tCount == 1)
-		{
-			--m_available_count;
-			VERIFY(m_available_count >= 0);
-		}
-
-		if (tInvalidValueID == tValueID)
-			return (VALUE_ID(l_tID_Block.m_tpIDs[--l_tID_Block.m_tCount]) + l_tBlockID * tBlockSize + tMinValue);
-
-		TYPE_ID* l_tpBlockID = std::find(l_tID_Block.m_tpIDs, l_tID_Block.m_tpIDs + l_tID_Block.m_tCount,
-		                                 TYPE_ID((tValueID - tMinValue) % tBlockSize));
-		R_ASSERT2(l_tID_Block.m_tpIDs + l_tID_Block.m_tCount != l_tpBlockID, "Requesting ID has already been used!");
-		*l_tpBlockID = *(l_tID_Block.m_tpIDs + --l_tID_Block.m_tCount);
-		return (tValueID);
+		for (; m_open < blocks; ++m_open)
+			m_high_free += BLOCK_SIZE;
 	}
 
 public:
-	IC CID_Generator()
+	CWideIDGenerator() { reset(); }
+
+	void reset()
 	{
-		m_available_count = 0;
-		for (VALUE_ID i = tMinValue; ; ++i)
+		for (unsigned int i = 0; i < BLOCKS; ++i)
 		{
-			vfFreeID(i, tStartTime);
-			if (i >= tMaxValue)
-				break;
+			SBlock& block = m_blocks[i];
+			block.m_count = i == LOW_BLOCKS - 1 ? tLowEnd % BLOCK_SIZE : BLOCK_SIZE;
+			block.m_time = 0;
+			for (unsigned int j = 0; j < block.m_count; ++j)
+				block.m_ids[j] = static_cast<unsigned char>(block.m_count - 1 - j);
 		}
-		VERIFY(m_available_count == m_tBlockCount);
-		for (u32 j = 0; j < m_tBlockCount; ++j)
-			std::reverse(m_tppBlocks[j].m_tpIDs, m_tppBlocks[j].m_tpIDs + m_tppBlocks[j].m_tCount);
+		std::fill(m_special, m_special + BLOCK_SIZE, false);
+		m_low_free = tLowEnd;
+		m_high_free = 0;
+		m_open = LOW_BLOCKS;
 	}
 
-	IC u32 free_count() const
+	// Test only: all ids are high ones from now on, as on a map that has used up the low ones
+	void high_ids_only() { m_low_reserve = tLowEnd; }
+
+	unsigned int free_count() const { return m_low_free + m_high_free + (BLOCKS - m_open) * BLOCK_SIZE; }
+
+	// The invalid id asks for any free one, another value for exactly this one
+	unsigned int tfGetID(unsigned int id = xr_wide_id_invalid)
 	{
-		u32 result = 0;
-		for (u32 j = 0; j < m_tBlockCount; ++j)
-			result += m_tppBlocks[j].m_tCount;
-		return (result);
-	}
-
-	IC VALUE_ID tfGetID(VALUE_ID tValueID = tInvalidValueID)
-	{
-		if (tInvalidValueID != tValueID)
-			return (tfGetFromBlock(m_tppBlocks[tfGetBlockByValue(tValueID)], tValueID));
-
-		R_ASSERT2(m_available_count, "Not enough IDs");
-		SID_Block* I = std::min_element(m_tppBlocks, m_tppBlocks + m_tBlockCount);
-		VERIFY(I != m_tppBlocks + m_tBlockCount);
-		return (tfGetFromBlock(*I, tValueID));
-	}
-
-	IC void vfFreeID(VALUE_ID tValueID, TIME_ID tTimeID)
-	{
-		BLOCK_ID l_tBlockID = tfGetBlockByValue(tValueID);
-		SID_Block& l_tID_Block = m_tppBlocks[l_tBlockID];
-
-		VERIFY(l_tID_Block.m_tCount < tBlockSize);
-
-		if (!l_tID_Block.m_tCount)
+		if (id == xr_wide_id_invalid)
 		{
-			++m_available_count;
-			VERIFY(m_available_count <= m_tBlockCount);
+			if (m_low_free > m_low_reserve)
+				return take(*std::min_element(m_blocks, m_blocks + LOW_BLOCKS));
+
+			if (m_high_free <= HIGH_RESERVE && m_open < BLOCKS)
+				open_until(m_open + 1);
+			if (m_high_free)
+				return take(*std::min_element(m_blocks + LOW_BLOCKS, m_blocks + m_open));
+
+			R_ASSERT2(m_low_free, "Not enough IDs");
+			return take(*std::min_element(m_blocks, m_blocks + LOW_BLOCKS));
 		}
 
-#ifdef DEBUG
-		TYPE_ID					*l_tpBlockID = std::find(l_tID_Block.m_tpIDs, l_tID_Block.m_tpIDs + l_tID_Block.m_tCount, TYPE_ID((tValueID - tMinValue)%tBlockSize));	
-		VERIFY					(l_tpBlockID == l_tID_Block.m_tpIDs + l_tID_Block.m_tCount);
-#endif
-		l_tID_Block.m_tpIDs[l_tID_Block.m_tCount++] = TYPE_ID((tValueID - tMinValue) % tBlockSize);
-		l_tID_Block.m_tTimeID = tTimeID;
+		R_ASSERT2(id <= tMaxValue, "Requesting ID is invalid!");
+		if (special(id))
+		{
+			R_ASSERT2(!m_special[id % BLOCK_SIZE], "Requesting ID has already been used!");
+			m_special[id % BLOCK_SIZE] = true;
+			return id;
+		}
+
+		const unsigned int index = id / BLOCK_SIZE;
+		if (index >= m_open)
+			open_until(index + 1);
+		SBlock& block = m_blocks[index];
+		unsigned char* const end = block.m_ids + block.m_count;
+		unsigned char* const found = std::find(block.m_ids, end, static_cast<unsigned char>(id % BLOCK_SIZE));
+		R_ASSERT2(found != end, "Requesting ID has already been used!");
+		*found = block.m_ids[--block.m_count];
+		--(index < LOW_BLOCKS ? m_low_free : m_high_free);
+		return id;
+	}
+
+	void vfFreeID(unsigned int id, TIME_ID time)
+	{
+		if (id == xr_wide_id_invalid) // an object that never got an id
+			return;
+		if (id > tMaxValue)
+			return;
+		if (special(id))
+		{
+			m_special[id % BLOCK_SIZE] = false;
+			return;
+		}
+
+		const unsigned int index = id / BLOCK_SIZE;
+		SBlock& block = m_blocks[index];
+		// Freed twice: once is enough, else two objects would get the same id
+		if (index >= m_open || std::find(block.m_ids, block.m_ids + block.m_count, static_cast<unsigned char>(id % BLOCK_SIZE)) != block.m_ids + block.m_count)
+			return;
+		block.m_ids[block.m_count++] = static_cast<unsigned char>(id % BLOCK_SIZE);
+		block.m_time = time;
+		++(index < LOW_BLOCKS ? m_low_free : m_high_free);
 	}
 };

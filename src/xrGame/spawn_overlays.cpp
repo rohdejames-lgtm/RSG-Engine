@@ -1883,7 +1883,7 @@ void CSpawnOverlays::legacy_save(const xrGUID& save_guid)
 	m_packs.legacy_save(save_guid);
 }
 
-bool CSpawnOverlays::take_legacy(xr_vector<u16>& vertices, xr_vector<u16>& spawn_ids)
+bool CSpawnOverlays::take_legacy(xr_vector<u32>& vertices, xr_vector<u32>& spawn_ids)
 {
 	return m_packs.take_legacy(vertices, spawn_ids);
 }

@@ -11,20 +11,20 @@
 using namespace script_answers;
 
 // The value says which pair and which time it is for, so a reader can tell a torn or foreign answer
-static answer make(uint32_t key, uint32_t time_ms)
+static answer make(uint64_t key, uint32_t time_ms)
 {
 	answer a;
-	a.value = float((key * 31u + time_ms) % 100000u);
+	a.value = float((uint32_t(key) * 31u + time_ms) % 100000u);
 	a.time_ms = time_ms;
-	a.spawn_lo[0] = uint16_t(key >> 16) ^ 0x5555;
+	a.spawn_lo[0] = uint16_t(key >> id_bits) ^ 0x5555;
 	a.spawn_lo[1] = uint16_t(key) ^ 0x3333;
 	return a;
 }
 
-static void check(uint32_t key, const answer& a)
+static void check(uint64_t key, const answer& a)
 {
-	CHECK(a.value == float((key * 31u + a.time_ms) % 100000u));
-	CHECK(a.spawn_lo[0] == (uint16_t(key >> 16) ^ 0x5555));
+	CHECK(a.value == float((uint32_t(key) * 31u + a.time_ms) % 100000u));
+	CHECK(a.spawn_lo[0] == (uint16_t(key >> id_bits) ^ 0x5555));
 	CHECK(a.spawn_lo[1] == (uint16_t(key) ^ 0x3333));
 }
 
@@ -34,7 +34,7 @@ int main()
 	{
 		board b;
 		answer a;
-		const uint32_t key = make_key(100, 7);
+		const uint64_t key = make_key(100, 7);
 		CHECK(!b.read(key, 1, a));
 		CHECK(b.write(key, 1, make(key, 1000), 1000));
 		CHECK(b.read(key, 1, a));
@@ -50,6 +50,14 @@ int main()
 		// A late writer of the old generation changes nothing
 		CHECK(!b.write(key, 1, make(key, 60), 60));
 		CHECK(b.read(key, 2, a) && a.time_ms == 50);
+
+		// Ids beyond 65535: no other pair with the same low 16 bits
+		CHECK(b.write(make_key(65636, 7), 2, make(make_key(65636, 7), 70), 70));
+		CHECK(b.write(make_key(1048575, 1048575), 2, make(make_key(1048575, 1048575), 80), 80));
+		CHECK(b.read(key, 2, a) && a.time_ms == 50);
+		CHECK(b.read(make_key(65636, 7), 2, a) && a.time_ms == 70);
+		CHECK(b.read(make_key(1048575, 1048575), 2, a) && a.time_ms == 80);
+		CHECK(!b.read(make_key(100, 65543), 2, a) && !b.read(make_key(1048575, 1048574), 2, a));
 
 		// usable: age and owners
 		a = make(key, 1000);
@@ -73,7 +81,7 @@ int main()
 			CHECK(b.write(make_key(uint16_t(i / 100), uint16_t(i % 100)), 1, make(make_key(uint16_t(i / 100), uint16_t(i % 100)), 100016), 100016));
 		for (uint32_t i = 0; i < 8000; ++i)
 		{
-			const uint32_t key = make_key(uint16_t(500 + i / 100), uint16_t(i % 100));
+			const uint64_t key = make_key(uint16_t(500 + i / 100), uint16_t(i % 100));
 			CHECK(b.write(key, 1, make(key, 100000), 100000));
 		}
 		for (uint32_t i = 0; i < 8000; ++i)
@@ -86,7 +94,7 @@ int main()
 		uint32_t written = 0;
 		for (uint32_t i = 0; i < 60000; ++i)
 		{
-			const uint32_t key = make_key(uint16_t(i / 250), uint16_t(1000 + i % 250));
+			const uint64_t key = make_key(uint16_t(i / 250), uint16_t(1000 + i % 250));
 			if (b.write(key, 1, make(key, 1000), 1000))
 				++written;
 		}
@@ -96,7 +104,7 @@ int main()
 		answer a;
 		for (uint32_t i = 0; i < 60000; ++i)
 		{
-			const uint32_t key = make_key(uint16_t(i / 250), uint16_t(1000 + i % 250));
+			const uint64_t key = make_key(uint16_t(i / 250), uint16_t(1000 + i % 250));
 			if (b.read(key, 1, a))
 			{
 				check(key, a);
@@ -109,7 +117,7 @@ int main()
 		uint32_t later = 0;
 		for (uint32_t i = 0; i < 20000; ++i)
 		{
-			const uint32_t key = make_key(uint16_t(5000 + i / 250), uint16_t(i % 250));
+			const uint64_t key = make_key(uint16_t(5000 + i / 250), uint16_t(i % 250));
 			if (b.write(key, 1, make(key, 40000), 40000))
 				++later;
 		}
@@ -117,7 +125,7 @@ int main()
 		uint32_t still = 0;
 		for (uint32_t i = 0; i < 60000; ++i)
 		{
-			const uint32_t key = make_key(uint16_t(i / 250), uint16_t(1000 + i % 250));
+			const uint64_t key = make_key(uint16_t(i / 250), uint16_t(1000 + i % 250));
 			if (b.read(key, 1, a))
 			{
 				check(key, a);
@@ -127,7 +135,7 @@ int main()
 		CHECK(still < found);
 		for (uint32_t i = 0; i < 20000; ++i)
 		{
-			const uint32_t key = make_key(uint16_t(5000 + i / 250), uint16_t(i % 250));
+			const uint64_t key = make_key(uint16_t(5000 + i / 250), uint16_t(i % 250));
 			if (b.read(key, 1, a))
 			{
 				check(key, a);
@@ -151,7 +159,7 @@ int main()
 				while (!stop.load(std::memory_order_relaxed))
 				{
 					state = state * 1664525u + 1013904223u;
-					const uint32_t key = make_key(uint16_t((state >> 8) % 300), uint16_t((state >> 20) % 200));
+					const uint64_t key = make_key(uint16_t((state >> 8) % 300), uint16_t((state >> 20) % 200));
 					const uint32_t now = clock.load(std::memory_order_relaxed);
 					b.write(key, generation.load(std::memory_order_relaxed), make(key, now), now);
 				}
@@ -162,7 +170,7 @@ int main()
 		for (uint32_t round = 0; round < 400000; ++round)
 		{
 			state = state * 1664525u + 1013904223u;
-			const uint32_t key = make_key(uint16_t((state >> 8) % 300), uint16_t((state >> 20) % 200));
+			const uint64_t key = make_key(uint16_t((state >> 8) % 300), uint16_t((state >> 20) % 200));
 			if (b.read(key, generation.load(std::memory_order_relaxed), a))
 			{
 				check(key, a);

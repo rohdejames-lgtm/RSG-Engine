@@ -30,7 +30,7 @@ public:
 
 private:
 	CCustomMonster* m_object;
-    mutable xr_unordered_flat_map<u16, cached_useful> m_useful_cache;
+    mutable xr_unordered_flat_map<xr_object_id, cached_useful> m_useful_cache;
 	CAI_Stalker* m_stalker;
 	float m_ignore_monster_threshold;
 	float m_max_ignore_distance;
@@ -80,7 +80,7 @@ public:
 
 	// Ask the script again on the next check instead of using the cached answer
 	void forget_useful() { m_useful_cache.clear(); }
-	void forget_useful(u16 id) { m_useful_cache.erase(id); }
+	void forget_useful(xr_object_id id) { m_useful_cache.erase(id); }
 
 public:
 	void ignore_monster_threshold(const float& ignore_monster_threshold);

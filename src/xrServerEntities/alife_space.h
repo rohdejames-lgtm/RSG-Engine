@@ -9,9 +9,13 @@
 #ifndef XRAY_ALIFE_SPACE
 #define XRAY_ALIFE_SPACE
 //#include "../xrcore/_std_extensions.h"
+#include "../xrCore/wide_id.h"
 
 // ALife objects, events and tasks
 #define ALIFE_VERSION				0x0006
+// A save with ids beyond 65535 in it. The version is below 6 so that an engine without them refuses the save
+// instead of reading nonsense (docs/object-ids.md)
+#define ALIFE_VERSION_WIDE_IDS		0x0001
 #define ALIFE_CHUNK_DATA			0x0000
 #define SPAWN_CHUNK_DATA			0x0001
 #define OBJECT_CHUNK_DATA			0x0002
@@ -36,11 +40,11 @@ class CGameGraph;
 namespace ALife
 {
 	typedef u64 _CLASS_ID; // Class ID
-	typedef u16 _OBJECT_ID; // Object ID
+	typedef xr_object_id _OBJECT_ID; // Object ID, 0xffff is no object (xrCore/wide_id.h)
 	typedef u64 _TIME_ID; // Time  ID
 	typedef u32 _EVENT_ID; // Event ID
 	typedef u32 _TASK_ID; // Event ID
-	typedef u16 _SPAWN_ID; // Spawn ID
+	typedef xr_spawn_id _SPAWN_ID; // Spawn ID, 0xffff is no template
 	typedef u16 _TERRAIN_ID; // Terrain ID
 	typedef u32 _STORY_ID; // Story ID
 	typedef u32 _SPAWN_STORY_ID; // Spawn Story ID

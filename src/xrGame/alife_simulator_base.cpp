@@ -96,7 +96,7 @@ void CALifeSimulatorBase::reload(LPCSTR section)
 }
 
 CSE_Abstract* CALifeSimulatorBase::spawn_item(LPCSTR section, const Fvector& position, u32 level_vertex_id,
-                                              GameGraph::_GRAPH_ID game_vertex_id, u16 parent_id, bool registration)
+                                              GameGraph::_GRAPH_ID game_vertex_id, xr_object_id parent_id, bool registration)
 {
 	CSE_Abstract* abstract = F_entity_Create(section);
 	R_ASSERT3(abstract, "Cannot find item with section", section);
@@ -112,11 +112,11 @@ CSE_Abstract* CALifeSimulatorBase::spawn_item(LPCSTR section, const Fvector& pos
 
 	string256 s_name_replace;
 	xr_strcpy(s_name_replace, *abstract->s_name);
-	if (abstract->ID < 1000)
+	if (abstract->ID < 1000u)
 		xr_strcat(s_name_replace, "0");
-	if (abstract->ID < 100)
+	if (abstract->ID < 100u)
 		xr_strcat(s_name_replace, "0");
-	if (abstract->ID < 10)
+	if (abstract->ID < 10u)
 		xr_strcat(s_name_replace, "0");
 	string16 S1;
 	xr_strcat(s_name_replace, itoa(abstract->ID, S1, 10));
@@ -132,7 +132,7 @@ CSE_Abstract* CALifeSimulatorBase::spawn_item(LPCSTR section, const Fvector& pos
 
 	dynamic_object->m_tNodeID = level_vertex_id;
 	dynamic_object->m_tGraphID = game_vertex_id;
-	dynamic_object->m_tSpawnID = u16(-1);
+	dynamic_object->m_tSpawnID = xr_spawn_id::invalid();
 
 	if (registration)
 		register_object(dynamic_object, true);
@@ -168,11 +168,11 @@ CSE_Abstract* CALifeSimulatorBase::create(CSE_ALifeGroupAbstract* tpALifeGroupAb
 
 	string256 s_name_replace;
 	xr_strcpy(s_name_replace, *k->s_name);
-	if (k->ID < 1000)
+	if (k->ID < 1000u)
 		xr_strcat(s_name_replace, "0");
-	if (k->ID < 100)
+	if (k->ID < 100u)
 		xr_strcat(s_name_replace, "0");
-	if (k->ID < 10)
+	if (k->ID < 10u)
 		xr_strcat(s_name_replace, "0");
 	string16 S1;
 	xr_strcat(s_name_replace, itoa(k->ID, S1, 10));
@@ -255,7 +255,7 @@ void CALifeSimulatorBase::create(CSE_ALifeObject* object)
 
 	if (0xffff != dynamic_object->ID_Parent)
 	{
-		u16 id = dynamic_object->ID_Parent;
+		xr_object_id id = dynamic_object->ID_Parent;
 		CSE_ALifeDynamicObject* parent = objects().object(id);
 		VERIFY(parent);
 		dynamic_object->m_tGraphID = parent->m_tGraphID;

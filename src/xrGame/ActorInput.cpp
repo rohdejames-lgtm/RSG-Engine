@@ -72,7 +72,7 @@ void CActor::IR_OnKeyboardPress(int cmd)
 			{
 				NET_Packet P;
 				P.w_begin(M_PLAYER_FIRE);
-				P.w_u16(ID());
+				P.w_id(ID());
 				u_EventSend(P);
 			}
 		}
@@ -531,7 +531,7 @@ void CActor::ActorUse()
 		CGameObject* GO = smart_cast<CGameObject*>(m_holder);
 		NET_Packet P;
 		CGameObject::u_EventGen(P, GEG_PLAYER_DETACH_HOLDER, ID());
-		P.w_u16(GO->ID());
+		P.w_id(GO->ID());
 		CGameObject::u_EventSend(P);
 		return;
 	}
@@ -590,7 +590,7 @@ void CActor::ActorUse()
 			{
 				NET_Packet P;
 				CGameObject::u_EventGen(P, GEG_PLAYER_ATTACH_HOLDER, ID());
-				P.w_u16(object->ID());
+				P.w_id(object->ID());
 				CGameObject::u_EventSend(P);
 				return;
 			}

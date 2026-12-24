@@ -8,6 +8,12 @@
 #define CFS_CompressMark (1ul << 31ul)
 #define CFS_HeaderChunkID (666)
 
+#include <atomic>
+#include "wide_id.h"
+
+// How many ids were written in the escaped form (all writers). A save looks whether it holds any
+extern XRCORE_API std::atomic<u32> g_wide_ids_written;
+
 XRCORE_API void VerifyPath(LPCSTR path);
 
 //#define FS_DEBUG
@@ -44,8 +50,14 @@ public:
 	virtual u32 tell() = 0;
 
 	virtual void w(const void* ptr, u32 count) = 0;
+	template <typename Tag>
+	void w(const xr_wide_id<Tag>*, u32) = delete; // use w_id
 
 	// generalized writing functions
+	template <typename Tag>
+	IC void w_id(const xr_wide_id<Tag>& id) { w_wide_id(id.value()); }
+	void w_wide_id(u32 value); // two bytes, or an escape for a high id (wide_id.h)
+
 	IC void w_u64(u64 d) { w(&d, sizeof(u64)); }
 	IC void w_u32(u32 d) { w(&d, sizeof(u32)); }
 	IC void w_u16(u16 d) { w(&d, sizeof(u16)); }
@@ -405,6 +417,12 @@ public:
 
 public:
 	void r(void* p, int cnt);
+	template <typename Tag>
+	void r(xr_wide_id<Tag>*, int) = delete; // use r_id
+
+	u32 r_wide_id(); // see IWriter::w_wide_id
+	template <typename Tag>
+	IC void r_id(xr_wide_id<Tag>& id) { id = xr_wide_id<Tag>(r_wide_id()); }
 
 	void r_string(char* dest, u32 tgt_sz);
 	void r_string(xr_string& dest);

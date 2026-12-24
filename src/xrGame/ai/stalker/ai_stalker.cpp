@@ -888,8 +888,8 @@ void CAI_Stalker::net_Export(NET_Packet& P)
 
 	float f1 = 0;
 	GameGraph::_GRAPH_ID l_game_vertex_id = ai_location().game_vertex_id();
-	P.w(&l_game_vertex_id, sizeof(l_game_vertex_id));
-	P.w(&l_game_vertex_id, sizeof(l_game_vertex_id));
+	P.w_id(l_game_vertex_id);
+	P.w_id(l_game_vertex_id);
 	//	P.w						(&f1,						sizeof(f1));
 	//	P.w						(&f1,						sizeof(f1));
 	if (ai().game_graph().valid_vertex_id(l_game_vertex_id))
@@ -936,9 +936,9 @@ void CAI_Stalker::net_Import(NET_Packet& P)
 
 
 	GameGraph::_GRAPH_ID graph_vertex_id = movement().game_dest_vertex_id();
-	P.r(&graph_vertex_id, sizeof(GameGraph::_GRAPH_ID));
+	P.r_id(graph_vertex_id);
 	graph_vertex_id = ai_location().game_vertex_id();
-	P.r(&graph_vertex_id, sizeof(GameGraph::_GRAPH_ID));
+	P.r_id(graph_vertex_id);
 
 	if (NET.empty() || (NET.back().dwTimeStamp < N.dwTimeStamp))
 	{

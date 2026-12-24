@@ -602,6 +602,7 @@
     </ClInclude>
     <ClInclude Include="..\build_config_defines.h" />
     <ClInclude Include="client_id.h" />
+    <ClInclude Include="wide_id.h" />
     <ClInclude Include="ChooseTypes.H" />
     <ClInclude Include="Lock.hpp">
       <Filter>Threading</Filter>
