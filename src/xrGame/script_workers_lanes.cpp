@@ -191,7 +191,9 @@ namespace script_workers
 
 		static void flush_before_scripts(lua_State* L)
 		{
-			flush(L);
+			// A script of another Lua state (a shader): the answers go on waiting for the game's
+			if (side.lives_in(L))
+				flush(L);
 		}
 
 		static void arm()
