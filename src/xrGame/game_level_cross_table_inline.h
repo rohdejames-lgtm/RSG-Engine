@@ -19,34 +19,49 @@ IC CGameLevelCrossTable::CGameLevelCrossTable(LPCSTR fName)
 	chunk->r			(&m_tCrossTableHeader,sizeof(m_tCrossTableHeader));
 	chunk->close		();
 	
-	R_ASSERT2(m_tCrossTableHeader.version() == XRAI_CURRENT_VERSION ||
-		m_tCrossTableHeader.version() == XRAI_LARGE_VERSION, "Cross table version mismatch!");
+	R_ASSERT2(readable_version(m_tCrossTableHeader.version()), "Cross table version mismatch!");
+	m_wide = m_tCrossTableHeader.version() == XRAI_WIDE_VERSION;
 
 	m_chunk				= m_tpCrossTableVFS->open_chunk(CROSS_TABLE_CHUNK_DATA);
 	R_ASSERT2			(m_chunk,"Cross table is corrupted!");
-	m_tpaCrossTable		= (CCell*)m_chunk->pointer();
+	m_tpaCrossTable		= m_chunk->pointer();
 }
 #endif // AI_COMPILER
 
-IC CGameLevelCrossTable::CGameLevelCrossTable(const void* buffer, const u32& buffer_size)
+IC bool CGameLevelCrossTable::readable_version(const u32 version)
 {
-	Memory.mem_copy(&m_tCrossTableHeader, buffer, sizeof(m_tCrossTableHeader));
-	buffer = (const u8*)buffer + sizeof(m_tCrossTableHeader);
+	return version == XRAI_CURRENT_VERSION || version == XRAI_LARGE_VERSION || version == XRAI_WIDE_VERSION;
+}
 
-	R_ASSERT2(m_tCrossTableHeader.version() == XRAI_CURRENT_VERSION ||
-		m_tCrossTableHeader.version() == XRAI_LARGE_VERSION, "Cross table version mismatch!");
+IC u32 CGameLevelCrossTable::cell_size(const u32 version)
+{
+	return version == XRAI_WIDE_VERSION ? sizeof(CCell) : sizeof(SCell10);
+}
 
-	m_tpaCrossTable = (CCell*)buffer;
+IC CGameLevelCrossTable::CGameLevelCrossTable(const CHeader& header, const void* cells)
+{
+	m_tCrossTableHeader = header;
+	R_ASSERT2(readable_version(header.version()), "Cross table version mismatch!");
+	m_wide = header.version() == XRAI_WIDE_VERSION;
+	m_tpaCrossTable = cells;
+}
+
+IC CGameLevelCrossTable::CGameLevelCrossTable(const void* buffer)
+	: CGameLevelCrossTable(*(const CHeader*)buffer, (const u8*)buffer + sizeof(CHeader))
+{
 }
 
 IC CGameLevelCrossTable::~CGameLevelCrossTable()
 {
 };
 
-IC const CGameLevelCrossTable::CCell& CGameLevelCrossTable::vertex(u32 level_vertex_id) const
+IC CGameLevelCrossTable::CCell CGameLevelCrossTable::vertex(u32 level_vertex_id) const
 {
 	VERIFY(level_vertex_id < header().level_vertex_count());
-	return (m_tpaCrossTable[level_vertex_id]);
+	if (m_wide)
+		return (static_cast<const CCell*>(m_tpaCrossTable)[level_vertex_id]);
+	const SCell10& cell = static_cast<const SCell10*>(m_tpaCrossTable)[level_vertex_id];
+	return (CCell(cell.tGraphIndex, cell.fDistance));
 }
 
 IC u32 CGameLevelCrossTable::CHeader::version() const

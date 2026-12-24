@@ -7,22 +7,49 @@
 #include "stdafx.h"
 #include "game_graph_builder.h"
 
-bool CGameGraphBuilder::readable_version(const u32 version)
-{
-	return version == XRAI_CURRENT_VERSION || version == XRAI_LARGE_VERSION;
-}
-
 CGameGraph* CGameGraphBuilder::open_graph(IReader& stream)
 {
-	GameGraph::CHeader header;
-	header.load(&stream);
-	if (!readable_version(header.version()))
+	if (!stream.elapsed() || !CGameGraph::readable_version(*static_cast<const u8*>(stream.pointer())))
 		return nullptr;
-	auto* vertices = static_cast<GameGraph::CVertex*>(stream.pointer());
-	u8* cursor = reinterpret_cast<u8*>(vertices + header.vertex_count());
-	cursor += header.edge_count() * sizeof(GameGraph::CEdge);
-	auto* tables = reinterpret_cast<u32*>(reinterpret_cast<GameGraph::CLevelPoint*>(cursor) + header.death_point_count());
-	return xr_new<CGameGraph>(header, vertices, tables);
+	return xr_new<CGameGraph>(stream);
+}
+
+void CGameGraph::open_level_table(const SLevel& level)
+{
+	string_path file_name;
+	xr_strconcat(file_name, *level.name(), "\\" CROSS_TABLE_NAME);
+	R_ASSERT3(FS.exist(file_name, "$game_levels$", file_name), "The game graph has no cross table for the level and there is no file", file_name);
+	m_level_table_file = FS.r_open(file_name);
+	R_ASSERT3(m_level_table_file, "Can't open", file_name);
+
+	CGameLevelCrossTable::CHeader table_header;
+	IReader* chunk = m_level_table_file->open_chunk(CROSS_TABLE_CHUNK_VERSION);
+	R_ASSERT3(chunk && chunk->length() >= int(sizeof(table_header)), "No cross table header in", file_name);
+	chunk->r(&table_header, sizeof(table_header));
+	chunk->close();
+
+	m_level_table_cells = m_level_table_file->open_chunk(CROSS_TABLE_CHUNK_DATA);
+	R_ASSERT3(m_level_table_cells && u64(m_level_table_cells->length()) >= u64(table_header.level_vertex_count()) * CGameLevelCrossTable::cell_size(table_header.version()),
+		"The cross table is too short in", file_name);
+	m_current_level_cross_table = xr_new<CGameLevelCrossTable>(table_header, m_level_table_cells->pointer());
+}
+
+bool CGameGraphBuilder::has_room(const u32 count) const
+{
+	// one more for the unused id 65535
+	return u64(m_vertices.size()) + count + 1 <= u64(xr_wide_id_max) + 1;
+}
+
+u32 CGameGraphBuilder::append_vertex(const SVertex& vertex)
+{
+	if (m_vertices.size() == xr_wide_id_invalid)
+	{
+		SVertex unused;
+		unused.data = m_vertices.back().data;
+		m_vertices.push_back(unused);
+	}
+	m_vertices.push_back(vertex);
+	return m_vertices.size() - 1;
 }
 
 CGameGraphBuilder::CGameGraphBuilder(const CGameGraph& base)
@@ -47,6 +74,7 @@ CGameGraphBuilder::CGameGraphBuilder(const CGameGraph& base)
 
 	const u32 vertex_count = base.header().vertex_count();
 	m_vertices.resize(vertex_count);
+	m_header.m_version = u8(XRAI_WIDE_VERSION);
 	for (u32 i = 0; i < vertex_count; ++i)
 	{
 		const GameGraph::CVertex* source = base.vertex(i);
@@ -231,16 +259,16 @@ u32 CGameGraphBuilder::reweight_cross_edges(const GameGraph::_LEVEL_ID level_id)
 	return reweighted;
 }
 
-const u32* CGameGraphBuilder::level_cross_table(const CGameGraph& graph, const GameGraph::_LEVEL_ID level_id)
+const void* CGameGraphBuilder::level_cross_table(const CGameGraph& graph, const GameGraph::_LEVEL_ID level_id)
 {
-	const u32* table = graph.m_cross_tables;
+	const void* table = graph.m_cross_tables;
 	auto I = graph.header().levels().begin();
 	auto E = graph.header().levels().end();
 	for (; I != E; ++I)
 	{
 		if (I->first == level_id)
 			return table;
-		table = reinterpret_cast<const u32*>(reinterpret_cast<const u8*>(table) + *table);
+		table = CGameGraph::next_cross_table(table);
 	}
 	return nullptr;
 }
@@ -252,24 +280,25 @@ void CGameGraphBuilder::clear_vertex_map(const CGameGraph& pack, const GameGraph
 			vertex_map[i] = u32(-1);
 }
 
-const u32* CGameGraphBuilder::validate_cross_table(const CGameGraph& pack, const GameGraph::_LEVEL_ID pack_level_id, string256& reason)
+const void* CGameGraphBuilder::validate_cross_table(const CGameGraph& pack, const GameGraph::_LEVEL_ID pack_level_id, string256& reason)
 {
 	const GameGraph::SLevel& source = pack.header().level(pack_level_id);
-	const u32* table = level_cross_table(pack, pack_level_id);
-	if (!table)
+	const void* table = level_cross_table(pack, pack_level_id);
+	const CGameLevelCrossTable::CHeader* table_header = table ? CGameGraph::cross_table_header(table) : nullptr;
+	if (!table_header)
 	{
 		xr_strcpy(reason, "no cross table in the pack");
 		return nullptr;
 	}
-	const auto* table_header = reinterpret_cast<const CGameLevelCrossTable::CHeader*>(table + 1);
-	if (!readable_version(table_header->version()))
+	const u32 size = *static_cast<const u32*>(table);
+	if (!CGameLevelCrossTable::readable_version(table_header->version()))
 	{
 		xr_sprintf(reason, "cross table version %d is not readable", table_header->version());
 		return nullptr;
 	}
-	if (u64(*table) < sizeof(u32) + sizeof(CGameLevelCrossTable::CHeader) + u64(table_header->level_vertex_count()) * sizeof(CGameLevelCrossTable::CCell))
+	if (u64(size) < sizeof(u32) + sizeof(CGameLevelCrossTable::CHeader) + u64(table_header->level_vertex_count()) * CGameLevelCrossTable::cell_size(table_header->version()))
 	{
-		xr_sprintf(reason, "cross table of %d bytes is too short for %d AI nodes", *table, table_header->level_vertex_count());
+		xr_sprintf(reason, "cross table of %u bytes is too short for %d AI nodes", size, table_header->level_vertex_count());
 		return nullptr;
 	}
 	if (table_header->level_guid() != source.guid())
@@ -277,11 +306,11 @@ const u32* CGameGraphBuilder::validate_cross_table(const CGameGraph& pack, const
 		xr_strcpy(reason, "cross table does not match the level");
 		return nullptr;
 	}
-	const auto* cells = reinterpret_cast<const CGameLevelCrossTable::CCell*>(table_header + 1);
+	const CGameLevelCrossTable cells(table_header);
 	for (u32 i = 0, n = table_header->level_vertex_count(); i < n; ++i)
 	{
-		const u32 gvid = cells[i].game_vertex_id();
-		if (gvid >= pack.header().vertex_count() || pack.vertex(gvid)->level_id() != pack_level_id)
+		const GameGraph::_GRAPH_ID gvid = cells.vertex(i).game_vertex_id();
+		if (!pack.valid_vertex_id(gvid) || pack.vertex(gvid)->level_id() != pack_level_id)
 		{
 			xr_sprintf(reason, "cross table cell %d points outside the level", i);
 			return nullptr;
@@ -299,7 +328,7 @@ bool CGameGraphBuilder::append_level(const CGameGraph& pack, const GameGraph::_L
 		return false;
 	}
 
-	const u32* table = validate_cross_table(pack, pack_level_id, reason);
+	const void* table = validate_cross_table(pack, pack_level_id, reason);
 	if (!table)
 		return false;
 
@@ -312,9 +341,9 @@ bool CGameGraphBuilder::append_level(const CGameGraph& pack, const GameGraph::_L
 	for (u32 i = 0; i < pack_count; ++i)
 	{
 		const GameGraph::CVertex* vertex = pack.vertex(i);
-		if (vertex->level_id() != pack_level_id)
+		if (vertex->level_id() != pack_level_id || !pack.valid_vertex_id(i))
 			continue;
-		if (m_vertices.size() >= u32(GameGraph::_GRAPH_ID(-1)))
+		if (!has_room(1))
 		{
 			m_vertices.resize(before);
 			clear_vertex_map(pack, pack_level_id, vertex_map);
@@ -330,8 +359,7 @@ bool CGameGraphBuilder::append_level(const CGameGraph& pack, const GameGraph::_L
 		pack.begin_spawn(i, p_begin, p_end);
 		copy.points.assign(p_begin, p_end);
 
-		vertex_map[i] = m_vertices.size();
-		m_vertices.push_back(copy);
+		vertex_map[i] = append_vertex(copy);
 		++appended;
 	}
 	if (!appended)
@@ -368,7 +396,7 @@ bool CGameGraphBuilder::substitute_level(const CGameGraph& pack, const GameGraph
 	}
 	level_id = target->first;
 
-	const u32* table = validate_cross_table(pack, pack_level_id, reason);
+	const void* table = validate_cross_table(pack, pack_level_id, reason);
 	if (!table)
 		return false;
 
@@ -378,10 +406,10 @@ bool CGameGraphBuilder::substitute_level(const CGameGraph& pack, const GameGraph
 
 	xr_vector<u32> ours, theirs;
 	for (u32 i = 0, n = m_vertices.size(); i < n; ++i)
-		if (m_vertices[i].data.level_id() == level_id)
+		if (i != xr_wide_id_invalid && m_vertices[i].data.level_id() == level_id)
 			ours.push_back(i);
 	for (u32 i = 0; i < pack_count; ++i)
-		if (pack.vertex(i)->level_id() == pack_level_id)
+		if (pack.valid_vertex_id(i) && pack.vertex(i)->level_id() == pack_level_id)
 			theirs.push_back(i);
 	if (theirs.empty())
 	{
@@ -389,7 +417,7 @@ bool CGameGraphBuilder::substitute_level(const CGameGraph& pack, const GameGraph
 		return false;
 	}
 	const u32 shared = _min(ours.size(), theirs.size());
-	if (m_vertices.size() + (theirs.size() - shared) > u32(GameGraph::_GRAPH_ID(-1)))
+	if (!has_room(theirs.size() - shared))
 	{
 		xr_strcpy(reason, "game graph vertex limit reached");
 		return false;
@@ -403,8 +431,7 @@ bool CGameGraphBuilder::substitute_level(const CGameGraph& pack, const GameGraph
 			vertex_map[theirs[k]] = ours[k];
 		else
 		{
-			vertex_map[theirs[k]] = m_vertices.size();
-			m_vertices.push_back(SVertex());
+			vertex_map[theirs[k]] = append_vertex(SVertex());
 		}
 
 		const GameGraph::CVertex* vertex = pack.vertex(theirs[k]);
@@ -476,13 +503,15 @@ u32 CGameGraphBuilder::level_node_count(const GameGraph::_LEVEL_ID level_id) con
 	const auto table = m_level_cross_tables.find(level_id);
 	if (table == m_level_cross_tables.end() || !table->second.data)
 		return 0;
-	return reinterpret_cast<const CGameLevelCrossTable::CHeader*>(table->second.data + 1)->level_vertex_count();
+	const auto* table_header = CGameGraph::cross_table_header(table->second.data);
+	return table_header ? table_header->level_vertex_count() : 0;
 }
 
 u32 CGameGraphBuilder::level_node_count(const CGameGraph& graph, const GameGraph::_LEVEL_ID level_id)
 {
-	const u32* table = level_cross_table(graph, level_id);
-	return table ? reinterpret_cast<const CGameLevelCrossTable::CHeader*>(table + 1)->level_vertex_count() : 0;
+	const void* table = level_cross_table(graph, level_id);
+	const auto* table_header = table ? CGameGraph::cross_table_header(table) : nullptr;
+	return table_header ? table_header->level_vertex_count() : 0;
 }
 
 u32 CGameGraphBuilder::append_edges(const CGameGraph& pack, const xr_vector<u32>& vertex_map, const float tolerance, u32& no_level, u32& unresolved)
@@ -517,7 +546,7 @@ u32 CGameGraphBuilder::append_edges(const CGameGraph& pack, const xr_vector<u32>
 				continue;
 			}
 
-			const u32 foreign = (from == u32(-1)) ? i : e->vertex_id();
+			const u32 foreign = (from == u32(-1)) ? i : e->vertex_id().value();
 			const GameGraph::CVertex* vertex = pack.vertex(foreign);
 			auto pack_level = pack.header().levels().find(vertex->level_id());
 			if (pack_level == pack.header().levels().end())
@@ -560,75 +589,87 @@ CGameGraph* CGameGraphBuilder::build(void*& buffer) const
 	for (u32 i = 0; i < vertex_count; ++i)
 		point_count += m_vertices[i].points.size();
 
-	const u32 vertices_size = vertex_count * sizeof(GameGraph::CVertex);
-	const u32 edges_size = m_edge_count * sizeof(GameGraph::CEdge);
-	const u32 points_size = point_count * sizeof(GameGraph::CLevelPoint);
+	const size_t vertices_size = size_t(vertex_count) * sizeof(GameGraph::CVertex);
+	const size_t edges_size = size_t(m_edge_count) * sizeof(GameGraph::CEdge);
+	const size_t points_size = size_t(point_count) * sizeof(GameGraph::CLevelPoint);
 
-	u32 tables_size = 0;
+	// A remapped table is written in the wide form, another one as it is
+	const auto table_size = [](const SCrossTable& table)
+	{
+		if (!table.vertex_map)
+			return size_t(*static_cast<const u32*>(table.data));
+		return sizeof(u32) + sizeof(CGameLevelCrossTable::CHeader) + size_t(CGameGraph::cross_table_header(table.data)->level_vertex_count()) * sizeof(CGameLevelCrossTable::CCell);
+	};
+	size_t tables_size = 0;
 	if (m_appended)
 	{
 		auto I = m_header.m_levels.begin();
 		auto E = m_header.m_levels.end();
 		for (; I != E; ++I)
-			tables_size += *m_level_cross_tables.find(I->first)->second.data;
+			tables_size += table_size(m_level_cross_tables.find(I->first)->second);
 	}
 
 	buffer = xr_malloc(vertices_size + edges_size + points_size + tables_size);
-	auto* vertices = static_cast<GameGraph::CVertex*>(buffer);
-	auto* edges = reinterpret_cast<GameGraph::CEdge*>(static_cast<u8*>(buffer) + vertices_size);
-	auto* points = reinterpret_cast<GameGraph::CLevelPoint*>(static_cast<u8*>(buffer) + vertices_size + edges_size);
+	auto* const vertices = static_cast<GameGraph::CVertex*>(buffer);
+	auto* const edges = reinterpret_cast<GameGraph::CEdge*>(static_cast<u8*>(buffer) + vertices_size);
+	auto* const points = reinterpret_cast<GameGraph::CLevelPoint*>(static_cast<u8*>(buffer) + vertices_size + edges_size);
 
-	u32 edge_offset = vertices_size;
-	u32 point_offset = vertices_size + edges_size;
+	u32 edge_index = 0;
+	u32 point_index = 0;
 	for (u32 i = 0; i < vertex_count; ++i)
 	{
 		const SVertex& source = m_vertices[i];
 		GameGraph::CVertex& vertex = vertices[i];
 		vertex = source.data;
-		vertex.dwEdgeOffset = edge_offset;
-		vertex.dwPointOffset = point_offset;
+		vertex.dwEdgeIndex = edge_index;
+		vertex.dwPointIndex = point_index;
 		vertex.tNeighbourCount = u8(source.edges.size());
 		vertex.tDeathPointCount = u8(source.points.size());
 
-		for (u32 j = 0, n = source.edges.size(); j < n; ++j, ++edges)
+		for (u32 j = 0, n = source.edges.size(); j < n; ++j, ++edge_index)
 		{
-			edges->m_vertex_id = source.edges[j].vertex_id;
-			edges->m_path_distance = source.edges[j].distance;
+			edges[edge_index].m_vertex_id = source.edges[j].vertex_id.value();
+			edges[edge_index].m_path_distance = source.edges[j].distance;
 		}
-		edge_offset += source.edges.size() * sizeof(GameGraph::CEdge);
-
-		for (u32 j = 0, n = source.points.size(); j < n; ++j, ++points)
-			*points = source.points[j];
-		point_offset += source.points.size() * sizeof(GameGraph::CLevelPoint);
+		for (u32 j = 0, n = source.points.size(); j < n; ++j, ++point_index)
+			points[point_index] = source.points[j];
 	}
 
 	GameGraph::CHeader header = m_header;
-	header.m_vertex_count = static_cast<GameGraph::_GRAPH_ID>(vertex_count);
+	header.m_vertex_count = vertex_count;
 	header.m_edge_count = m_edge_count;
 	header.m_death_point_count = point_count;
 
 	if (!m_appended)
-		return xr_new<CGameGraph>(header, vertices, m_cross_tables);
+		return xr_new<CGameGraph>(header, vertices, edges, points, m_cross_tables);
 
-	auto* tables = reinterpret_cast<u32*>(static_cast<u8*>(buffer) + vertices_size + edges_size + points_size);
-	auto* cursor = reinterpret_cast<u8*>(tables);
+	u8* const tables = static_cast<u8*>(buffer) + vertices_size + edges_size + points_size;
+	u8* cursor = tables;
 	auto I = m_header.m_levels.begin();
 	auto E = m_header.m_levels.end();
 	for (; I != E; ++I)
 	{
 		const SCrossTable& source = m_level_cross_tables.find(I->first)->second;
-		const u32 size = *source.data;
-		Memory.mem_copy(cursor, source.data, size);
-		if (source.vertex_map)
+		const size_t size = table_size(source);
+		if (!source.vertex_map)
+			Memory.mem_copy(cursor, source.data, size);
+		else
 		{
+			const CGameLevelCrossTable::CHeader& source_header = *CGameGraph::cross_table_header(source.data);
+			const CGameLevelCrossTable source_cells(&source_header);
+			*reinterpret_cast<u32*>(cursor) = u32(size);
 			auto* table_header = reinterpret_cast<CGameLevelCrossTable::CHeader*>(cursor + sizeof(u32));
-			table_header->dwVersion = m_header.version();
+			*table_header = source_header;
+			table_header->dwVersion = XRAI_WIDE_VERSION;
 			table_header->m_game_guid = m_header.m_guid;
 			auto* cells = reinterpret_cast<CGameLevelCrossTable::CCell*>(table_header + 1);
-			for (u32 i = 0, n = table_header->level_vertex_count(); i < n; ++i)
-				cells[i].tGraphIndex = GameGraph::_GRAPH_ID((*source.vertex_map)[cells[i].tGraphIndex]);
+			for (u32 i = 0, n = source_header.level_vertex_count(); i < n; ++i)
+			{
+				const CGameLevelCrossTable::CCell cell = source_cells.vertex(i);
+				cells[i] = CGameLevelCrossTable::CCell((*source.vertex_map)[cell.game_vertex_id()], cell.distance());
+			}
 		}
 		cursor += size;
 	}
-	return xr_new<CGameGraph>(header, vertices, tables);
+	return xr_new<CGameGraph>(header, vertices, edges, points, tables);
 }

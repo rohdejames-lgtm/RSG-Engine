@@ -24,32 +24,36 @@ public:
 		xr_vector<GameGraph::CLevelPoint> points;
 	};
 
-	// One level's embedded cross table (u32 size + header + cells); vertex_map != nullptr means the cells are
+	// One level's embedded cross table (CGameGraph::next_cross_table); vertex_map != nullptr means the cells are
 	// pack-numbered and get remapped on build.
 	struct SCrossTable
 	{
-		const u32* data;
+		const void* data;
 		const xr_vector<u32>* vertex_map;
 	};
 
 private:
 	GameGraph::CHeader m_header;
 	xr_vector<SVertex> m_vertices;
-	u32* m_cross_tables;
+	const void* m_cross_tables;
 	xr_map<GameGraph::_LEVEL_ID, SCrossTable> m_level_cross_tables;
 	u32 m_edge_count;
 	bool m_dirty;
 	bool m_appended;
 
 private:
-	static const u32* level_cross_table(const CGameGraph& graph, GameGraph::_LEVEL_ID level_id);
-	static const u32* validate_cross_table(const CGameGraph& pack, GameGraph::_LEVEL_ID pack_level_id, string256& reason);
+	static const void* level_cross_table(const CGameGraph& graph, GameGraph::_LEVEL_ID level_id);
+	static const void* validate_cross_table(const CGameGraph& pack, GameGraph::_LEVEL_ID pack_level_id, string256& reason);
 	static void clear_vertex_map(const CGameGraph& pack, GameGraph::_LEVEL_ID pack_level_id, xr_vector<u32>& vertex_map);
+	// Room for count more vertices below xr_wide_id_max.
+	bool has_room(u32 count) const;
+	// The id of a new vertex. Id 65535 is the invalid one: it gets a copy of vertex 65534 without edges and points.
+	u32 append_vertex(const SVertex& vertex);
 	// Recomputes the weight of every edge between level_id and another level from the vertices' global points.
 	u32 reweight_cross_edges(GameGraph::_LEVEL_ID level_id);
 
 public:
-	static bool readable_version(u32 version);
+	// nullptr when the version is not readable
 	static CGameGraph* open_graph(IReader& stream);
 
 	explicit CGameGraphBuilder(const CGameGraph& base);

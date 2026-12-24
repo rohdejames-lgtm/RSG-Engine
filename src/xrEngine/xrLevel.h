@@ -433,5 +433,7 @@ const u32 CFORM_CURRENT_VERSION = 4;
 const u32 MAX_NODE_BIT_COUNT = 23;
 const u32 XRAI_CURRENT_VERSION = 10;
 const u32 XRAI_LARGE_VERSION = 13;
+// Game graph, cross table and all.spawn header with 32 bit ids (docs/object-ids.md). level.ai stays at 13
+const u32 XRAI_WIDE_VERSION = 14;
 
 #endif // xrLevelH
