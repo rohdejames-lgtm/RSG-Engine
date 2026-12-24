@@ -12,6 +12,7 @@
 //#include "../Include/xrRender/Kinematics.h"
 #include "ai_sounds.h"
 #include "script_sound_filter.h"
+#include "npc_evaluator_rules.h"
 #include "../Include/xrRender/KinematicsAnimated.h"
 
 class CSE_Abstract;
@@ -73,8 +74,9 @@ protected:
 	xr_vector<CSavedSound> m_saved_sounds;
 
 public:
-	// Set by scripts; off for a new object and after net_Destroy
+	// Set by scripts; off and not known for a new object and after net_Destroy
 	script_sound_filter::filter m_script_sound_filter;
+	npc_evaluator::state_goal m_script_state_goal;
 
 public:
 	CScriptEntity();

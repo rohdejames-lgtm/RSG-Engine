@@ -1359,6 +1359,7 @@ public:
 	// script_help_export.cpp
 	void set_script_sound_filter(u32 kinds, double max_distance);
 	void clear_script_sound_filter();
+	void set_state_goal(const ::luabind::object& movement, const ::luabind::object& mental, const ::luabind::object& body);
 
 	doors::door* m_door;
 

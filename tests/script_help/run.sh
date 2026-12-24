@@ -17,6 +17,6 @@ line=$(grep -m1 's_type == "WPN_hit"' "$danger" | tr -d '\r')
 { echo '#define DANGER_LINE R"lua(function danger_wants(s_type, dist)'; echo "$line"; echo 'return false end return true end)lua"'; } > "$out/danger_line.h"
 export CPATH="$out"
 LJFLAGS="-DLUA_USE_ASSERT" LBFLAGS="-O1 -include danger_line.h -fsanitize=address,undefined -fno-sanitize=vptr -fno-sanitize-recover=undefined" \
-  "$here/../luabind_calls/build.sh" "$out/checked" sound_filter_test.cpp
-for test in sound_filter_test; do "$out/checked/$test" "$merged" "$base"; done
+  "$here/../luabind_calls/build.sh" "$out/checked" sound_filter_test.cpp evaluators_test.cpp
+for test in sound_filter_test evaluators_test; do "$out/checked/$test" "$merged" "$base"; done
 echo "tests/script_help: ok"

@@ -5298,6 +5298,9 @@
     <ClInclude Include="..\npc_frame.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="..\npc_evaluator_rules.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="..\script_sound_filter.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
