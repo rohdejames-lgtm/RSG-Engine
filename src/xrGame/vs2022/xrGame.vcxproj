@@ -865,6 +865,8 @@
     <ClInclude Include="..\ai_obstacle_inline.h" />
     <ClInclude Include="..\AI_PhraseDialogManager.h" />
     <ClInclude Include="..\ai_space.h" />
+    <ClInclude Include="..\npc_snapshot.h" />
+    <ClInclude Include="..\npc_frame.h" />
     <ClInclude Include="..\ai_counters_core.h" />
     <ClInclude Include="..\ai_counters.h" />
     <ClInclude Include="..\ai_space_inline.h" />
@@ -2529,6 +2531,7 @@
     <ClCompile Include="..\AI_PhraseDialogManager.cpp" />
     <ClCompile Include="..\ai_sounds.cpp" />
     <ClCompile Include="..\ai_space.cpp" />
+    <ClCompile Include="..\npc_frame_build.cpp" />
     <ClCompile Include="..\ai_counters.cpp" />
     <ClCompile Include="..\path_batch.cpp" />
     <ClCompile Include="..\ai_stalker_alife.cpp" />

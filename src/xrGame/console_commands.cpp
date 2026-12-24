@@ -11,6 +11,7 @@
 #include "ai_debug.h"
 #include "alife_simulator.h"
 #include "ai_counters.h"
+#include "npc_snapshot.h"
 #include "alife_spawn_registry.h"
 #include "game_cl_base.h"
 #include "game_cl_single.h"
@@ -1605,6 +1606,19 @@ public:
 	virtual void	Info(TInfo& I)
 	{
 		xr_strcpy(I, "dumps all infoportions that actor have");
+	}
+};
+class CCC_AISnapshotDump : public IConsole_Command
+{
+public:
+	CCC_AISnapshotDump(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; };
+	virtual void	Execute(LPCSTR args)
+	{
+		npc_snapshot::dump();
+	}
+	virtual void	Info(TInfo& I)
+	{
+		xr_strcpy(I, "writes the newest ai_snapshot frame to the log");
 	}
 };
 class CCC_DumpTasks : public IConsole_Command
@@ -3474,6 +3488,9 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "mt_fire_rays", &g_mt_fire_rays, 0, 1);
 	// Count and time the script calls of NPC thinking, averages to the log every ten seconds (measuring only)
 	CMD4(CCC_Integer, "ai_counters", &ai_counters::enabled, 0, 1);
+	// Write all living objects and who may ask about whom down as plain data once a frame (0 = off; 2 = with the vision pairs)
+	CMD4(CCC_Integer, "ai_snapshot", &npc_snapshot::enabled, 0, 2);
+	CMD1(CCC_AISnapshotDump, "ai_snapshot_dump");
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);
 
 	// Timestamps in log

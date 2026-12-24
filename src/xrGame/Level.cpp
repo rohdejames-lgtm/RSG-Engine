@@ -63,6 +63,7 @@
 
 #include "ai/stalker/ai_stalker.h"
 #include "ai_counters.h"
+#include "npc_snapshot.h"
 #ifdef DEBUG
 #include "level_debug.h"
 #include "PhysicObject.h"
@@ -1097,6 +1098,11 @@ BOOL mt_TaskManager = FALSE;
 extern std::atomic<u32> g_prof_stalker_updates;
 extern std::atomic<u32> g_prof_binder_updates;
 #endif
+void CLevel::OnAfterFrameMove()
+{
+	npc_snapshot::on_frame_moved();
+}
+
 void CLevel::OnFrame()
 {
 	PROF_EVENT("CLevel::OnFrame()", PROF_CAT(GameLogic));

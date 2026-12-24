@@ -113,6 +113,8 @@ public:
 	virtual void Load_GameSpecific_CFORM(CDB::TRI* T, u32 count) = 0;
 
 	virtual void _BCL OnFrame(void);
+	// Main thread, right after the frame's object updates and before any task of the frame is started
+	virtual void OnAfterFrameMove() {}
 	virtual void OnRender(void);
 
 	virtual shared_str OpenDemoFile(const char* demo_file_name) = 0;

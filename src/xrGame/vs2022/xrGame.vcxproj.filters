@@ -5271,6 +5271,12 @@
     <ClInclude Include="..\ai_space.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="..\npc_snapshot.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="..\npc_frame.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="..\ai_counters_core.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
@@ -8865,6 +8871,9 @@
       <Filter>AI\ASound</Filter>
     </ClCompile>
     <ClCompile Include="..\ai_space.cpp">
+      <Filter>AI\ASpace</Filter>
+    </ClCompile>
+    <ClCompile Include="..\npc_frame_build.cpp">
       <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="..\ai_counters.cpp">
