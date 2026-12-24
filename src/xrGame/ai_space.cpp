@@ -13,6 +13,7 @@
 #include "graph_engine.h"
 #include "ef_storage.h"
 #include "ai_space.h"
+#include "relation_cache.h"
 #include "cover_manager.h"
 #include "cover_point.h"
 #include "script_engine.h"
@@ -227,6 +228,7 @@ void CAI_Space::set_alife(CALifeSimulator* alife_simulator)
 {
 	VERIFY((!m_alife_simulator && alife_simulator) || (m_alife_simulator && !alife_simulator));
 	m_alife_simulator = alife_simulator;
+	relation_cache::changed(); // another registry
 
 	VERIFY(!alife_simulator || !m_game_graph);
 	if (alife_simulator)

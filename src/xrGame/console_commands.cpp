@@ -248,6 +248,7 @@ extern BOOL r__actor_shadow_in_demo_record;
 
 extern int enemy_manager_useful_cache_time;
 extern int enemy_manager_useful_cache_enemy_time;
+extern int g_heard_enemy_answer_ms;
 extern int visible_value_cache_time;
 extern int g_ai_best_weapon_frame_cache;
 
@@ -3069,6 +3070,7 @@ void CCC_RegisterCommands()
 
     CMD4(CCC_Integer, "g_enemy_manager_useful_cache_time", &enemy_manager_useful_cache_time, -1, 2000);
     CMD4(CCC_Integer, "g_enemy_manager_useful_cache_enemy_time", &enemy_manager_useful_cache_enemy_time, 0, 3000);
+    CMD4(CCC_Integer, "g_heard_enemy_answer_ms", &g_heard_enemy_answer_ms, 0, 3000);
     CMD4(CCC_Integer, "g_visible_value_cache_time", &visible_value_cache_time, 0, 2000);
     CMD4(CCC_Integer, "ai_best_weapon_frame_cache", &g_ai_best_weapon_frame_cache, 0, 1);
 

@@ -13,6 +13,7 @@
 #include "script_binder.h"
 #include "Hit.h"
 #include "game_object_space.h"
+#include "first_callbacks.h"
 
 class CPhysicsShell;
 class CSE_Abstract;
@@ -397,6 +398,8 @@ private:
 
 	DEFINE_MAP(GameObject::ECallbackType, CScriptCallbackExVoid, CALLBACK_MAP, CALLBACK_MAP_IT);
 	CALLBACK_MAP* m_callbacks;
+	// Up to eSound: asked for every sound every NPC hears
+	mutable first_callbacks<CScriptCallbackExVoid, size_t(GameObject::eSound) + 1> m_first_callbacks;
 
 public:
 	CScriptCallbackExVoid& callback(GameObject::ECallbackType type) const;

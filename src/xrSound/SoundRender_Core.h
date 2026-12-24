@@ -175,6 +175,8 @@ public:
 
 	virtual float get_occlusion_to(const Fvector& hear_pt, const Fvector& snd_pt, float dispersion = 0.2f);
 	float get_occlusion(Fvector& P, float R, Fvector* occ) override;
+	bool has_occluders() override { return 0 != geom_SOM; }
+	float get_occlusion_ray(const Fvector& hear_pt, const Fvector& point) override;
 	// NextRay: may one more budgeted occlusion ray run in this update?
 	bool try_begin_occlusion_query() const
 	{

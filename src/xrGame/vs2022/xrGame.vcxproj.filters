@@ -5298,6 +5298,18 @@
     <ClInclude Include="..\npc_frame.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="..\relation_cache.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="..\first_callbacks.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="..\heard_answer.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="..\find_remembered.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="..\npc_evaluator_rules.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>

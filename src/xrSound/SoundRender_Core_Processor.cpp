@@ -498,6 +498,43 @@ void CSoundRender_Core::statistic(CSound_stats* dest, CSound_stats_ext* ext)
 }
 
 
+#ifndef _EDITOR
+static float occlusion_ray(CDB::COLLIDER& DB, const CDB::MODEL* som, const Fvector& hear_pt, const Fvector& point)
+{
+	float occ_value = 1.f;
+	Fvector dir;
+	dir.sub(point, hear_pt);
+	float range = dir.magnitude();
+	dir.div(range);
+
+	DB.ray_options(CDB::OPT_CULL);
+	DB.ray_query(som, hear_pt, dir, range);
+	u32 r_cnt = DB.r_count();
+	if (0 != r_cnt)
+	{
+		CDB::RESULT* _B = DB.r_begin();
+		for (u32 k = 0; k < r_cnt; k++)
+		{
+			CDB::RESULT* R = _B + k;
+			occ_value *= *(float*)&R->dummy;
+		}
+	}
+	return occ_value;
+}
+#endif
+
+float CSoundRender_Core::get_occlusion_ray(const Fvector& hear_pt, const Fvector& point)
+{
+#ifndef _EDITOR
+	if (0 != geom_SOM)
+	{
+		thread_local CDB::COLLIDER collider;
+		return occlusion_ray(collider, geom_SOM, hear_pt, point);
+	}
+#endif
+	return 1.f;
+}
+
 float CSoundRender_Core::get_occlusion_to(const Fvector& hear_pt, const Fvector& snd_pt, float dispersion)
 {
 	PROF_EVENT("CSoundRender_Core::get_occlusion_to", PROF_CAT(Audio));
@@ -506,33 +543,25 @@ float CSoundRender_Core::get_occlusion_to(const Fvector& hear_pt, const Fvector&
 	if (0 != geom_SOM)
 	{
 		// Calculate RAY params
-		Fvector pos, dir;
+		Fvector pos;
 		pos.random_dir();
 		pos.mul(dispersion);
 		pos.add(snd_pt);
+
+#ifdef _EDITOR
+		Fvector dir;
 		dir.sub(pos, hear_pt);
 		float range = dir.magnitude();
 		dir.div(range);
-
-#ifdef _EDITOR
 		ETOOLS::ray_options		(CDB::OPT_CULL);
 		ETOOLS::ray_query		(geom_SOM,hear_pt,dir,range);
 		u32 r_cnt				= ETOOLS::r_count();
 		CDB::RESULT*	_B 		= ETOOLS::r_begin();
+		for (u32 k = 0; k < r_cnt; k++)
+			occ_value *= *(float*)&_B[k].dummy;
 #else
-		geom_DB_game.ray_options(CDB::OPT_CULL);
-		geom_DB_game.ray_query(geom_SOM, hear_pt, dir, range);
-		u32 r_cnt = geom_DB_game.r_count();
-		CDB::RESULT* _B = geom_DB_game.r_begin();
+		occ_value = occlusion_ray(geom_DB_game, geom_SOM, hear_pt, pos);
 #endif
-		if (0 != r_cnt)
-		{
-			for (u32 k = 0; k < r_cnt; k++)
-			{
-				CDB::RESULT* R = _B + k;
-				occ_value *= *(float*)&R->dummy;
-			}
-		}
 	}
 	return occ_value;
 }

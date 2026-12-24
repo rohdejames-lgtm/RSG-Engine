@@ -18,6 +18,7 @@ class CAI_Stalker;
 struct cached_useful
 {
     u32 check_time = 0;
+    u32 asked = 0; // when the script answered
     bool result = false;
 };
 
@@ -44,6 +45,7 @@ private:
 	USEFULE_CALLBACK m_useful_callback;
 	bool m_enable_enemy_change;
 	bool m_worker_route; // lua_workers.engine_route: a script worker answer may stand in for the callback
+	mutable bool m_heard; // inside is_useful_heard
 	CEntityAlive const* m_smart_cover_enemy;
 
 private:
@@ -66,6 +68,8 @@ public:
 	virtual void reload(LPCSTR section);
 	virtual bool useful(const CEntityAlive* object) const;
 	virtual bool is_useful(const CEntityAlive* object) const;
+	// is_useful for a noise: g_heard_enemy_answer_ms lets an older answer of the script stand
+	bool is_useful_heard(const CEntityAlive* object) const;
 	bool ask_script(const CEntityAlive* object) const;
 	bool relation_enemy(const CEntityAlive* object) const;
 	void worker_route(bool value) { m_worker_route = value; }

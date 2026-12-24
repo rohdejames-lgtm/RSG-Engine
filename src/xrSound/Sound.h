@@ -440,6 +440,10 @@ public:
 
 	virtual float get_occlusion_to(const Fvector& hear_pt, const Fvector& snd_pt, float dispersion = 0.2f) = 0;
 	virtual float get_occlusion(Fvector& P, float R, Fvector* occ) = 0;
+	// The two halves of get_occlusion_to, for many rays at once: is there anything that dampens sound (if not, no
+	// random point is drawn), and one ray to a point already drawn, from any thread
+	virtual bool has_occluders() = 0;
+	virtual float get_occlusion_ray(const Fvector& hear_pt, const Fvector& point) = 0;
 
 	virtual void object_relcase(CObject* obj) = 0;
 	virtual const Fvector& listener_position() = 0;

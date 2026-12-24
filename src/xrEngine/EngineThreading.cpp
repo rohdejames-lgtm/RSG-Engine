@@ -237,8 +237,13 @@ void XRay::Engine::GameThread()
 	}
 
 	// snd_mt_update: what the sound task of the last frame found, so the NPCs hear it in this frame as before
+	IGame_Level* const hearing_level = g_pGameLevel;
+	if (hearing_level)
+		hearing_level->SoundEvent_Collect();
 	if (::Sound)
 		::Sound->update_results(true);
+	if (hearing_level)
+		hearing_level->SoundEvent_Collected();
 
 	if (g_pGameLevel && g_pGameLevel->bReady)
 	{

@@ -22,6 +22,7 @@
 #include "client_spawn_manager.h"
 #include "memory_manager.h"
 #include "enemy_manager.h"
+#include "find_remembered.h"
 #include "../xrEngine/IGame_Persistent.h"
 
 #ifndef MASTER_GOLD
@@ -135,7 +136,7 @@ void CHitMemoryManager::add(float amount, const Fvector& vLocalDir, const CObjec
 	if (!entity_alive || (m_object->tfGetRelationType(entity_alive) == ALife::eRelationTypeFriend))
 		return;
 
-	HITS::iterator J = std::find(m_hits->begin(), m_hits->end(), object_id(who));
+	HITS::iterator J = find_remembered(m_hits->begin(), m_hits->end(), entity_alive, object_id(who));
 	if (m_hits->end() == J)
 	{
 		CHitObject hit_object;

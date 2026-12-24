@@ -11,6 +11,8 @@
 #include "CameraManager.h"
 #include "xr_object.h"
 #include "feel_sound.h"
+#include "hearing_batch.h"
+#include <atomic>
 #include "shader_bus.h"
 
 #include "../xrCore/profiler.h"
@@ -19,6 +21,81 @@
 
 ENGINE_API IGame_Level* g_pGameLevel = NULL;
 extern BOOL g_bLoaded;
+
+int g_mt_hearing = 0;
+
+namespace
+{
+	// One sound as SoundEvent_Register found it
+	struct heard_source
+	{
+		ref_sound_data_ptr S;
+		Fvector position;
+		float range;
+		float max_ai_distance;
+		float volume;
+	};
+
+	// The steps of SoundEvent_Register, see there
+	struct hearing_world
+	{
+		typedef heard_source source;
+		typedef ISpatialShared found;
+		typedef Feel::Sound* dest;
+		typedef Fvector point;
+
+		xr_vector<IGame_Level::_esound_delegate>& events;
+
+		static float least() { return EPS_S; }
+
+		void query(const heard_source& source, xr_vector<ISpatialShared>& R) const
+		{
+			Fvector bb_size = {source.range, source.range, source.range};
+			R.clear(); // q_box leaves it alone while there is no tree
+			g_SpatialSpace->q_box(R, 0, STYPE_REACTTOSOUND, source.position, bb_size);
+		}
+
+		bool listen(const heard_source& source, const ISpatialShared& spatial, Feel::Sound*& dest, Fvector& at,
+		            float& power) const
+		{
+			dest = spatial->dcast_FeelSound();
+			if (0 == dest) return false;
+			CObject* CO = spatial->dcast_CObject();
+			VERIFY(CO);
+			if (CO->getDestroy()) return false;
+			at = spatial->spatial.sphere.P;
+			float dist = source.position.distance_to(at);
+			if (dist > source.max_ai_distance) return false;
+			power = (1.f - dist / source.max_ai_distance) * source.volume;
+			return true;
+		}
+
+		bool occluders() const { return Sound->has_occluders(); }
+
+		Fvector ray_target(const heard_source& source) const
+		{
+			Fvector target;
+			target.random_dir();
+			target.mul(0.2f); // dispersion of get_occlusion_to
+			target.add(source.position);
+			return target;
+		}
+
+		float occlusion(const Fvector& at, const Fvector& target) const { return Sound->get_occlusion_ray(at, target); }
+
+		void push(Feel::Sound* dest, const heard_source& source, float power)
+		{
+			IGame_Level::_esound_delegate D = {dest, source.S, power};
+			events.push_back(D);
+		}
+	};
+}
+
+struct IGame_Level::hearing_state
+{
+	hearing_batch<hearing_world> batch;
+	std::atomic<DWORD> collector{0}; // the thread between SoundEvent_Collect and SoundEvent_Collected
+};
 
 IGame_Level::IGame_Level()
 {
@@ -29,6 +106,7 @@ IGame_Level::IGame_Level()
 	bReady = false;
 	pCurrentEntity = NULL;
 	pCurrentViewEntity = NULL;
+	m_hearing = xr_new<hearing_state>();
 	Device.DumpResourcesMemoryUsage();
 }
 
@@ -47,6 +125,7 @@ IGame_Level::~IGame_Level()
 	// Render-level unload
 	Render->level_Unload();
 	xr_delete(m_pCameras);
+	xr_delete(m_hearing);
 	// Unregister
 	Device.seqParallel.clear_not_free();
 	Device.seqRender.Remove(this);
@@ -290,6 +369,34 @@ void IGame_Level::SetViewEntity(CObject* O)
 	pCurrentViewEntity = O;
 }
 
+void IGame_Level::SoundEvent_Collect()
+{
+	if (g_mt_hearing)
+		m_hearing->collector.store(GetCurrentThreadId());
+}
+
+void IGame_Level::SoundEvent_Collected()
+{
+	if (m_hearing->collector.load() != GetCurrentThreadId())
+		return;
+	m_hearing->collector.store(0);
+	if (m_hearing->batch.empty())
+		return;
+
+	PROF_EVENT("IGame_Level::SoundEvent_Collected", PROF_CAT(Audio));
+	hearing_world world = {snd_Events};
+	m_hearing->batch.run(world, [](size_t count, const auto& body)
+	{
+		if (count < 2)
+		{
+			if (count)
+				body(0);
+			return;
+		}
+		xr_parallel_for(size_t(0), count, [&body](size_t index) { body(index); });
+	});
+}
+
 void IGame_Level::SoundEvent_Register(ref_sound_data_ptr S, float range)
 {
 	PROF_EVENT("IGame_Level::SoundEvent_Register", PROF_CAT(Audio));
@@ -316,6 +423,13 @@ void IGame_Level::SoundEvent_Register(ref_sound_data_ptr S, float range)
 	VERIFY(_valid(snd_position));
 	VERIFY(_valid(p->max_ai_distance));
 	VERIFY(_valid(p->volume));
+
+	if (m_hearing->collector.load(std::memory_order_relaxed) == GetCurrentThreadId())
+	{
+		heard_source source = {S, snd_position, range, p->max_ai_distance, p->volume};
+		m_hearing->batch.add(source);
+		return;
+	}
 
 	// Query objects
 	Fvector bb_size = {range, range, range};
