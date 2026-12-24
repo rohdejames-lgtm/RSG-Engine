@@ -8,6 +8,7 @@
 
 #include "SkeletonCustom.h"
 #include "SkeletonXVertRender.h"
+#include "SkinnedVertexCache.h"
 
 // refs
 class CKinematics;
@@ -137,17 +138,28 @@ protected:
 #endif	//	USE_DX10
 };
 
+// Of the calling thread, for one walk over the faces of a bone; begin() is done
+SkinnedVertexCache<Fvector>& begin_skinned_vertices();
+
 template <typename T_vertex, typename T_buffer>
 BOOL pick_bone(T_buffer vertices, CKinematics* Parent, IKinematics::pick_result& r, float dist, const Fvector& S,
                const Fvector& D, u16* indices, CBoneData::FacesVec& faces)
 {
+	if (faces.empty())
+		return FALSE;
+
+	SkinnedVertexCache<Fvector>& skinned = begin_skinned_vertices();
 	for (CBoneData::FacesVecIt it = faces.begin(); it != faces.end(); it++)
 	{
 		u32 idx = (*it) * 3;
 		for (u32 k = 0; k < 3; k++)
 		{
-			T_vertex& vert = vertices[indices[idx + k]];
-			get_pos_bones(vert, r.tri[k], Parent);
+			const u16 index = indices[idx + k];
+			r.tri[k] = skinned.get(index, [&](Fvector& p)
+			{
+				T_vertex& vert = vertices[index];
+				get_pos_bones(vert, p, Parent);
+			});
 		}
 		float u, v;
 		r.dist = flt_max;

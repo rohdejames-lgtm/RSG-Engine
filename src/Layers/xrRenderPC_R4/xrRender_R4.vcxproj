@@ -525,6 +525,7 @@
     <ClInclude Include="..\xrRender\Utils\dxHashHelper.h" />
     <ClInclude Include="..\xrRender\VertexCache.h" />
     <ClInclude Include="..\xrRender\WallmarksEngine.h" />
+    <ClInclude Include="..\xrRender\SkinnedVertexCache.h" />
     <ClInclude Include="..\xrRender\ClaimedJobs.h" />
     <ClInclude Include="..\xrRender\ParticleVertices.h" />
     <ClInclude Include="..\xrRender\xrD3DDefs.h" />
