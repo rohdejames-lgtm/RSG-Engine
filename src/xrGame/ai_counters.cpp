@@ -1,0 +1,47 @@
+#include "stdafx.h"
+#include "ai_counters.h"
+#include "../xrEngine/device.h"
+
+namespace ai_counters
+{
+	int enabled = 0;
+	table counters;
+
+	static u32 period_start_ms = 0;
+	static u32 period_frames = 0;
+
+	void on_frame()
+	{
+		if (!enabled)
+		{
+			period_start_ms = 0;
+			return;
+		}
+
+		if (!period_start_ms)
+		{
+			// Switched on: drop what a previous period left behind
+			totals unused;
+			counters.take(unused);
+			period_start_ms = Device.dwTimeGlobal ? Device.dwTimeGlobal : 1;
+			period_frames = 0;
+			return;
+		}
+
+		++period_frames;
+		if (Device.dwTimeGlobal - period_start_ms < 10000)
+			return;
+
+		totals t;
+		counters.take(t);
+		Msg("* ai_counters, %u frames:", period_frames);
+		for (int k = 0; k < kind_count; ++k)
+		{
+			string256 line;
+			format(line, sizeof(line), k, t, CPU::qpc_freq, period_frames);
+			Msg("*   %s", line);
+		}
+		period_start_ms = Device.dwTimeGlobal ? Device.dwTimeGlobal : 1;
+		period_frames = 0;
+	}
+}

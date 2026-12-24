@@ -10,6 +10,7 @@
 #include "script_debugger.h"
 #include "ai_debug.h"
 #include "alife_simulator.h"
+#include "ai_counters.h"
 #include "alife_spawn_registry.h"
 #include "game_cl_base.h"
 #include "game_cl_single.h"
@@ -3471,6 +3472,8 @@ void CCC_RegisterCommands()
 	// Trace the friend/enemy fire rays of NPCs as one batch on all cores at the start of the frame (0 = when asked, as before)
 	extern int g_mt_fire_rays;
 	CMD4(CCC_Integer, "mt_fire_rays", &g_mt_fire_rays, 0, 1);
+	// Count and time the script calls of NPC thinking, averages to the log every ten seconds (measuring only)
+	CMD4(CCC_Integer, "ai_counters", &ai_counters::enabled, 0, 1);
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);
 
 	// Timestamps in log

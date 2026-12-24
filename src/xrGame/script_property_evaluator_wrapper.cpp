@@ -11,6 +11,7 @@
 #include "script_game_object.h"
 #include "ai_space.h"
 #include "script_engine.h"
+#include "ai_counters.h"
 
 void CScriptPropertyEvaluatorWrapper::setup(CScriptGameObject* object, CPropertyStorage* storage)
 {
@@ -27,6 +28,7 @@ bool CScriptPropertyEvaluatorWrapper::evaluate()
 {
 	try
 	{
+		ai_counters::scope counter(ai_counters::evaluator_script);
 		return (::luabind::call_member<bool>(this, "evaluate"));
 	}
 #ifdef DEBUG

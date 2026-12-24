@@ -26,6 +26,7 @@
 #include "movement_manager.h"
 #include "agent_manager.h"
 #include "agent_enemy_manager.h"
+#include "ai_counters.h"
 
 u32 ENEMY_INERTIA_TIME_TO_SOMEBODY = 3000;
 u32 ENEMY_INERTIA_TIME_TO_ACTOR = 0;
@@ -73,6 +74,16 @@ bool CEnemyManager::is_useful(const CEntityAlive* entity_alive) const
 	return (m_object->useful(this, entity_alive));
 }
 
+// The script's answer to "is this my enemy"; true when no script asked to be called
+bool CEnemyManager::ask_script(const CEntityAlive* entity_alive) const
+{
+	if (!m_useful_callback)
+		return (true);
+
+	ai_counters::scope counter(ai_counters::enemy_script);
+	return (m_useful_callback(m_object->lua_game_object(), entity_alive->lua_game_object()));
+}
+
 int enemy_manager_useful_cache_time = 200;
 // Lifetime of a "yes, an enemy" answer about anyone but the actor, 0 - same as the others.
 // Death and relation changes are checked before the cache, so they are never late
@@ -86,8 +97,14 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 	if ((entity_alive->SpatialComponent->spatial.type & STYPE_VISIBLEFORAI) != STYPE_VISIBLEFORAI)
 		return (false);
 
-	if ((m_object->ID() == entity_alive->ID()) || !m_object->is_relation_enemy(entity_alive))
+	if (m_object->ID() == entity_alive->ID())
 		return (false);
+
+	{
+		ai_counters::scope counter(ai_counters::relation);
+		if (!m_object->is_relation_enemy(entity_alive))
+			return (false);
+	}
 
 	if (!ai().get_level_graph() || !ai().level_graph().valid_vertex_id(entity_alive->ai_location().level_vertex_id()))
 		return (false);
@@ -103,7 +120,7 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
 
     // Disable caching if time is negative for testing
     if (enemy_manager_useful_cache_time < 0)
-        return (m_useful_callback ? m_useful_callback(m_object->lua_game_object(), entity_alive->lua_game_object()) : true);
+        return ask_script(entity_alive);
 
     // demonized: Cache useful checks to avoid expensive Lua calls
     u32 current_time = Device.dwTimeGlobal;
@@ -111,7 +128,7 @@ bool CEnemyManager::useful(const CEntityAlive* entity_alive) const
     if (cached != m_useful_cache.end() && current_time < cached->second.check_time)
         return cached->second.result;
 
-    bool result = (m_useful_callback ? m_useful_callback(m_object->lua_game_object(), entity_alive->lua_game_object()) : true);
+    bool result = ask_script(entity_alive);
 
     // Add id based jitter so that next updates will be spread between frames for different entities
     int jitter = (entity_alive->ID() % 97 + 1) * (entity_alive->ID() & 1 ? -1 : 1);

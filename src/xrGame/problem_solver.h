@@ -182,5 +182,8 @@ public:
 
 #include "graph_engine.h"
 #include "object_broker.h"
+#ifndef AI_COMPILER
+#	include "ai_counters.h"
+#endif
 
 #include "problem_solver_inline.h"
