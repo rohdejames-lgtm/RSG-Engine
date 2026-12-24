@@ -20,7 +20,7 @@ SAMPLE = struct.Struct("<QIHH")
 
 def read(path):
     """The capture as a dict; samples are (time, thread, flags, addresses), innermost address first."""
-    cap = {"modules": [], "threads": {}, "frames": [], "symbols": {}, "lua": [], "samples": []}
+    cap = {"modules": [], "threads": {}, "frames": [], "symbols": {}, "lua": [], "luacall": [], "samples": []}
     with open(path, "rb") as f:
         if f.readline().split() != [b"xray-prof", b"1"]:
             sys.exit(path + ": not a file of prof_sample_dump")
@@ -46,6 +46,9 @@ def read(path):
             elif key == "lua":
                 count, state, at, first, name, src = rest.split(" ", 5)
                 cap["lua"].append((int(count), state, int(at), int(first), name, src))
+            elif key == "luacall":
+                count, thread, calls = rest.split(" ", 2)
+                cap["luacall"].append((int(count), thread, calls.split("|")))
             elif key == "samples":
                 cap["expected"] = int(rest)
             else:
@@ -276,6 +279,29 @@ class Report:
             print("\nScripts: %s, ms per frame" % title)
             for (src, at, name), count in table.most_common(top):
                 print("%9.3f  %s:%d %s" % (count * scale, src, at, name))
+        self.callers(scale)
+
+    def callers(self, scale, least=0.01):
+        """Interpreted scripts by the function the engine called and the four below it."""
+        for thread, title in (("M", "main thread"), ("G", "game thread"), ("O", "other threads")):
+            root = [0, {}]
+            for count, where, calls in self.cap["luacall"]:
+                if where == thread:
+                    node = root
+                    node[0] += count
+                    for call in calls:
+                        node = node[1].setdefault(call, [0, {}])
+                        node[0] += count
+            if not root[0]:
+                continue
+            print("\nScripts by caller: %s, ms per frame (%.3f)" % (title, root[0] * scale))
+            todo = [(root, "", 0)]
+            while todo:
+                node, call, depth = todo.pop()
+                if call:
+                    name, first, src = call.split(":", 2)
+                    print("%9.3f  %s%s:%s %s" % (node[0] * scale, "| " * (depth - 1), src, first, name))
+                todo += [(n, k, depth + 1) for k, n in sorted(node[1].items(), key=lambda i: i[1][0]) if n[0] * scale >= least]
 
 
 def main():

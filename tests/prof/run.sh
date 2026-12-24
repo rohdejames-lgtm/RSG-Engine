@@ -27,6 +27,9 @@ ls lj_*.c lib_*.c | grep -v lj_profile.c | nice xargs -P 2 -I{} $CC -O2 -fomit-f
 $CC -c -x assembler lj_vm.s -o lj_vm.o
 ar rcs "$out/libluajit.a" *.o
 
+tr -d '\r' < "$root/src/xrGame/prof_lua.cpp" | sed -n '/^void add_caller(/,/^}/p' > "$out/add_caller.inc"
+grep -q luajit "$out/lua_test.cpp"; grep -q lua_getinfo "$out/add_caller.inc"
+
 cd "$out"
 flags="-std=c++17 -O1 -g -Wall -Wextra -I$out/lj/src"
 $CXX $flags -fsanitize=address,undefined unwind_test.cpp -o unwind

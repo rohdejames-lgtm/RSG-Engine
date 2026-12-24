@@ -34,7 +34,8 @@ with open(path, "wb") as f:
     head += "module 140000000 1000 1 C:\\my games\\game.exe\nmodule 7ff800000000 1000 0 C:\\windows\\ntdll.dll\n"
     head += "thread 1 700.0 main\nthread 2 400.0 \n"
     head += "".join("frame %d %d\n" % (t * 1000, i) for i, t in enumerate(frames))
-    head += "symbol 7ff800000100 ntdll.dll!NtWaitForSingleObject\nlua 100 I 12 10 update my script.script\ndata\n"
+    head += "symbol 7ff800000100 ntdll.dll!NtWaitForSingleObject\nlua 100 I 12 10 update my script.script\n"
+    head += "luacall 60 M update:3:my script.script|on_update:7:a.script\nluacall 40 M update:3:my script.script\nluacall 30 G think:1:b.script\ndata\n"
     f.write(head.encode())
     for t, tid, flags, pcs in samples:
         f.write(struct.pack("<QIHH%dQ" % len(pcs), t, tid, len(pcs), flags, *pcs))
@@ -64,6 +65,10 @@ near(total["lua_pcall"], mean * 0.2)
 near(rows(text, "main: waiting")["on_idle [ntdll.dll!NtWaitForSingleObject]"], mean * 0.3)
 near(rows(text, "game: own time")["Lua, interpreter"], mean * 0.4)
 near(rows(text, "Scripts: lines")["my script.script:12 update"], mean * 0.1)
+callers = rows(text, "Scripts by caller: main")
+near(callers["my script.script:3 update"], mean * 0.1)
+near(callers["| a.script:7 on_update"], mean * 0.06)
+near(rows(text, "Scripts by caller: game")["b.script:1 think"], mean * 0.03)
 assert "| Leaf::work" in text and "\n%9.3f" % 0 not in text.split("call tree")[1]
 near(sum(float(l.split()[0]) for l in text.splitlines() if l.endswith("(unnamed threads)")), mean * 0.6)
 near(rows(report("--slow-ms", "15"), "main: inclusive time")["on_idle"], 20)
