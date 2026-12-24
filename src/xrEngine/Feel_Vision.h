@@ -30,7 +30,6 @@ namespace Feel
 		xr_vector<CObject*> query;
 		xr_vector<CObject*> diff;
 		collide::rq_results RQR;
-		xr_vector<ISpatialShared> r_spatial;
 		// o_trace: what is known of each item before the rays are traced
 		struct trace_item
 		{
