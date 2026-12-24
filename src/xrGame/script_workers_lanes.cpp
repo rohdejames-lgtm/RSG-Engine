@@ -333,7 +333,7 @@ namespace script_workers
 		{
 			out.hit = false;
 			out.kind = s8(visible_kind);
-			out.observer = observer ? observer->ID() : 0;
+			out.observer = observer ? u32(observer->ID()) : 0; // ID() is a type of its own with wide ids
 			if (setting != 1 || !loaded || failed || !observer || !target || !lane_set.kind_ready(visible_kind))
 				return false;
 			return ask_visible(observer, target, time_delta, time_quant, luminocity, velocity_factor, velocity, distance,
