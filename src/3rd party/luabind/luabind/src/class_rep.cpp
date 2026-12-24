@@ -38,6 +38,8 @@ namespace luabind { namespace detail
 		{ return std::strcmp(o.name, name) == 0; }
 		char const* name;
 	};
+
+	void (*after_call)(lua_State* L, const void* key, int results) = nullptr;
 }}
 
 
@@ -228,7 +230,10 @@ int luabind::detail::class_rep::garbage_collector(lua_State* L)
 int luabind::detail::class_rep::property_getter(lua_State* L)
 {
 	callback* c = static_cast<callback*>(lua_touserdata(L, lua_upvalueindex(1)));
-	return check_dead(L, c->func(L, c->pointer_offset), nullptr, lua_tostring(L, 2));
+	const int results = c->func(L, c->pointer_offset);
+	if (after_call)
+		after_call(L, c, results);
+	return check_dead(L, results, nullptr, lua_tostring(L, 2));
 }
 
 void luabind::detail::class_rep::make_getter_table(lua_State* L)
@@ -804,6 +809,8 @@ int luabind::detail::class_rep::function_dispatcher(lua_State* L)
 		}
 		if (!success)
 			results = (*call)(L);
+		if (after_call)
+			after_call(L, lua_touserdata(L, lua_upvalueindex(1)), results);
 		if (results == dead_call)
 		{
 			const method_rep* rep = static_cast<const method_rep*>(lua_touserdata(L, lua_upvalueindex(1)));
@@ -968,7 +975,11 @@ int luabind::detail::class_rep::function_dispatcher(lua_State* L)
         }
 
         if (called)
+        {
+            if (after_call)
+                after_call(L, rep, results);
             return check_dead(L, results, rep->crep->name(), rep->name);
+        }
 #endif
 #ifndef LUABIND_NO_EXCEPTIONS
 

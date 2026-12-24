@@ -60,6 +60,10 @@ namespace luabind { namespace detail
 	// it is also used when finding the best match for overloaded
 	// methods
 
+	// Null, or called after every C++ function that a script has called, with the arguments and the results still on the
+	// stack. key: what lua_touserdata gives for the first upvalue of the closure. results may be dead_call
+	extern LUABIND_API void (*after_call)(lua_State* L, const void* key, int results);
+
 	class LUABIND_API class_rep
 	{
 	friend struct class_registration;
@@ -117,6 +121,14 @@ namespace luabind { namespace detail
 
 		// __gc of the userdata a class_rep lies in
 		static int garbage_collector(lua_State* L);
+
+		// The functions of the properties by name, as a table on the stack. They get the object
+		void push_getters(lua_State* L)
+		{
+			if (!getter_table_valid())
+				make_getter_table(L);
+			m_getter_table_ref.get(L);
+		}
 
 		// called from the metamethod for __index
 		// the object pointer is passed on the lua stack
