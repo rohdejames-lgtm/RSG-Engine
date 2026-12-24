@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include <process.h>
+#include <xmmintrin.h>
 
 // mmsystem.h
 #define MMNOSOUND
@@ -23,6 +24,15 @@ u16 getFPUsw() { return 0; }
 
 namespace FPU
 {
+	// x64 calculates with SSE: there is no precision to set, and the rounding is "to nearest" nearly always already.
+	// Every question for the time comes through here, some of them thousands of times a frame
+	static void round_to_nearest()
+	{
+		const unsigned mode = _mm_getcsr();
+		if (mode & _MM_ROUND_MASK)
+			_mm_setcsr(mode & ~_MM_ROUND_MASK);
+	}
+
 	XRCORE_API void m24(void)
 	{
 		_control87(_PC_64, MCW_PC);
@@ -31,8 +41,7 @@ namespace FPU
 
 	XRCORE_API void m24r(void)
 	{
-		_control87(_PC_64, MCW_PC);
-		_control87(_RC_NEAR, MCW_RC);
+		round_to_nearest();
 	}
 
 	XRCORE_API void m53(void)
@@ -55,8 +64,7 @@ namespace FPU
 
 	XRCORE_API void m64r(void)
 	{
-		_control87(_PC_64, MCW_PC);
-		_control87(_RC_NEAR, MCW_RC);
+		round_to_nearest();
 	}
 
 	void initialize()
