@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include <cstring>
 #include <luabind/config.hpp>
 #include <luabind/wrapper_base.hpp>
 #include <luabind/detail/policy.hpp>
@@ -53,12 +54,29 @@ namespace luabind { namespace detail
             return luabind::luabind_new<T>(applyArg<ConstructorArgs, Indices>(L)...);
         }
 
+        template <typename... ConstructorArgs, size_t... Indices>
+        static void* applyPlainImpl(lua_State* L, std::index_sequence<Indices...>)
+        {
+            void* value = new_plain_value<T>(L);
+            // luabind_new leaves such a type uninitialized (vector() in a script). Zeros are one of the values that can have
+            std::memset(value, 0, sizeof(T));
+            luabind::luabind_new_detail_copy_constructor::initialize(static_cast<T*>(value), applyArg<ConstructorArgs, Indices>(L)...);
+            return value;
+        }
+
     public:
 
         template <typename... ConstructorArgs>
         static void* apply(lua_State* L, weak_ref const&)
         {
             return applyImpl<ConstructorArgs...>(L, std::make_index_sequence<sizeof...(ConstructorArgs)>());
+        }
+
+        // Only for is_plain_value<T>
+        template <typename... ConstructorArgs>
+        static void* apply_plain(lua_State* L)
+        {
+            return applyPlainImpl<ConstructorArgs...>(L, std::make_index_sequence<sizeof...(ConstructorArgs)>());
         }
     };
 

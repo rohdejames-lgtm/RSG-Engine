@@ -62,6 +62,7 @@ struct game_object
 	const char* Section() const { return section.c_str(); }
 	const game_object* Self() const { return this; }
 	game_object* Same() { return this; }
+	void look_at(const vec*) {}
 	float see(game_object* o, const vec& at) { return at.x + o->id; }
 };
 
@@ -139,7 +140,8 @@ inline lua_State* new_game()
 		class_<game_object>("game_object")
 			.def("id", &game_object::ID).def("position", &game_object::Position)
 			.def("position_ref", &game_object::PositionRef).def("section", &game_object::Section)
-			.def("const_self", &game_object::Self).def("same", &game_object::Same).def("see", &game_object::see),
+			.def("const_self", &game_object::Self).def("same", &game_object::Same).def("see", &game_object::see)
+			.def("look_at", &game_object::look_at, luabind::dependency<1, 2>()),
 		class_<evaluator, evaluator_wrapper>("property_evaluator")
 			.def(constructor<>())
 			.def_readonly("object", &evaluator::object)

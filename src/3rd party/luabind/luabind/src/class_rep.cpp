@@ -349,6 +349,7 @@ bool luabind::detail::class_rep::settable(lua_State* L)
 		lua_newtable(L);
 		lua_pushvalue(L, -1);
 		tbl.set(L);
+		obj->keep_reference(L, 1, tbl);
 	}
 	else
 	{
@@ -531,9 +532,17 @@ int luabind::detail::class_rep::constructor_dispatcher(lua_State* L)
 		void* held;
 
 		crep->count_made(class_rep::made_by_script);
+		const construct_rep::overload_t& overload = rep->overloads[match_index];
+		if (overload.has_plain_construct() && !crep->has_holder())
+		{
+			finish_plain_value(overload.construct_plain(L), crep);
+			detail::getref(L, crep->m_instance_metatable);
+			lua_setmetatable(L, -2);
+			return 1;
+		}
+
 		std::tie(obj_rep,held) = crep->allocate(L);
 
-		const construct_rep::overload_t& overload = rep->overloads[match_index];
 		// the weak ref costs an allocation and registry/table writes; only wrapped constructors use it
 		void* object_ptr = overload.needs_backref()
 			? overload.construct(L, weak_ref(L, -1))

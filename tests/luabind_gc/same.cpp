@@ -52,6 +52,10 @@ try("fields live", function() local t = setmetatable({}, {__mode = "v"}) local a
 	collectgarbage() collectgarbage() collectgarbage() return type(t[1]), t[1] == a.t end)
 try("tasks", function() for i = 1, 200 do local t = task("t" .. i) t.note = i end return task("x"):get(), task(task("y")):get() end)
 
+try("dependencies", function() local t, a = setmetatable({}, {__mode = "v"}), object_by_id(1) for i = 1, 5 do t[i] = vector() a:look_at(t[i]) end t[6] = vector()
+	a.f = vector() t[7] = a.f collectgarbage() collectgarbage() collectgarbage() local n = 0 for k in pairs(t) do n = n + 1 end a:id() a = nil
+	collectgarbage() collectgarbage() collectgarbage() local m = 0 for k in pairs(t) do m = m + 1 end return n, m end)
+
 class "looks" (property_evaluator)
 function looks:__init(name) super() self.name = name end
 function looks:evaluate() stress() return self.name == "yes" and self.object ~= nil and self.object:id() == 1 end

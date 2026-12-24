@@ -668,9 +668,7 @@ namespace luabind { namespace detail
 
 			// create the struct to hold the object
 			crep->count_made(class_rep::made_for_pointer);
-			void* obj = lua_newuserdata(L, sizeof(object_rep));
-			//new(obj) object_rep(ptr, crep, object_rep::owner, destructor_s<T>::apply);
-			new(obj) object_rep(ptr, crep, 0, nullptr);
+			new_pointer_rep(L, ptr, crep, 0);
 
 			// set the meta table
 			detail::getref(L, crep->metatable_ref());
@@ -757,6 +755,20 @@ namespace luabind { namespace detail
 			// if you get caught in this assert you are
 			// trying to use an unregistered type
 			assert(crep && "you are trying to use an unregistered type");
+
+			if constexpr (is_plain_value<T>::value)
+			{
+				if (!crep->has_holder())
+				{
+					crep->count_made(class_rep::made_for_value);
+					void* value = new_plain_value<T>(L);
+					new(value) T(ref);
+					finish_plain_value(value, crep);
+					detail::getref(L, crep->metatable_ref());
+					lua_setmetatable(L, -2);
+					return;
+				}
+			}
 
 			void* obj_rep;
 			void* held;
@@ -911,10 +923,7 @@ namespace luabind { namespace detail
 
 			// create the struct to hold the object
 			crep->count_made(class_rep::made_for_pointer);
-			void* obj = lua_newuserdata(L, sizeof(object_rep));
-			assert(obj && "internal error, please report");
-			// we send 0 as destructor since we know it will never be called
-			new(obj) object_rep(const_cast<T*>(ptr), crep, object_rep::constant, nullptr);
+			new_pointer_rep(L, const_cast<T*>(ptr), crep, object_rep::constant);
 
 			// set the meta table
 			detail::getref(L, crep->metatable_ref());
@@ -981,9 +990,7 @@ namespace luabind { namespace detail
 
 			// create the struct to hold the object
 			crep->count_made(class_rep::made_for_pointer);
-			void* obj = lua_newuserdata(L, sizeof(object_rep));
-			assert(obj && "internal error, please report");
-			new(obj) object_rep(ptr, crep, 0, 0);
+			new_pointer_rep(L, ptr, crep, 0);
 
 			// set the meta table
 			detail::getref(L, crep->metatable_ref());
@@ -1035,9 +1042,7 @@ namespace luabind { namespace detail
 
 			// create the struct to hold the object
 			crep->count_made(class_rep::made_for_pointer);
-			void* obj = lua_newuserdata(L, sizeof(object_rep));
-			assert(obj && "internal error, please report");
-			new(obj) object_rep(const_cast<T*>(ptr), crep, object_rep::constant, nullptr);
+			new_pointer_rep(L, const_cast<T*>(ptr), crep, object_rep::constant);
 
 			// set the meta table
 			detail::getref(L, crep->metatable_ref());

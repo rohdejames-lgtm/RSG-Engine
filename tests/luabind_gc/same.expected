@@ -29,6 +29,7 @@ weak values	true nil true
 fields die	true
 fields live	true table true
 tasks	true x y
+dependencies	true 6 0
 lua class	true true yes looks 1
 lua class on plain data	true 4 28 1 6
 handed over	true
@@ -70,6 +71,7 @@ weak values	true nil true
 fields die	true
 fields live	true table true
 tasks	true x y
+dependencies	true 6 0
 lua class	true true yes looks 1
 lua class on plain data	true 4 28 1 6
 handed over	true

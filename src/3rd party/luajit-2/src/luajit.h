@@ -82,6 +82,10 @@ LUA_API const char *luaJIT_profile_dumpstack(lua_State *L, const char *fmt,
 /* Speed up the GC userdata walk of this state (one state per process). */
 LUA_API void luaJIT_gc_udhint(lua_State *L);
 
+/* lua_newuserdata for memory that needs no finalizer: __gc of its metatable is never called. The collector
+** then frees it like a table, in one cycle instead of two and without walking over it in the atomic phase. */
+LUA_API void *luaJIT_newuserdata_plain(lua_State *L, size_t size);
+
 /* What a state allocates and what its garbage collector does. Measuring only. */
 typedef struct luaJIT_GCCount {
   unsigned long long bytes;		/* Everything allocated, also growing tables and stacks. */

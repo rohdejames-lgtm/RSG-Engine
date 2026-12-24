@@ -40,6 +40,7 @@ namespace luabind { namespace detail
 			overload_t()
 		        : construct_fun(nullptr),
 		          wrapped_construct_fun(nullptr),
+		          plain_construct_fun(nullptr),
 		          needs_backref_(true)
 			{
 			}
@@ -59,6 +60,12 @@ namespace luabind { namespace detail
 			void* construct_wrapped(lua_State* L, weak_ref const& ref) const { return wrapped_construct_fun(L, ref); } 
 			bool has_wrapped_construct() const { return wrapped_construct_fun != nullptr; }
 
+			// For plain values: makes the userdata, leaves it on the stack and returns the value inside it
+			typedef void*(*plain_construct_ptr)(lua_State*);
+			void set_plain_constructor(plain_construct_ptr f) { plain_construct_fun = f; }
+			bool has_plain_construct() const { return plain_construct_fun != nullptr; }
+			void* construct_plain(lua_State* L) const { return plain_construct_fun(L); }
+
 			// false when construct_fun ignores its weak_ref argument (plain construct_class)
 			void set_needs_backref(bool b) { needs_backref_ = b; }
 			bool needs_backref() const { return needs_backref_; }
@@ -69,6 +76,7 @@ namespace luabind { namespace detail
 
 			construct_ptr construct_fun;
 			wrapped_construct_ptr wrapped_construct_fun;
+			plain_construct_ptr plain_construct_fun;
 			bool needs_backref_;
 
 		};

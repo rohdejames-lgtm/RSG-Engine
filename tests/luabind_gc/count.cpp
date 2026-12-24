@@ -11,6 +11,14 @@ static unsigned long long ticks()
 
 #define CHECK(x) do { if (!(x)) { printf("count.cpp:%d: %s\n", __LINE__, #x); exit(1); } } while (0)
 
+static int next_ref(lua_State* L)
+{
+	lua_pushboolean(L, 1);
+	const int ref = luabind::detail::ref(L);
+	luabind::detail::unref(L, ref);
+	return ref;
+}
+
 int main()
 {
 	for (int i = 0; i < 3; ++i)
@@ -66,6 +74,24 @@ int main()
 	luabind::call_function<float>(L, "outer", objects()[1]);
 	CHECK(gc.udata == 0 && gc.bytes == 0 && lua_counters_core::current().callees.empty());
 	r->for_each_class([](luabind::detail::class_rep& c) { CHECK(c.made[0] + c.made[1] + c.made[2] == 0); });
+
+	// Own fields and dependencies of objects without finalizer: every registry place comes back,
+	// also when the coroutine that made the field is long gone
+	run(L, "collectgarbage() collectgarbage()");
+	const int before = next_ref(L);
+	run(L, "local v = vector() for i = 1, 20000 do local o = object_by_id(1) o.field = i o:look_at(v) vector().field = o\n"
+	       "if i % 100 == 0 then coroutine.wrap(function() for k = 1, 10 do vector().field = {k} object_by_id(k % 3):look_at(v) end end)() end end\n"
+	       "collectgarbage() collectgarbage() collectgarbage()");
+	lua_settop(L, 0);
+	int used = 0;
+	lua_pushnil(L);
+	while (lua_next(L, LUA_REGISTRYINDEX))
+	{
+		used += lua_type(L, -1) == LUA_TTABLE;
+		lua_pop(L, 1);
+	}
+	printf("registry: next place %d before, %d tables in use after\n", before, used);
+	CHECK(used < 200);
 	lua_close(L);
 	puts("counters: ok");
 }
