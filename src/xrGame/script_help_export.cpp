@@ -1,0 +1,235 @@
+#include "pch_script.h"
+#include "script_game_object.h"
+#include "script_game_object_impl.h"
+#include "script_entity.h"
+#include "ai_monster_space.h"
+#include "property_evaluator.h"
+#include "npc_evaluator_rules.h"
+#include <luabind/adopt_policy.hpp>
+#include <luabind/raw_policy.hpp>
+#include "memory_manager.h"
+#include "enemy_manager.h"
+#include "danger_manager.h"
+#include "entity_alive.h"
+#include "InventoryOwner.h"
+#include "ai/stalker/ai_stalker.h"
+#include "stalker_movement_manager_smart_cover.h"
+
+using namespace luabind;
+
+// Answers for scripts that run per NPC and update; all optional, no script of the game needs them.
+// docs/script-help.md, tests/script_help.
+
+static CScriptEntity* script_entity(const CScriptGameObject* object, LPCSTR member)
+{
+	CScriptEntity* entity = smart_cast<CScriptEntity*>(&object->object());
+	if (!entity)
+		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+		                                "CScriptEntity : cannot access class member %s!", member);
+	return entity;
+}
+
+void CScriptGameObject::set_script_sound_filter(u32 kinds, double max_distance)
+{
+	if (CScriptEntity* entity = script_entity(this, "set_script_sound_filter"))
+		entity->m_script_sound_filter.set(kinds, max_distance);
+}
+
+void CScriptGameObject::clear_script_sound_filter()
+{
+	if (CScriptEntity* entity = script_entity(this, "set_script_sound_filter"))
+		entity->m_script_sound_filter.clear();
+}
+
+static npc_evaluator::state_goal::part goal_part(const ::luabind::object& wanted)
+{
+	npc_evaluator::state_goal::part part;
+	if (wanted.type() == LUA_TNUMBER)
+	{
+		lua_State* L = wanted.lua_state();
+		wanted.pushvalue();
+		part.demanded = true;
+		part.value = lua_tonumber(L, -1);
+		lua_pop(L, 1);
+	}
+	return part;
+}
+
+// For the evaluators below. A number, or nil for "no demand"
+void CScriptGameObject::set_state_goal(const ::luabind::object& movement, const ::luabind::object& mental,
+                                       const ::luabind::object& body)
+{
+	CScriptEntity* entity = script_entity(this, "set_state_goal");
+	if (!entity)
+		return;
+	npc_evaluator::state_goal& goal = entity->m_script_state_goal;
+	goal.movement = goal_part(movement);
+	goal.mental = goal_part(mental);
+	goal.body = goal_part(body);
+	goal.known = true;
+}
+
+// property_evaluator_npc(kind, value [, negate]): an evaluator for planner:add_evaluator that answers without Lua.
+// nil for an unknown kind.
+namespace
+{
+	// The calls a script evaluator makes, with their messages for objects that are no stalkers
+	struct npc_values
+	{
+		CScriptGameObject* object;
+		const npc_evaluator::state_goal* wanted;
+
+		double movement() const { return double(int(SAFE_WRAP(&CScriptGameObject::target_movement_type)(object))); }
+		double mental() const { return double(int(SAFE_WRAP(&CScriptGameObject::target_mental_state)(object))); }
+		double body() const { return double(int(SAFE_WRAP(&CScriptGameObject::target_body_state)(object))); }
+		bool turning() const { return SAFE_WRAP(&CScriptGameObject::is_body_turning)(object); }
+		const npc_evaluator::state_goal& goal() const { return *wanted; }
+	};
+
+	class CScriptPropertyEvaluatorNpc : public CScriptPropertyEvaluator
+	{
+	public:
+		CScriptPropertyEvaluatorNpc(npc_evaluator::kind kind, double value, bool negate) :
+			CScriptPropertyEvaluator(nullptr, npc_evaluator::names()[kind]),
+			m_kind(kind),
+			m_value(value),
+			m_negate(negate)
+		{
+		}
+
+		virtual _value_type evaluate()
+		{
+			// A script evaluator raises an error here, which ends the game. False, negated or not
+			if (!m_object)
+			{
+				ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+				                                "SCRIPT RUNTIME ERROR : evaluator [%s] has no object!", m_evaluator_name);
+				return false;
+			}
+			const npc_evaluator::state_goal* goal = nullptr;
+			if (npc_evaluator::needs_goal(m_kind))
+			{
+				CScriptEntity* entity = script_entity(m_object, "property_evaluator_npc");
+				if (!entity || !entity->m_script_state_goal.known)
+				{
+					ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
+					                                "SCRIPT RUNTIME ERROR : evaluator [%s] without set_state_goal!", m_evaluator_name);
+					return false;
+				}
+				goal = &entity->m_script_state_goal;
+			}
+			return npc_evaluator::holds(m_kind, m_value, npc_values{m_object, goal}) != m_negate;
+		}
+
+	private:
+		npc_evaluator::kind m_kind;
+		double m_value;
+		bool m_negate;
+	};
+}
+
+static CScriptPropertyEvaluator* property_evaluator_npc(LPCSTR name, double value, bool negate)
+{
+	const npc_evaluator::kind kind = npc_evaluator::find(name);
+	if (kind == npc_evaluator::unknown)
+		return nullptr;
+	return xr_new<CScriptPropertyEvaluatorNpc>(kind, value, negate);
+}
+
+static CScriptPropertyEvaluator* property_evaluator_npc(LPCSTR name, double value)
+{
+	return property_evaluator_npc(name, value, false);
+}
+
+// npc_script_flags(npc): what most scheme evaluators ask first, in one number. The values at the time of the call.
+static u32 npc_script_flags(lua_State* L, CScriptGameObject* npc)
+{
+	enum : u32
+	{
+		alive = 1,
+		has_enemy = 2,
+		has_danger = 4,
+		critically_wounded = 8,
+		in_smart_cover = 16,
+		talking = 32,
+		companion = 64,
+	};
+
+	// As npc:alive() with npc == nil
+	if (!npc)
+		return luaL_error(L, "npc_script_flags: npc is nil");
+
+	u32 flags = 0;
+	CAI_Stalker* stalker = smart_cast<CAI_Stalker*>(&npc->object());
+	if (!stalker)
+	{
+		// The calls themselves, with their messages and with what they say about a mutant
+		if (SAFE_WRAP(&CScriptGameObject::Alive)(npc)) flags |= alive;
+		if (npc->GetBestEnemy()) flags |= has_enemy;
+		if (npc->GetBestDanger()) flags |= has_danger;
+		if (SAFE_WRAP(&CScriptGameObject::critically_wounded)(npc)) flags |= critically_wounded;
+		if (SAFE_WRAP(&CScriptGameObject::in_smart_cover)(npc)) flags |= in_smart_cover;
+		if (npc->IsTalking()) flags |= talking;
+		if (npc->HasInfo("npcx_is_companion")) flags |= companion;
+		return flags;
+	}
+
+	static const shared_str companion_info = "npcx_is_companion";
+
+	if (stalker->g_Alive()) flags |= alive;
+	const CEntityAlive* enemy = stalker->memory().enemy().selected();
+	if (enemy && enemy->lua_game_object()) flags |= has_enemy;
+	if (stalker->memory().danger().selected()) flags |= has_danger;
+	if (stalker->critically_wounded()) flags |= critically_wounded;
+	if (stalker->movement().in_smart_cover()) flags |= in_smart_cover;
+	CInventoryOwner* owner = stalker;
+	if (owner->IsTalking()) flags |= talking;
+	if (owner->HasInfo(companion_info)) flags |= companion;
+	return flags;
+}
+
+// The ids of what best_enemy() and active_item() give, 65535 for nil
+u16 CScriptGameObject::best_enemy_id()
+{
+	const CScriptGameObject* enemy = GetBestEnemy();
+	return enemy ? enemy->ID() : u16(-1);
+}
+
+u16 CScriptGameObject::active_item_id()
+{
+	const CScriptGameObject* item = GetActiveItem();
+	return item ? item->ID() : u16(-1);
+}
+
+// object:position():distance_to_sqr(other:position())
+float npc_distance_to_sqr(CScriptGameObject* object, lua_State* L, CScriptGameObject* other)
+{
+	if (!object || !other)
+	{
+		luaL_error(L, "distance_to_sqr: object is nil");
+		return 0.f;
+	}
+	return object->Position().distance_to_sqr(other->Position());
+}
+
+static u32 level_frame()
+{
+	return Device.dwFrame;
+}
+
+#pragma optimize("s",on)
+void script_help_register(lua_State* L)
+{
+	module(L)
+	[
+		def("npc_script_flags", &npc_script_flags, raw<1>()),
+		// Belongs to Lua until add_evaluator takes it over, as one made by a constructor
+		def("property_evaluator_npc", (CScriptPropertyEvaluator* (*)(LPCSTR, double)) &property_evaluator_npc, adopt<0>()),
+		def("property_evaluator_npc", (CScriptPropertyEvaluator* (*)(LPCSTR, double, bool)) &property_evaluator_npc, adopt<0>())
+	];
+
+	module(L, "level")
+	[
+		def("frame", &level_frame)
+	];
+}

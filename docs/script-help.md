@@ -1,0 +1,43 @@
+# Answers from the engine for scripts that run per NPC
+
+All optional: a script asks `rawget(_G, name)` or tests the method and keeps its own way in an older engine. With nobody
+calling them nothing changes. Code: `src/xrGame/script_help_export.cpp`. Tests: `tests/script_help/run.sh`, `bench.sh`.
+
+## Sounds the scripts would throw away
+
+    npc:set_script_sound_filter(kinds, max_distance)
+    npc:set_script_sound_filter()                      -- no filter, as for a new object
+
+`kinds`: 1 WPN_hit, 2 MST_attack, 4 MST_damage, worked out in the order of `xr_hear.get_sound_type`. A stored sound of
+another kind, or not closer than `max_distance` to the object, is not given to the sound callback. Both are tested when the
+callback would run, so lifting the filter also counts for sounds that are already stored. The engine's own hearing and
+memory do not change. The filter is gone after net_destroy; one set in the binder's net_spawn stays.
+
+## Evaluators without Lua
+
+    planner:add_evaluator(id, property_evaluator_npc(kind, value [, negate]))
+
+| kind | true when |
+|---|---|
+| `movement`, `mental`, `body` | `target_movement_type()`, `target_mental_state()`, `target_body_state()` is `value` |
+| `want_movement`, `want_mental`, `want_body` | the goal's part is `value` |
+| `movement_reached` | the goal has no movement, or it is `target_movement_type()` and not `is_body_turning()` |
+| `mental_reached`, `body_reached` | the goal has no such part, or it is the target state |
+
+`value` is not used by the last two rows (give 0). An unknown kind gives nil. `add_evaluator` takes the evaluator over, as
+one made by a script class. It replaces a script's evaluator only if no mod has changed that class.
+
+    npc:set_state_goal(movement, mental, body)         -- numbers, or nil for "no demand"
+
+The goal is `state_lib.states[target_state]` with its `movement`, `mental` and `bodystate`. It is a copy: it has to be set
+after `target_state` changes and once after the state manager is made. An evaluator that needs a goal and finds none
+writes an error to the log and answers false.
+
+## Single calls
+
+- `npc_script_flags(npc)`: 1 `alive()`, 2 `best_enemy()`, 4 `best_danger()`, 8 `critically_wounded()`, 16 `in_smart_cover()`,
+  32 `is_talking()`, 64 `has_info("npcx_is_companion")`. nil raises an error. For objects that are no stalkers the calls
+  themselves are made, with their messages; `in_smart_cover()` says true there, as always.
+- `npc:best_enemy_id()`, `npc:active_item_id()`: 65535 for none.
+- `npc:distance_to_sqr(other)`: `npc:position():distance_to_sqr(other:position())`.
+- `level.frame()`: `device().frame`.
