@@ -58,6 +58,9 @@ private:
 
 	// ai_priority
 	bool PriorityActive() const;
+	bool FlushActive() const;
+	void FlushLimit();
+	u32 m_flush_since = 0; // game time at which level.scheduler_flush(true) was first seen, 0 - it is off
 	void PriorityFrame();
 	void PriorityStep();
 	void PriorityCount(const Item& T, u32 waited, u32 cost_us);
@@ -67,10 +70,12 @@ private:
 	u64 m_priority_think_us = 0; // NPC updates of this frame
 	bool m_priority_held = true;
 	bool m_priority_behind = false;
+	float m_priority_need = 0.f; // see sheduler_priority::plan
 public:
 	// ai_priority: state and counters, see xrShedulerPriority.h
 	sheduler_priority::overload priority;
 	sheduler_priority::counters priority_counters;
+	sheduler_priority::counters priority_period; // the same since the last line of ai_counters
 	// The game thread at its end: is the main thread already waiting for it?
 	void PriorityHeld(bool held) { m_priority_held = held; }
 	u64 cycles_start;

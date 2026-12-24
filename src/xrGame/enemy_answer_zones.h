@@ -56,6 +56,23 @@ namespace enemy_zones
 	extern uint32_t scripts_generation;
 	extern uint32_t given, asked;
 
+	// Why the callback was asked, and what became of the claims. Counted always, in the thread that asks (one at a time)
+	struct counts
+	{
+		uint32_t given, asked; // answers from a zone, answers of the callback
+		uint32_t no_table; // asked: this NPC's callback has not been described (enemy_answer_note)
+		uint32_t no_claim; // asked: nothing claimed about this pair
+		uint32_t old_world, old_self, old_other; // asked: claimed, but something changed since for all, the NPC, the enemy
+		uint32_t between; // asked: distance between the zones; also dead, unknown relation, table that cannot be written
+		uint32_t claims, claims_refused; // enemy_answer_holds: taken, not taken
+		uint32_t cleared; // NPCs whose claims were all dropped: callback or table set again
+		uint32_t world_changes, object_changes; // enemy_answers_changed
+		uint32_t looks; // calls of the script's function of the frame
+	};
+	extern counts count;
+	// ai_counters 1: a line for the last period, frames 0 - the period begins
+	void report(uint32_t frames);
+
 	// The claim a script may make: the zones do not overlap and are numbers. They may touch: "true up to 60, false
 	// beyond 60" leaves no distance to ask about
 	inline bool valid(double true_upto, double false_beyond)

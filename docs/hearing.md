@@ -48,3 +48,8 @@ or for one object. Between the two distances, and after any change, the callback
 before the first such answer, the engine calls a function of the script so that it can look for changes.
 Without a script that does this nothing is different. Script functions: `docs/script-help.md`; the script side for
 G.A.M.M.A. is the add-on's part `enemy_zones`. `enemy_answers_given()` and `enemy_answers_asked()` count both kinds.
+
+`ai_counters 1` writes every 10 s how many questions a zone answered, why the others went to the script, and the claims
+made, refused and dropped (`enemy zones:`); the add-on adds by which of its conditions it claimed nothing
+(`[gamma_perf] zones:`). "listener x.script:91" there means: a script the add-on does not stand in for listens to
+`on_enemy_eval`, so nobody has zones.

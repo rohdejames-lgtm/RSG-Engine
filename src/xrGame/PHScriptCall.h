@@ -16,7 +16,6 @@ class CPHScriptCondition :
 	public CPHReqComparerV
 {
 	::luabind::functor<bool>* m_lua_function;
-	bool m_failed = false; // the script ended with an error, the call is removed
 
 	CPHScriptCondition(const CPHScriptCondition& func);
 
@@ -54,7 +53,6 @@ class CPHScriptObjectCondition :
 {
 	::luabind::object* m_lua_object;
 	shared_str m_method_name;
-	bool m_failed = false;
 public:
 	CPHScriptObjectCondition(const ::luabind::object& lua_object, LPCSTR method);
 	CPHScriptObjectCondition(const CPHScriptObjectCondition& object);
@@ -91,7 +89,6 @@ class CPHScriptObjectConditionN :
 	public CPHReqComparerV
 {
 	CScriptCallbackEx<bool> m_callback;
-	bool m_failed = false;
 public:
 	CPHScriptObjectConditionN(const ::luabind::object& object, const ::luabind::functor<bool>& functor);
 	virtual ~CPHScriptObjectConditionN();

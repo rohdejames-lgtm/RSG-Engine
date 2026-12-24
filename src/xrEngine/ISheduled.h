@@ -15,6 +15,7 @@ public:
 	// ai_priority: sheduler_priority::tier. 0 for everything that is not a living NPC. Written on the main thread
 	// before the scheduler's thread starts, or on that thread itself
 	u8 shedule_tier = 0;
+	bool shedule_kept = false; // sheduler_priority::importance::kept
 
 #ifdef DEBUG
     u32 dbg_startframe;

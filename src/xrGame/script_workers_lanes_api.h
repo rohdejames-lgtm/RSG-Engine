@@ -28,9 +28,10 @@ namespace script_lanes
 		lanes* set;
 		int mode;
 		int sync_ref, write_ref;
+		const void* registry; // of the Lua state the two functions are in, all its coroutines included
 		std::vector<uint32_t> wanted;
 
-		script_side() : set(nullptr), mode(0), sync_ref(LUA_NOREF), write_ref(LUA_NOREF)
+		script_side() : set(nullptr), mode(0), sync_ref(LUA_NOREF), write_ref(LUA_NOREF), registry(nullptr)
 		{
 		}
 
@@ -38,7 +39,15 @@ namespace script_lanes
 		void drop_functions()
 		{
 			sync_ref = write_ref = LUA_NOREF;
+			registry = nullptr;
 			wanted.clear();
+		}
+
+		// luabind has one hook for all Lua states, and the renderer's shader scripts have one of their own: a shader made
+		// while answers wait for the game's scripts comes by here too. Reads nothing of the game's state, so any thread may ask
+		bool lives_in(lua_State* L) const
+		{
+			return registry && lua_topointer(L, LUA_REGISTRYINDEX) == registry;
 		}
 	};
 
@@ -138,6 +147,7 @@ namespace script_lanes
 				script_own_ref::remove(L, ref);
 			lua_pushvalue(L, 1);
 			ref = script_own_ref::add(L);
+			bound_side()->registry = lua_topointer(L, LUA_REGISTRYINDEX);
 			return 0;
 		}
 

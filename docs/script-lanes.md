@@ -19,6 +19,9 @@ and no age. The game's Lua state is not entered.
 - What it writes comes back with the answer. `commit` on the game thread, in the order the script would have
   been asked, makes it count; luabind puts it into the scripts' tables in front of the next call into the
   game's Lua state (`luabind::detail::pcall_before`).
+- luabind has one `pcall_before` for all Lua states, and the renderer's shader scripts (`ResourceManager_Scripting.cpp`)
+  have a state of their own. A shader made while answers wait must leave them alone (`script_side::lives_in`): writing
+  into that state ended the lanes with "attempt to call a nil value".
 - No answer (a fact missing, a table this copy does not understand, the function gave up): the script is
   called as before. What it may have written is "unknown" for the lanes until the next sync, and answers that
   depend on it are refused.

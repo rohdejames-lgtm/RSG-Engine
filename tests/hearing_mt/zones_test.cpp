@@ -46,6 +46,15 @@ static void lua_rawset(lua_State* L, int)
 	lua_table* t = L->stack.back().table;
 	t->has = v.kind == 2; t->enemy_id = v.number; ++L->writes;
 }
+// script_own_ref.h, which needs a real Lua: tests/luabind_calls/ownref.cpp
+namespace script_own_ref
+{
+	static int add(lua_State* L) { return luaL_ref(L, 0); }
+	static void remove(lua_State* L, int ref) { luaL_unref(L, 0, ref); }
+	static void push(lua_State* L, int ref) { lua_rawgeti(L, 0, ref); }
+}
+static char last_line[1024];
+template <typename... A> static void Msg(const char* format, A... a) { snprintf(last_line, sizeof(last_line), format, a...); }
 namespace luabind { template <typename T> struct functor { void (*f)(); void operator()() const { f(); } }; }
 
 struct script_engine_stub { lua_State* state; lua_State* lua() { return state; } };
@@ -275,6 +284,7 @@ int main(int argc, char**)
 	CHECK(enemy_zones::decide(c, 7, 8, 9, std::nextafter(20.f, 30.f)) == enemy_zones::no && enemy_zones::decide(c, 7, 8, 9, NAN) == enemy_zones::ask);
 	CHECK(enemy_zones::decide(c, 6, 8, 9, 1.f) == enemy_zones::ask && enemy_zones::decide(c, 7, 0, 9, 1.f) == enemy_zones::ask && enemy_zones::decide(c, 7, 8, 1, 1.f) == enemy_zones::ask);
 	if (argc > 1) { printf("zones: numbers on threads ok\n"); return 0; }
+	enemy_zones::report(0);
 	luabind::functor<void> script_look{&look};
 	enemy_zones::frame(&script_look);
 
@@ -293,5 +303,14 @@ int main(int argc, char**)
 		for (u32 seed = 1; seed <= 40; ++seed) { bool equal; run(lie, seed, 60, equal); caught[lie] += !equal; }
 	CHECK(caught[1] > 20 && caught[2] > 20);
 	enemy_zones::scripts_closing();
+	{
+		// every question the callback got has exactly one reason
+		const enemy_zones::counts& c = enemy_zones::count;
+		CHECK(c.no_table + c.no_claim + c.old_world + c.old_self + c.old_other + c.between <= enemy_zones::asked);
+		CHECK(c.no_table && c.no_claim && c.old_world && c.old_self && c.old_other && c.between && c.claims && c.cleared && c.looks);
+		enemy_zones::report(100);
+		CHECK(strstr(last_line, "in 100 frames"));
+		puts(last_line);
+	}
 	printf("zones: %zu answers from zones in %zu games equal to the script's; lying scripts found in %d and %d of 40\n", given, runs, caught[1], caught[2]);
 }

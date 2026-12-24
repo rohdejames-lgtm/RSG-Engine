@@ -16,6 +16,9 @@ ${CXX:-g++} $flags -fsanitize=address,undefined scheduler_test.cpp xrSheduler.cp
 # ai_priority: same order without overload, waits and frame times with it
 ${CXX:-g++} $flags -fsanitize=address,undefined priority_test.cpp xrSheduler.cpp -o priority
 ./priority
+# ai_priority under lasting overload: one state whatever it starts from, the time limit holds, background waits first
+${CXX:-g++} $flags -fsanitize=address,undefined overload_test.cpp xrSheduler.cpp -o overload
+./overload
 # ai_sense_batch: the sense pass, also under the thread sanitizer
 ${CXX:-g++} $flags -fsanitize=address,undefined sense_test.cpp xrSheduler.cpp -o sense
 ./sense

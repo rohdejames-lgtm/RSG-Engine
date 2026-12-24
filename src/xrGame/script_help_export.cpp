@@ -15,6 +15,7 @@
 #include "ai/stalker/ai_stalker.h"
 #include "stalker_movement_manager_smart_cover.h"
 #include "enemy_answer_zones.h"
+#include "ai_counters.h"
 #include "custommonster.h"
 
 using namespace luabind;
@@ -286,12 +287,16 @@ bool CScriptGameObject::enemy_answer_holds(CScriptGameObject* enemy, double true
 void CScriptGameObject::enemy_answers_changed()
 {
 	if (CEntityAlive* entity = smart_cast<CEntityAlive*>(&object()))
+	{
 		entity->m_enemy_answers = enemy_zones::next_serial();
+		++enemy_zones::count.object_changes;
+	}
 }
 
 static void enemy_answers_changed_all()
 {
 	enemy_zones::world().store(enemy_zones::next_serial(), std::memory_order_relaxed);
+	++enemy_zones::count.world_changes;
 }
 
 static void enemy_answers_frame(const ::luabind::functor<void>& function)
@@ -306,6 +311,8 @@ static void enemy_answers_frame_none()
 
 static u32 enemy_answers_given() { return enemy_zones::given; }
 static u32 enemy_answers_asked() { return enemy_zones::asked; }
+// ai_counters 1: the scripts may count for the log why they claimed nothing
+static bool enemy_answers_counting() { return ai_counters::enabled != 0; }
 
 static u32 level_frame()
 {
@@ -324,6 +331,7 @@ void script_help_register(lua_State* L)
 		def("enemy_answers_frame", &enemy_answers_frame_none),
 		def("enemy_answers_given", &enemy_answers_given),
 		def("enemy_answers_asked", &enemy_answers_asked),
+		def("enemy_answers_counting", &enemy_answers_counting),
 		// Belongs to Lua until add_evaluator takes it over, as one made by a constructor
 		def("property_evaluator_npc", (CScriptPropertyEvaluator* (*)(LPCSTR, double)) &property_evaluator_npc, adopt<0>()),
 		def("property_evaluator_npc", (CScriptPropertyEvaluator* (*)(LPCSTR, double, bool)) &property_evaluator_npc, adopt<0>())
