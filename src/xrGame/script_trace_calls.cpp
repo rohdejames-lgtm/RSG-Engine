@@ -129,12 +129,13 @@ number get_luminocity(object o)
 {
 	CGameObject* const e = as<CGameObject>(o);
 	if (!e) return no_answer();
-	if (!e->renderable.pROS)
+	IRender_ObjectSpecific* const light = e->renderable.pROS.load(std::memory_order_acquire); // drawing may be making it now
+	if (!light)
 	{
 		if (e->renderable.pROS_Allowed) return no_answer();
 		return 0.f;
 	}
-	return e->renderable.pROS->get_luminocity();
+	return light->get_luminocity();
 }
 
 // CEntityCondition::m_fHealth
