@@ -1,6 +1,9 @@
 #!/bin/sh
 # What people see and where their feet are put on a level of the game, with the engine's files before the change and now:
 # the answers must be the same bit for bit. Prints the time of both.
+# Before that, in both: rays in the planes of a mesh on whole metres, and rays that just touch shapes of all sizes, scaled
+# and askew. In the files of now: RayPickAmong against RayPick, and objects destroyed between the search and the rays;
+# FLAGS="-O1 -fsanitize=address,undefined -fno-sanitize=vptr" with ASAN_OPTIONS=detect_leaks=0 looks at their memory.
 #   answers.sh [ANOMALY FOLDER] [LEVEL]
 set -e
 here=$(cd "$(dirname "$0")" && pwd); root=$here/../..; cd "$root"

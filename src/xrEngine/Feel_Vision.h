@@ -54,7 +54,8 @@ namespace Feel
 
 		void o_new(CObject* E);
 		void o_delete(CObject* E);
-		void o_trace(Fvector& P, float dt, float vis_threshold);
+		// P by value: callers give the eye of an object that may be updated meanwhile, and all rays must start at one place
+		void o_trace(Fvector P, float dt, float vis_threshold);
 	public:
 		Vision(CObject* owner);
 		virtual ~Vision();

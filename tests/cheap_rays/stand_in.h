@@ -53,7 +53,8 @@ typedef int BOOL; typedef uint32_t DWORD; typedef void* LPVOID; typedef void* HA
 #define PROF_THREAD(...)
 #define R_ASSERT(x) do { if (!(x)) { printf("R_ASSERT failed: %s, %s:%d\n", #x, __FILE__, __LINE__); abort(); } } while (0)
 #define _finite std::isfinite
-template <class... T> void Msg(const char* f, T... a) { printf(f, a...); puts(""); }
+inline bool msg_off = false;
+template <class... T> void Msg(const char* f, T... a) { if (msg_off) return; printf(f, a...); puts(""); }
 template <class T> void xr_free(T*& p) { free(p); p = 0; }
 template <class T> T* xr_alloc(size_t n) { return (T*)calloc(n, sizeof(T)); }
 #define CNEW(type) new type

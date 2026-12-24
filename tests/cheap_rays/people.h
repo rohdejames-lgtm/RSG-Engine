@@ -64,16 +64,33 @@ struct person : CGameObject
 		visual->visible = (u64(1) << visual->bones.size()) - 1;
 		visual->vis.box.set(-size, 0, -size, size, 3 * size, size); visual->vis.box.getsphere(visual->vis.sphere.P, visual->vis.sphere.R);
 	}
+	// A zone: spheres and boxes without a visual
+	void zone(rng& r)
+	{
+		xform.setHPB(yaw, 0, 0); xform.c.set(base);
+		CCF_Shape* shape = new CCF_Shape(this);
+		for (u32 i = 0, n = 1 + r() % 3; i < n; ++i)
+		{
+			Fsphere ball; ball.P.set(real(r, -2, 2), real(r, 0, 2), real(r, -2, 2)); ball.R = real(r, .3f, 3);
+			Fmatrix box; box.setHPB(real(r, -3, 3), real(r, -1, 1), 0); box.i.mul(real(r, .5f, 5)); box.j.mul(real(r, .5f, 5)); box.k.mul(real(r, .5f, 5)); box.c.set(ball.P);
+			if (r() % 2) shape->add_sphere(ball); else shape->add_box(box);
+		}
+		shape->ComputeBounds(); collidable.model = shape;
+		Fsphere& s = SpatialComponent->spatial.sphere;
+		xform.transform_tiny(s.P, shape->getSphere().P); s.R = shape->getRadius();
+	}
 	void place(u32 frame, u32 n)
 	{
-		rng r(frame * 7919 + n);
+		if (!visual) return; // a zone
 		const bool walks = kind == 0 && n % 3;
+		// Those who stand hold still for some frames: the last answer about them counts again, unless somebody walks in between
+		rng r((walks ? frame : frame / 6 * 6) * 7919 + n);
 		xform.setHPB(yaw + (walks ? .02f * frame : 0), 0, 0);
 		xform.c.set(base);
 		if (walks) xform.c.add(Fvector().set(std::sin(frame * .1f + n) * .8f, 0, std::cos(frame * .13f + n) * .8f));
 		visual->transforms = pose;
 		if (kind == 0) for (auto& m : visual->transforms) m.c.add(Fvector().set(real(r, -.03f, .03f), real(r, -.03f, .03f), real(r, -.03f, .03f)));
-		if (kind == 0 && r() % 50 == 0) visual->visible ^= u64(1) << (r() % 20); // a bone more or less
+		if (kind == 0 && (walks || frame % 6 == 0) && r() % 50 == 0) visual->visible ^= u64(1) << (r() % 20); // a bone more or less
 		Fsphere& s = SpatialComponent->spatial.sphere;
 		xform.transform_tiny(s.P, visual->vis.sphere.P); s.R = visual->vis.sphere.R;
 	}
