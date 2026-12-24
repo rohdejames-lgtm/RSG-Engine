@@ -1695,42 +1695,48 @@ void CLocatorAPI::file_copy(LPCSTR src, LPCSTR dest)
 void CLocatorAPI::file_rename(LPCSTR src, LPCSTR dest, bool bOwerwrite)
 {
 	check_pathes();
-	bool renamed = false;
+	struct any_drive : disk_files // to another drive too, as rename() does
 	{
-		xrSRWLockGuard guard(m_files_lock);
-		files_it S = file_find_it_nolock(src);
-		if (S != m_files.end())
+		bool move_over(const char* from, const char* to)
 		{
-			files_it D = file_find_it_nolock(dest);
-			if (D != m_files.end())
-			{
-				if (!bOwerwrite) return;
-				unlink(D->name);
-				char* str = LPSTR(D->name);
-				m_files.erase(D);
-				xr_free(str);
-			}
-
-			file new_desc = *S;
-			// remove existing item
-			char* str = LPSTR(S->name);
-			m_files.erase(S);
-			xr_free(str);
-			// insert updated item
-			file_add_allocates = true;
-			new_desc.name = xr_strlwr(xr_strdup(dest));
-			m_files.insert(new_desc);
-			file_add_allocates = false;
-			renamed = true;
+			return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED) || disk_files::move_over(from, to);
 		}
+	} files;
+	{
+		xrSRWLockGuard guard(m_files_lock, true);
+		if (file_find_it_nolock(src) == m_files.end())
+			return;
+		if (!bOwerwrite && (file_find_it_nolock(dest) != m_files.end() || files.size(dest) >= 0))
+			return;
 	}
 
-	if (renamed)
+	// The old dest was deleted first: if src could not be renamed then (another program holds it for a moment, the game
+	// ends), nothing was left under that name. Scripts put each new autosave over an older save this way
+	VerifyPath(dest);
+	if (!safe_file::move(files, src, dest))
+		return;
+
+	xrSRWLockGuard guard(m_files_lock);
+	files_it S = file_find_it_nolock(src);
+	if (S == m_files.end())
+		return;
+	file new_desc = *S;
+	// remove existing items
+	char* str = LPSTR(S->name);
+	m_files.erase(S);
+	xr_free(str);
+	files_it D = file_find_it_nolock(dest);
+	if (D != m_files.end())
 	{
-		// physically rename file
-		VerifyPath(dest);
-		rename(src, dest);
+		str = LPSTR(D->name);
+		m_files.erase(D);
+		xr_free(str);
 	}
+	// insert updated item
+	file_add_allocates = true;
+	new_desc.name = xr_strlwr(xr_strdup(dest));
+	m_files.insert(new_desc);
+	file_add_allocates = false;
 }
 
 int CLocatorAPI::file_length(LPCSTR src)

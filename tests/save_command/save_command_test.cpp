@@ -50,7 +50,8 @@ struct { struct P { const char* m_Path; } p; P* get_path(const char*) { p.m_Path
 // The game: a state that goes on after the save, and scripts that write their half first
 static std::vector<int> world(200000, 1); static int script_state = 1; static bool scripts_write = true;
 static std::string content(const std::string& n) { std::string s; if (FILE* f = std::fopen((folder + n).c_str(), "rb")) { char b[4096]; size_t k; while ((k = std::fread(b, 1, sizeof b, f))) s.append(b, k); std::fclose(f); } return s; }
-static void before_save(const char* name) { event("scripts before"); if (!scripts_write) return; const std::string n = folder + name; if (FILE* f = std::fopen((n.substr(0, n.size() - 5) + ".scoc").c_str(), "wb")) { std::fprintf(f, "scripts %d", script_state); std::fclose(f); } }
+static std::function<void()> scripts_do; // GAMMA answers an error in the scripts with a save of its own, from within this one
+static void before_save(const char* given) { const std::string name = given; /* a script gets a copy */ event("scripts before"); if (scripts_do) { auto f = scripts_do; scripts_do = nullptr; f(); } if (!scripts_write) return; const std::string n = folder + name; if (FILE* f = std::fopen((n.substr(0, n.size() - 5) + ".scoc").c_str(), "wb")) { std::fprintf(f, "scripts %d", script_state); std::fclose(f); } }
 namespace luabind { template <typename T> struct functor { void (*f)(const char*) = nullptr; void operator()(const char* n) { f(n); } }; }
 struct { bool functor(const char* n, luabind::functor<void>& f) { f.f = std::strstr(n, "before") ? before_save : [](const char* s) { event(std::string("scripts after ") + s); }; return true; } } engine_;
 struct { decltype(engine_)& script_engine() { return engine_; } } ai_; static auto& ai() { return ai_; }
@@ -68,10 +69,11 @@ struct CALifeStorageManager
 
 static void report(bool failed) { event(failed ? "shown: NOT saved" : "shown: saved"); }
 static void go_on() { for (int& w : world) ++w; ++script_state; } // what a next frame does to the state
+static u32 version_now = ALIFE_VERSION;
 static bool holds(const std::string& name, int state, int script) // the pair is of this state
 {
 	const std::string a = content(name + ".scop"); if (a.size() != 12 + world.size() * sizeof(int)) return false;
-	u32 head[3]; std::memcpy(head, a.data(), 12); if (head[0] != u32(-1) || head[1] != ALIFE_VERSION || head[2] != world.size() * sizeof(int)) return false;
+	u32 head[3]; std::memcpy(head, a.data(), 12); if (head[0] != u32(-1) || head[1] != version_now || head[2] != world.size() * sizeof(int)) return false;
 	std::string b = a.substr(12); for (char& c : b) c ^= 1;
 	const int* w = reinterpret_cast<const int*>(b.data()); for (size_t i = 0; i < world.size(); ++i) if (w[i] != state) return false;
 	return content(name + ".scoc") == "scripts " + std::to_string(script);
@@ -81,9 +83,56 @@ static bool happened(const char* s) { std::lock_guard<std::mutex> g(log_lock); f
 static void frames_until_there() { for (int i = 0; s_job && i < 5000; ++i) { CALifeStorageManager::poll_save(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); } }
 static size_t files() { disk_files d; size_t n = 0; d.each(folder.c_str(), "*", [&](const char* x) { n += x[0] != '.'; }); return n; }
 
-int main(int, char** argv)
+// A game that saves without a pause is killed at any moment, again and again on the same folder. After each time the next start
+// must find, for every name, two whole files of one save, and none older than the last save that was reported as good
+#include <random>
+#include <signal.h>
+#include <sys/mman.h>
+#include <sys/wait.h>
+static int whole_state(const std::string& name) // -1: no such file, -2: not whole
 {
-	folder = argv[1];
+	const std::string a = content(name + ".scop"); if (a.empty()) return access((folder + name + ".scop").c_str(), F_OK) ? -1 : -2;
+	if (a.size() != 12 + world.size() * sizeof(int)) return -2;
+	int first; std::memcpy(&first, a.data() + 12, 4); first ^= 0x01010101; return holds(name, first, first) ? first : -2;
+}
+static int killed()
+{
+	const char* const names[] = { "one", "two two", "three" };
+	auto* const good = static_cast<std::atomic<int>*>(mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
+	std::mt19937 random(5); int came_back = 0, unfinished = 0, wrong = 0; const int rounds = 400;
+	for (int round = 0; round < rounds; ++round)
+	{
+		const unsigned seed = random(); const pid_t game_process = fork();
+		if (!game_process)
+		{
+			g_mt_save = round % 4 != 0; std::mt19937 r(seed); auto* game = new CALifeStorageManager; const int start = 1 + round * 10000;
+			for (int& w : world) w = start;
+			script_state = start;
+			for (;;)
+			{
+				const int n = r() % 3, state = world[0]; CALifeStorageManager::save_asked(); game->save(names[n], true, true); go_on();
+				if (r() % 3) { while (s_job) CALifeStorageManager::poll_save(); if (!CALifeStorageManager::last_save_failed()) good[n] = state; } // else the next save comes at once
+			}
+		}
+		usleep(1000 + random() % 20000); kill(game_process, SIGKILL); waitpid(game_process, nullptr, 0);
+		disk_files d; d.each(folder.c_str(), "*.old", [&](const char*) { ++unfinished; }); came_back += save_pair<disk_files>::recover(d, folder.c_str());
+		for (int n = 0; n < 3; ++n)
+		{
+			const int found = whole_state(names[n]);
+			if (found == -2 || found < good[n] && !(found == -1 && !good[n])) { if (++wrong < 5) std::printf("wrong: round %d, '%s': found %d, saved for certain %d\n", round, names[n], found, good[n].load()); }
+		}
+	}
+	auto* game = new CALifeStorageManager; g_mt_save = 0; for (const char* n : names) game->save(n); CHECK(files() == 6); delete game;
+	std::printf("killed %d times while saving: %d times an old scripts' part lay aside, %d came back, %d wrong\n", rounds, unfinished, came_back, wrong);
+	CHECK(!wrong && came_back > 10 && unfinished > came_back);
+	std::printf(bad ? "save_command, killed: FAILED\n" : "save_command, killed: passed\n");
+	return bad != 0;
+}
+
+int main(int count, char** argv)
+{
+	std::setvbuf(stdout, nullptr, _IOLBF, 1000); // a sanitizer that ends the test must not take the lines with it
+	folder = argv[1]; if (count > 2) return killed();
 	auto* game = new CALifeStorageManager; std::vector<std::string> usual;
 	for (int beside = 0; beside < 2; ++beside)
 	{
@@ -111,8 +160,33 @@ int main(int, char** argv)
 		game->save((n + "2").c_str(), false, true); CHECK(holds(n, state2, script2)); go_on();
 		CHECK(!CALifeStorageManager::last_save_failed() && !s_job && holds(n + "2", state3, script3) && holds(n, state2, script2) && game->m_save_name == n + ".scop"); disk.join();
 
+		// two in a row under one name on a slow disk: the first is finished before the second touches its files
+		{
+			const size_t there = files(); go = !beside; std::thread slow([&] { std::this_thread::sleep_for(std::chrono::milliseconds(20)); go = true; });
+			game->save(n.c_str(), true, true); go_on(); bool finished = false; scripts_do = [&] { finished = !s_job && !s_worker.running() && content(n + ".scoc").empty(); };
+			const int state5 = world[0], script5 = script_state; game->save(n.c_str(), true, true); go_on(); frames_until_there(); slow.join();
+			CHECK(finished && !CALifeStorageManager::last_save_failed() && holds(n, state5, script5) && files() == there);
+		}
+
+		// ids in the long form: the version is the one of the moment of the save, also if the first such id comes while the disk is slow
+		for (u32 wide = 0; wide < 2; ++wide)
+		{
+			g_wide_ids_written = wide; version_now = wide ? ALIFE_VERSION_WIDE_IDS : ALIFE_VERSION; go = !beside; const int state6 = world[0], script6 = script_state;
+			game->save(n.c_str(), true, true); go_on(); g_wide_ids_written = !wide; go = true; frames_until_there(); CHECK(holds(n, state6, script6)); g_wide_ids_written = 0; version_now = ALIFE_VERSION;
+		}
+
 		// refused (the player is dead, a wrong name): it counts as failed; and the next good one does not
 		CALifeStorageManager::save_asked(); CHECK(CALifeStorageManager::last_save_failed()); game->save(n.c_str(), true, true); CHECK(!CALifeStorageManager::last_save_failed());
+		// scripts save under another name while they are asked for their part: both saves are finished, listed and shown
+		for (int level_change = 0; level_change < 2; ++level_change) for (int same_name = 0; same_name < 2; ++same_name)
+		{
+			go_on(); clear(); const size_t there = files(); const int state4 = world[0], script4 = script_state; const std::string other = same_name ? n : n + "other";
+			scripts_do = [&] { CALifeStorageManager::save_asked(); game->save(other.c_str(), true, true); CALifeStorageManager::when_saved(report); };
+			CALifeStorageManager::save_asked(); game->save(n.c_str(), true, !level_change); if (!level_change) CALifeStorageManager::when_saved(report); frames_until_there();
+			size_t listed = 0, shown = 0; for (auto& e : events) { listed += e == "on the list"; shown += e == "shown: saved"; }
+			CHECK(!CALifeStorageManager::last_save_failed() && !s_job && !s_report && holds(other, state4, script4) && holds(n, state4, script4) && listed == 2 && shown == size_t(2 - level_change));
+			CHECK(files() == there + (same_name ? 0 : 2)); if (!same_name) { unlink((folder + other + ".scop").c_str()); unlink((folder + other + ".scoc").c_str()); }
+		}
 		// a level change asks for its own at once
 		CALifeStorageManager::save_asked(); game->save("auto"); CHECK(!s_job && holds("auto", world[0], script_state)); unlink((folder + "auto.scop").c_str()); unlink((folder + "auto.scoc").c_str()); unlink((folder + n + "2.scop").c_str()); unlink((folder + n + "2.scoc").c_str());
 	}
@@ -132,6 +206,10 @@ int main(int, char** argv)
 		else { game->save("b", true, true); const auto t = std::chrono::steady_clock::now(); CHECK(!s_worker.wait_a_while(30) && std::chrono::steady_clock::now() - t < std::chrono::seconds(3)); s_crashed = true; left.push_back(s_job); while_writing(nullptr); game->save("crash", true, true); }
 		CHECK(holds("crash", state, script) && !s_job); go = true; s_worker.wait(); CHECK(holds("b", state, script));
 		s_crashed = false; delete game; unlink((folder + "crash.scop").c_str()); unlink((folder + "crash.scoc").c_str());
+	}
+	{ // a crash elsewhere while the disk is only slow: the save on its way is finished first
+		game = new CALifeStorageManager; const int state = world[0], script = script_state; while_writing([] { std::this_thread::sleep_for(std::chrono::milliseconds(50)); });
+		game->save("b", true, true); CALifeStorageManager::before_crash_save(); CHECK(!s_worker.running() && holds("b", state, script)); while_writing(nullptr); s_worker.wait(); s_crashed = false; delete game;
 	}
 	std::printf(bad ? "save_command: FAILED\n" : "save_command: passed\n");
 	return bad != 0;

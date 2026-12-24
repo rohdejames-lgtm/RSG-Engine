@@ -87,7 +87,7 @@ int main(int, char** argv)
 		const safe_file::part again[1] = { { before.data(), unsigned(before.size()) } };
 		CHECK(safe_file::write(d, file.c_str(), tmp.c_str(), again, 1) == safe_file::replaced && content(file) == before && moves == 2);
 		held_for = 1; slept = 0; commits = 0;
-		CHECK(safe_file::write(d, file.c_str(), tmp.c_str(), parts, 2) == safe_file::replaced && content(file) == after && slept == 10 && commits == 1);
+		CHECK(safe_file::write(d, file.c_str(), tmp.c_str(), parts, 2) == safe_file::replaced && content(file) == after && slept == 10 && commits == 1 && size_at_commit == (long long)after.size()); // all of it is on the disk
 		commit_error = ERROR_DISK_FULL;
 		CHECK(safe_file::write(d, file.c_str(), tmp.c_str(), again, 1) == safe_file::kept_old && content(file) == after);
 		commit_error = ERROR_INVALID_FUNCTION; // a drive that cannot do it

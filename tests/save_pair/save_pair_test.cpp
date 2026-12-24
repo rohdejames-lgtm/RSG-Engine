@@ -116,6 +116,45 @@ static void one_by_one()
 	}
 }
 
+// Files that are not ours stay, whatever a save or a load does: only <name>.scoc.<16 digits>.old, <name>.scop.tmp and
+// <name>.scoc.tmp of the save that is written may go
+static void not_ours()
+{
+	const std::string n = "s/a"; std::map<std::string, std::string> others;
+	for (const char* x : { "a.scoc.old", "a.scop.old", "a.old", "a.tmp", "a.dds", "a.dds.tmp", "a.scoc.bak", "a.scoc.12.old", "a.scoc.0123456789abcdeg.old", "a.scoc.0000000000000000.old", "a.scoc.0123456789abcdef0.old",
+		"a.scoc.0123456789abcdef.old2", "a.scoc.0123456789abcdef.old.old", "a.scoc.0123456789abcdef", "a.scoc_0123456789abcdef.old", "a.scop.0123456789abcdef.old", "a.scoc.x.0123456789abcdef.old", "a.scocx.0123456789abcdef.old", "a.scop.tmp.old", "a.scop.tmp2", "a.xscop.tmp",
+		"b.scop", "b.scoc", "b.scop.tmp", "b.scoc.tmp", "b.scoc.0123456789abcdef.old", "ba.scoc.0123456789abcdef.old", "aa.scop.tmp", "aa.scoc.tmp", "a a.scoc.0123456789abcdef.old", ".scoc.0123456789abcdef.old", "sub/a.scop.tmp", "notes.txt" }) others[std::string("s/") + x] = x;
+	const std::string ours[] = { n + ".scoc.0123456789abcdef.old", n + ".scoc.fedcba9876543210.old", n + ".scop.tmp", n + ".scoc.tmp" };
+	auto left = [&](const memory_files& f) { for (auto& o : others) { const auto i = f.disk.find(o.first); if (i == f.disk.end() || i->second != o.second) { std::printf("gone or changed: %s\n", o.first.c_str()); return false; } } return true; };
+	for (int older = 0; older < 2; ++older) for (int fails = 0; fails < 3; ++fails)
+	{
+		memory_files f; f.disk = others; for (auto& o : ours) f.disk[o] = "left";
+		if (older) { f.disk[n + ".scop"] = scop(1); f.disk[n + ".scoc"] = scoc(1); }
+		if (fails == 1) f.no_flush = true;
+		if (fails == 2) f.locked = n + ".scop";
+		const bool good = safe_file::is_written(save(f, n, 2, write_all)); f.locked.clear();
+		CHECK(good == !fails && left(f)); if (good) CHECK(f.disk.size() == others.size() + 2);
+		CHECK(save_pair<memory_files>::recover(f, "s/") == 0 && left(f));
+	}
+}
+
+// Nothing could be set aside, so the scripts wrote over the old .scoc, and then something fails: the .scoc is never lost
+static void nothing_aside()
+{
+	const std::string n = "s/a"; const char* fault;
+	auto old = [&](auto f) { f.disk[n + ".scop"] = scop(1); f.disk[n + ".scoc"] = scoc(1); return f; };
+	{ auto f = old(memory_files()); f.held = 3; f.no_flush = true; CHECK(!safe_file::is_written(save(f, n, 2, write_all)) && engine_of(f, n) == 1 && script_of(f, n) == 2 && f.disk.size() == 2); }
+	{ memory_files f; f.disk[n + ".scoc"] = scoc(1); f.no_flush = true; CHECK(!safe_file::is_written(save(f, n, 2, write_nothing)) && script_of(f, n) == 1 && f.disk.size() == 1); } // alone, of a save without .scop
+	struct scop_held : memory_files { bool move_over(const char* a, const char* b) { return !std::strstr(b, ".scop") && !(std::strstr(b, ".old")) && memory_files::move_over(a, b); } handle open(const char* x) { return !std::strcmp(x, "s/a.scop") ? nullptr : memory_files::open(x); } };
+	{ auto f = old(scop_held()); CHECK(save(f, n, 2, write_all) == safe_file::complete_beside && engine_of(f, n) == 1 && script_of(f, n) == 2 && !f.disk.count(n + ".scoc.tmp")); }
+	// written by the scripts, then held by another program: it is there, so the save is good
+	struct held_after : memory_files { bool flush_written(const char*) { return false; } };
+	{ auto f = old(held_after()); f.held = 3; CHECK(save(f, n, 2, write_all, false, &fault) == safe_file::replaced && !fault && engine_of(f, n) == 2 && script_of(f, n) == 2); }
+	// the disk fills up while the old .scop is written over: the new pair lies there as .tmp, the old .scoc is back
+	struct fills_up : memory_files { handle open(const char* x) { handle h = memory_files::open(x); if (!std::strcmp(x, "s/a.scop")) room = 3; return h; } bool move_over(const char* a, const char* b) { return !std::strstr(b, ".scop") && memory_files::move_over(a, b); } };
+	{ auto f = old(fills_up()); CHECK(save(f, n, 2, write_all) == safe_file::complete_beside_damaged && script_of(f, n) == 1 && f.disk[n + ".scop.tmp"] == scop(2) && f.disk[n + ".scoc.tmp"] == scoc(2)); }
+}
+
 // The process ends, or the power goes, in every step; then the next start with its load
 static void every_step()
 {
@@ -214,7 +253,7 @@ static void on_disk(const std::string& folder)
 
 int main(int, char** argv)
 {
-	one_by_one(); every_step();
+	one_by_one(); not_ours(); nothing_aside(); every_step();
 	const int now = lives(false), before = lives(true);
 	std::printf("random lives with 18000 saves: two files of different saves %d times, before the change %d\n", now, before);
 	CHECK(now == 0 && before > 500);

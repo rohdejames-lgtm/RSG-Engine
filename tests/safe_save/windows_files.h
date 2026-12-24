@@ -17,12 +17,13 @@ static struct { const char* operator[](int e) const { return std::strerror(e); }
 #define MOVEFILE_REPLACE_EXISTING 1
 enum { ERROR_INVALID_FUNCTION = 1, ERROR_DISK_FULL = 112, ERROR_NOT_SUPPORTED = 50, ERROR_INVALID_PARAMETER = 87 };
 static int moves = 0, held_for = 0, slept = 0, commits = 0, commit_error = 0; static u32 _doserrno;
-static bool MoveFileExA(const char* a, const char* b, u32) { ++moves; if (std::strlen(b) >= MAX_PATH) return false; if (held_for > 0) { --held_for; return false; } return std::rename(a, b) == 0; }
+static bool MoveFileExA(const char* a, const char* b, u32 flags) { ++moves; if (!(flags & MOVEFILE_REPLACE_EXISTING) && !access(b, F_OK)) return false; if (std::strlen(b) >= MAX_PATH) return false; if (held_for > 0) { --held_for; return false; } return std::rename(a, b) == 0; }
 static u32 GetLastError() { return u32(errno); }
 static void DeleteFileA(const char* n) { unlink(n); }
 static void Sleep(u32 ms) { slept += ms; }
 static int _fileno(FILE* f) { return fileno(f); }
-static int _commit(int file) { ++commits; _doserrno = commit_error; return commit_error ? -1 : fsync(file); }
+static long long size_at_commit = 0;
+static int _commit(int file) { ++commits; struct stat st; size_at_commit = fstat(file, &st) ? -1 : st.st_size; _doserrno = commit_error; return commit_error ? -1 : fsync(file); }
 struct search_state { DIR* dir; std::string mask; }; typedef search_state* HANDLE;
 static const HANDLE INVALID_HANDLE_VALUE = nullptr;
 struct WIN32_FIND_DATAA { char cFileName[MAX_PATH]; };
