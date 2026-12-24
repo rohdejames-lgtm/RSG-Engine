@@ -16,9 +16,25 @@ namespace safe_file
 		replaced,       // written beside the old file, then moved over it
 		overwritten,    // written into the old file, as it was always done: no file beside it or no move was possible
 		kept_old,       // not written, the old file is as it was
-		complete_beside,// not written, but the complete new file lies beside it
+		complete_beside,// not written, the old file is as it was and the complete new file lies beside it
+		complete_beside_damaged, // the same, but the old file is damaged
 		failed          // not written and the old file is damaged
 	};
+
+	inline bool is_written(result r) { return r == replaced || r == overwritten; }
+
+	// A virus scanner or a program that copies files away holds a new file for a moment
+	template <typename Files>
+	bool move(Files& files, const char* from, const char* to)
+	{
+		for (int tries = 1; !files.move_over(from, to); ++tries)
+		{
+			if (tries == 3)
+				return false;
+			files.pause();
+		}
+		return true;
+	}
 
 	// false: could not be opened; written says whether all of it arrived
 	template <typename Files>
@@ -31,6 +47,10 @@ namespace safe_file
 		written = true;
 		for (unsigned i = 0; i < count && written; ++i)
 			written = !parts[i].size || files.write(file, parts[i].data, parts[i].size);
+		// Onto the disk itself. Windows writes the move of the file down before the content: after a power cut the new
+		// name could stand over a file of zeros, with the old one gone
+		if (written && !files.flush(file))
+			written = false;
 		if (!files.close(file)) // the last of it is written here
 			written = false;
 		return true;
@@ -53,7 +73,7 @@ namespace safe_file
 				return kept_old;
 			}
 			complete = files.size(beside) == size;
-			if (complete && files.move_over(beside, name))
+			if (complete && move(files, beside, name))
 				return replaced;
 		}
 
@@ -71,6 +91,8 @@ namespace safe_file
 				files.remove(beside);
 			return overwritten;
 		}
-		return complete ? complete_beside : failed;
+		if (complete && files.move_over(beside, name)) // it could be opened just now, so it is not held any more
+			return replaced;
+		return complete ? complete_beside_damaged : failed;
 	}
 }

@@ -1581,6 +1581,14 @@ namespace
 			return file;
 		}
 		bool write(handle file, const void* data, unsigned size) { return fwrite(data, size, 1, file) == 1; }
+		bool flush(handle file)
+		{
+			if (fflush(file))
+				return false;
+			// Some network and virtual drives cannot do it; saving worked there without
+			return _commit(_fileno(file)) == 0 || _doserrno == ERROR_INVALID_FUNCTION ||
+				_doserrno == ERROR_NOT_SUPPORTED || _doserrno == ERROR_INVALID_PARAMETER;
+		}
 		bool close(handle file) { return fclose(file) == 0; }
 		long long size(const char* name)
 		{
@@ -1591,9 +1599,10 @@ namespace
 		{
 			if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING))
 				return true;
-			Msg("! Can't move '%s' over '%s' (error %u), writing into the old file", from, to, u32(GetLastError()));
+			Msg("! Can't move '%s' over '%s' (error %u)", from, to, u32(GetLastError()));
 			return false;
 		}
+		void pause() { Sleep(10); }
 		void remove(const char* name) { DeleteFileA(name); }
 	};
 }
@@ -1610,7 +1619,7 @@ safe_file::result CLocatorAPI::w_replace(LPCSTR full_name, const safe_file::part
 
 	disk_files files;
 	const safe_file::result result = safe_file::write(files, fname, beside, parts, count);
-	if (result == safe_file::replaced || result == safe_file::overwritten)
+	if (safe_file::is_written(result))
 	{
 		struct _stat st;
 		if (0 == _stat(fname, &st))
