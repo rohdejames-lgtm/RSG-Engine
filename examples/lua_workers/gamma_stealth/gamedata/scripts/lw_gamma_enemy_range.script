@@ -1,0 +1,337 @@
+--[[
+	Example add-on for the script workers (console: lua_workers 1..8 or auto).
+	For G.A.M.M.A., where xr_combat_ignore.script is the one of
+	"45- Stealth Overhaul - xcvb". Not for the unmodified game (use
+	anomaly_enemy_range there) and not together with it.
+
+	What it does: xr_combat_ignore.is_enemy is replaced by the copy below. The copy
+	is the original line for line, except that the block "Ignore by distance" is a
+	function of its own (range_rules). When a script worker has a finished answer
+	for the pair, that answer is taken in place of calling range_rules.
+
+	Two things of the original cannot be reached from outside its file and are
+	made again here: the three numbers it draws at load (rnd, rnd2, dist_rnd: how
+	long and how far an unseen enemy is remembered). They are drawn the same way,
+	so they are other numbers of the same range, as they are in every new game
+	session anyway. The original also calls math.randomseed(os.time()) before
+	drawing; this file does not seed again.
+
+	Everything else stays here on the game's script state and runs exactly as
+	before: the on_enemy_eval callback and its listeners, the memory time rule,
+	companions, surge jobs, safe zones, the writes to db.storage, the overrides.
+	Other scripts that call xr_combat_ignore.is_enemy get the same function.
+
+	With lua_workers 0, or on an engine without lua_workers, nothing is replaced.
+	With ai_compare 1 range_rules decides as always and the worker's answer is only
+	compared with it (kind "enemy_range" in logs/ai_compare_*.csv).
+--]]
+
+local KIND = "enemy_range"
+local REFRESH_MS = 5000 -- an NPC's facts are published again this often
+
+local published = {} -- [id] = time of the last publish
+
+-- As in Stealth Overhaul's xr_combat_ignore.script
+local rnd = math.random(180000,480000)
+local rnd2 = rnd - 10000
+local dist_rnd = math.random(18000,33000)
+
+-- Facts about one object that the worker cannot see. Same expressions as in is_enemy.
+local function publish_object(obj)
+	local id = obj:id()
+	local comm = character_community(obj)
+	local flags = 0
+	if (comm == "army") then flags = flags + 1 end
+	if (comm == "stalker") then flags = flags + 2 end
+	if (comm == "zombied" or IsMonster(obj)) then flags = flags + 4 end
+	local squad = get_object_squad(obj)
+	if (get_object_story_id(id) or squad and get_object_story_id(squad.id)) then flags = flags + 8 end
+	lua_workers.publish(obj, 0, flags)
+	published[id] = time_global()
+end
+
+local function publish_if_old(obj)
+	local at = published[obj:id()]
+	if not (at) or time_global() - at > REFRESH_MS then
+		publish_object(obj)
+	end
+end
+
+-- Facts about the whole frame: once a frame here, not once per pair
+local function actor_on_update()
+	lua_workers.publish_frame(0, level.get_time_hours())
+	lua_workers.publish_frame(1, level.rain_factor())
+	lua_workers.publish_frame(2, xr_conditions.surge_started() and 1 or 0)
+	lua_workers.publish_frame(3, level.name() == "l01_escape" and 1 or 0)
+	lua_workers.publish_frame(15, 1)
+end
+
+local function on_net_spawn(obj)
+	publish_object(obj)
+end
+
+local function on_net_destroy(obj)
+	published[obj:id()] = nil
+end
+
+-- The block "Ignore by distance" of the original, unchanged. true: no rule says ignore.
+local function range_rules(obj,enemy,id,ene_id,is_actor,is_monster)
+	--Ignore by distance; mainly unrestricted for all non-story stalker vs. stalker combat
+	local pos1 = obj:position()
+	local pos2 = enemy:position()
+
+	local comm = character_community(obj)
+	local ene_comm = character_community(enemy)
+	if (comm == "army" and ene_comm == "stalker") or (comm == "stalker" and comm == "army") then
+		-- In Cordon prevent stalker v military combat with distances greater than 60m
+		if (level.name() == "l01_escape" and pos1:distance_to_sqr(pos2) >= 3600) then
+			return false
+		end
+	end
+
+	if (is_actor) then
+		if (level.get_time_hours() < 4 or level.get_time_hours() > 19 or level.rain_factor() >= 0.4) and (pos1:distance_to_sqr(pos2) > 10000) then
+			-- limit combat range to 100m during night hours or heavy rain for stalker v actor
+			return false
+		end
+	elseif (is_monster) then
+		if (math.abs(pos1.y-pos2.y) > 30) then
+			-- prevent stalker from attack mutants under ground or above ground
+			return false
+		end
+		if (pos1:distance_to_sqr(pos2) > 4900) then
+			-- ignore monsters 70m or greater
+			return false
+		end
+	else
+		local dist = pos1:distance_to_sqr(pos2)
+		if (dist > 10000) then -- 100m max combat range for stalker v stalker
+			return false
+		end
+		if (dist > 5625) and (level.rain_factor() > 0 or level.get_time_hours() < 4 or level.get_time_hours() > 19) then
+			-- limit combat range to 75m during night hours for stalker v stalker or rain
+			return false
+		end
+		if (dist > 3600) then
+			-- limit combat range to 60m during heavy rain, surges or if they are story related
+			if (xr_conditions.surge_started() or level.rain_factor() >= 0.5 or get_object_story_id(id) or get_object_story_id(ene_id)) then
+				return false
+			end
+
+			local squad = get_object_squad(obj)
+			local ene_squad = get_object_squad(enemy)
+
+			if (squad and get_object_story_id(squad.id) or ene_squad and get_object_story_id(ene_squad.id)) then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- The worker's answer when there is a usable one, range_rules otherwise
+local function in_range(obj,enemy,id,ene_id,is_actor,is_monster)
+	publish_if_old(obj)
+	publish_if_old(enemy)
+
+	if (lua_workers.comparing()) then
+		local mine = range_rules(obj,enemy,id,ene_id,is_actor,is_monster)
+		lua_workers.compare(KIND,obj,enemy,mine)
+		return mine
+	end
+
+	local ok, value = lua_workers.answer(KIND,obj,enemy)
+	if (ok) then
+		return value ~= 0
+	end
+	return range_rules(obj,enemy,id,ene_id,is_actor,is_monster)
+end
+
+-- xr_combat_ignore.is_enemy of Stealth Overhaul (GAMMA). Changed lines are marked "lua_workers".
+local function is_enemy(obj,enemy,no_memory)
+	--utils_data.debug_write("eval_is_enemy")
+	if(device().precache_frame > 1) then
+		return false -- fix actor dying before game loads from enemies. Also fixes strange crash on game load when in combat sometimes.
+	end
+
+	if (obj:clsid() == clsid.crow) or (enemy:clsid() == clsid.crow) then -- freakin crows!
+		return false
+	end
+
+	if not (obj:alive()) then
+		return false
+	end
+
+	if not (enemy:alive()) then
+		return false
+	end
+
+	if (obj:critically_wounded()) then
+		return true
+	end
+
+	local flags = {override = false, result = false}
+	SendScriptCallback("on_enemy_eval",obj,enemy,flags)
+
+	if flags.override then return flags.result end
+
+	local ene_id = enemy:id()
+	local id = obj:id()
+	local st = db.storage[id]
+
+	if (DEV_DEBUG) then
+		if (xrs_debug_tools and xrs_debug_tools.debug_invis and ene_id == AC_ID) then
+			return false
+		end
+	end
+
+	-- xr_bribe
+	if xr_bribe and ene_id == AC_ID then
+		if xr_bribe.at_peace(character_community(obj),character_community(enemy),enemy:position():distance_to_sqr(obj:position())) then
+			return false
+		end
+	end
+
+	local obj_is_stalker = IsStalker(obj)
+	-- Ignore long unseen/unheard enemies
+	if (obj_is_stalker) then
+		if (no_memory ~= true) then
+			local tg = time_global()
+			local time_in_memory = tg - obj:memory_time(enemy)
+			if (time_in_memory < 0) then
+				--obj:enable_memory_object(enemy,false)
+				--time_in_memory = time_in_memory + load_var(obj,"mem_time_offset",0)
+				if (ene_id == 0 and time_in_memory < rnd*(-1) or time_in_memory < rnd2*(-1)) then
+					return false
+				end
+			else
+				if (ene_id == AC_ID and time_in_memory>rnd or time_in_memory>rnd2) or (enemy:position():distance_to_sqr(obj:position())>dist_rnd and not enemy:see(obj)) then
+					--obj:enable_memory_object(enemy,false)
+					--save_var(obj,"mem_time_offset",tg)
+					return false
+				end
+			end
+		end
+	end
+
+	-- NPC was hit by actor always return true. It's for keep_when_attacked condition
+	if (ene_id == AC_ID and load_var(obj,"xr_combat_ignore_enabled",true) == false) then
+		st.enemy_id = ene_id
+		return true
+	end
+
+	if (obj:has_info("npcx_is_companion") or enemy:has_info("npcx_is_companion")) then
+		-- If companion is in stealth mode then ignore combat greater than 30m unless enemy is in combat with actor
+		if (obj:has_info("npcx_beh_substate_stealth") or enemy:has_info("npcx_beh_substate_stealth")) then
+			if not (xr_combat_ignore.fighting_with_actor_npcs[id] or xr_combat_ignore.fighting_with_actor_npcs[ene_id]) then -- lua_workers: the table is the original's
+				if (enemy:position():distance_to_sqr(obj:position()) < 900) then
+					return false
+				end
+			end
+		end
+	else
+
+		local is_actor = (ene_id == AC_ID)
+
+		-- Ignore enemies during surge, only if npc has a surge job at a smart_terrain and the enemy is greater then 25m (actor 100m) away from the npc's surge job's alife_task position
+		-- (surge_started is not called here in the original either, so this runs always)
+		if (xr_conditions.surge_started) then
+			local smart = xr_gulag.get_npc_smart(obj)
+			local npc_info = smart and smart.npc_info and smart.npc_info[id]
+			if (npc_info) then
+				local npc_job = npc_info.job
+				if (npc_job and npc_job.job_type_id == 2) then
+					local alife_task = npc_job.alife_task
+					if (alife_task) then
+						if (is_actor and enemy:position():distance_to_sqr(alife_task:position()) > 10000) then
+							return false
+						elseif (enemy:position():distance_to_sqr(alife_task:position()) > 625) then
+							return false
+						end
+					end
+				end
+			end
+		end
+
+		local sim = alife()
+		local is_monster = character_community(enemy) == "zombied" or IsMonster(enemy)
+
+		-- Ignore enemies with the safe_zone flag
+		if (is_actor ~= true) then
+
+			-- ignore hostages
+			if (axr_task_manager.hostages_by_id[ene_id]) then
+				return true
+			end
+
+			if (obj_is_stalker and not is_monster) then
+				local se_obj = sim:object(id)
+				if not (se_obj) then
+					return false
+				end
+
+				local cid = se_obj.group_id and se_obj.group_id ~= 65535 and se_obj.group_id or id
+				local tg = time_global()
+
+				-- lua_workers: the original also walks its local list "ignored_zone" here, twice.
+				-- Nothing ever puts a zone into that list (the line that would is a comment),
+				-- so the two loops never run and are left out.
+				local safe_zone_npcs = xr_combat_ignore.safe_zone_npcs
+				if (safe_zone_npcs[cid]) then
+					db.storage[id].heli_enemy_flag = nil
+					if (tg < safe_zone_npcs[cid] + 8000) then
+						return false
+					end
+					safe_zone_npcs[cid] = nil
+				end
+
+				local ene_squad = get_object_squad(enemy)
+				local bid = ene_squad and ene_squad.id or ene_id
+				if (safe_zone_npcs[bid]) then
+					return false
+				end
+			end
+		end
+
+		-- lua_workers: the block "Ignore by distance"
+		if not (in_range(obj,enemy,id,ene_id,is_actor,is_monster)) then
+			return false
+		end
+	end
+
+	-- Store Pure enemy (Enemy without overrides)
+	if (obj:relation(enemy) >= game_object.enemy) then
+		st.enemy_id = ene_id
+	end
+
+	-- Ignore enemies by overrides
+	if (xr_combat_ignore.ignore_enemy_by_overrides(obj,enemy)) then
+		return false
+	end
+
+	return true
+end
+
+local original_is_enemy
+
+function on_game_start()
+	-- An engine without script workers: leave everything as it is
+	if not (lua_workers and lua_workers.answer) then
+		return
+	end
+
+	original_is_enemy = xr_combat_ignore.is_enemy
+	xr_combat_ignore.is_enemy = function(obj,enemy,no_memory)
+		-- Off, or the worker function is not loaded: the original, untouched
+		if not (lua_workers.loaded(KIND)) then
+			return original_is_enemy(obj,enemy,no_memory)
+		end
+		return is_enemy(obj,enemy,no_memory)
+	end
+
+	RegisterScriptCallback("actor_on_update",actor_on_update)
+	RegisterScriptCallback("npc_on_net_spawn",on_net_spawn)
+	RegisterScriptCallback("monster_on_net_spawn",on_net_spawn)
+	RegisterScriptCallback("npc_on_net_destroy",on_net_destroy)
+	RegisterScriptCallback("monster_on_net_destroy",on_net_destroy)
+end

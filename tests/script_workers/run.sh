@@ -34,7 +34,11 @@ $CXX $flags -fsanitize=address,undefined pool_test.cpp -o pool -pthread
 $CXX $flags -fsanitize=thread pool_test.cpp -o pool_tsan -pthread
 ./pool_tsan 1
 ./pool_tsan 8
-examples=$(find "$root/examples/lua_workers" -path '*scripts_worker/*.lua' ! -name enemy_range.lua)
+# The example add-ons: worker files must load, scripts for the game must be Lua, and the two
+# copies of the distance rules must stay the same file
+examples=$(find "$root/examples/lua_workers" \( -path '*scripts_worker/*.lua' ! -name enemy_range.lua \) -o -name '*.script')
+cmp "$root/examples/lua_workers/anomaly_enemy_range/gamedata/scripts_worker/enemy_range.lua" \
+    "$root/examples/lua_workers/gamma_stealth/gamedata/scripts_worker/enemy_range.lua"
 $CXX $flags lua_test.cpp -o lua "$out/libluajit.a" -pthread -ldl -lm
 ./lua "$root" 1 $examples
 ./lua "$root" 8

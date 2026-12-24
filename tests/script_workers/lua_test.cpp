@@ -348,6 +348,19 @@ int main(int argc, char** argv)
 		for (int i = 3; i < argc; ++i)
 		{
 			const std::string other = read_file(argv[i]);
+			const std::string name = argv[i];
+			if (name.size() > 7 && name.compare(name.size() - 7, 7, ".script") == 0)
+			{
+				// A script for the game's own state: it cannot run here, but it must be Lua
+				lua_State* L = luaL_newstate();
+				if (luaL_loadbuffer(L, other.data(), other.size(), argv[i]))
+				{
+					printf("%s\n", lua_tostring(L, -1));
+					CHECK(false);
+				}
+				lua_close(L);
+				continue;
+			}
 			worker_state state_for_it;
 			CHECK(state_for_it.create(true, 128, 0, &log_line, error));
 			if (!state_for_it.load(0, argv[i], other.data(), other.size(), info, error))
