@@ -158,6 +158,14 @@ int main(int count, char** argv)
 		game->save((n + "2").c_str(), false, true); CHECK(holds(n, state2, script2)); go_on();
 		CHECK(!CALifeStorageManager::last_save_failed() && !s_job && holds(n + "2", state3, script3) && holds(n, state2, script2) && game->m_save_name == n + ".scop"); disk.join();
 
+		// two in a row under one name on a slow disk: the first is finished before the second touches its files
+		{
+			const size_t there = files(); go = !beside; std::thread slow([&] { std::this_thread::sleep_for(std::chrono::milliseconds(20)); go = true; });
+			game->save(n.c_str(), true, true); go_on(); bool finished = false; scripts_do = [&] { finished = !s_job && !s_worker.running() && content(n + ".scoc").empty(); };
+			const int state5 = world[0], script5 = script_state; game->save(n.c_str(), true, true); go_on(); frames_until_there(); slow.join();
+			CHECK(finished && !CALifeStorageManager::last_save_failed() && holds(n, state5, script5) && files() == there);
+		}
+
 		// refused (the player is dead, a wrong name): it counts as failed; and the next good one does not
 		CALifeStorageManager::save_asked(); CHECK(CALifeStorageManager::last_save_failed()); game->save(n.c_str(), true, true); CHECK(!CALifeStorageManager::last_save_failed());
 		// scripts save under another name while they are asked for their part: both saves are finished, listed and shown
