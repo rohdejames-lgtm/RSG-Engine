@@ -148,6 +148,15 @@ void CCF_Skeleton::BuildState()
 	//K->CalculateBones();
 	const Fmatrix& L2W = owner->XFORM();
 
+    // Non-blocking: BuildState runs inside the IK callback from CalculateBones, which already
+    // holds the current skeleton's UCalc_Mutex; a blocking acquire of this neighbour skeleton's
+    // lock could cross-lock two objects in opposite order on two threads (AB-BA deadlock). If
+    // it's mid-recalc elsewhere, keep the previous shapes: a half-written matrix may not invert,
+    // and that disables the shape. dwFrame is left alone, so the next query tries again.
+    xrCriticalSectionTryGuard g(K->UCalc_Mutex);
+	if (!g.owns_lock())
+		return;
+
 	xrSRWLockGuard guard(&build_lock, false);
 	dwFrame = Device.dwFrame;
 	if (vis_mask != K->LL_GetBonesVisible())
@@ -166,11 +175,6 @@ void CCF_Skeleton::BuildState()
 		}
 	}
 
-    // Non-blocking: BuildState runs inside the IK callback from CalculateBones, which already
-    // holds the current skeleton's UCalc_Mutex; a blocking acquire of this neighbour skeleton's
-    // lock could cross-lock two objects in opposite order on two threads (AB-BA deadlock). If
-    // it's mid-recalc elsewhere, read its 1-frame-stale transforms instead of blocking.
-    xrCriticalSectionTryGuard g(K->UCalc_Mutex);
 	for (ElementVecIt I = elements.begin(); I != elements.end(); I++)
 	{
 		if (!I->valid()) continue;

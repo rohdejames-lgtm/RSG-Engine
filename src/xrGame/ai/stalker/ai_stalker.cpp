@@ -1662,6 +1662,16 @@ void CAI_Stalker::LookAtActor(CBoneInstance* headBone) {
 	if (!LookAtActorLuaResult)
 		return LookAtActorSoftReset(headBone);
 
+	// Runs under this skeleton's lock, so never wait for the actor's: keep the last pose for a frame
+	xrCriticalSectionTryGuard actor_bones(smart_cast<IKinematics*>(Actor()->Visual())->UCalc_Mutex);
+	if (!actor_bones.owns_lock())
+	{
+		Fmatrix M;
+		M.setHPB(VPUSH(savedOrientation));
+		headBone->mTransform.mulB_43(M);
+		return;
+	}
+
 	Fmatrix actorHead;
 	smart_cast<IKinematics*>(Actor()->Visual())->Bone_GetAnimPos(actorHead, u16(Actor()->m_head), u8(-1), false);
 	actorHead.mulA_43(Actor()->XFORM());

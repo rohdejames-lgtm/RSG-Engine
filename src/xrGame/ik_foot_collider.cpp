@@ -147,6 +147,11 @@ IC bool get_plane_dynamic(ik_pick_result& r, Fvector& next_pos, float& next_rang
 		IKinematics* K = V->dcast_PKinematics();
 		if (K)
 		{
+			// Its bones may be under calculation, and waiting could deadlock: ignore it for this frame
+			xrCriticalSectionTryGuard g(K->UCalc_Mutex);
+			if (!g.owns_lock())
+				return false;
+
 			float dist = pick_dist;
 			IKinematics::pick_result res;
 

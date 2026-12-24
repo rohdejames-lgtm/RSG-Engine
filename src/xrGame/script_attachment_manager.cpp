@@ -70,7 +70,11 @@ void CCF_Attachment_Skeleton::BuildState()
 {
 	IRenderVisual* pVisual = owner_attachment->Visual();
 	IKinematics* K = PKinematics(pVisual);
-	K->CalculateBones();
+	// Same as CCF_Skeleton::BuildState: never wait for a second skeleton. script_attachment::Update
+	// calculates its bones every frame
+	xrCriticalSectionTryGuard g(K->UCalc_Mutex);
+	if (!g.owns_lock())
+		return;
 	const Fmatrix& L2W = owner_attachment->XFORM();
 	xrSRWLockGuard guard(&build_lock, false);
 	dwFrame = Device.dwFrame;

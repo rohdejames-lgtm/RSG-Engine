@@ -9,6 +9,7 @@
 #include "Render.h"
 #include "Irenderable.h"
 #include "../../Include/xrRender/Kinematics.h"
+#include "../../Include/xrRender/KinematicsAnimated.h"
 
 BOOL mt_Scheduler = TRUE;
 BOOL mt_SchedulerRT = FALSE;
@@ -62,6 +63,8 @@ void XRay::Engine::PreRenderPostTransformsThread()
             it();
     }
 }
+
+extern BOOL mt_calc_bones;
 
 struct SpatialSnapshot
 {
@@ -138,6 +141,33 @@ void XRay::Engine::CalculateBonesThread()
 		return _1.distSq < _2.distSq;
 	};
 	std::sort(spatialsSnapshot.begin(), spatialsSnapshot.end(), sortFunc);
+
+#ifndef DEBUG
+	// mt_calc_bones 2: every skeleton is a job of its own
+	if (mt_calc_bones == 2 && spatialsSnapshot.size() >= 8)
+	{
+		// The end of an animation can call Lua, move physics or replace the model, so tracks stay on one thread
+		for (const auto& snapshot : spatialsSnapshot)
+		{
+			if (IKinematicsAnimated* animated = snapshot.pKin->dcast_PKinematicsAnimated())
+			{
+				xrCriticalSectionGuard g(snapshot.pKin->UCalc_Mutex);
+				animated->UpdateTracks();
+			}
+		}
+
+		xr_parallel_for(size_t(0), spatialsSnapshot.size(), [](size_t i)
+		{
+			// Not snapshot.pKin: the pass above may have replaced the model
+			auto renderable = spatialsSnapshot[i].ptr->dcast_Renderable();
+			IKinematics* pKin = renderable && renderable->renderable.visual
+				? renderable->renderable.visual->dcast_PKinematics() : nullptr;
+			if (pKin)
+				pKin->CalculateBones(TRUE);
+		});
+		return;
+	}
+#endif
 
     for (const auto& snapshot : spatialsSnapshot)
         snapshot.pKin->CalculateBones(TRUE);

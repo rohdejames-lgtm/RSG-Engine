@@ -984,6 +984,9 @@ void CPHElement::BonesCallBack(CBoneInstance* B)
 
 	if (m_flags.test(flActivating))
 	{
+		// Moves geoms between the lists of a space that all shells share
+		static xrCriticalSection activating_lock;
+		xrCriticalSectionGuard g(activating_lock);
 		ActivatingPos(B->mTransform);
 		B->set_callback_overwrite(TRUE);
 	}
