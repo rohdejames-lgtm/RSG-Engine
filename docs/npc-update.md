@@ -168,5 +168,10 @@ The loop "is a friend in my line of fire" can be one engine call (same file, "A 
 - `ai_visible_native` (0): the engine works out the script's visible value (docs/script-help.md, "The visible value"); that was 0.71 ms a frame
   in script lanes. Needs the script add-on. It goes before `lua_lanes`. 2 compares.
 
+- What is left of the script evaluators (combo7, `ai_counters 1`, compare run at 20 fps, us a frame): the weapon choice `_g.update_best_weapon`
+  1090 in 304 calls, `xrs_facer` 430 in 28, `rx_ff` "friend in the line" 386 in 30, `xr_meet` contact 314 in 32. In the profile c-3-rules
+  0.47 of the 3.26 ms of all script evaluators is the weapon choice, asked by the rules themselves as `@weapon`: `ai_best_weapon_frame_cache`
+  belongs with `ai_evaluator_rules`. For the facer the add-on has the setting `facer_near_only` (changes behaviour, off).
+
 The saving of none of them has been measured in the game yet. Looked at and left alone: the `npc_on_update` listeners that only wait for a time (grok_nes,
 grok_dynamic_despawner: 0.02 ms together); the rest of the binder's Lua is spread over many functions of 0.01 to 0.06 ms.
