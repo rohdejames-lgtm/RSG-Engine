@@ -178,7 +178,6 @@ void CKinematics::CLBone(const CBoneData* bd, CBoneInstance& bi, const Fmatrix* 
 		bi.callback()(&bi);
 
 	bi.mRenderTransform.mul_43(bi.mTransform, bd->m2b_transform);
-	pose_changed();
 }
 
 void CKinematics::Bone_GetAnimPos(Fmatrix& pos, u16 id, u8 mask_channel, bool ignore_callbacks)
@@ -195,12 +194,18 @@ void CKinematics::Bone_GetAnimPos(Fmatrix& pos, u16 id, u8 mask_channel, bool ig
 
 void CKinematics::Bone_Calculate(CBoneData* bd, Fmatrix* parent)
 {
+	calculate_tree(bd, parent);
+	pose_changed();
+}
+
+void CKinematics::calculate_tree(CBoneData* bd, Fmatrix* parent)
+{
 	u16 SelfID = bd->GetSelfID();
 	CBoneInstance& BONE_INST = LL_GetBoneInstance(SelfID);
 	CLBone(bd, BONE_INST, parent, u8(-1));
 	// Calculate children
 	for (CBoneData* bd : bd->children)
-		Bone_Calculate(bd, &BONE_INST.mTransform);
+		calculate_tree(bd, &BONE_INST.mTransform);
 }
 
 void CKinematics::BoneChain_Calculate(const CBoneData* bd, CBoneInstance& bi, u8 mask_channel, bool ignore_callbacks)
