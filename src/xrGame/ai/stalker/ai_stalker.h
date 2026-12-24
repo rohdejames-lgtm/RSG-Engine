@@ -318,6 +318,7 @@ private:
 	bool m_can_kill_enemy;
 	float m_pick_distance;
 	u32 m_pick_frame_id;
+	u32 m_pick_request_frame;
 	collide::rq_results rq_storage;
 
 private:
@@ -329,6 +330,8 @@ private:
 public:
 	bool can_kill_member();
 	bool can_kill_enemy();
+	// mt_fire_rays 1: traces the fire rays of the NPCs that asked last frame, as one batch
+	static void trace_fire_rays();
 	float pick_distance();
 	IC float start_pick_distance() const;
 	bool fire_make_sense();

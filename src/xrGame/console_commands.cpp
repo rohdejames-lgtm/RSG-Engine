@@ -3450,6 +3450,9 @@ void CCC_RegisterCommands()
 	// Monster Stuck Fix
 	// Build the paths of several NPCs at once on up to this many cores (0 = one by one, as before)
 	CMD4(CCC_Integer, "mt_paths", &path_batch::workers, 0, 32);
+	// Trace the friend/enemy fire rays of NPCs as one batch on all cores at the start of the frame (0 = when asked, as before)
+	extern int g_mt_fire_rays;
+	CMD4(CCC_Integer, "mt_fire_rays", &g_mt_fire_rays, 0, 1);
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);
 
 	// Timestamps in log

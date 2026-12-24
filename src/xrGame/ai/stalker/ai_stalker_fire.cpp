@@ -827,8 +827,194 @@ float CAI_Stalker::pick_distance()
 	return (m_pick_distance);
 }
 
+int g_mt_fire_rays = 0; // console variable mt_fire_rays, 0 = off
+
+namespace
+{
+	const u32 fire_ray_count = 5;
+
+	// What one ray met. Whether it is a friend or an enemy is decided later, on the calling thread
+	struct fire_ray_hit
+	{
+		CEntityAlive* m_entity;
+		float m_pick_distance;
+	};
+
+	struct fire_ray_param
+	{
+		CAI_Stalker* m_holder;
+		float m_power;
+		float m_power_threshold;
+		fire_ray_hit* m_hit;
+	};
+
+	struct fire_ray_job
+	{
+		CAI_Stalker* m_stalker;
+		Fvector m_position;
+		Fvector m_direction;
+		float m_distance;
+		float m_power_threshold;
+		fire_ray_hit m_hits[fire_ray_count];
+	};
+
+	xrCriticalSection fire_ray_lock;
+	xr_vector<u16> fire_ray_requests;
+	xr_vector<u16> fire_ray_ids;
+	xr_vector<fire_ray_job> fire_ray_jobs;
+
+	// ray_query_callback without the relation test
+	BOOL fire_ray_callback(collide::rq_result& result, LPVOID params)
+	{
+		fire_ray_param* param = (fire_ray_param*)params;
+		param->m_power *= param->m_holder->feel_vision_mtl_transp(result.O, result.element);
+
+		CEntityAlive* entity_alive = result.O ? smart_cast<CEntityAlive*>(result.O) : 0;
+		if (!entity_alive && (param->m_power > param->m_power_threshold))
+			return (true);
+
+		param->m_hit->m_entity = entity_alive;
+		param->m_hit->m_pick_distance = result.range;
+		return (false);
+	}
+
+	// The rays of can_kill_entity_from, all of them: its early exits need the relations
+	void fire_rays_trace(fire_ray_job& job, collide::rq_results& storage)
+	{
+		Fvector direction = job.m_direction;
+		float yaw, pitch, safety_fire_angle = PI_DIV_8 * .125f;
+		direction.getHP(yaw, pitch);
+
+		for (u32 i = 0; i < fire_ray_count; ++i)
+		{
+			switch (i)
+			{
+			case 1: direction.setHP(yaw, pitch - safety_fire_angle);
+				break;
+			case 2: direction.setHP(yaw, pitch + safety_fire_angle);
+				break;
+			case 3: direction.setHP(yaw - safety_fire_angle, pitch);
+				break;
+			case 4: direction.setHP(yaw + safety_fire_angle, pitch);
+				break;
+			}
+
+			fire_ray_hit& hit = job.m_hits[i];
+			hit.m_entity = 0;
+			hit.m_pick_distance = job.m_distance;
+
+			fire_ray_param param;
+			param.m_holder = job.m_stalker;
+			param.m_power = 1.f;
+			param.m_power_threshold = job.m_power_threshold;
+			param.m_hit = &hit;
+
+			collide::ray_defs ray_defs(job.m_position, direction, job.m_distance, CDB::OPT_CULL, collide::rqtBoth);
+			Level().ObjectSpace.RayQuery(storage, ray_defs, fire_ray_callback, &param, NULL, job.m_stalker);
+		}
+	}
+}
+
+// Called on the main thread before the object updates, while no task of the frame runs yet
+void CAI_Stalker::trace_fire_rays()
+{
+	{
+		xrCriticalSectionGuard guard(&fire_ray_lock);
+		fire_ray_ids.swap(fire_ray_requests);
+	}
+
+	if (fire_ray_ids.empty())
+		return;
+
+	PROF_EVENT("trace_fire_rays", PROF_CAT(AI));
+
+	// Same order as update_can_kill_info; the rays themselves follow below
+	fire_ray_jobs.clear();
+	for (u16 id : fire_ray_ids)
+	{
+		CAI_Stalker* stalker = smart_cast<CAI_Stalker*>(Level().Objects.net_Find(id));
+		if (!stalker || stalker->getDestroy() || !stalker->g_Alive())
+			continue;
+
+		if ((stalker->m_pick_frame_id == Device.dwFrame) || !stalker->inventory().ActiveItem())
+			continue;
+
+		stalker->m_pick_frame_id = Device.dwFrame;
+		stalker->m_can_kill_member = false;
+		stalker->m_can_kill_enemy = false;
+
+		fire_ray_job job;
+		job.m_stalker = stalker;
+		stalker->g_fireParams(0, job.m_position, job.m_direction);
+		job.m_distance = stalker->start_pick_distance();
+		job.m_power_threshold = stalker->memory().visual().transparency_threshold();
+		fire_ray_jobs.push_back(job);
+	}
+	fire_ray_ids.clear();
+
+	if (fire_ray_jobs.size() > 1)
+	{
+		xr_parallel_for(size_t(0), size_t(fire_ray_jobs.size()), [](size_t i)
+		{
+			PROF_EVENT("fire_rays_trace", PROF_CAT(AI));
+			fire_rays_trace(fire_ray_jobs[i], fire_ray_jobs[i].m_stalker->rq_storage);
+		});
+	}
+	else
+	{
+		for (fire_ray_job& job : fire_ray_jobs)
+			fire_rays_trace(job, job.m_stalker->rq_storage);
+	}
+
+	// The relation tests and the early exits of can_kill_entity_from, in its order
+	for (const fire_ray_job& job : fire_ray_jobs)
+	{
+		CAI_Stalker& stalker = *job.m_stalker;
+		stalker.m_pick_distance = 0.f;
+
+		bool can_kill_enemy = false;
+		for (u32 i = 0; i < fire_ray_count; ++i)
+		{
+			const fire_ray_hit& hit = job.m_hits[i];
+			if (hit.m_entity)
+			{
+				if (stalker.is_relation_enemy(hit.m_entity))
+					stalker.m_can_kill_enemy = true;
+				else
+					stalker.m_can_kill_member = true;
+			}
+			stalker.m_pick_distance = _max(stalker.m_pick_distance, hit.m_pick_distance);
+
+			if (i < 2)
+			{
+				if (stalker.m_can_kill_member && stalker.m_can_kill_enemy)
+					break;
+
+				continue;
+			}
+
+			if (i == 2)
+				can_kill_enemy = stalker.m_can_kill_enemy;
+			else
+				stalker.m_can_kill_enemy = can_kill_enemy;
+
+			if (stalker.m_can_kill_member)
+				break;
+		}
+	}
+	fire_ray_jobs.clear();
+}
+
 void CAI_Stalker::update_can_kill_info()
 {
+	if (g_mt_fire_rays && (m_pick_request_frame != Device.dwFrame))
+	{
+		// Asked this frame, so probably again in the next one: its batch will have the answer ready
+		m_pick_request_frame = Device.dwFrame;
+		xrCriticalSectionGuard guard(&fire_ray_lock);
+		fire_ray_requests.push_back(ID());
+	}
+
 	if (m_pick_frame_id == Device.dwFrame)
 		return;
 

@@ -1121,6 +1121,9 @@ void CLevel::OnFrame()
             GameTaskManager().UpdateTasks();
 	}
 
+	// Fire rays of the NPCs that asked for them last frame (mt_fire_rays), before UpdateCL uses them
+	CAI_Stalker::trace_fire_rays();
+
 	// Inherited update
 	inherited::OnFrame();
 #if XRCORE_PROFILER == PROFILER_OPTICK
