@@ -12,16 +12,22 @@
 #include "xr_object.h"
 #include "feel_sound.h"
 #include "hearing_batch.h"
+#include "hearing_judge.h"
 #include <atomic>
 #include "shader_bus.h"
 
 #include "../xrCore/profiler.h"
+#include "../xrCore/thread_placement.h"
 
 //#include "securom_api.h"
 
 ENGINE_API IGame_Level* g_pGameLevel = NULL;
 extern BOOL g_bLoaded;
 
+// 1: hearing is a phase on several cores. Who hears the sounds of a frame (objects around, distance, rays) and what
+// each listener can find out about its sound without changing anything (relation, kind of object) is worked out on 2 to
+// 8 threads, by the processor and -max-threads; then the game thread gives the sounds out in the old order, with
+// everything that calls scripts or writes. 0: one sound and one listener after the other, as it was
 int g_mt_hearing = 0;
 
 namespace
@@ -89,12 +95,43 @@ namespace
 			events.push_back(D);
 		}
 	};
+
+	// What hearing_judge asks
+	struct judge_world
+	{
+		typedef IGame_Level::_esound_delegate event;
+		typedef Feel::sound_facts known;
+
+		static const void* dest(const event& E) { return E.dest; }
+		static const void* who(const event& E) { return E.source->g_object; }
+
+		void facts(const event& E, Feel::sound_facts& F, const Feel::sound_facts* same_pair) const
+		{
+			F = Feel::sound_facts();
+			const CObject* const object = E.source->g_object;
+			E.dest->feel_sound_facts(object, F, same_pair);
+			VERIFY(!F.who || F.who == object);
+		}
+	};
+
+	enum { hearing_threads_most = 8 };
+
+	// (jobs, body) on the pool; the caller takes part
+	struct hearing_parallel
+	{
+		template <typename Body>
+		void operator()(size_t jobs, const Body& body) const
+		{
+			xr_parallel_for(size_t(0), jobs, [&body](size_t job) { body(job); });
+		}
+	};
 }
 
 struct IGame_Level::hearing_state
 {
 	hearing_batch<hearing_world> batch;
 	std::atomic<DWORD> collector{0}; // the thread between SoundEvent_Collect and SoundEvent_Collected
+	xr_vector<Feel::sound_facts> facts; // of snd_Events, entry for entry, while they are given out
 };
 
 IGame_Level::IGame_Level()
@@ -385,15 +422,10 @@ void IGame_Level::SoundEvent_Collected()
 
 	PROF_EVENT("IGame_Level::SoundEvent_Collected", PROF_CAT(Audio));
 	hearing_world world = {snd_Events};
-	m_hearing->batch.run(world, [](size_t count, const auto& body)
+	const unsigned threads = CPU::ParallelThreads(hearing_threads_most);
+	m_hearing->batch.run(world, [threads](size_t count, const auto& body)
 	{
-		if (count < 2)
-		{
-			if (count)
-				body(0);
-			return;
-		}
-		xr_parallel_for(size_t(0), count, [&body](size_t index) { body(index); });
+		hearing_jobs(count, threads, hearing_parallel(), body);
 	});
 }
 
@@ -475,23 +507,55 @@ void IGame_Level::SoundEvent_Register(ref_sound_data_ptr S, float range)
 void IGame_Level::SoundEvent_Dispatch()
 {
 	PROF_EVENT("IGame_Level::SoundEvent_Dispatch", PROF_CAT(Audio));
+	// mt_hearing: the facts of all events first, on several cores. Nothing changes meanwhile: this thread works along
+	xr_vector<Feel::sound_facts>& facts = m_hearing->facts;
+	facts.clear();
+	if (g_mt_hearing && !snd_Events.empty())
+	{
+		PROF_EVENT("IGame_Level::SoundEvent_Dispatch facts", PROF_CAT(Audio));
+		facts.resize(snd_Events.size());
+		hearing_judge<judge_world>::run(judge_world(), snd_Events.data(), facts.data(), snd_Events.size(),
+		                                CPU::ParallelThreads(hearing_threads_most), hearing_parallel());
+	}
+
 	while (!snd_Events.empty())
 	{
 		_esound_delegate& D = snd_Events.back();
 		VERIFY(D.dest && D.source);
 		if (D.source->feedback)
 		{
-			D.dest->feel_sound_new(
-				D.source->g_object,
-				D.source->g_type,
-				D.source->g_userdata,
+			// The facts belong to the events as long as there are as many: a listener that is destroyed takes its
+			// entries out of both (SoundEvent_OnDestDestroy)
+			if (facts.size() == snd_Events.size())
+			{
+				Feel::sound_facts known = facts.back(); // a copy: the listener may let the list change
+				if (known.who != D.source->g_object)
+					known = Feel::sound_facts();
+				D.dest->feel_sound_judged(
+					D.source->g_object,
+					D.source->g_type,
+					D.source->g_userdata,
 
-				D.source->feedback->is_2D() ? Device.vCameraPosition : D.source->feedback->get_params()->position,
-				D.power
-			);
+					D.source->feedback->is_2D() ? Device.vCameraPosition : D.source->feedback->get_params()->position,
+					D.power,
+					known
+				);
+			}
+			else
+				D.dest->feel_sound_new(
+					D.source->g_object,
+					D.source->g_type,
+					D.source->g_userdata,
+
+					D.source->feedback->is_2D() ? Device.vCameraPosition : D.source->feedback->get_params()->position,
+					D.power
+				);
 		}
+		if (facts.size() == snd_Events.size())
+			facts.pop_back();
 		snd_Events.pop_back();
 	}
+	facts.clear();
 }
 
 // Lain: added
@@ -513,6 +577,15 @@ void IGame_Level::SoundEvent_OnDestDestroy(Feel::Sound* obj)
 		Feel::Sound* m_obj;
 	};
 
+	xr_vector<Feel::sound_facts>& facts = m_hearing->facts;
+	if (facts.size() == snd_Events.size())
+	{
+		size_t kept = 0;
+		for (size_t i = 0; i < snd_Events.size(); ++i)
+			if (snd_Events[i].dest != obj)
+				facts[kept++] = facts[i];
+		facts.resize(kept);
+	}
 	snd_Events.erase(std::remove_if(snd_Events.begin(), snd_Events.end(), rem_pred(obj)),
 	                 snd_Events.end());
 }
