@@ -83,7 +83,7 @@ bool luabind::userdata_slot::push(lua_State* L, unsigned serial) const
 void luabind::userdata_slot::store(lua_State* L, unsigned serial)
 {
 	// Filled already (switched off in between), or left over from a state that is gone
-	if (!enabled || m_serial == serial)
+	if (!enabled || m_serial == serial || dead())
 		return;
 	lua_pushvalue(L, -1);
 	m_ref = detail::ref(L);
@@ -228,7 +228,7 @@ int luabind::detail::class_rep::garbage_collector(lua_State* L)
 int luabind::detail::class_rep::property_getter(lua_State* L)
 {
 	callback* c = static_cast<callback*>(lua_touserdata(L, lua_upvalueindex(1)));
-	return c->func(L, c->pointer_offset);
+	return check_dead(L, c->func(L, c->pointer_offset), nullptr, lua_tostring(L, 2));
 }
 
 void luabind::detail::class_rep::make_getter_table(lua_State* L)
@@ -422,7 +422,7 @@ int luabind::detail::class_rep::gettable(lua_State* L)
 	if (j != m_getters.end())
 	{
 		// the name is a data member
-		return j->second.func(L, j->second.pointer_offset);
+		return check_dead(L, j->second.func(L, j->second.pointer_offset), nullptr, key);
 	}
 
 	lua_pushnil(L);
@@ -472,7 +472,7 @@ bool luabind::detail::class_rep::settable(lua_State* L)
 				return false;
 			}
 #endif
-			j->second.func(L, j->second.pointer_offset);
+			check_dead(L, j->second.func(L, j->second.pointer_offset), m_name, key);
 			return true;
 		}
 
@@ -693,6 +693,8 @@ int luabind::detail::class_rep::constructor_dispatcher(lua_State* L)
 
 		crep->count_made(class_rep::made_by_script);
 		const construct_rep::overload_t& overload = rep->overloads[match_index];
+		if (overload.has_dead_argument(L))
+			return raise_dead(L, nullptr, crep->name());
 		if (overload.has_plain_construct() && !crep->has_holder())
 		{
 			finish_plain_value(overload.construct_plain(L), crep);
@@ -787,17 +789,27 @@ int luabind::detail::class_rep::function_dispatcher(lua_State* L)
 	// The only overload of a method is called without a look at the arguments. Same steps as at the end of this function
 	if (const direct_call* call = static_cast<const direct_call*>(lua_touserdata(L, lua_upvalueindex(4))))
 	{
+		int results = 0;
+		bool success = true;
 		try
 		{
-			return (*call)(L);
+			results = (*call)(L);
 		}
 		catch (...)
 		{
 			auto cb = get_error_callback_not_crash();
 			if (cb)
 				cb(L);
+			success = false;
 		}
-		return (*call)(L);
+		if (!success)
+			results = (*call)(L);
+		if (results == dead_call)
+		{
+			const method_rep* rep = static_cast<const method_rep*>(lua_touserdata(L, lua_upvalueindex(1)));
+			return raise_dead(L, rep->crep->name(), rep->name);
+		}
+		return results;
 	}
 #endif
 
@@ -912,6 +924,8 @@ int luabind::detail::class_rep::function_dispatcher(lua_State* L)
 
 #else
         bool success = true;
+        int results = 0;
+        bool called = false;
         try
         {
 
@@ -923,7 +937,8 @@ int luabind::detail::class_rep::function_dispatcher(lua_State* L)
             }
             else
             {
-                return o.call(L, force_static_call != 0);
+                results = o.call(L, force_static_call != 0);
+                called = true;
             }
         }
         catch (...)
@@ -947,10 +962,13 @@ int luabind::detail::class_rep::function_dispatcher(lua_State* L)
             }
             else
             {
-                return o.call(L, force_static_call != 0);
+                results = o.call(L, force_static_call != 0);
+                called = true;
             }
         }
-        
+
+        if (called)
+            return check_dead(L, results, rep->crep->name(), rep->name);
 #endif
 #ifndef LUABIND_NO_EXCEPTIONS
 
@@ -1175,6 +1193,10 @@ int luabind::detail::class_rep::super_callback(lua_State* L)
 			}
 */
 #endif
+
+		// Before the C++ objects below are made
+		if (rep->overloads[match_index].has_dead_argument(L))
+			return raise_dead(L, nullptr, base->name());
 
 #ifndef LUABIND_NO_EXCEPTIONS
 
@@ -1467,7 +1489,7 @@ int luabind::detail::class_rep::lua_class_gettable(lua_State* L)
 	if (j != crep->m_getters.end())
 	{
 		// the name is a data member
-		return j->second.func(L, j->second.pointer_offset);
+		return check_dead(L, j->second.func(L, j->second.pointer_offset), nullptr, key);
 	}
 
 	lua_pushnil(L);
@@ -1540,7 +1562,7 @@ int luabind::detail::class_rep::lua_class_settable(lua_State* L)
 	else
 	{
 		// the name is a data member
-		j->second.func(L, j->second.pointer_offset);
+		check_dead(L, j->second.func(L, j->second.pointer_offset), crep->name(), key);
 	}
 
 	return 0;
@@ -1642,7 +1664,13 @@ void luabind::detail::finalize(lua_State* L, class_rep* crep)
 	else
 	{
 		lua_pushvalue(L, -2);
-		lua_call(L, 1, 0);
+		// The collector runs inside of anything that takes memory, also where no call into Lua would take the error
+		if (lua_pcall(L, 1, 0, 0))
+		{
+			if (!dead_objects::is_error(L, -1))
+				lua_error(L);
+			lua_pop(L, 1);
+		}
 	}
 
 	for (vector_class<class_rep::base_info>::const_iterator 

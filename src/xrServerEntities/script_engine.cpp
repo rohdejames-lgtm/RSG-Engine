@@ -17,6 +17,9 @@
 #include <set>
 #include <luabind/class_info.hpp>
 #include <luabind/object.hpp>
+#include <luabind/dead_object.hpp>
+#include "script_game_object.h"
+#include "dead_script_objects.h"
 #include <string.h>
 
 #ifdef USE_DEBUGGER
@@ -220,8 +223,31 @@ xr_vector<xr_string> get_lua_stack(lua_State* L)
 	return res;
 }
 
+static script_error_places s_dead_object_places;
+
+// A script used a game object that is gone. The callback it happened in ends there, nothing else does.
+// The text is on top of the stack and names the place
+static void report_dead_object(lua_State* L)
+{
+	const char* text = lua_tostring(L, -1);
+	const unsigned n = s_dead_object_places.count(text);
+	if (n == 1)
+	{
+		Msg("! [script] %s", text);
+		const xr_vector<xr_string> stack = get_lua_stack(L);
+		for (size_t i = 0; i < stack.size() && i < 16; ++i)
+			Msg("~ %s", stack[i].c_str());
+	}
+	else if (n)
+		Msg("! [script] %u times: %s", n, text);
+}
+
 void CScriptEngine::lua_error(lua_State* L)
 {
+	// Reported by lua_pcall_failed. The call has no result then, see luabind::detail::survive_error
+	if (::luabind::dead_objects::is_error(L, -1))
+		return;
+
 	ai().script_engine().print_stack();
 	print_output(L, "", LUA_ERRRUN);
 	ai().script_engine().on_error(L);
@@ -279,6 +305,12 @@ void printLuaStack()
 
 int CScriptEngine::lua_pcall_failed(lua_State* L)
 {
+	if (::luabind::dead_objects::is_error(L, -1))
+	{
+		report_dead_object(L);
+		return 1; // the text
+	}
+
 	ai().script_engine().print_stack();
 	print_output(L, "", LUA_ERRRUN);
 	ai().script_engine().on_error(L);
@@ -431,6 +463,8 @@ void CScriptEngine::init()
 #endif
 
 	CScriptStorage::reinit();
+	CScriptGameObject::free_dead_objects();
+	s_dead_object_places.clear();
 
 #ifdef USE_LUA_STUDIO
     if (m_lua_studio_world || Core.ParamsData.test(ECoreParams::lua_studio) {

@@ -22,14 +22,14 @@ host/buildvm -m elfasm -o lj_vm.s
 for mode in bcdef ffdef libdef recdef; do host/buildvm -m $mode -o lj_$mode.h $libs; done
 host/buildvm -m vmdef -o jit/vmdef.lua $libs
 host/buildvm -m folddef -o lj_folddef.h lj_opt_fold.c
-ls lj_*.c lib_*.c | nice -n 19 xargs -P 4 -I{} $CC -O2 -fomit-frame-pointer -fno-stack-protector -U_FORTIFY_SOURCE -w $LJFLAGS -c {}
+ls lj_*.c lib_*.c | nice -n 19 xargs -P "${JOBS:-4}" -I{} $CC -O2 -fomit-frame-pointer -fno-stack-protector -U_FORTIFY_SOURCE -w $LJFLAGS -c {}
 $CC -c -x assembler lj_vm.s -o lj_vm.o
 ar rcs "$out/libluajit.a" *.o
 cd "$out"
 # The engine's settings: no exceptions, no checks. The headers MSVC finds by itself are named here
 lib="$root/src/3rd party"
 flags="-std=c++17 -O2 -g -w -fpermissive -DNDEBUG -DLUABIND_BUILDING -DLUABIND_NO_EXCEPTIONS -D__cdecl= -include cstring -include limits -include algorithm $LBFLAGS"
-ls "$lib"/luabind/luabind/src/*.cpp | nice -n 19 xargs -d '\n' -P 4 -I{} sh -c '
+ls "$lib"/luabind/luabind/src/*.cpp | nice -n 19 xargs -d '\n' -P "${JOBS:-4}" -I{} sh -c '
   c=$1 flags=$2 lib=$3 root=$4 file=$5
   $c $flags -I"$lib" -I"$lib/luabind" -I"$root/sdk/include" -I"$lib/luajit-2/src" -c "$file" -o lb/$(basename "$file" .cpp).o' - "$CXX" "$flags" "$lib" "$root" {}
 ar rcs libluabind.a lb/*.o

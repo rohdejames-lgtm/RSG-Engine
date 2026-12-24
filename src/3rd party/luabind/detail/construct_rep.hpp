@@ -70,6 +70,10 @@ namespace luabind { namespace detail
 			void set_needs_backref(bool b) { needs_backref_ = b; }
 			bool needs_backref() const { return needs_backref_; }
 
+			// Is one of the arguments an object that is gone? To be asked before anything is made
+			void set_dead_check(bool (*f)(lua_State*)) { dead_check = f; }
+			bool has_dead_argument(lua_State* L) const { return dead_check && dead_check(L); }
+
 			void set_arity(const int arity) { m_arity = arity; }
 
 		private:
@@ -78,6 +82,7 @@ namespace luabind { namespace detail
 			wrapped_construct_ptr wrapped_construct_fun;
 			plain_construct_ptr plain_construct_fun;
 			bool needs_backref_;
+			bool (*dead_check)(lua_State*) = nullptr;
 
 		};
 

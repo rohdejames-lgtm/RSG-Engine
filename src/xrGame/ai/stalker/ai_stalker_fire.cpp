@@ -139,7 +139,7 @@ float CAI_Stalker::GetWeaponAccuracy() const
 	::luabind::functor<float> func;
 	if (ai().script_engine().functor("_g.CAI_Stalker__GetWeaponAccuracy", func))
 	{
-		base = func(lua_game_object(), W ? W->lua_game_object() : nullptr, base, movement().body_state(), movement().movement_type());
+		base = ::luabind::answer_or(base, func, lua_game_object(), W ? W->lua_game_object() : nullptr, base, movement().body_state(), movement().movement_type());
 	}
 
 	return base;
@@ -434,7 +434,7 @@ void CAI_Stalker::Hit(SHit* pHDS)
 		::luabind::functor<bool>	funct;
 		if (ai().script_engine().functor("_G.CAI_Stalker__BeforeHitCallback", funct))
 		{
-			if (!funct(this->lua_game_object(), &tLuaHit, HDS.boneID))
+			if (!::luabind::answer_or(true, funct, this->lua_game_object(), &tLuaHit, HDS.boneID))
 				return;
 		}
 

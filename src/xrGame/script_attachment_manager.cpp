@@ -758,7 +758,7 @@ void script_attachment::UpdateBoneCallbacks()
 			
 			if (cb->m_func)
 			{
-				cb->m_mat.set((*(cb->m_func))(
+				cb->m_mat.set(::luabind::answer_or(cb->m_mat, *cb->m_func,
 				Kinematics()->LL_GetBoneInstance(cb->m_attachment_bone_id).mTransformHidden, //Transform without bone callback modifier
 				Kinematics()->LL_BoneName_dbg(pair.first)));
 

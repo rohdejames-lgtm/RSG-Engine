@@ -16,6 +16,7 @@ class CPHScriptCondition :
 	public CPHReqComparerV
 {
 	::luabind::functor<bool>* m_lua_function;
+	bool m_failed = false; // the script ended with an error, the call is removed
 
 	CPHScriptCondition(const CPHScriptCondition& func);
 
@@ -53,6 +54,7 @@ class CPHScriptObjectCondition :
 {
 	::luabind::object* m_lua_object;
 	shared_str m_method_name;
+	bool m_failed = false;
 public:
 	CPHScriptObjectCondition(const ::luabind::object& lua_object, LPCSTR method);
 	CPHScriptObjectCondition(const CPHScriptObjectCondition& object);
@@ -89,6 +91,7 @@ class CPHScriptObjectConditionN :
 	public CPHReqComparerV
 {
 	CScriptCallbackEx<bool> m_callback;
+	bool m_failed = false;
 public:
 	CPHScriptObjectConditionN(const ::luabind::object& object, const ::luabind::functor<bool>& functor);
 	virtual ~CPHScriptObjectConditionN();
@@ -118,13 +121,13 @@ public:
 class CPHScriptGameObjectCondition :
 	public CPHScriptObjectConditionN
 {
-	CObject* m_obj;
+	u16 m_id; // the object may be gone before the call
 	bool b_obsolete;
 public:
 	CPHScriptGameObjectCondition(const ::luabind::object& object, const ::luabind::functor<bool>& functor, CObject* gobj):
 		CPHScriptObjectConditionN(object, functor)
 	{
-		m_obj = gobj;
+		m_id = gobj->ID();
 		b_obsolete = false;
 	}
 
@@ -134,24 +137,24 @@ public:
 		return b_obsolete;
 	}
 
-	virtual bool compare(const CObject* v) const { return m_obj->ID() == v->ID(); }
+	virtual bool compare(const CObject* v) const { return m_id == v->ID(); }
 	virtual bool compare(const CPHReqComparerV* v) const { return v->compare(this); }
-	virtual bool obsolete() const { return b_obsolete; }
+	virtual bool obsolete() const { return b_obsolete || CPHScriptObjectConditionN::obsolete(); }
 };
 
 class CPHScriptGameObjectAction :
 	public CPHScriptObjectActionN
 {
-	CObject* m_obj;
+	u16 m_id; // the object may be gone before the call
 public:
 	CPHScriptGameObjectAction(const ::luabind::object& object, const ::luabind::functor<void>& functor, CObject* gobj):
 		CPHScriptObjectActionN(object, functor)
 	{
-		m_obj = gobj;
+		m_id = gobj->ID();
 	}
 
 	virtual bool compare(const CPHReqComparerV* v) const { return v->compare(this); }
-	virtual bool compare(const CObject* v) const { return m_obj->ID() == v->ID(); }
+	virtual bool compare(const CObject* v) const { return m_id == v->ID(); }
 };
 
 class CPHSriptReqObjComparer :

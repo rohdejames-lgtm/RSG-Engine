@@ -20,7 +20,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
 // OR OTHER DEALINGS IN THE SOFTWARE.
 #include "luabind_api.h"
+#include <luabind/detail/class_rep.hpp>
+#include <luabind/detail/method_rep.hpp>
+#include <luabind/detail/overload_rep_impl.hpp>
+#include <luabind/dead_object.hpp>
 #include <luabind/detail/pcall.hpp>
+#include <cassert>
 #include <luabind/error.hpp>
 #include <luabind/lua_include.hpp>
 
@@ -63,12 +68,26 @@ namespace luabind { namespace detail
 		if (before)
 			before(L);
 		const pcall_observer_fun observer = pcall_observer;
-		if (!observer)
-			return unobserved_pcall(L, nargs, nresults);
-		observer(L, nargs);
+		if (observer)
+			observer(L, nargs);
 		const int result = unobserved_pcall(L, nargs, nresults);
-		observer(L, -1);
+		if (observer)
+			observer(L, -1);
+		dead_objects::last_call_failed = result != 0;
 		return result;
+	}
+
+	void survive_error(lua_State *L, int nresults)
+	{
+#ifdef LUABIND_NO_EXCEPTIONS
+		error_callback_fun e = get_error_callback();
+		assert(e && "the lua function threw an error and exceptions are disabled."
+			" If you want to handle the error you can use luabind::set_error_callback()");
+		if (e) e(L);
+#endif
+		lua_pop(L, 1);
+		if (nresults)
+			lua_pushnil(L);
 	}
 
 	int resume_impl(lua_State *L, int nargs, int)

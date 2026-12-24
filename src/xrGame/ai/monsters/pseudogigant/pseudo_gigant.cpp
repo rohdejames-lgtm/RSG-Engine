@@ -326,7 +326,7 @@ void CPseudoGigant::on_threaten_execute()
 			CScriptHit tLuaHit(&HS);
 			if (ai().script_engine().functor("_G.CPseudoGigant__BeforeHitCallback", funct))
 			{
-				doHit = funct(obj->lua_game_object(), this->lua_game_object(), &tLuaHit, HS.boneID);
+				doHit = ::luabind::answer_or(true, funct, obj->lua_game_object(), this->lua_game_object(), &tLuaHit, HS.boneID);
 				if (doHit) {
 					HS.ApplyScriptHit(&tLuaHit);
 				}

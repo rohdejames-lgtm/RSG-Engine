@@ -13,6 +13,7 @@
 class CScriptActionPlannerWrapper : public CScriptActionPlanner, public ::luabind::wrap_base
 {
 public:
+	virtual ~CScriptActionPlannerWrapper() { ::luabind::detail::forget_userdata(*this); }
 	virtual void setup(CScriptGameObject* object);
 	static void setup_static(CScriptActionPlanner* planner, CScriptGameObject* object);
 	virtual void update();

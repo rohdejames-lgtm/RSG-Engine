@@ -197,6 +197,8 @@ namespace luabind
                 {
                     const int nargs = lua_gettop(L);
                     const auto indices = std::make_index_sequence<sizeof...(Args)>();
+                    if (dead_arguments<1, Policies...>(L, imdexlib::typelist<Args...>(), indices))
+                        return dead_call;
                     auto converters = generateConverters<Args...>(indices, policies);
 
                     callApply(f, L, converters, indices, policies, std::is_void<T>());

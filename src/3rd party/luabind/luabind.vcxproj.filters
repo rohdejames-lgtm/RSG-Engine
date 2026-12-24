@@ -96,6 +96,7 @@
     <ClInclude Include="return_reference_to_policy.hpp" />
     <ClInclude Include="scope.hpp" />
     <ClInclude Include="userdata_slot.hpp" />
+    <ClInclude Include="dead_object.hpp" />
     <ClInclude Include="weak_ref.hpp" />
     <ClInclude Include="wrapper_base.hpp" />
     <ClInclude Include="yield_policy.hpp" />
