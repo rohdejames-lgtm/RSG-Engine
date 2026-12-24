@@ -26,6 +26,7 @@
 #include "ui/UIStatic.h"
 #include "../xrCore/disk_files.h"
 #include "save_pair.h"
+#include "save_worker.h"
 //Alundaio
 #ifdef ENGINE_LUA_ALIFE_STORAGE_MANAGER_CALLBACKS
 #include "pch_script.h"
@@ -42,12 +43,84 @@ using namespace ALife;
 
 extern string_path g_last_saved_game;
 
-static bool s_last_save_failed = false;
-static float s_prepare_ms = 0.f; // of prepare_objects_for_save, for the times save() logs
+int g_mt_save = 0; // console: mt_save
+
+namespace
+{
+	// A save once the state of the game lies in memory
+	struct save_job
+	{
+		CMemoryWriter stream;
+		disk_files files;
+		save_pair<disk_files> pair;
+		CALifeStorageManager* owner;
+		string_path name, file;           // with extension; with the folder as well
+		string_path old_name, old_last;   // of m_save_name and g_last_saved_game
+		u32 version, packed;
+		bool update_name, beside;
+		float ms[6], prepare_ms;          // the time after each step, and before them
+		safe_file::result result;
+
+		save_job() : pair(files) {}
+
+		// Any thread. Uses nothing of the game but the memory it was given
+		void run()
+		{
+			CTimer timer;
+			timer.Start();
+			const u32 source_count = stream.tell();
+			packed = rtc_csize(source_count);
+			void* data = xr_malloc(packed);
+			packed = rtc_compress(data, packed, stream.pointer(), source_count);
+			ms[4] = timer.GetElapsed_ms_f();
+
+			const u32 head[3] = {u32(-1), version, source_count};
+			const safe_file::part parts[2] = {{head, sizeof(head)}, {data, packed}};
+			result = pair.write([&] { return FS.w_replace(file, parts, 2); });
+			xr_free(data);
+			ms[5] = timer.GetElapsed_ms_f() - ms[4];
+		}
+	};
+
+	save_job* s_job = nullptr; // on its way
+	save_worker s_worker;
+	void (*s_report)(bool failed) = nullptr;
+	bool s_last_save_failed = false, s_crashed = false, s_leaving = false;
+	float s_prepare_ms = 0.f; // of prepare_objects_for_save, for the times in the log
+}
+
+void CALifeStorageManager::poll_save()
+{
+	if (s_job && !s_worker.running())
+		finish_save();
+}
+
+void CALifeStorageManager::when_saved(void (*report)(bool failed))
+{
+	if (s_job)
+		s_report = report;
+	else
+		report(s_last_save_failed);
+}
 
 bool CALifeStorageManager::last_save_failed()
 {
+	finish_save();
 	return s_last_save_failed;
+}
+
+void CALifeStorageManager::save_asked()
+{
+	finish_save();
+	s_last_save_failed = true;
+}
+
+void CALifeStorageManager::before_crash_save()
+{
+	// The older save and the scripts' part set aside are there for the next start if it does not end
+	if (s_job && !s_worker.wait_a_while(5000))
+		Msg("! The game crashed while it was saving '%s'", s_job->file);
+	s_crashed = true;
 }
 
 void CALifeStorageManager::show_save_text(LPCSTR text, LPCSTR save_name)
@@ -61,15 +134,25 @@ void CALifeStorageManager::show_save_text(LPCSTR text, LPCSTR save_name)
 
 CALifeStorageManager::~CALifeStorageManager()
 {
+	s_leaving = true; // no scripts, no picture: the level goes
+	finish_save();
+	s_leaving = false;
 	*g_last_saved_game = 0;
 }
 
-void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
+void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name, bool beside_the_game)
 {
 	PROF_EVENT(PROF_CAT(IO));
+	if (!s_crashed)
+		finish_save();
+	save_job* const job = xr_new<save_job>();
+	job->owner = this;
+	job->update_name = update_name;
+	job->beside = beside_the_game && g_mt_save && !s_crashed;
+	job->prepare_ms = s_prepare_ms;
+	s_prepare_ms = 0.f;
 	CTimer timer;
 	timer.Start();
-	float ms[6]; // the time after each step
 
 	LPCSTR game_saves_path = FS.get_path("$game_saves$")->m_Path;
 
@@ -77,30 +160,13 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 	strncpy_s(save_name, sizeof(save_name), save_name_no_check,
 	          sizeof(save_name) - 5 - xr_strlen(SAVE_EXTENSION) - xr_strlen(game_saves_path));
 
-	string_path last_saved_game;
-	xr_strcpy(last_saved_game, g_last_saved_game);
+	xr_strcpy(job->old_last, g_last_saved_game);
 	xr_strcpy(g_last_saved_game, save_name);
-
-	string_path save;
-	xr_strcpy(save, m_save_name);
-	if (save_name)
-	{
-		strconcat(sizeof(m_save_name), m_save_name, save_name, SAVE_EXTENSION);
-	}
-	else
-	{
-		if (!xr_strlen(m_save_name))
-		{
-			Log("There is no file name specified!");
-			return;
-		}
-	}
-
-	string_path temp;
-	FS.update_path(temp, "$game_saves$", m_save_name);
-	disk_files files;
-	save_pair<disk_files> pair(files);
-	pair.before_scripts(temp);
+	xr_strcpy(job->old_name, m_save_name);
+	strconcat(sizeof(m_save_name), m_save_name, save_name, SAVE_EXTENSION);
+	xr_strcpy(job->name, m_save_name);
+	FS.update_path(job->file, "$game_saves$", m_save_name);
+	job->pair.before_scripts(job->file);
 
 	//Alundaio: To get the savegame fname to make our own custom save states
 #ifdef ENGINE_LUA_ALIFE_STORAGE_MANAGER_CALLBACKS
@@ -109,71 +175,87 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 		funct1((LPCSTR)m_save_name);
 #endif
 	//-Alundaio
-	ms[0] = timer.GetElapsed_ms_f();
+	job->ms[0] = timer.GetElapsed_ms_f();
 
-	u32 source_count;
-	u32 dest_count;
-	void* dest_data;
-	{
-		CMemoryWriter stream;
-		header().save(stream);
-		time_manager().save(stream);
-		spawns().save(stream);
-		ms[1] = timer.GetElapsed_ms_f();
-		objects().save(stream);
-		ms[2] = timer.GetElapsed_ms_f();
-		registry().save(stream);
-		ms[3] = timer.GetElapsed_ms_f();
-
-		source_count = stream.tell();
-		void* source_data = stream.pointer();
-		dest_count = rtc_csize(source_count);
-		dest_data = xr_malloc(dest_count);
-		dest_count = rtc_compress(dest_data, dest_count, source_data, source_count);
-		ms[4] = timer.GetElapsed_ms_f();
-	}
-
+	header().save(job->stream);
+	time_manager().save(job->stream);
+	spawns().save(job->stream);
+	job->ms[1] = timer.GetElapsed_ms_f();
+	objects().save(job->stream);
+	job->ms[2] = timer.GetElapsed_ms_f();
+	registry().save(job->stream);
+	job->ms[3] = timer.GetElapsed_ms_f();
 	// Any id written in the long form since this game was started or loaded counts: scripts keep what they once
 	// wrote, and it goes from save to save as it is
-	const u32 head[3] = {u32(-1), u32(g_wide_ids_written.load() ? ALIFE_VERSION_WIDE_IDS : ALIFE_VERSION), source_count};
-	const safe_file::part parts[2] = {{head, sizeof(head)}, {dest_data, dest_count}};
-	const safe_file::result result = pair.write([&] { return FS.w_replace(temp, parts, 2); });
-	xr_free(dest_data);
-	ms[5] = timer.GetElapsed_ms_f();
-	Msg("* Save times, ms: objects' state %.1f, scripts %.1f, spawns %.1f, objects %.1f, registry %.1f, packing %.1f, file %.1f (%u KB)",
-	    s_prepare_ms, ms[0], ms[1] - ms[0], ms[2] - ms[1], ms[3] - ms[2], ms[4] - ms[3], ms[5] - ms[4], dest_count / 1024);
-	s_prepare_ms = 0.f;
+	job->version = g_wide_ids_written.load() ? ALIFE_VERSION_WIDE_IDS : ALIFE_VERSION;
 
-	s_last_save_failed = !safe_file::is_written(result);
+	s_job = job;
+	if (job->beside)
+	{
+		s_worker.start([job]
+		{
+			_initialize_cpu_thread();
+			thread_name("X-Ray Save");
+			job->run();
+		});
+		return;
+	}
+	job->run();
+	finish_save();
+}
+
+void CALifeStorageManager::finish_save()
+{
+	if (!s_job)
+		return;
+	if (!s_crashed)
+		s_worker.wait();
+	save_job* job = s_job;
+	s_job = nullptr; // what is called below may ask or save again
+
+	Msg("* Save times, ms: objects' state %.1f, scripts %.1f, spawns %.1f, objects %.1f, registry %.1f, packing %.1f, file %.1f (%u KB%s)",
+	    job->prepare_ms, job->ms[0], job->ms[1] - job->ms[0], job->ms[2] - job->ms[1], job->ms[3] - job->ms[2], job->ms[4], job->ms[5],
+	    job->packed / 1024, job->beside ? ", the last two beside the game" : "");
+
+	s_last_save_failed = !safe_file::is_written(job->result);
 	if (s_last_save_failed)
 	{
-		Msg("! Game %s is NOT saved, file '%s': %s%s", m_save_name, temp,
-		    pair.scripts_fault() ? pair.scripts_fault() :
+		const safe_file::result result = job->result;
+		Msg("! Game %s is NOT saved, file '%s': %s%s", job->name, job->file,
+		    job->pair.scripts_fault() ? job->pair.scripts_fault() :
 		    result == safe_file::kept_old ? "disk full or no right to write" :
 		    result == safe_file::complete_beside ? "another program holds it; the new save lies beside it as .tmp" :
 		    result == safe_file::complete_beside_damaged ? "it was damaged while writing; the new save lies beside it as .tmp" :
 		    "it was damaged while writing",
-		    pair.had_scop() && (result == safe_file::kept_old || result == safe_file::complete_beside) ? "; the older save of this name is as it was" : "");
-		xr_strcpy(m_save_name, save);
-		xr_strcpy(g_last_saved_game, last_saved_game);
-		return;
+		    job->pair.had_scop() && (result == safe_file::kept_old || result == safe_file::complete_beside) ? "; the older save of this name is as it was" : "");
+		xr_strcpy(job->owner->m_save_name, job->old_name);
+		xr_strcpy(g_last_saved_game, job->old_last);
 	}
-#ifdef DEBUG
-	Msg							("* Game %s is successfully saved to file '%s' (%d bytes compressed to %d)",m_save_name,temp,source_count,dest_count + 4);
-#else // DEBUG
-	Msg("* Game %s is successfully saved to file '%s'", m_save_name, temp);
-#endif // DEBUG
+	else
+	{
+		FS.w_replaced(job->file);
+		Msg("* Game %s is successfully saved to file '%s'", job->name, job->file);
 
-	//Alundaio: To get the savegame fname to make our own custom save states
+		//Alundaio: To get the savegame fname to make our own custom save states
 #ifdef ENGINE_LUA_ALIFE_STORAGE_MANAGER_CALLBACKS
-	::luabind::functor<void> funct2;
-	if (ai().script_engine().functor("alife_storage_manager.CALifeStorageManager_save", funct2))
-		funct2((LPCSTR)m_save_name);
+		::luabind::functor<void> funct2;
+		if (!s_leaving && ai().script_engine().functor("alife_storage_manager.CALifeStorageManager_save", funct2))
+			funct2((LPCSTR)job->name);
 #endif
-	//-Alundaio
+		//-Alundaio
 
-	if (!update_name)
-		xr_strcpy(m_save_name, save);
+		if (!job->update_name)
+			xr_strcpy(job->owner->m_save_name, job->old_name);
+	}
+	const bool failed = s_last_save_failed;
+	xr_delete(job);
+
+	if (void (*report)(bool) = s_report)
+	{
+		s_report = nullptr;
+		if (!s_leaving)
+			report(failed);
+	}
 }
 
 void CALifeStorageManager::load(void* buffer, const u32& buffer_size, LPCSTR file_name)
@@ -223,6 +305,7 @@ void CALifeStorageManager::load(void* buffer, const u32& buffer_size, LPCSTR fil
 bool CALifeStorageManager::load(LPCSTR save_name_no_check)
 {
 	PROF_EVENT("CALifeStorageManager::load", PROF_CAT(IO));
+	finish_save();
 	LPCSTR game_saves_path = FS.get_path("$game_saves$")->m_Path;
 
 	string_path save_name;
@@ -314,7 +397,7 @@ void CALifeStorageManager::save(NET_Packet& net_packet)
 
 	shared_str game_name;
 	net_packet.r_stringZ(game_name);
-	save(*game_name, !!net_packet.r_u8());
+	save(*game_name, !!net_packet.r_u8(), true);
 }
 
 void CALifeStorageManager::prepare_objects_for_save()

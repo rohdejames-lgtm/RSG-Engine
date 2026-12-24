@@ -1579,14 +1579,17 @@ safe_file::result CLocatorAPI::w_replace(LPCSTR full_name, const safe_file::part
 		strconcat(sizeof(beside), beside, fname, ".tmp");
 
 	disk_files files;
-	const safe_file::result result = safe_file::write(files, fname, beside, parts, count);
-	if (safe_file::is_written(result))
-	{
-		struct _stat st;
-		if (0 == _stat(fname, &st))
-			Register(fname, 0xffffffff, 0, 0, st.st_size, st.st_size, (u32)st.st_mtime); // as w_close
-	}
-	return result;
+	return safe_file::write(files, fname, beside, parts, count);
+}
+
+void CLocatorAPI::w_replaced(LPCSTR full_name)
+{
+	string_path fname;
+	xr_strcpy(fname, full_name);
+	xr_strlwr(fname);
+	struct _stat st;
+	if (0 == _stat(fname, &st))
+		Register(fname, 0xffffffff, 0, 0, st.st_size, st.st_size, (u32)st.st_mtime); // as w_close
 }
 
 CLocatorAPI::files_it CLocatorAPI::file_find_it_nolock(LPCSTR fname)

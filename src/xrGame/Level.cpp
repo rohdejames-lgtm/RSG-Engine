@@ -182,6 +182,7 @@ namespace crash_saving {
 
         int saveCount = -1;
         g_isSaving = true;
+        CALifeStorageManager::before_crash_save();
         auto data = make_intrusive<ProcessNetPacket>();
         NET_Packet& net_packet = data->P;
         net_packet.w_begin(M_SAVE_GAME);

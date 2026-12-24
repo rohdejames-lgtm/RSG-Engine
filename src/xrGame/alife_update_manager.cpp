@@ -353,6 +353,7 @@ void CALifeUpdateManager::reload(LPCSTR section)
 
 bool CALifeUpdateManager::load_game(LPCSTR game_name, bool no_assert)
 {
+	finish_save();
 	{
 		string_path temp, file_name;
 		strconcat(sizeof(temp), temp, game_name,SAVE_EXTENSION);
