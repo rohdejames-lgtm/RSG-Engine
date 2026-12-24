@@ -184,6 +184,12 @@ namespace luabind { namespace detail
 		unsigned made[made_kinds] = {};
 		void count_made(made_kind kind) { if (counting) ++made[kind]; }
 
+#pragma warning(push)
+#pragma warning(disable:4251)
+		kept_virtuals virtuals;
+#pragma warning(pop)
+		void find_virtual(lua_State* L, unsigned slot, const char* name, void (*default_)());
+
 		void get_table(lua_State* L) const { m_table_ref.get(L); }
 		void get_default_table(lua_State* L) const { m_default_table_ref.get(L); }
 

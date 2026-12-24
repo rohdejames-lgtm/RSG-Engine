@@ -159,6 +159,8 @@ public:
 	// specific
 	IC u8* pointer() { return data; }
 	IC u32 size() const { return file_size; }
+	// Room for this many bytes at once, where the size is known beforehand
+	void reserve(u32 count);
 	IC void clear()
 	{
 		file_size = 0;

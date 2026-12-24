@@ -1825,14 +1825,10 @@ BOOL CInifile::r_line(LPCSTR S, int L, const char** N, const char** V) const
 {
 	const Sect& SS = r_section(S);
 	if (L >= (int)SS.Data.size() || L < 0) return FALSE;
-	for (SectCIt I = SS.Data.begin(); I != SS.Data.end(); I++)
-		if (!(L--))
-		{
-			*N = *I->first;
-			*V = *I->second;
-			return TRUE;
-		}
-	return FALSE;
+	const Item& item = SS.Data[L]; // scripts walk through sections of thousands of lines, line by line
+	*N = *item.first;
+	*V = *item.second;
+	return TRUE;
 }
 
 BOOL CInifile::r_line(const shared_str& S, int L, const char** N, const char** V) const

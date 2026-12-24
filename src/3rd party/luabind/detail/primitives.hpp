@@ -57,6 +57,13 @@ namespace luabind { namespace detail
 		char storage[N];
 	};
 
+	// Virtual functions of a class, one bit for each virtual_slot: looked up already, and not replaced by a script
+	struct kept_virtuals
+	{
+		unsigned looked = 0;
+		unsigned kept = 0;
+	};
+
 	// returns the offset added to a Derived* when cast to a Base*
 	template<class Derived, class Base>
 	ptrdiff_t ptr_offset()

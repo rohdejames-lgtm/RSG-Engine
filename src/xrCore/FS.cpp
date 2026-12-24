@@ -231,25 +231,32 @@ CMemoryWriter::~CMemoryWriter()
 	xr_free(data);
 }
 
+void CMemoryWriter::reserve(u32 count)
+{
+	if (count <= mem_size)
+		return;
+	mem_size = count;
+	if (0 == data)
+		data = (BYTE*)Memory.mem_alloc(mem_size
+#ifdef DEBUG_MEMORY_NAME
+        , "CMemoryWriter - storage"
+#endif // DEBUG_MEMORY_NAME
+		);
+	else
+		data = (BYTE*)Memory.mem_realloc(data, mem_size
+#ifdef DEBUG_MEMORY_NAME
+        , "CMemoryWriter - storage"
+#endif // DEBUG_MEMORY_NAME
+		);
+}
+
 void CMemoryWriter::w(const void* ptr, u32 count)
 {
 	if (position + count > mem_size)
 	{
-		// reallocate
-		if (mem_size == 0) mem_size = 128;
-		while (mem_size <= (position + count)) mem_size *= 2;
-		if (0 == data)
-			data = (BYTE*)Memory.mem_alloc(mem_size
-#ifdef DEBUG_MEMORY_NAME
-            , "CMemoryWriter - storage"
-#endif // DEBUG_MEMORY_NAME
-			);
-		else
-			data = (BYTE*)Memory.mem_realloc(data, mem_size
-#ifdef DEBUG_MEMORY_NAME
-            , "CMemoryWriter - storage"
-#endif // DEBUG_MEMORY_NAME
-			);
+		u32 size = mem_size ? mem_size : 128;
+		while (size <= (position + count)) size *= 2;
+		reserve(size);
 	}
 	CopyMemory(data + position, ptr, count);
 	position += count;

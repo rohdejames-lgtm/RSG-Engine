@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cuts section_exist, line_exist and r_section out of the engine's Xr_ini.cpp, builds them against the
+# Cuts section_exist, line_exist, r_section and r_line out of the engine's Xr_ini.cpp, builds them against the
 # stand-ins in ini_test.cpp and compares line_exist with the two searches it used to make.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -7,10 +7,11 @@ out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 src="$here"/../../src/xrCore/Xr_ini.cpp
 for f in 'BOOL CInifile::section_exist(LPCSTR S) const' 'BOOL CInifile::line_exist(LPCSTR S, LPCSTR L) const' \
          'const shared_str* CInifile::find_text(LPCSTR S, LPCSTR L) const' \
-         'const CInifile::Sect& CInifile::r_section(LPCSTR S) const'; do
+         'const CInifile::Sect& CInifile::r_section(LPCSTR S) const' \
+         'BOOL CInifile::r_line(LPCSTR S, int L, const char** N, const char** V) const'; do
 	awk -v f="$f" 'index($0,f)==1{on=1} on{print} on&&/^}/{exit}' "$src" >> "$out/cut.inl"
 done
-test "$(grep -c '^}' "$out/cut.inl")" = 4
+test "$(grep -c '^}' "$out/cut.inl")" = 5
 cp "$here"/ini_test.cpp "$out"
 cd "$out"
 ${CXX:-g++} -std=c++17 -O1 -g -fsanitize=address,undefined -Wall ini_test.cpp -o test

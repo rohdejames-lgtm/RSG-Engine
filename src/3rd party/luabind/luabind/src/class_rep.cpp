@@ -1316,6 +1316,7 @@ int luabind::detail::class_rep::lua_settable_dispatcher(lua_State* L)
 	lua_rawset(L, -3);
 
 	crep->m_operator_cache = 0; // invalidate cache
+	crep->virtuals = kept_virtuals();
 	
 	return 0;
 }
@@ -1837,6 +1838,7 @@ void luabind::detail::class_rep::add_method(luabind::detail::method_rep && fun)
 // name, thses will simply be appended to the overload list
 void luabind::detail::class_rep::register_methods(lua_State* L)
 {
+	virtuals = kept_virtuals();
 	// insert the function in the normal member table
 	// and in the default member table
 	m_default_table_ref.get(L);
@@ -1875,6 +1877,56 @@ void luabind::detail::class_rep::register_methods(lua_State* L)
 		lua_pushcclosure(L, function_dispatcher, 4);
 		lua_settable(L, -4);
 	}
+}
+
+// Looks as do_call_member_selection and function_dispatcher would: is it "default_" that a call of this name ends in?
+void luabind::detail::class_rep::find_virtual(lua_State* L, unsigned slot, const char* name, void (*default_)())
+{
+	// The method behind a closure of register_methods, null for any other function. Takes the function off the stack
+	const auto method_of = [L](bool& force_static) -> const method_rep*
+	{
+		const method_rep* found = nullptr;
+		if (lua_iscfunction(L, -1) && lua_getupvalue(L, -1, 3))
+		{
+			const bool ours = lua_touserdata(L, -1) == reinterpret_cast<void*>(0x1337);
+			lua_pop(L, 1);
+			if (ours)
+			{
+				lua_getupvalue(L, -1, 1);
+				lua_getupvalue(L, -2, 2);
+				found = static_cast<const method_rep*>(lua_touserdata(L, -2));
+				force_static = !!lua_toboolean(L, -1);
+				lua_pop(L, 2);
+			}
+		}
+		lua_pop(L, 1);
+		return found;
+	};
+	const auto look = [&](const lua_reference& table, bool& force_static)
+	{
+		table.get(L);
+		lua_pushstring(L, name);
+		lua_rawget(L, -2);
+		lua_remove(L, -2);
+		return method_of(force_static);
+	};
+
+	bool force_static = false, kept = false;
+	if (look(m_table_ref, force_static)) // else a script has replaced it
+		if (const method_rep* method = look(m_default_table_ref, force_static))
+		{
+			// Of several overloads the one with this number of arguments is taken
+			const overload_rep* ours = nullptr;
+			for (const overload_rep& o : method->overloads())
+				if (o.default_function == default_)
+					ours = &o;
+			kept = ours && force_static;
+			for (const overload_rep& o : method->overloads())
+				if (ours && &o != ours && o.m_arity == ours->m_arity)
+					kept = false;
+		}
+	virtuals.looked |= 1u << slot;
+	virtuals.kept = (virtuals.kept & ~(1u << slot)) | unsigned(kept) << slot;
 }
 
 const class_rep::property_map& luabind::detail::class_rep::properties() const

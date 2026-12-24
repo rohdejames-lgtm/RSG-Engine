@@ -55,6 +55,7 @@ public:
 	BOOL line_exist(LPCSTR S, LPCSTR L) const;
 	const shared_str* find_text(LPCSTR S, LPCSTR L) const;
 	const Sect& r_section(LPCSTR S) const;
+	BOOL r_line(LPCSTR S, int L, const char** N, const char** V) const;
 	BOOL old_line_exist(LPCSTR S, LPCSTR L) const;
 };
 
@@ -135,6 +136,28 @@ int main()
 			fatal += before == 2;
 		}
 	assert(yes > 100 && fatal > 0);
+
+	int read = 0;
+	for (const CInifile::Sect& s : ini.data())
+	{
+		if (std::any_of(s.Name.text.begin(), s.Name.text.end(), [](char c) { return c >= 'A' && c <= 'Z'; }))
+			continue; // is looked for in lower case
+		if (s.Name.text.empty())
+			continue;
+		for (int l = -2; l < int(s.Data.size()) + 2; ++l)
+		{
+			const char *name = "untouched", *value = name, *const before = name;
+			const bool there = l >= 0 && l < int(s.Data.size());
+			if (!!ini.r_line(*s.Name, l, &name, &value) != there || name != (there ? *s.Data[l].first : before) ||
+			    value != (there ? *s.Data[l].second : before))
+			{
+				printf("[%s] line %d: wrong\n", *s.Name, l);
+				return 1;
+			}
+			read += there;
+		}
+	}
+	printf("%d lines read by number\n", read);
 	printf("%d questions, %d found, %d fatal in both, all the same\n", compared, yes, fatal);
 	return 0;
 }
