@@ -145,7 +145,7 @@ namespace npc_snapshot
 				if (target_slot == no_slot || target_slot == observer_slot)
 					continue;
 
-				xr_vector<pair_row>& pairs = frame.pairs[list_enemy];
+				std::vector<pair_row>& pairs = frame.pairs[list_enemy];
 				if (seen[target_slot] == u32(observer_slot) + 1)
 				{
 					// In several memories: the newest notice counts
