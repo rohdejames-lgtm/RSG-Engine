@@ -1,7 +1,7 @@
 #pragma once
 
 // Decision rules of the hard-budget scheduler mode (scheduler_budget_mode 1).
-// Deliberately free of engine dependencies so tests/scheduler_policy_test.cpp can run it anywhere.
+// Deliberately free of engine dependencies so tests/scheduler/scheduler_test.cpp can run it anywhere.
 //
 // Fairness: the queue is ordered by due time and a deferred item keeps its original due time,
 // so the longest-waiting item is always first in the next frame, and the first item always runs.
