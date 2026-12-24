@@ -901,6 +901,11 @@ void CGamePersistent::OnEvent(EVENT E, u64 P1, u64 P2)
 		if (g_tutorial2)
 			g_tutorial2->Stop();
 
+		// The "game over" tutorial opens the main menu when it is stopped. The scripts are made anew below, and the menu
+		// would be drawn from the dialog of the old ones: the same as in the "load" command, close it first.
+		if (MainMenu()->IsActive())
+			MainMenu()->Activate(false);
+
 		LPSTR saved_name = (LPSTR)(P1);
 
 		Level().remove_objects();

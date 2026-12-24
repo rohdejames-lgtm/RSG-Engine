@@ -134,11 +134,17 @@ void CLevel::net_Stop()
 		CurrentGameUI()->GetPdaMenu().Reset();
 	}
 
+	const bool menu_was_active = MainMenu() && MainMenu()->IsActive();
+
 	if (g_tutorial && !g_tutorial->Persistent())
 		g_tutorial->Stop();
 
-	if (g_tutorial2 && !g_tutorial->Persistent())
+	if (g_tutorial2 && !g_tutorial2->Persistent())
 		g_tutorial2->Stop();
+
+	// A menu that a stopped tutorial opened ("game over") belongs to scripts that go away with this level
+	if (!menu_was_active && MainMenu() && MainMenu()->IsActive())
+		MainMenu()->Activate(false);
 
 	bReady = false;
 	m_bGameConfigStarted = FALSE;
