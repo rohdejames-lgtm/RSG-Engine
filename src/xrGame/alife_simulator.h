@@ -15,6 +15,8 @@
 #pragma warning(push)
 #pragma warning(disable:4005)
 
+#include <luabind/userdata_slot.hpp>
+
 class CALifeSimulator :
 	public CALifeUpdateManager,
 	public CALifeInteractionManager
@@ -28,6 +30,8 @@ public:
 	virtual ~CALifeSimulator();
 	virtual void destroy();
 	IReader const* get_config(shared_str config) const;
+
+	::luabind::userdata_slot luabind_userdata; // lua_object_cache: scripts ask for alife() all the time
 
 #if 0//def DEBUG
 			void	validate			();

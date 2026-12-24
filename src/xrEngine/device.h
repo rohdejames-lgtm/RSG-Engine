@@ -301,6 +301,9 @@ public:
     xr_delegate<int()> LuaGC;
     xr_delegate<void()> LuaGCDebug;
     xr_delegate<void(float)> LuaGCPace; // lua_gc_pace, once a frame; microseconds this thread has worked in it
+    // lua_gc_pace 2, on GameThread: true = it does not enter Lua until the call with false, so the collector may
+    // work on another thread. Only around work that is done by several threads, which cannot use Lua anyway
+    xr_delegate<void(bool)> LuaGCBeside;
 
 	// Dependent classes
 	//CResourceManager* Resources;

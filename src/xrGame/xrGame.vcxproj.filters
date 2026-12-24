@@ -5349,6 +5349,9 @@
     <ClInclude Include="lua_gc_pace.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="lua_gc_beside.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="lua_counters.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
