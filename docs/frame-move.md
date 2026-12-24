@@ -83,3 +83,15 @@ Second step (add-on): each marker is updated three times a frame, twice as a dia
 
 `tests/wallmarks/run.sh` (functions of the commit before against this tree, 1 to 8 threads, thread sanitizer; `time` for the
 cost of a mark), `tests/ui_once/run.sh`, `tests/npc_act/run.sh`.
+
+## Markers, second step
+
+Profile `t-3-14` (combo6, one run, 25.8 ms frames, FrameMove 7.9). The marker family is the largest part of the 3.2 ms of Lua. Lua lines count both threads, so
+these are sums per function (M): `marker_core_update_loop` 0.20, the chain from `marker_is_offscreen` to `world_to_ui` about 0.5, `HUDMarkerManager.Update` 0.12,
+`import_metatable` (names of other scripts) 0.25, `InteractPrompt.actor_on_update` 0.12 and what it calls about 0.2.
+
+- Add-on part `hud_markers`: one update per marker and frame, not two; `game.hud_marker_point` (this engine, `level_script.cpp`) answers "is it on the screen" in one call.
+- Add-on part `marker_names`: a name of another script in one function call.
+- Left: `InteractPrompt`, one listener per prompt, hidden ones too. It moves animations, tutorials and door hints on; what a skipped call would miss is spread over 20 functions.
+- Left: the player's camera, 0.56. `collide_camera` pushes the camera body out of what it touches in up to 100 physics steps. The steps are the result, and the
+  weapon and the view need it in the same frame. `g_actor_camera_collision_mode` 1 or 2 finds the place without steps, but it is another place: a choice for the player.

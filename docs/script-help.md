@@ -118,6 +118,14 @@ The loop of `check_all_in_los` (rx_ff) in one call: the id of the first of `acto
 on the line to `enemy`; -1 for nobody. Only ids with `storage[id].object` count. -2: the script has to look itself (a bone is missing, an id is no stalker).
 `slack`: as the add-on's `ff_slack`; who is further off by the object's position is not looked at. No switch: nobody calls it but the script.
 
+## Where a HUD marker is
+
+    game.hud_marker_point(id, bone, adjust, pos, ui)
+
+One call for what `utils_catspaw_hudmarks` asks for each marker: the object, its bone (`""`: the center), plus `adjust`, `world2ui`. Writes the place to `pos` and the
+screen position to `ui`. 0: no such object, nothing written. 1: not on the screen, only `pos` written. 2: both. 3: the model does not have the bone, nothing
+written, the script looks itself. No switch: nobody calls it but the script. Code: `level_script.cpp`.
+
 ## Single calls
 
 - `npc_script_flags(npc)`: 1 `alive()`, 2 `best_enemy()`, 4 `best_danger()`, 8 `critically_wounded()`, 16 `in_smart_cover()`,
