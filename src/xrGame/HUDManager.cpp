@@ -133,7 +133,7 @@ CHUDManager::~CHUDManager()
 BOOL mt_ui = FALSE;
 // 1: script dialogs are updated once a frame, in the last of the two OnFrame of the interface. What is drawn comes from
 // that one in any case
-BOOL ui_script_dialogs_once = FALSE;
+BOOL ui_script_dialogs_once = TRUE;
 void CHUDManager::OnFrame()
 {
 	PROF_EVENT("CHUDManager::OnFrame", PROF_CAT(UI));

@@ -1364,7 +1364,7 @@ void __stdcall CBulletManager::net_Relcase(CObject* object)
 }
 
 // mt_wallmarks 1: the marks the bullets of the last frame leave on bodies are worked out on several cores, after all hits
-int g_mt_wallmarks = 0;
+int g_mt_wallmarks = 1;
 void CBulletManager::CommitEvents() // @ the start of frame
 {
 	PROF_EVENT("CBulletManager::CommitEvents", PROF_CAT(Physics));

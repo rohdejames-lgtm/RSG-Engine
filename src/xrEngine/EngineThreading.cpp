@@ -212,7 +212,7 @@ void XRay::Engine::CalculateBonesThread()
 extern BOOL psLua_ParallelGC;
 int psLua_ParallelGC_CallAmount = 25;
 int psLua_GCBudget = 0; // lua_gc_budget_us, 0 = off
-int psLua_GCPace = 0; // lua_gc_pace
+int psLua_GCPace = 2; // lua_gc_pace
 void XRay::Engine::GameThread()
 {
 	PROF_THREAD("Secondary Task 2")
