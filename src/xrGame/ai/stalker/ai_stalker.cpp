@@ -1253,6 +1253,9 @@ void CAI_Stalker::shedule_Update(u32 DT)
 			// *** general stuff
 			float dt = float(DT) / 1000.f;
 
+			// The weapon chosen in the per-frame update may have fired its last round since (ai_best_weapon_frame_cache)
+			m_best_item_frame = u32(-1);
+
             CScriptEntity::process_sound_callbacks();
 
 			if (g_Alive())

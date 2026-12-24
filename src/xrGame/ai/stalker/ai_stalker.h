@@ -303,6 +303,7 @@ public:
 	bool ready_to_detour();
 	void update_best_item_info();
 	void update_best_item_info_impl();
+	void compare_best_item_info(); // ai_best_weapon_frame_cache 2
 	void ResetBoneProtections(LPCSTR imm_sect, LPCSTR bone_sect);
 	virtual float GetWeaponAccuracy() const;
 	virtual bool unlimited_ammo();
