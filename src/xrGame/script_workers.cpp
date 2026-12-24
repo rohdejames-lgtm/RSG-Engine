@@ -41,8 +41,10 @@ namespace script_workers
 	static thread_data& threads_own = *new thread_data();
 	static script_answers::boards& the_boards = threads_own.boards;
 	static worker_pool<worker_state>& pool = threads_own.pool;
-	static worker_state (&thread_states)[max_threads] = threads_own.thread_states;
-	static worker_state (&shard_states)[shard_count] = threads_own.shard_states;
+	// Pointers, not references to arrays: MSVC 14.5x took the address of threads_own itself for those and
+	// close_states() closed garbage at start
+	static worker_state* const thread_states = threads_own.thread_states;
+	static worker_state* const shard_states = threads_own.shard_states;
 	static const u32 stuck_ms = 2000; // a call that takes this long is taken for one that never returns
 	static std::atomic<bool> closing(false); // the game exits: threads left behind write no more to the log
 	static bool kind_stateful[max_kinds];
