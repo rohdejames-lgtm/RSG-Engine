@@ -3512,8 +3512,8 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "ai_compare", &ai_compare::enabled, 0, 1);
 	CMD4(CCC_Integer, "ai_compare_log_max", &ai_compare::log_max, 0, 10000);
 	// Script workers: worker functions from gamedata/scripts_worker/*.lua answer questions about pairs of NPCs
-	// ahead of time on a thread of their own (0 = off)
-	CMD4(CCC_Integer, "lua_workers", &script_workers::setting, 0, 1);
+	// ahead of time on threads of their own (0 = off, 1 to 8 = that many threads)
+	CMD4(CCC_Integer, "lua_workers", &script_workers::setting, 0, 8);
 	CMD4(CCC_Integer, "lua_workers_actor", &script_workers::actor_pairs, 0, 1);
 	CMD4(CCC_Integer, "lua_workers_max_age_enemy", &script_workers::max_age_enemy_ms, 1, 5000);
 	CMD4(CCC_Integer, "lua_workers_max_age_script", &script_workers::max_age_script_ms, 1, 5000);

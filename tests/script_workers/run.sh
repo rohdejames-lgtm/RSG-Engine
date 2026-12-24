@@ -30,7 +30,14 @@ cd "$out"
 flags="-std=c++17 -O1 -g -Wall -Wextra -I$out/lj/src"
 $CXX $flags -fsanitize=address,undefined pool_test.cpp -o pool -pthread
 ./pool 1
+./pool 8
 $CXX $flags -fsanitize=thread pool_test.cpp -o pool_tsan -pthread
 ./pool_tsan 1
+./pool_tsan 8
+examples=$(find "$root/examples/lua_workers" -path '*scripts_worker/*.lua' ! -name enemy_range.lua)
 $CXX $flags lua_test.cpp -o lua "$out/libluajit.a" -pthread -ldl -lm
-./lua "$root" 1 $(find "$root/examples/lua_workers" -path '*scripts_worker/*.lua' ! -name enemy_range.lua)
+./lua "$root" 1 $examples
+./lua "$root" 8
+# The states themselves are not instrumented; this watches what the threads share around them
+$CXX $flags -fsanitize=thread lua_test.cpp -o lua_tsan "$out/libluajit.a" -pthread -ldl -lm
+./lua_tsan "$root" 8

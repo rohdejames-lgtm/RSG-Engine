@@ -201,8 +201,14 @@ static void run_tests(int threads)
 		{
 			std::lock_guard<std::mutex> guard(log_lock);
 			CHECK(!log_lines.empty() && log_lines.size() <= 2 + size_t(threads));
-			CHECK(log_lines[0].find("made-up error") != std::string::npos);
-			CHECK(log_lines.back().find("off until") != std::string::npos);
+			// With several threads the lines may arrive in either order
+			int off_lines = 0;
+			for (const std::string& line : log_lines)
+			{
+				CHECK(line.find("made-up error") != std::string::npos);
+				off_lines += (line.find("off until") != std::string::npos);
+			}
+			CHECK(off_lines == 1);
 			log_lines.clear();
 		}
 		const uint64_t before = pool.counters.judged.load();
