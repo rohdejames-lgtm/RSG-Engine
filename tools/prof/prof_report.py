@@ -4,8 +4,11 @@
     prof_report.py logs/prof_....prof --exe AnomalyDX11AVX.exe [--slow-ms 25] [--tree game]
 
 The .pdb must lie next to the .exe, both from the same build as the game that wrote the file.
-All times are milliseconds per frame. One sample stands for (length of the capture / samples of the
-main thread), so a function with n samples has a random error of about its time divided by sqrt(n).
+All times are milliseconds per frame. A sample stands for the time to its neighbours, half of the gap on
+each side, not for an equal share of the capture: while all cores work the sampler gets none, and takes the
+samples it missed in a row after that, so equal shares make parallel work too short and what follows it too
+long. A function with n samples has a random error of about its time divided by sqrt(n).
+The script tables count samples: those of Lua carry no time.
 """
 import argparse
 import bisect
@@ -147,6 +150,12 @@ class Report:
         self.seconds = (ticks[-1] - ticks[0]) * ms / 1000
         self.tick = (ticks[-1] - ticks[0]) * ms / (len(ticks) - 1)
 
+        # What each tick stands for: half of the gaps to the ticks before and after it
+        self.ticks = ticks
+        gaps = [(b - a) * ms for a, b in zip(ticks, ticks[1:])]
+        self.spans = [(a + b) / 2 for a, b in zip([0.0] + gaps, gaps + [0.0])]
+        self.held_up = sum(g for g in gaps if g > 3 * self.tick) / sum(gaps)
+
         # Frames that lie completely inside the samples; the last mark has no end
         marks = [f[0] for f in cap["frames"]]
         frames = [(a, b, (b - a) * ms) for a, b in zip(marks, marks[1:]) if a >= ticks[0] and b <= ticks[-1]]
@@ -161,9 +170,9 @@ class Report:
 
         # The other threads are not sampled in every tick, each of their samples stands for more time
         game_of, other_of = collections.Counter(), collections.Counter()
-        for _, tid, flags, _ in samples:
-            (game_of if flags & (GAME | MAIN) else other_of)[tid] += 1
-        self.other = {t: max(0.0, self.seconds * 1000 - game_of[t] * self.tick) / n for t, n in other_of.items()}
+        for time, tid, flags, _ in samples:
+            (game_of if flags & (GAME | MAIN) else other_of)[tid] += self.span(time)
+        self.other = {t: max(0.0, self.seconds * 1000 - game_of[t]) / n for t, n in other_of.items() if n}
 
         self.groups = collections.defaultdict(collections.Counter)  # group -> (flags, addresses) -> ms per frame
         self.counts = collections.Counter()
@@ -172,13 +181,17 @@ class Report:
             if i < 0 or time >= kept[i][1]:
                 continue
             if flags & MAIN:
-                group, weight = "main", self.tick
+                group, weight = "main", self.span(time)
             elif flags & GAME:
-                group, weight = "game", self.tick
+                group, weight = "game", self.span(time)
             else:
-                group, weight = cap["threads"].get(tid, (0, ""))[1] or "(unnamed threads)", self.other[tid]
+                group, weight = cap["threads"].get(tid, (0, ""))[1] or "(unnamed threads)", self.span(time) * self.other.get(tid, 0.0)
             self.groups[group][(flags, pcs)] += weight / self.frames
             self.counts[group] += 1
+
+    def span(self, time):
+        """Milliseconds the tick stands for that took a sample at this time; it begins with the main thread."""
+        return self.spans[max(0, bisect.bisect_right(self.ticks, time) - 1)]
 
     def stack(self, flags, pcs):
         """Function names, innermost first; neighbours with the same name are one."""
@@ -193,6 +206,7 @@ class Report:
         cap, fr = self.cap, self.all_frames
         print("Capture: %.1f s, %d frames, %.0f samples per second of the main thread, %d samples lost to the buffer, %s failed" % (
             self.seconds, len(fr), 1000 / self.tick, int(cap["overwritten"]), cap["failed"]))
+        print("Sampler held up: %.1f%% of the time lies in gaps of more than three ticks (%.1f ms)" % (100 * self.held_up, 3 * self.tick))
         mean, largest = cap["suspended_us"].split()
         print("Cost: a sampled thread stood still for %s us per sample (longest %s us)" % (mean, largest))
         print("Frame ms: mean %.2f, median %.2f, 95%% %.2f, 99%% %.2f, longest %.2f" % (
