@@ -54,6 +54,22 @@ public:
 		return p ? p->items[value & (page_size - 1)].load(std::memory_order_acquire) : nullptr;
 	}
 
+	// The first object entered with this id or a larger one; its id is left in value. nullptr when none is left.
+	// for (unsigned id = 0; T* object = table.next(id); ++id) goes through all in the order of their ids, and it may
+	// be changed on the way
+	T* next(unsigned& value) const
+	{
+		for (; value <= xr_wide_id_max; ++value)
+		{
+			const page* const p = m_pages[value >> page_bits].load(std::memory_order_acquire);
+			if (!p)
+				value |= page_size - 1;
+			else if (T* const object = p->items[value & (page_size - 1)].load(std::memory_order_acquire))
+				return object;
+		}
+		return nullptr;
+	}
+
 	void set(const xr_object_id& id, T* object)
 	{
 		const unsigned value = id.value();

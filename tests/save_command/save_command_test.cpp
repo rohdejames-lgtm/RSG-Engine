@@ -34,7 +34,8 @@ template <typename T> void xr_delete(T*& p) { delete p; p = nullptr; }
 static void* xr_malloc(size_t n) { return std::malloc(n); }
 static void xr_free(void* p) { std::free(p); }
 struct CTimer { std::chrono::steady_clock::time_point t; void Start() { t = std::chrono::steady_clock::now(); } float GetElapsed_ms_f() { return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t).count(); } };
-struct CMemoryWriter { std::vector<char> v; void w(const void* p, size_t n) { v.insert(v.end(), (const char*)p, (const char*)p + n); } u32 tell() { return u32(v.size()); } char* pointer() { return v.data(); } };
+struct CMemoryWriter { std::vector<char> v; void w(const void* p, size_t n) { v.insert(v.end(), (const char*)p, (const char*)p + n); } u32 tell() { return u32(v.size()); } char* pointer() { return v.data(); }
+	u32 size() { return tell(); } void reserve(u32 n) { v.reserve(n); } };
 static u32 rtc_csize(u32 n) { return n + 100; }
 static u32 rtc_compress(void* d, u32, const void* s, u32 n) { for (u32 i = 0; i < n; ++i) ((char*)d)[i] = ((const char*)s)[i] ^ 1; return n; }
 static void _initialize_cpu_thread() {} static void thread_name(const char*) {}

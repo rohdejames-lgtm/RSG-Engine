@@ -177,6 +177,8 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name, boo
 	//-Alundaio
 	job->ms[0] = timer.GetElapsed_ms_f();
 
+	static u32 last_size = 0; // of the save before this one; else the stream grows to 8 MB in 16 steps, copied each time
+	job->stream.reserve(last_size + last_size / 16);
 	header().save(job->stream);
 	time_manager().save(job->stream);
 	spawns().save(job->stream);
@@ -184,6 +186,7 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name, boo
 	objects().save(job->stream);
 	job->ms[2] = timer.GetElapsed_ms_f();
 	registry().save(job->stream);
+	last_size = job->stream.size();
 	job->ms[3] = timer.GetElapsed_ms_f();
 	// Any id written in the long form since this game was started or loaded counts: scripts keep what they once
 	// wrote, and it goes from save to save as it is

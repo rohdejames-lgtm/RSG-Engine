@@ -9,6 +9,50 @@
 #include "stdafx.h"
 #include "alife_object_registry.h"
 #include "ai_debug.h"
+#include <xmmintrin.h>
+
+namespace
+{
+	// Looks at objects a few places ahead of the walk over all of them, so that they are in the cache when it comes to
+	// them. Most have not been touched since the last save, and fetching them takes longer than writing them
+	template <typename Look>
+	class scout
+	{
+		const object_id_table<CSE_ALifeDynamicObject>& m_objects;
+		Look m_look;
+		unsigned m_id = 0;
+
+	public:
+		scout(const object_id_table<CSE_ALifeDynamicObject>& objects, Look look, int ahead) : m_objects(objects), m_look(look)
+		{
+			while (ahead--)
+				step();
+		}
+
+		void step()
+		{
+			if (const CSE_ALifeDynamicObject* const object = m_objects.next(m_id))
+			{
+				m_look(object);
+				++m_id;
+			}
+		}
+	};
+
+	// No fault when the object is shorter
+	void fetch_object(const CSE_ALifeDynamicObject* object)
+	{
+		for (int i = 0; i < 10; ++i)
+			_mm_prefetch(reinterpret_cast<const char*>(object) + i * 64, _MM_HINT_T0);
+	}
+
+	void fetch_texts(const CSE_ALifeDynamicObject* object)
+	{
+		_mm_prefetch(object->name_replace(), _MM_HINT_T0);
+		_mm_prefetch(*object->m_ini_string, _MM_HINT_T0);
+		_mm_prefetch(reinterpret_cast<const char*>(object->client_data.data()), _MM_HINT_T0);
+	}
+}
 
 CALifeObjectRegistry::CALifeObjectRegistry(LPCSTR section)
 {
@@ -67,20 +111,22 @@ void CALifeObjectRegistry::save(IWriter& memory_stream)
 	memory_stream.w_u32(u32(-1));
 
 	u32 object_count = 0;
-	OBJECT_REGISTRY::iterator I = m_objects.begin();
-	OBJECT_REGISTRY::iterator E = m_objects.end();
-	for (; I != E; ++I)
+	scout objects(m_by_id, fetch_object, 8), texts(m_by_id, fetch_texts, 4);
+	for (unsigned id = 0; CSE_ALifeDynamicObject* const object = m_by_id.next(id); ++id)
 	{
-		if (!(*I).second->can_save())
+		objects.step();
+		texts.step();
+
+		if (!object->can_save())
 			continue;
 
-		if ((*I).second->redundant())
+		if (object->redundant())
 			continue;
 
-		if ((*I).second->ID_Parent != 0xffff)
+		if (object->ID_Parent != 0xffff)
 			continue;
 
-		save(memory_stream, (*I).second, object_count);
+		save(memory_stream, object, object_count);
 	}
 
 	u32 last_position = memory_stream.tell();
