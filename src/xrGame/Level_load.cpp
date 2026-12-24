@@ -43,6 +43,12 @@ bool CLevel::Load_GameSpecific_Before()
 	CHARACTER_REPUTATION::Reset();
 	MONSTER_COMMUNITY::Reset();
 
+	// Read again here, not by whoever asks first: that can be several NPC workers at once.
+	CHARACTER_COMMUNITY::Fill();
+	CHARACTER_RANK::Fill();
+	CHARACTER_REPUTATION::Fill();
+	MONSTER_COMMUNITY::Fill();
+
 	return (TRUE);
 }
 

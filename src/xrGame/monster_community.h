@@ -57,6 +57,7 @@ public:
 	static void DeleteIdToIndexData();
 
 	static void Reset() { m_relation_table.clear(); }
+	static void Fill() { m_relation_table.table(); }
 private:
 	typedef CIni_Table<int, MONSTER_COMMUNITY> MONSTER_RELATION_TABLE;
 	friend MONSTER_RELATION_TABLE;

@@ -6,6 +6,9 @@
 
 #pragma once
 
+#include <atomic>
+#include <mutex>
+
 
 //T_ITEM		-	тип элемента таблицы
 //					
@@ -42,7 +45,9 @@ public:
 	}
 
 private:
-	ITEM_TABLE* m_pTable;
+	// Set last, when every row is filled: NPC workers look relations up while another thread may be the first to ask.
+	std::atomic<ITEM_TABLE*> m_pTable;
+	std::mutex m_fill; // one thread fills
 	LPCSTR table_sect;
 	//ширина таблицы, если -1 то таблица делается квадратной (ширина равна высоте)
 	int table_width;
@@ -91,7 +96,7 @@ CSIni_Table::CIni_Table()
 TEMPLATE_SPECIALIZATION
 CSIni_Table::~CIni_Table()
 {
-	xr_delete(m_pTable);
+	clear();
 }
 
 TEMPLATE_SPECIALIZATION
@@ -99,16 +104,20 @@ typename CSIni_Table::ITEM_TABLE& CSIni_Table::table()
 {
 	//	T_INI_LOADER::InitIdToIndex ();
 
-	if (m_pTable)
-		return *m_pTable;
+	if (ITEM_TABLE* ready = m_pTable.load(std::memory_order_acquire))
+		return *ready;
 
-	m_pTable = xr_new<ITEM_TABLE>();
+	std::lock_guard<std::mutex> guard(m_fill);
+	if (ITEM_TABLE* ready = m_pTable.load(std::memory_order_acquire))
+		return *ready;
+
+	ITEM_TABLE* filled = xr_new<ITEM_TABLE>();
 
 	VERIFY(table_sect);
 	std::size_t table_size = T_INI_LOADER::GetMaxIndex() + 1;
 	std::size_t cur_table_width = (table_width == -1) ? table_size : (std::size_t)table_width;
 
-	m_pTable->resize(table_size);
+	filled->resize(table_size);
 
 	string64 buffer;
 	const CInifile::Sect& table_ini = pSettings->r_section(table_sect);
@@ -117,25 +126,27 @@ typename CSIni_Table::ITEM_TABLE& CSIni_Table::table()
 
 	for (CInifile::SectCIt i = table_ini.Data.begin(); table_ini.Data.end() != i; ++i)
 	{
-		T_INI_LOADER::index_type cur_index = T_INI_LOADER::IdToIndex((*i).first, type_max(T_INI_LOADER::index_type));
+		typename T_INI_LOADER::index_type cur_index = T_INI_LOADER::IdToIndex((*i).first, type_max(T_INI_LOADER::index_type));
 
 		if (type_max(T_INI_LOADER::index_type) == cur_index)
 			Debug.fatal(DEBUG_INFO, "wrong community %s in section [%s]", (*i).first, table_sect);
 
-		(*m_pTable)[cur_index].resize(cur_table_width);
+		(*filled)[cur_index].resize(cur_table_width);
 		for (std::size_t j = 0; j < cur_table_width; j++)
 		{
-			(*m_pTable)[cur_index][j] = convert<typename T_ITEM>(_GetItem(*(*i).second, (int)j, buffer));
+			(*filled)[cur_index][j] = convert<T_ITEM>(_GetItem(*(*i).second, (int)j, buffer));
 		}
 	}
 
-	return *m_pTable;
+	m_pTable.store(filled, std::memory_order_release);
+	return *filled;
 }
 
 TEMPLATE_SPECIALIZATION
 void CSIni_Table::clear()
 {
-	xr_delete(m_pTable);
+	ITEM_TABLE* old = m_pTable.exchange(NULL);
+	xr_delete(old);
 }
 
 #undef TEMPLATE_SPECIALIZATION

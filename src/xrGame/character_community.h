@@ -64,6 +64,12 @@ public:
 		m_sympathy_table.clear();
 	}
 
+	static void Fill()
+	{
+		m_relation_table.table();
+		m_sympathy_table.table();
+	}
+
 private:
 	typedef CIni_Table<CHARACTER_GOODWILL, CHARACTER_COMMUNITY> GOODWILL_TABLE;
 	friend GOODWILL_TABLE;
