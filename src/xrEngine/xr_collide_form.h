@@ -175,6 +175,10 @@ public:
 	virtual BOOL _RayQuery(const collide::ray_defs& Q, collide::rq_results& R);
 	bool _ElementCenter(u16 elem_id, Fvector& e_center);
 	const ElementVec& _GetElements() { return elements; }
+	// true: a ray that meets a skeleton another thread is just working on waits for it instead of taking the shapes of
+	// an earlier frame, so its answer does not depend on who was first. Only while no thread that asks holds the bones
+	// of a skeleton (bone callbacks do), or two could wait for each other
+	static void wait_for_bones(bool wait);
 #ifdef DEBUG
     void _dbg_refresh() { BuildTopLevel(); BuildState(); }
 #endif
