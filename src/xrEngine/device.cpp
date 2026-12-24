@@ -37,6 +37,7 @@
 
 #include "CustomHUD.h"
 #include "EngineThreading.h"
+#include "prof_sampler.h"
 #include "IGame_Level.h"
 
 #include "Rain.h"
@@ -365,6 +366,7 @@ void CRenderDevice::on_idle()
 	}
 
 	PROF_FRAME("Main Thread");
+	prof_sampler::frame();
 
 #if XRCORE_PROFILER == PROFILER_OPTICK
 	if (g_prof_capture_frames > 0 && --g_prof_capture_frames == 0)
@@ -746,6 +748,7 @@ void CRenderDevice::Run()
 	//m_pRender->ClearTarget();
 	SetForegroundWindow(m_hWnd);
 	message_loop();
+	prof_sampler::shutdown();
 
 	seqAppEnd.Process(rp_AppEnd);
 

@@ -5271,6 +5271,9 @@
     <ClInclude Include="script_answers.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="prof_lua.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="script_workers.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
@@ -8891,6 +8894,9 @@
       <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="script_workers_export.cpp">
+      <Filter>AI\ASpace</Filter>
+    </ClCompile>
+    <ClCompile Include="prof_lua.cpp">
       <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="script_workers.cpp">

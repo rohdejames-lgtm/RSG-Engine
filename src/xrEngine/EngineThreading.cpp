@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "EngineThreading.h"
+#include "prof_sampler.h"
 #include "CustomHUD.h"
 #include "IGame_Persistent.h"
 #include "IGame_Level.h"
@@ -210,6 +211,7 @@ void XRay::Engine::GameThread()
 {
 	PROF_THREAD("Secondary Task 2")
 	task_stamp stamp(CRenderDevice::FrameRecord::task_game);
+	prof_sampler::game_scope sampled;
 		
 	// we has granted permission to execute
 	if (g_hud)

@@ -16,6 +16,8 @@
 #if LJ_HASPROFILE
 
 #include "lj_dispatch.h"
+#include "lj_trace.h"
+#include "lj_debug.h"
 #include "lj_profile.h"
 #include "lj_allocprof.h"
 
@@ -23,6 +25,7 @@
 #include "lua.h"
 
 #include <stdio.h>
+#include <string.h>
 #include <math.h>
 
 #if LJ_PROFILE_SIGPROF
@@ -38,6 +41,9 @@
 #include <time.h>
 #define profile_lock(ps)	pthread_mutex_lock(&ps->lock)
 #define profile_unlock(ps)	pthread_mutex_unlock(&ps->lock)
+static pthread_mutex_t profile_ext_mutex = PTHREAD_MUTEX_INITIALIZER;
+#define profile_ext_lock()	pthread_mutex_lock(&profile_ext_mutex)
+#define profile_ext_unlock()	pthread_mutex_unlock(&profile_ext_mutex)
 
 #elif LJ_PROFILE_WTHREAD
 
@@ -46,7 +52,15 @@
 typedef unsigned int (WINAPI *WMM_TPFUNC)(unsigned int);
 #define profile_lock(ps)	EnterCriticalSection(&ps->lock)
 #define profile_unlock(ps)	LeaveCriticalSection(&ps->lock)
+static SRWLOCK profile_ext_mutex = SRWLOCK_INIT;
+#define profile_ext_lock()	AcquireSRWLockExclusive(&profile_ext_mutex)
+#define profile_ext_unlock()	ReleaseSRWLockExclusive(&profile_ext_mutex)
 
+#endif
+
+#if LJ_PROFILE_SIGPROF
+#define profile_ext_lock()	((void)0)
+#define profile_ext_unlock()	((void)0)
 #endif
 
 /* Profiler state. */
@@ -57,6 +71,9 @@ typedef struct ProfileState {
   int interval;			/* Sample interval in milliseconds. */
   int samples;			/* Number of samples for next callback. */
   int vmstate;			/* VM state when profile timer triggered. */
+  int external;			/* No timer, samples come from luaJIT_profile_tick. */
+  int ntraces;			/* Number of traces below. */
+  uint16_t traces[64];		/* Mode 'x': traces that ran at ticks since the last callback. */
   int added_maskline;		/* Profiler owns the LUA_MASKLINE trap bit. */
   int32_t saved_count;		/* Saved hookcount, restored on stop. */
   int32_t saved_cstart;		/* Saved hookcstart, restored on stop. */
@@ -150,6 +167,7 @@ void LJ_FASTCALL lj_profile_interpreter(lua_State *L)
     lj_dispatch_update(g, 1);
     profile_unlock(ps);
     ps->cb(ps->data, L, samples, ps->vmstate);  /* Invoke user callback. */
+    lj_trace_abort(g);  /* The recorder did not see this instruction. */
     profile_lock(ps);
     mask |= (uint8_t)(g->hookmask & armbits);
   }
@@ -236,6 +254,7 @@ static void *profile_thread(ProfileState *ps)
 static void profile_timer_start(ProfileState *ps)
 {
   pthread_mutex_init(&ps->lock, 0);
+  if (ps->external) return;
   ps->abort = 0;
   pthread_create(&ps->thread, NULL, (void *(*)(void *))profile_thread, ps);
 }
@@ -243,8 +262,10 @@ static void profile_timer_start(ProfileState *ps)
 /* Stop profiling timer thread. */
 static void profile_timer_stop(ProfileState *ps)
 {
-  ps->abort = 1;
-  pthread_join(ps->thread, NULL);
+  if (!ps->external) {
+    ps->abort = 1;
+    pthread_join(ps->thread, NULL);
+  }
   pthread_mutex_destroy(&ps->lock);
 }
 
@@ -282,6 +303,10 @@ static DWORD WINAPI profile_thread(void *psx)
 /* Start profiling timer thread. */
 static void profile_timer_start(ProfileState *ps)
 {
+  if (ps->external) {
+    InitializeCriticalSection(&ps->lock);
+    return;
+  }
   if (!ps->wmm) {  /* Load WinMM library on-demand. */
     ps->wmm = LoadLibraryExA("winmm.dll", NULL, 0);
     if (ps->wmm) {
@@ -301,8 +326,10 @@ static void profile_timer_start(ProfileState *ps)
 /* Stop profiling timer thread. */
 static void profile_timer_stop(ProfileState *ps)
 {
-  ps->abort = 1;
-  WaitForSingleObject(ps->thread, INFINITE);
+  if (!ps->external) {
+    ps->abort = 1;
+    WaitForSingleObject(ps->thread, INFINITE);
+  }
   DeleteCriticalSection(&ps->lock);
 }
 
@@ -321,6 +348,7 @@ LUA_API void luaJIT_profile_start(lua_State *L, const char *mode,
 {
   ProfileState *ps = &profile_state;
   int interval = LJ_PROFILE_INTERVAL_DEFAULT;
+  int external = 0;
   if (lj_allocprof_active) return;
   while (*mode) {
     int m = *mode++;
@@ -331,6 +359,11 @@ LUA_API void luaJIT_profile_start(lua_State *L, const char *mode,
 	interval = interval * 10 + (*mode++ - '0');
       if (interval <= 0) interval = 1;
       break;
+#if !LJ_PROFILE_SIGPROF
+    case 'x':  /* No timer: the caller decides when to sample. */
+      external = 1;
+      break;
+#endif
     /* 'l'/'f' (JIT line/func granularity) are no-op in phase 1: no prof_mode. */
     default:  /* Ignore unknown mode chars. */
       break;
@@ -340,7 +373,10 @@ LUA_API void luaJIT_profile_start(lua_State *L, const char *mode,
     luaJIT_profile_stop(L);
     if (ps->g) return;  /* Profiler in use by another VM. */
   }
+  profile_ext_lock();
   ps->g = G(L);
+  ps->external = external;
+  ps->ntraces = 0;
   ps->interval = interval;
   ps->cb = cb;
   ps->data = data;
@@ -349,6 +385,7 @@ LUA_API void luaJIT_profile_start(lua_State *L, const char *mode,
   ps->saved_count = G(L)->hookcount;
   ps->saved_cstart = G(L)->hookcstart;
   profile_timer_start(ps);
+  profile_ext_unlock();
 }
 
 /* Stop profiling. */
@@ -357,6 +394,7 @@ LUA_API void luaJIT_profile_stop(lua_State *L)
   ProfileState *ps = &profile_state;
   global_State *g = ps->g;
   if (G(L) == g) {  /* Only stop profiler if started by this VM. */
+    profile_ext_lock();
     profile_timer_stop(ps);  /* Join the timer thread first: no profile_trigger can read a cleared g. */
     ps->g = NULL;
     g->hookmask &= (uint8_t)~(HOOK_PROFILE |
@@ -364,7 +402,71 @@ LUA_API void luaJIT_profile_stop(lua_State *L)
     g->hookcount = ps->saved_count;
     g->hookcstart = ps->saved_cstart;
     lj_dispatch_update(g, 0);
+    profile_ext_unlock();
   }
+}
+
+/* Take one sample now, from any thread. Only for a profiler started with mode 'x'. */
+LUA_API void luaJIT_profile_tick(void)
+{
+  ProfileState *ps = &profile_state;
+  profile_ext_lock();
+  if (ps->g && ps->external) {
+#if LJ_HASJIT
+    if (G2J(ps->g)->state != LJ_TRACE_IDLE) {
+      /* A hook would abort the trace being recorded: count it with the next sample. */
+      profile_lock(ps);
+      ps->samples++;
+      profile_unlock(ps);
+    } else
+#endif
+    {
+      int st = ps->g->vmstate;
+      if (st > 0) {
+	/* Compiled code runs on until a trace exit, maybe in another function: keep the trace. */
+	profile_lock(ps);
+	if (ps->ntraces < (int)(sizeof(ps->traces)/sizeof(ps->traces[0]))) {
+	  ps->traces[ps->ntraces++] = (uint16_t)st;
+	  ps->samples--;  /* Counted by the trace and not by the next trigger. */
+	}
+	profile_unlock(ps);
+      }
+      profile_trigger(ps);
+    }
+  }
+  profile_ext_unlock();
+}
+
+/* Only inside the callback: where the next sampled trace starts, 0 if there is none left. */
+LUA_API int luaJIT_profile_trace(lua_State *L, char *short_src, int *linedefined,
+				 int *line)
+{
+  ProfileState *ps = &profile_state;
+  int no = 0;
+  profile_lock(ps);
+  if (ps->ntraces) no = ps->traces[--ps->ntraces];
+  profile_unlock(ps);
+  if (!no) return 0;
+  memcpy(short_src, "(flushed trace)", sizeof("(flushed trace)"));
+  *linedefined = *line = 0;
+#if LJ_HASJIT
+  {
+    jit_State *J = L2J(L);
+    GCtrace *T = (MSize)no < J->sizetrace ? traceref(J, no) : NULL;
+    if (T) {
+      GCproto *pt = &gcref(T->startpt)->pt;
+      lj_debug_shortname(short_src, proto_chunkname(pt));
+      *linedefined = (int)pt->firstline;
+      *line = (int)lj_debug_line(pt, proto_bcpos(pt, mref(T->startpc, const BCIns)));
+    }
+  }
+#endif
+  return 1;
+}
+
+LUA_API int luaJIT_profile_running(void)
+{
+  return profile_state.g != NULL;
 }
 
 /* Native stack dump: "name@short_src:linedefined" per frame, ';'-separated, top first. fmt ignored. */
