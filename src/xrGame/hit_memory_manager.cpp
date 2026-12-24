@@ -193,13 +193,17 @@ void CHitMemoryManager::add_heard(const CEntityAlive* who, const Feel::sound_fac
 	if (m_object->ID() == who->ID())
 		return;
 
+	// The arguments of add(0, (0,0,1), who, 0), with their types
+	float amount = 0;
+	const Fvector vLocalDir = Fvector().set(0, 0, 1);
+	s16 element = 0;
 	if (!m_object->m_script_skip_zero_hits)
 		object().callback(GameObject::eHit)(
 			m_object->lua_game_object(),
-			0.f,
-			Fvector().set(0, 0, 1),
-			who->lua_game_object(),
-			s16(0)
+			amount,
+			vLocalDir,
+			static_cast<const CGameObject*>(who)->lua_game_object(),
+			element
 		);
 
 	const CEntityAlive* entity_alive = who;
@@ -220,7 +224,7 @@ void CHitMemoryManager::add_heard(const CEntityAlive* who, const Feel::sound_fac
 #ifdef USE_FIRST_LEVEL_TIME
 		hit_object.m_first_level_time	= Device.dwTimeGlobal;
 #endif
-		hit_object.m_amount = 0.f;
+		hit_object.m_amount = amount;
 
 		if (m_max_hit_count <= m_hits->size())
 		{
@@ -237,7 +241,7 @@ void CHitMemoryManager::add_heard(const CEntityAlive* who, const Feel::sound_fac
 		          (!m_stalker
 			           ? (*J).m_squad_mask.get()
 			           : ((*J).m_squad_mask.get() | m_stalker->agent_manager().member().mask(m_stalker))));
-		(*J).m_amount = _max(0.f, (*J).m_amount);
+		(*J).m_amount = _max(amount, (*J).m_amount);
 	}
 }
 
