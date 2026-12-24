@@ -106,7 +106,7 @@ struct MainDetailPass
 	void record(CRender& renderer)
 	{
 		PROF_EVENT("Details: record", PROF_CAT(Rendering));
-		if (!renderer.Details->PrepareFrame())
+		if (!renderer.Details->PrepareFrame(*commands))
 			return;
 
 		PIX_EVENT_CTX(*commands, DEFER_DETAILS);

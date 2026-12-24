@@ -299,10 +299,11 @@ void CDetailManager::Unload()
 	dtFS = 0;
 
 #if defined(USE_DX11)
-	m_detail_frame.instances.clear();
 	for (auto& models : m_detail_frame.models)
 		models.clear();
 	m_detail_frame.outdoor_visible = false;
+	m_detail_frame.shared = false;
+	ReleaseSharedInstances();
     for (u32 context_id = 0; context_id < RenderContext::ContextCount; ++context_id)
     {
         for (auto& entry : detailSRV_map[context_id])
@@ -349,6 +350,12 @@ void CDetailManager::UpdateVisibleM()
 	float fade_range = fade_limit - fade_start;
 	float r_ssaCHEAP = 16 * r_ssaDISCARD;
     float fade_start_ssa = r_ssaDISCARD * ps_r__ssaDISCARD_fade_k;
+
+#ifdef USE_DX11
+	for (vis_list& list : m_visibles)
+		for (DetailSlotRefs& slots : list)
+			slots.clear_not_free();
+#endif
 
 	// Initialize 'vis' and 'cache'
 	// Collect objects for rendering
@@ -428,9 +435,14 @@ void CDetailManager::UpdateVisibleM()
 						SlotPart& sp = S.G[sp_id];
 						if (sp.id == DetailSlot::ID_Empty) continue;
 
+#ifdef USE_DX11
+						for (DetailSlotInstances& packed : sp.packed)
+							packed.reset(dist_sq);
+#else
 						sp.r_items[0].clear_not_free();
 						sp.r_items[1].clear_not_free();
 						sp.r_items[2].clear_not_free();
+#endif
 
 						float R = objects[sp.id]->bv_sphere.R;
 						float Rq_drcp = R * R * dist_sq_rcp; // reordered expression for 'ssa' calc
@@ -442,11 +454,15 @@ void CDetailManager::UpdateVisibleM()
 							float scale = psDeviceFlags2.test(rsNoScale)
 								              ? (Item.scale)
 								              : (Item.scale * alpha_i);
+#ifndef USE_DX11
 							Item.scale_calculated = scale;
+#endif
 							float ssa = psDeviceFlags2.test(rsNoScale) ? scale : scale * scale * Rq_drcp;
 							if (ssa < r_ssaDISCARD)
 							{
+#ifndef USE_DX11
 								Item.alpha_target = 0;
+#endif
 								continue;
 							}
 
@@ -470,7 +486,9 @@ void CDetailManager::UpdateVisibleM()
                                 // If the object's hash value is higher than its survival chance, cull it
                                 if (val > _powf(survival_chance, ps_r__ssaDISCARD_exp))
                                 {
+#ifndef USE_DX11
                                     Item.alpha_target = 0;
+#endif
                                     continue;
                                 }
                             }
@@ -478,8 +496,13 @@ void CDetailManager::UpdateVisibleM()
 							u32 vis_id = 0;
 							if (ssa > r_ssaCHEAP) vis_id = Item.vis_ID;
 
+#ifdef USE_DX11
+							// Keep the DX11 shader's opaque exdata.w and the unfaded scale.
+							sp.packed[vis_id].add({Item.hpb, scale, Item.pos, Item.c_hemi,
+								{Item.normal.x, Item.normal.y, Item.normal.z, 1.f}});
+#else
 							sp.r_items[vis_id].push_back(*siIT);
-							
+
 							if (S.hidden)
 							{
 								Item.alpha = 0;
@@ -488,6 +511,7 @@ void CDetailManager::UpdateVisibleM()
 							Item.alpha_target = 1;
 							Item.distance = dist_sq;
 							Item.position = S.vis.sphere.P;
+#endif
 							//2							visible[vis_id][sp.id].push_back(&Item);
 						}
 					}
@@ -497,7 +521,16 @@ void CDetailManager::UpdateVisibleM()
 					SlotPart& sp = S.G[sp_id];
 					if (sp.id == DetailSlot::ID_Empty) continue;
 					for (u32 variant = 0; variant < 3; ++variant)
+#ifdef USE_DX11
+					{
+						const DetailSlotInstances& packed = sp.packed[variant];
+						if (!packed.items.empty())
+							m_visibles[variant][sp.id].push_back({&packed.items.front(), u32(packed.items.size()),
+								packed.distance, packed.min, packed.max});
+					}
+#else
 						m_visibles[variant][sp.id].add(sp.r_items[variant]);
+#endif
 				}
 			}
 		}
@@ -507,29 +540,29 @@ void CDetailManager::UpdateVisibleM()
 
 void CDetailManager::FinalizeVisibleDetails()
 {
-	const float step = RDEVICE.fTimeDelta;
-
 #ifdef USE_DX11
-	PROF_EVENT("Pack grass instances", PROF_CAT(Visibility));
-	auto& instances = m_detail_frame.instances;
-	instances.clear_not_free();
-#endif
+	// The slots already hold packed blades: only count them. The lists and the
+	// slots stay unchanged until the next frame's PrepareVisibility.
 	for (u32 variant = 0; variant < 3; ++variant)
 	{
-		vis_list& list = m_visibles[variant];
-#ifdef USE_DX11
 		auto& models = m_detail_frame.models[variant];
 		models.clear_not_free();
-#endif
-		for (u32 model = 0; model < list.size(); ++model)
+		for (u32 model = 0; model < m_visibles[variant].size(); ++model)
 		{
-			VisibleSlotList& visible_object = list[model];
-			if (visible_object.empty())
-				continue;
-#ifdef USE_DX11
-			models.push_back({model, u32(instances.size()), visible_object.total_items(),
-				u32(visible_object.end() - visible_object.begin())});
-#endif
+			const DetailSlotRefs& slots = m_visibles[variant][model];
+			u32 count = 0;
+			for (const DetailSlotRef& slot : slots)
+				count += slot.count;
+			if (count)
+				models.push_back({model, count, &slots, 0, 0, 0, 0});
+		}
+	}
+#else
+	const float step = RDEVICE.fTimeDelta;
+	for (vis_list& list : m_visibles)
+	{
+		for (VisibleSlotList& visible_object : list)
+		{
 			for (const SlotItemVec* items : visible_object)
 			{
 				for (SlotItem* item : *items)
@@ -539,19 +572,11 @@ void CDetailManager::FinalizeVisibleDetails()
 						item->alpha = item->alpha_target;
 					else
 						item->alpha += item->alpha < item->alpha_target ? step : -step;
-#ifdef USE_DX11
-					// Keep the DX11 shader's opaque exdata.w and the unfaded scale.
-					instances.push_back({{item->hpb, item->scale_calculated, item->pos, item->c_hemi,
-						{item->normal.x, item->normal.y, item->normal.z, 1.f}}, item->distance});
-#endif
 				}
 			}
-#ifdef USE_DX11
-			// No draw retains pointers into the decompression cache.
-			visible_object.clear_not_free();
-#endif
 		}
 	}
+#endif
 }
 
 #ifndef USE_DX11
