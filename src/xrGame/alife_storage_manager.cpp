@@ -189,6 +189,9 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name, boo
 	// wrote, and it goes from save to save as it is
 	job->version = g_wide_ids_written.load() ? ALIFE_VERSION_WIDE_IDS : ALIFE_VERSION;
 
+	// Scripts may have saved from within this save: GAMMA answers an error in them so
+	if (!s_crashed)
+		finish_save();
 	s_job = job;
 	if (job->beside)
 	{
