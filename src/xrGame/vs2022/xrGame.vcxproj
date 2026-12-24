@@ -885,6 +885,8 @@
     <ClInclude Include="..\script_sound_filter.h" />
     <ClInclude Include="..\npc_evaluator_rules.h" />
     <ClInclude Include="..\evaluator_answers.h" />
+    <ClInclude Include="..\visible_rules.h" />
+    <ClInclude Include="..\visible_rules_core.h" />
     <ClInclude Include="..\script_answer_rules.h" />
     <ClInclude Include="..\npc_clear_sphere.h" />
     <ClInclude Include="..\npc_frame_parts.h" />
@@ -2557,6 +2559,10 @@
       <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
     </ClCompile>
     <ClCompile Include="..\evaluator_answers.cpp">
+      <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
+    <ClCompile Include="..\visible_rules.cpp">
       <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
       <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
     </ClCompile>

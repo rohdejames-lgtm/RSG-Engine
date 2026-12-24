@@ -3224,6 +3224,7 @@ bool get_arm_ik_enabled(u8 hand)
 extern void script_workers_register(lua_State* L); // script_workers_export.cpp: table lua_workers
 extern void script_help_register(lua_State* L); // script_help_export.cpp
 extern void evaluator_answers_register(lua_State* L); // evaluator_answers.cpp
+extern void visible_rules_register(lua_State* L); // visible_rules.cpp: visible_value_rules
 extern void friend_fire_register(lua_State* L); // friend_fire_export.cpp: npc_friend_in_fire_line
 
 void CLevel::script_register(lua_State* L)
@@ -3756,4 +3757,5 @@ void CLevel::script_register(lua_State* L)
 	friend_fire_register(L);
 	script_help_register(L);
 	evaluator_answers_register(L);
+	visible_rules_register(L);
 }

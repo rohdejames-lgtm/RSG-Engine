@@ -18,6 +18,7 @@
 #include "script_workers.h"
 #include "script_workers_lanes.h"
 #include "evaluator_answers.h"
+#include "visible_rules.h"
 #include "prof_lua.h"
 #include "alife_spawn_registry.h"
 #include "game_cl_base.h"
@@ -3683,6 +3684,9 @@ void CCC_RegisterCommands()
 	// NPC decision checks written in Lua are answered by rules the script add-on gives, where those decide (0 = off, 1 = on,
 	// 2 = the script is asked, too, and differences go to the log; numbers with ai_counters 1)
 	CMD4(CCC_Integer, "ai_evaluator_rules", &evaluator_answers::setting, 0, 2);
+	// How much more an NPC sees of an object in a look: worked out by the engine where the script add-on allows it (0 = off, the
+	// script is called; 1 = on; 2 = the script is asked, too, and decides, differences go to the log; numbers with ai_counters 1)
+	CMD4(CCC_Integer, "ai_visible_native", &visible_rules::setting, 0, 2);
 	// Sampling profiler: prof_sample <samples per second>, prof_sample_all, prof_sample_dump
 	prof_register_commands();
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);

@@ -2,6 +2,7 @@
 #include "script_workers.h"
 #include "enemy_answer_zones.h"
 #include "evaluator_answers.h"
+#include "visible_rules.h"
 #include "script_workers_lanes.h"
 #include "script_workers_core.h"
 #include "script_worker_state.h"
@@ -580,6 +581,7 @@ namespace script_workers
 	{
 		enemy_zones::scripts_closing();
 		evaluator_answers::scripts_closing();
+		visible_rules::scripts_closing();
 		lanes::before_script_reload();
 		for (int k = 0; k < max_kinds; ++k)
 			xr_delete(finish[k]);

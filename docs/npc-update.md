@@ -157,3 +157,16 @@ a frame with 200 NPCs (`ai_counters 1`). A call from the engine into Lua is chea
 much as a rule set with two fields; what is saved are the engine calls and objects of the function: "weapon as wanted"
 0.46 us by the script, 0.30 us by rules, on Linux with warm caches. Not measured in the game yet.
 The loop "is a friend in my line of fire" can be one engine call (same file, "A friend in the line of fire").
+
+## The update's own cost (profile t-3-14, build combo6: 7.3 ms a frame for about 14 updates)
+
+- Always on, same answers: touch tests, the relation of two objects, "am I in an anomaly" and the enemy score ask the object for its class
+  (`cast_custom_zone()` and the like). The class-tree searches of the whole update were 0.39 ms a frame.
+- `ai_best_weapon_frame_cache` (0): 1 chooses the best weapon at most once per frame and once more for the thinking update, not in every query;
+  the choice was 0.50 ms a frame, 0.23 of it in the binder. What a script or the game changes in between without telling the engine
+  counts from the next frame. 2 chooses in every query and compares: `ai_compare 1`, lines `best_weapon` in logs/ai_compare_*.csv.
+- `ai_visible_native` (0): the engine works out the script's visible value (docs/script-help.md, "The visible value"); that was 0.71 ms a frame
+  in script lanes. Needs the script add-on. It goes before `lua_lanes`. 2 compares.
+
+The saving of none of them has been measured in the game yet. Looked at and left alone: the `npc_on_update` listeners that only wait for a time (grok_nes,
+grok_dynamic_despawner: 0.02 ms together); the rest of the binder's Lua is spread over many functions of 0.01 to 0.06 ms.

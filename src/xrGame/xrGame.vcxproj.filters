@@ -5325,6 +5325,12 @@
     <ClInclude Include="find_remembered.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="visible_rules.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="visible_rules_core.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="evaluator_answers.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
@@ -8975,6 +8981,9 @@
       <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="evaluator_answers.cpp">
+      <Filter>AI\ASpace</Filter>
+    </ClCompile>
+    <ClCompile Include="visible_rules.cpp">
       <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="friend_fire_export.cpp">
