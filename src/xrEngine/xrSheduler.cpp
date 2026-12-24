@@ -4,6 +4,7 @@
 #include "IGame_Level.h"
 
 #include "../xrCore/profiler.h"
+#include "../xrCore/_thread_types.h"
 
 float psShedulerCurrent = 10.f;
 float psShedulerTarget = 10.f;
@@ -336,6 +337,8 @@ void CSheduler::Pop()
 }
 
 int SchedulerBatchSize = 256;
+// ai_sense_batch: sensing (NPC vision) of all items due this frame on the worker pool, before their updates
+BOOL SchedulerSenseBatch = FALSE;
 BOOL SchedulerLog = FALSE;
 extern ENGINE_API IGame_Level* g_pGameLevel;
 void CSheduler::ProcessStep()
@@ -373,6 +376,23 @@ void CSheduler::ProcessStep()
 		// always try to decrease target
 		psShedulerTarget -= psShedulerReaction;
 		return;
+	}
+
+	// Joined here, before the first update: nothing is unregistered, destroyed or scripted in between, and no lock
+	// is held. An item whose update is then skipped or cut off keeps what it sensed for its next update
+	if (SchedulerSenseBatch && !m_bTerminating)
+	{
+		PROF_EVENT("Sheduler sense batch", PROF_CAT(AI));
+		if (ItemsBatch.size() > 1)
+		{
+			xr_parallel_for(size_t(0), size_t(ItemsBatch.size()), [](size_t item)
+			{
+				if (ISheduled* object = ItemsBatch[item].Object)
+					object->shedule_Sense();
+			});
+		}
+		else if (ItemsBatch[0].Object)
+			ItemsBatch[0].Object->shedule_Sense();
 	}
 
 	static xr_vector<Item> ItemsProcessed;

@@ -198,6 +198,7 @@ extern BOOL mt_ph_commander;
 extern BOOL mt_TaskManager;
 extern BOOL mt_ui;
 extern int SchedulerBatchSize;
+extern BOOL SchedulerSenseBatch;
 extern BOOL SchedulerLog;
 extern float psShedulerTargetMin;
 extern float psShedulerTargetMax;
@@ -3488,6 +3489,8 @@ void CCC_RegisterCommands()
 	// Trace the friend/enemy fire rays of NPCs as one batch on all cores at the start of the frame (0 = when asked, as before)
 	extern int g_mt_fire_rays;
 	CMD4(CCC_Integer, "mt_fire_rays", &g_mt_fire_rays, 0, 1);
+	// Vision of all NPCs due this frame as one batch on all cores, joined before their updates (0 = inside each update, as before)
+	CMD4(CCC_Integer, "ai_sense_batch", &SchedulerSenseBatch, 0, 1);
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);
 
 	// Timestamps in log

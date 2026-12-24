@@ -32,6 +32,17 @@ bool CAI_Stalker::feel_vision_isRelevant(CObject* O)
 	return (true);
 }
 
+// ai_sense_batch: feel_vision_isRelevant above only casts and reads. update_range_fov asks a script for a
+// stalker on a mounted gun (CWeaponStatMgun::OverrideRangeFOV), so that one keeps its query inside its update
+bool CAI_Stalker::sense_query_safe()
+{
+#ifdef HOLDERCUSTOM_NEW
+	if (Holder())
+		return false;
+#endif
+	return true;
+}
+
 void CAI_Stalker::renderable_Render(IDSGraphManager* DM)
 {
 	inherited::renderable_Render(DM);

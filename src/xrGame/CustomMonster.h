@@ -12,6 +12,7 @@
 #include "../Include/xrRender/Kinematics.h"
 #include "associative_vector.h"
 #include "trajectories.h"
+#include "ai_sense_stamp.h"
 
 
 namespace MonsterSpace
@@ -76,6 +77,8 @@ public:
 
 	u32 eye_pp_stage;
 	u32 eye_pp_timestamp;
+	// ai_sense_batch: the vision work of a turn done ahead by shedule_Sense
+	ai_sense_stamp m_sense;
 	Fvector m_tEyeShift;
 	float m_fEyeShiftYaw;
 	BOOL NET_WasExtrapolating;
@@ -132,6 +135,9 @@ public:
 	virtual void eye_pp_s0();
 	void eye_pp_s1();
 	void eye_pp_s2();
+	void eye_pp_query();
+	// the frustum query of a turn may run on a worker: its relevance test and view range only read, no script
+	virtual bool sense_query_safe() { return false; }
 
 	virtual void UpdateCamera();
 
@@ -155,6 +161,7 @@ public:
 	{
 	};
 	virtual void shedule_Update(u32 DT);
+	virtual void shedule_Sense();
 	virtual void UpdateCL();
 
 	// Network

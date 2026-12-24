@@ -5,8 +5,16 @@ here=$(cd "$(dirname "$0")" && pwd)
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 mkdir "$out/xrEngine" "$out/xrCore"
 cp "$here"/*.h "$here"/*.cpp "$here"/../../src/xrEngine/xrSheduler.cpp "$here"/../../src/xrEngine/xrSheduler.h \
-   "$here"/../../src/xrEngine/xrShedulerPolicy.h "$here"/../../src/xrEngine/ISheduled.h "$out/xrEngine"
+   "$here"/../../src/xrEngine/xrShedulerPolicy.h "$here"/../../src/xrEngine/ISheduled.h \
+   "$here"/../../src/xrGame/ai_sense_stamp.h "$out/xrEngine"
 : > "$out/xrCore/profiler.h"
+mv "$out/xrEngine/xrCore_thread_types.h" "$out/xrCore/_thread_types.h"
 cd "$out/xrEngine"
-${CXX:-g++} -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wno-sign-compare -Wno-format scheduler_test.cpp xrSheduler.cpp -o test
+flags="-std=c++20 -O1 -g -pthread -Wall -Wno-sign-compare -Wno-format"
+${CXX:-g++} $flags -fsanitize=address,undefined scheduler_test.cpp xrSheduler.cpp -o test
 ./test
+# ai_sense_batch: the sense pass, also under the thread sanitizer
+${CXX:-g++} $flags -fsanitize=address,undefined sense_test.cpp xrSheduler.cpp -o sense
+./sense
+${CXX:-g++} $flags -fsanitize=thread sense_test.cpp xrSheduler.cpp -o sense_tsan
+./sense_tsan

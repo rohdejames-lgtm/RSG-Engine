@@ -230,6 +230,7 @@ public:
 	virtual void Hit(SHit* pHDS);
 	virtual void PHHit(SHit& H);
 	virtual bool feel_vision_isRelevant(CObject* who);
+	virtual bool sense_query_safe();
 	virtual float Radius() const;
 
 	virtual void ChangeVisual(shared_str NewVisual);

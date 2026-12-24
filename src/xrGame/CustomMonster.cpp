@@ -213,6 +213,7 @@ void CCustomMonster::reinit()
 	m_last_client_update_time = Device.dwTimeGlobal;
 
 	eye_pp_stage = 0;
+	m_sense = ai_sense_stamp();
 	m_dwLastUpdateTime = 0xffffffff;
 	m_tEyeShift.set(0, 0, 0);
 	m_fEyeShiftYaw = 0.f;
@@ -668,6 +669,14 @@ void CCustomMonster::update_range_fov(float& new_range, float& new_fov, float st
 
 void CCustomMonster::eye_pp_s1()
 {
+	// Standart visibility
+	Device.Statistic->AI_Vis_Query.Begin();
+	eye_pp_query();
+	Device.Statistic->AI_Vis_Query.End();
+}
+
+void CCustomMonster::eye_pp_query()
+{
 	float new_range = eye_range, new_fov = eye_fov;
 	if (g_Alive())
 	{
@@ -678,15 +687,39 @@ void CCustomMonster::eye_pp_s1()
 		                 eye_fov);
 #endif
 	}
-	// Standart visibility
-	Device.Statistic->AI_Vis_Query.Begin();
 	Fmatrix mProject, mFull, mView;
 	mView.build_camera_dir(eye_matrix.c, eye_matrix.k, eye_matrix.j);
 	VERIFY(_valid(eye_matrix));
 	mProject.build_projection(deg2rad(new_fov), 1, 0.1f, new_range);
 	mFull.mul(mProject, mView);
 	feel_vision_query(mFull);
-	Device.Statistic->AI_Vis_Query.End();
+}
+
+// ai_sense_batch: this turn's vision work, on a pool worker, before the updates of the scheduler's batch (see
+// CSheduler::ProcessStep). The same calls the turn makes itself, into this NPC's own buffers; no statistics
+// timers, they are not made for several threads. Exec_Visibility then finds the turn done
+void CCustomMonster::shedule_Sense()
+{
+	if (!g_Alive() || getDestroy())
+		return;
+
+	if (!m_sense.wanted(eye_pp_stage, Device.dwFrame))
+		return;
+
+	if (eye_pp_stage % 2)
+	{
+		u32 dwTime = Level().timeServer();
+		u32 dwDT = dwTime - eye_pp_timestamp;
+		eye_pp_timestamp = dwTime;
+		feel_vision_update(eye_matrix.c, float(dwDT) / 1000.f, memory().visual().transparency_threshold());
+	}
+	else
+	{
+		if (!sense_query_safe())
+			return;
+		eye_pp_query();
+	}
+	m_sense.mark(eye_pp_stage, Device.dwFrame);
 }
 
 void CCustomMonster::eye_pp_s2()
@@ -716,13 +749,17 @@ void CCustomMonster::Exec_Visibility()
 	PROF_EVENT("stalker/schedule_update/vision/Exec_Visibility", PROF_CAT(AI))
 
 	Device.Statistic->AI_Vis.Begin();
-	switch (eye_pp_stage % 2)
+	// ai_sense_batch: the turn may be done already (shedule_Sense)
+	if (!m_sense.take(eye_pp_stage, Device.dwFrame))
 	{
-	case 0:
-		eye_pp_s1();
-		break;
-	case 1: eye_pp_s2();
-		break;
+		switch (eye_pp_stage % 2)
+		{
+		case 0:
+			eye_pp_s1();
+			break;
+		case 1: eye_pp_s2();
+			break;
+		}
 	}
 	++eye_pp_stage;
 	Device.Statistic->AI_Vis.End();
