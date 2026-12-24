@@ -172,7 +172,7 @@ void dxEnvDescriptorMixerRender::lerp(IEnvDescriptorRender* inA, IEnvDescriptorR
 // sky env and clouds textures, but only two keyframes are drawn at a time. They're created unloaded and loaded in the
 // background, the next keyframe ahead of time. If a keyframe isn't loaded yet when it's drawn (forced weather change),
 // the previously shown textures are used until it is. Textures unused for 10 s are unloaded.
-int ps_r4_sky_on_demand = 1;
+int ps_r4_sky_on_demand = 0;
 extern thread_local bool g_texture_create_on_demand;
 extern xr_task_group textures_load_tasks;
 

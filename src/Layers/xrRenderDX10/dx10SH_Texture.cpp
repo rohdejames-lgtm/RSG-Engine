@@ -46,7 +46,7 @@ extern xr_task_group textures_load_tasks;
 // full texture is loaded in the background the first time it's bound. The small one is used until the full one
 // is ready, so nothing stalls. Textures not used for r4_tex_stream_keep seconds drop back to the small version.
 // Anything that asks for the surface or size of a streamed texture gets the full one and keeps it.
-int ps_r4_tex_stream = 1; // read when textures load
+int ps_r4_tex_stream = 0; // read when textures load
 int ps_r4_tex_stream_keep = 60;
 extern thread_local int g_texture_load_skip;
 extern thread_local int g_texture_load_max_dim;
