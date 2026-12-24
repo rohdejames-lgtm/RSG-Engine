@@ -28,4 +28,12 @@ public:
 		m_known[index].store(&made, std::memory_order_release);
 		return made;
 	}
+
+	// The entry of a key below "count", 0 if nobody has asked for it yet: then nobody can have set it either. Makes none,
+	// so any number of threads may ask at once. get() from two threads for an entry that is not there breaks the map
+	template <typename Key>
+	Value* find(const Key key) const
+	{
+		return m_known[size_t(key)].load(std::memory_order_acquire);
+	}
 };

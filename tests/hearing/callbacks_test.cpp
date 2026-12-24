@@ -50,6 +50,38 @@ static void threads()
 	}
 }
 
+// mt_hearing 3: several workers ask for the same listener, whose entry may not be there yet. find() makes none
+static void searches()
+{
+	size_t there = 0;
+	for (int round = 0; round < 400; ++round)
+	{
+		std::map<type, value> map;
+		first_callbacks<value, size_t(eSound) + 1> first;
+		for (int i = 0; i < 6; ++i) first.get(map, type(i * 3)).set = i + 1;
+		const bool set = round % 2;
+		if (set) first.get(map, eSound).set = 7;
+		const size_t before = map.size();
+		std::atomic<int> ready{0};
+		std::vector<std::thread> all;
+		for (int t = 0; t < 4; ++t)
+			all.emplace_back([&]
+			{
+				++ready; while (ready < 4) {}
+				for (int i = 0; i <= int(eSound); ++i)
+				{
+					const value* const known = first.find(type(i));
+					const bool expected = i == int(eSound) ? set : i % 3 == 0 && i < 18;
+					CHECK(!known == !expected && (!known || known->set == (i == int(eSound) ? 7 : i / 3 + 1)));
+				}
+			});
+		for (auto& t : all) t.join();
+		CHECK(map.size() == before);
+		there += set;
+	}
+	CHECK(there == 200);
+}
+
 // The rule as it was with ids of 16 bits
 static bool usable_16_bits(uint32_t now, uint32_t asked, int limit, uint16_t listener, uint16_t source)
 {
@@ -119,5 +151,6 @@ int main(int argc, char**)
 {
 	if (argc == 1) { sequences(); answers(); memories(); }
 	threads();
+	searches();
 	printf("callbacks: ok\n");
 }

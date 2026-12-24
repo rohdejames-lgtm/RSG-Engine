@@ -405,6 +405,8 @@ private:
 
 public:
 	CScriptCallbackExVoid& callback(GameObject::ECallbackType type) const;
+	// Is there a sound callback? For worker threads, several at once for the same object: see first_callbacks::find
+	bool has_sound_callback() const;
 	virtual LPCSTR visual_name(CSE_Abstract* server_entity);
 
 	virtual void On_B_NotCurrentEntity()
