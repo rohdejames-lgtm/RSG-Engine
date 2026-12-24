@@ -36,6 +36,10 @@ const float particles_time = .3f;
 
 CPerlinNoise1D* RainPerlin;
 
+// 0: a drop farther than 18.75 m is moved to the other side of the player, whatever radius ssfx_rain_drops_setup sets.
+// With more than that it is put beyond the limit again: moved and traced in every frame until it is gone. 1: 1.5 times that radius
+int ps_rain_wrap = 0;
+
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
@@ -104,8 +108,8 @@ void CEffect_Rain::Prepare(Fvector2& offset, Fvector3& axis, float W_Velocity, f
 	offset.set(dist * _cos(fixNorth), dist * _sin(fixNorth));
 }
 
-// Born
-void CEffect_Rain::Born(Item& dest, float radius, float speed)
+// Where a new drop starts and how it falls; what it will hit is not known yet
+void CEffect_Rain::Place(Item& dest, float radius, float speed)
 {
 	// Prepare correct angle and distance to hit the player
 	Fvector Rain_Axis = { 0, -1, 0 };
@@ -138,9 +142,20 @@ void CEffect_Rain::Born(Item& dest, float radius, float speed)
 	// Set speed
 	dest.fSpeed = ::Random.randF(drop_speed_min, drop_speed_max) * speed * clampr(Wind_Velocity * 1.5f, 0.5f, 1.0f);
 
-	// Born
+}
+
+void CEffect_Rain::Trace(Item& dest)
+{
 	float height = max_distance;
-	RenewItem(dest, height, RayPick(dest.P, dest.D, height, collide::rqtBoth));
+	const BOOL hit = RayPick(dest.P, dest.D, height, collide::rqtBoth); // changes height
+	RenewItem(dest, height, hit);
+}
+
+// Born
+void CEffect_Rain::Born(Item& dest, float radius, float speed)
+{
+	Place(dest, radius, speed);
+	Trace(dest);
 }
 
 BOOL CEffect_Rain::RayPick(const Fvector& s, const Fvector& d, float& range, collide::rq_target tgt)
@@ -277,7 +292,7 @@ void CEffect_Rain::UpdateItems()
 	float _drop_speed = 1.0f;
 	int rain_max_particles = max_desired_items;
 	float rain_radius = source_radius;
-	float b_radius_wrap_sqr = _sqr((rain_radius * 1.5f));
+	float wrap_radius = rain_radius * 1.5f;
 
 	// SSS Rain shader is available
 #if (RENDER==R_R4)
@@ -289,8 +304,11 @@ void CEffect_Rain::UpdateItems()
 		_drop_speed = ps_ssfx_rain_1.z;
 		rain_max_particles = ps_ssfx_rain_drops_setup.x;
 		rain_radius = ps_ssfx_rain_drops_setup.y;
+		if (ps_rain_wrap)
+			wrap_radius = rain_radius * 1.5f;
 	}
 #endif
+	const float b_radius_wrap_sqr = _sqr(wrap_radius);
 
 	u32 desired_items = iFloor(0.01f * (1.f + factor * r_rain_k) * float(rain_max_particles));
     
@@ -326,9 +344,25 @@ void CEffect_Rain::UpdateItems()
 			if (current_items.load(std::memory_order_relaxed) > desired_items)
 				current_items.fetch_sub(1, std::memory_order_relaxed); // Hit something
 		}
+		// A new drop may start so far away that it is moved to the other side at once, and is traced there. The ray
+		// from its first place is cast only if that does not happen; the result is the same
+		bool untraced = false;
+		Fvector first_place;
+		auto trace_first_place = [&]()
+		{
+			if (!untraced)
+				return;
+			untraced = false;
+			const Fvector now = one.P;
+			one.P = first_place;
+			Trace(one);
+			one.P = now;
+		};
 		if (one.dwTime_Life < Device.dwTimeGlobal)
 		{
-			Born(one, rain_radius, _drop_speed);
+			Place(one, rain_radius, _drop_speed);
+			first_place = one.P;
+			untraced = true;
 			if (current_items.load(std::memory_order_relaxed) > desired_items)
 				current_items.fetch_sub(1, std::memory_order_relaxed); // Out of life ( invalidated, never hit something, etc. )
 		}
@@ -342,12 +376,15 @@ void CEffect_Rain::UpdateItems()
 		Fvector wdir;
 		wdir.set(one.P.x - vEye.x, 0, one.P.z - vEye.z);
 		float wlen = wdir.square_magnitude();
-		if (wlen > b_radius_wrap_sqr)
+		if (!(wlen > b_radius_wrap_sqr))
+			trace_first_place();
+		else
 		{
 			wlen = _sqrt(wlen);
 			if ((one.P.y - vEye.y) < sink_offset)
 			{
 				// need born
+				trace_first_place();
 				one.invalidate();
 			}
 			else
@@ -360,25 +397,30 @@ void CEffect_Rain::UpdateItems()
 				{
 					float dist_sqr = one.P.distance_to_sqr(src_p);
 					float height = max_distance;
-					if (RayPick(src_p, one.D, height, collide::rqtBoth))
+					const BOOL hit = RayPick(src_p, one.D, height, collide::rqtBoth);
+					if (hit && (_sqr(height) <= dist_sqr))
 					{
-						if (_sqr(height) <= dist_sqr)
-						{
-							one.invalidate(); // need born
-						}
-						else
-						{
-							RenewItem(one, height - _sqrt(dist_sqr), TRUE); // fly to point
-						}
+						trace_first_place();
+						one.invalidate(); // need born
 					}
 					else
 					{
-						RenewItem(one, max_distance - _sqrt(dist_sqr), FALSE); // fly ...
+						if (untraced)
+							Random.randI(2); // Trace takes one, too: the same sequence of numbers
+						if (hit)
+						{
+							RenewItem(one, height - _sqrt(dist_sqr), TRUE); // fly to point
+						}
+						else
+						{
+							RenewItem(one, max_distance - _sqrt(dist_sqr), FALSE); // fly ...
+						}
 					}
 				}
 				else
 				{
 					// need born
+					trace_first_place();
 					one.invalidate();
 				}
 			}

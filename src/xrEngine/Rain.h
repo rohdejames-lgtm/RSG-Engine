@@ -95,6 +95,8 @@ private:
 	void p_free(Particle* P);
 
 	// Some methods
+	void Place(Item& dest, float radius, float speed);
+	void Trace(Item& dest);
 	void Born(Item& dest, float radius, float speed);
 	void Hit(Fvector& pos);
 	BOOL RayPick(const Fvector& s, const Fvector& d, float& range, collide::rq_target tgt);
