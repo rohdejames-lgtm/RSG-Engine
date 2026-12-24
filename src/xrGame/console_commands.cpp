@@ -93,6 +93,7 @@ extern int psLua_ParallelGC_CallAmount;
 extern BOOL psLua_ParallelGC_debug;
 extern BOOL psLua_ParallelGC;
 extern int psLua_GCBudget;
+extern int g_alife_smart_cost_limit;
 extern BOOL lua_debug;
 BOOL lua_busy_hands_debug = TRUE;
 
@@ -2728,6 +2729,7 @@ void CCC_RegisterCommands()
 
 	CMD1(CCC_ALifeProcessTime, "al_process_time"); // set process time
 	CMD1(CCC_ALifeObjectsPerUpdate, "al_objects_per_update"); // set process time
+	CMD4(CCC_Integer, "al_smart_cost_limit", &g_alife_smart_cost_limit, 0, 100);
 
 	CMD3(CCC_Mask, "hud_weapon", &psHUD_Flags, HUD_WEAPON);
 	CMD3(CCC_Mask, "hud_info", &psHUD_Flags, HUD_INFO);
