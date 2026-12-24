@@ -1,0 +1,133 @@
+tonumber	-0	0	number
+tonumber	-0.0	-0	number
+tonumber	 -0 	0	number
+tonumber	0x10	16	number
+tonumber	-0x0	-0	number
+tonumber	1e400	inf	number
+tonumber	1e-400	0	number
+tonumber	1e1048576	inf	number
+tonumber	0e99999999	0	number
+tonumber	-1e2000000	-inf	number
+tonumber	5e-324	4.9406564584125e-324	number
+tonumber	1.7976931348623157e308	1.7976931348623e+308	number
+tonumber	9007199254740993	9.007199254741e+15	number
+tonumber		nil	nil
+tonumber	 	nil	nil
+tonumber	1e	nil	nil
+tonumber	.5	0.5	number
+tonumber	5.	5	number
+tonumber	0x	nil	nil
+tonumber	1e+5	100000	number
+tonumber	nan	nan	number
+tonumber	inf	inf	number
+tonumber	0x1p4	16	number
+tonumber	12345678901234567890	1.2345678901235e+19	number
+tonumber	1_0	nil	nil
+tonumber	١	nil	nil
+numbers	160000	651176210	942807438
+-0	-0	-0	inf	-inf	-0	0	2.5	9	3	1	-1
+floor	0	0	0	1	1	-1	-1	-1	-1	-2	2147483648	-2147483649	4.5035996273705e+15	1e+300	-1e+300	inf	-inf
+sqrt	0	1.4142135623731	nan	inf
+ceil	1	1	1	1	2	-0	-0	0	-1	-1	2147483648	-2147483648	4.5035996273705e+15	1e+300	-1e+300	inf	-inf
+math	60000	182799447	270770168
+loop	15413707726.109375
+random	nil	0.32381056237864	1	9	29871
+3  1.00 1e+20 a "q\"\
+\\\13\0z" ff FF 10 1.234568e+04 -3 7 Hi|ab   |   cd|00042|+5|%
+0	2	1	nil|true|1.5	abc|0
+5	3	nil	2	4	v=k; y=x	2
+bc	b	abc		abc	97	xxx		ABC	abc	cba	3
+texts	120000	439043598	251350711
+pairs	69217	53430000	520994444
+lost keys	0
+4	3	0	3	10	3
+8,9,5,3,1,0	8	0	nil	4
+sort	400	335679790	861697842
+constructor	6	907684826	844375235
+1	2	3	nil	nil	nil
+closures	500	788311079	384121611
+upvalues	29	766390593	984814391
+foo!	7	7	true	false	cat	cat	4	neg	obj	0	false
+2	4	6	end
+dead	false	cannot resume dead coroutine
+index	false	visible.lua:118: attempt to index upvalue 'nothing' (a nil value)
+index2	false	visible.lua:118: attempt to index field 'a' (a nil value)
+call	false	visible.lua:118: attempt to call upvalue 'nothing' (a nil value)
+arith	false	visible.lua:119: attempt to perform arithmetic on a table value
+concat	false	visible.lua:119: attempt to concatenate a table value
+compare	false	visible.lua:119: attempt to compare number with string
+compare2	false	visible.lua:120: attempt to compare two table values
+len	false	visible.lua:120: attempt to get length of upvalue 'nothing' (a nil value)
+newindex	false	visible.lua:120: attempt to index upvalue 'nothing' (a nil value)
+nil key	false	visible.lua:121: table index is nil
+nan key	false	visible.lua:121: table index is NaN
+text	false	plain
+text0	false	plain
+table	false	table: ADDR
+nil	false	nil
+assert	false	assertion failed!
+assert2	false	msg
+assert3	true	1	2
+tonumber	false	bad argument #2 to '?' (base out of range)
+tonumber2	false	bad argument #1 to '?' (value expected)
+floor	false	bad argument #1 to '?' (number expected, got string)
+max	false	bad argument #1 to '?' (number expected, got string)
+floor2	false	bad argument #1 to '?' (number expected, got table)
+rep	false	bad argument #1 to '?' (string expected, got no value)
+format	false	bad argument #2 to '?' (number expected, got string)
+format2	false	invalid option '%y' to 'format'
+format3	false	bad argument #2 to '?' (no value)
+find	false	malformed pattern (missing ']')
+gsub	false	invalid capture index
+concat2	false	invalid value (table) at index 2 in table for 'concat'
+insert	false	wrong number of arguments to 'insert'
+insert2	false	bad argument #1 to '?' (table expected, got nil)
+sort	false	attempt to compare string with number
+ipairs	false	bad argument #1 to '?' (value expected)
+pairs	false	bad argument #1 to '?' (table expected, got nil)
+next	false	invalid key to 'next'
+setmt	false	bad argument #1 to '?' (table expected, got number)
+select	false	bad argument #1 to '?' (index out of range)
+unpack	false	too many results to unpack
+random	true	1
+random2	true	2
+char	false	bad argument #1 to '?' (invalid value)
+date	true	table: ADDR
+getfenv	false	bad argument #1 to '?' (invalid level)
+setfenv	false	bad argument #1 to '?' (invalid level)
+wrap	false	bad argument #1 to '?' (function expected, got number)
+resume	false	bad argument #1 to '?' (coroutine expected)
+loadstring	true	nil	[string "x ="]:1: unexpected symbol near '<eof>'
+loadstring2	true	nil	[string "for"]:1: '<name>' expected near '<eof>'
+loadstring3	true	nil	[string "goto x"]:1: undefined label 'x'
+loadstring4	true	nil	[string "x = 'abc"]:1: unfinished string near '<eof>'
+loadstring5	true	nil	[string "return 1 1"]:1: '<eof>' expected near '1'
+loadstring6	true	nil	[string "break"]:1: no loop to break
+open	true	nil	/no/such/file: No such file or directory	2
+open2	true	nil	x: Invalid argument	22
+lines	false	bad argument #1 to '?' (/no/such/file: No such file or directory)
+require	true
+proxy	false	bad argument #1 to '?' (boolean or proxy expected)
+gc	false	bad argument #1 to '?' (invalid option 'zz')
+gcstep	false	bad argument #1 to '?' (invalid option 'isrunning')
+time	false	field 'day' missing in date table
+time2	true	1588334400
+bad arg	false	bad argument #2 to '?' (number expected, got table)
+self	false	visible.lua:129: attempt to call method 'bad' (a nil value)
+overflow	false	visible.lua:130: stack overflow
+depth	65462
+big	false	visible.lua:132: stack overflow
+many	false	visible.lua:133: stack overflow
+meta	false	visible.lua:134: stack overflow
+sort in sort	false	stack overflow
+unpack2	false	too many results to unpack
+big in thread	false	visible.lua:132: stack overflow
+handler	false	H:visible.lua:132: stack overflow visible.lua
+handler2	false
+big again	false	visible.lua:132: stack overflow
+big again	false	visible.lua:132: stack overflow
+big again	false	visible.lua:132: stack overflow
+again	true	H:visible.lua:140: attempt to index upvalue 'nothing' (a nil value)
+dump	57
+5
+main	true	tb

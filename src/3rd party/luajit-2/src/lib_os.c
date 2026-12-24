@@ -221,10 +221,10 @@ LJLIB_CF(os_date)
   return 1;
 }
 
+/* As in 2.0.4 on purpose: upstream gives -1 instead of nil if mktime() fails without setting errno. */
 LJLIB_CF(os_time)
 {
   time_t t;
-  errno = 0;
   if (lua_isnoneornil(L, 1)) {  /* called without args? */
     t = time(NULL);  /* get current time */
   } else {
@@ -235,12 +235,12 @@ LJLIB_CF(os_time)
     ts.tm_min = getfield(L, "min", 0);
     ts.tm_hour = getfield(L, "hour", 12);
     ts.tm_mday = getfield(L, "day", -1);
-    ts.tm_mon = (int)((unsigned int)getfield(L, "month", -1) - 1u);
-    ts.tm_year = (int)((unsigned int)getfield(L, "year", -1) - 1900u);
+    ts.tm_mon = getfield(L, "month", -1) - 1;
+    ts.tm_year = getfield(L, "year", -1) - 1900;
     ts.tm_isdst = getboolfield(L, "isdst");
     t = mktime(&ts);
   }
-  if (t == (time_t)(-1) && errno != 0)
+  if (t == (time_t)(-1))
     lua_pushnil(L);
   else
     lua_pushnumber(L, (lua_Number)t);

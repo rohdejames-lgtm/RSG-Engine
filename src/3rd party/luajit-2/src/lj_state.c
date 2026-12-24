@@ -12,6 +12,7 @@
 #include "lj_obj.h"
 #include "lj_gc.h"
 #include "lj_err.h"
+#include "lj_debug.h"
 #include "lj_str.h"
 #include "lj_tab.h"
 #include "lj_func.h"
@@ -116,6 +117,7 @@ void LJ_FASTCALL lj_state_growstack(lua_State *L, MSize need)
     }
     resizestack(L, n);
   } else {  /* Request would overflow. Raise a stack overflow error. */
+    int dummy = 0;
     if (curr_funcisL(L)) {
       L->top = curr_topL(L);
       if (L->top > tvref(L->maxstack)) {
@@ -123,7 +125,7 @@ void LJ_FASTCALL lj_state_growstack(lua_State *L, MSize need)
 	** dummy. This can happen when BC_IFUNCF is trying to grow the stack.
 	*/
 	L->top = L->base;
-	setframe_gc(L->base - 1, obj2gco(L));
+	dummy = 1;
       }
     }
     if (L->stacksize <= LJ_STACK_MAXEX) {
@@ -133,8 +135,14 @@ void LJ_FASTCALL lj_state_growstack(lua_State *L, MSize need)
       ** calls during unwinding to bring us back to a conventional stack size.
       */
       resizestack(L, LJ_STACK_MAX + LJ_STACK_ERREX);
-      lj_err_stkov(L);  /* May invoke an error handler. */
+      /* Unlike upstream: put in the dummy only after the message got its
+      ** position from the frame. Scripts and logs show "file:line:" as in 2.0.4.
+      */
+      lj_debug_addloc(L, err2msg(LJ_ERR_STKOV), L->base-1, NULL);
+      if (dummy) setframe_gc(L->base - 1, obj2gco(L));
+      lj_err_run(L);  /* May invoke an error handler. */
     } else {
+      if (dummy) setframe_gc(L->base - 1, obj2gco(L));
       /* If we're here, then the stack overflow error handler is requesting
       ** to grow the stack even further. We have no choice but to abort the
       ** error handler.
