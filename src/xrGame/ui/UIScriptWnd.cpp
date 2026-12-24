@@ -4,12 +4,15 @@
 #include "../callback_info.h"
 
 
-int hud_marker_point(xr_object_id id, LPCSTR bone, const Fvector& adjust, Fvector& pos, Fvector2& ui); // level_script.cpp
+// level_script.cpp
+int hud_marker_point(xr_object_id id, LPCSTR bone, const Fvector& adjust, Fvector& pos, Fvector2& ui);
+bool hud_marker_far(xr_object_id id, const Fvector& pos, float nearest, float farthest);
 
 CUIDialogWndEx::CUIDialogWndEx()
 {
 	m_sleep_updates = 0;
 	m_sleep_adjust.set(0.f, 0.f, 0.f);
+	m_sleep_nearest = m_sleep_farthest = 0.f;
 }
 
 void CUIDialogWndEx::sleep_offscreen(xr_object_id id, LPCSTR bone, const Fvector& adjust, u32 updates)
@@ -18,6 +21,14 @@ void CUIDialogWndEx::sleep_offscreen(xr_object_id id, LPCSTR bone, const Fvector
 	m_sleep_id = id;
 	m_sleep_bone = bone;
 	m_sleep_adjust = adjust;
+	m_sleep_nearest = m_sleep_farthest = 0.f;
+}
+
+void CUIDialogWndEx::sleep_far(xr_object_id id, LPCSTR bone, const Fvector& adjust, u32 updates, float nearest, float farthest)
+{
+	sleep_offscreen(id, bone, adjust, updates);
+	m_sleep_nearest = nearest;
+	m_sleep_farthest = farthest;
 }
 
 bool CUIDialogWndEx::sleeps_offscreen()
@@ -28,7 +39,10 @@ bool CUIDialogWndEx::sleeps_offscreen()
 	Fvector pos;
 	Fvector2 ui;
 	const int where = hud_marker_point(m_sleep_id, m_sleep_bone.c_str(), m_sleep_adjust, pos, ui);
-	if (where > 1) // on the screen, or the model has changed
+	const bool sleeps = m_sleep_farthest > 0.f
+		                    ? where == 2 && hud_marker_far(m_sleep_id, pos, m_sleep_nearest, m_sleep_farthest)
+		                    : where < 2; // 2: on the screen, 3: the model has changed
+	if (!sleeps)
 	{
 		m_sleep_updates = 0;
 		return false;

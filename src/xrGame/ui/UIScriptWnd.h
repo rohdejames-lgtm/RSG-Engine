@@ -18,6 +18,7 @@ private:
 	xr_object_id m_sleep_id;
 	shared_str m_sleep_bone;
 	Fvector m_sleep_adjust;
+	float m_sleep_nearest, m_sleep_farthest; // farthest 0: sleeps off the screen, not far away
 	virtual void SendMessage(CUIWindow* pWnd, s16 msg, void* pData = NULL);
 	SCallbackInfo* NewCallback();
 protected:
@@ -42,6 +43,8 @@ public:
 	// For a HUD marker that has just found itself off the screen: its next Updates, at most so many, are left out as long as
 	// game.hud_marker_point says "not on the screen" for this place. 0: no longer
 	void sleep_offscreen(xr_object_id id, LPCSTR bone, const Fvector& adjust, u32 updates);
+	// The same for one that is on the screen, but too far away to show anything
+	void sleep_far(xr_object_id id, LPCSTR bone, const Fvector& adjust, u32 updates, float nearest, float farthest);
 	virtual bool sleeps_offscreen();
 
 	/*

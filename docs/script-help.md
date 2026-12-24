@@ -134,6 +134,12 @@ For a marker that has just found itself off the screen and hidden: the engine le
 long as `hud_marker_point(id, bone, adjust)` says 0 or 1; it asks that in every frame, so the marker is back in the frame in which
 its place comes onto the screen. `updates` 0 ends it. Code: `UIScriptWnd.cpp`, `UIDialogHolder.cpp`.
 
+    game.hud_marker_sleep_far(dialog, id, bone, adjust, updates, nearest, farthest)
+
+For a marker that is on the screen but shows nothing beyond a distance: the same as long as its place stays on the screen (`hud_marker_point` 2), more than
+`nearest` and at most `farthest` metres from the player, and the object exists on both sides (`level.object_by_id`, `alife_object`) and has no `parent()`.
+The first frame in which one of these is no longer so calls `Update`. Test: `tests/hud_marker`.
+
 ## Single calls
 
 - `npc_script_flags(npc)`: 1 `alive()`, 2 `best_enemy()`, 4 `best_danger()`, 8 `critically_wounded()`, 16 `in_smart_cover()`,
