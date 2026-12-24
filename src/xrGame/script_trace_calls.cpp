@@ -25,6 +25,9 @@
 #include "WeaponStatMgun.h"
 #include "level.h"
 #include "alife_simulator.h"
+#include "script_sound.h"
+#include "../xrEngine/IGame_Persistent.h"
+#include "../xrEngine/Environment.h"
 #include <algorithm>
 
 // The functions of the engine that compiled Lua code calls by itself, see script_trace_calls.h.
@@ -35,7 +38,10 @@
 //
 // Not in the table, although a name looks like it:
 //   relation                   remembers the answer (relation_cache.h)
-//   has_info                   makes a shared_str of the text: a new text stays in the container of texts for good
+//   has_info                   makes a shared_str of the text: a new text stays in the container of texts for good. And
+//                              nearly all scripts ask alife():has_info(0, ...), where alife() creates a userdata
+//   id of server objects, squad members   properties of some sixty classes, each script class derived from them included
+//   playing of particles       asks the render's object
 //   weapon_strapped, _unstrapped, is_weapon_going_to_be_strapped   the first two set the strap mode of the weapon
 //   best_enemy, active_item, parent, position, object_by_id ...    create a userdata
 //   get_luminocity_hemi        creates the light record of the object; get_luminocity does too, see there
@@ -405,6 +411,67 @@ number time_global()
 	return Device.dwTimeGlobal;
 }
 
+// The same numbers as methods and properties of device(), which most scripts use. The functions ask the object they get
+using device = const CRenderDevice*;
+
+// CRenderDevice::dwTimeGlobal
+number device_time_global(device d)
+{
+	if (!d) return no_answer();
+	return d->dwTimeGlobal;
+}
+
+number device_time_continual(device d)
+{
+	if (!d) return no_answer();
+	return d->dwTimeContinual;
+}
+
+number device_time_delta(device d)
+{
+	if (!d) return no_answer();
+	return d->dwTimeDelta;
+}
+
+number device_f_time_delta(device d)
+{
+	if (!d) return no_answer();
+	return d->fTimeDelta;
+}
+
+number device_frame(device d)
+{
+	if (!d) return no_answer();
+	return d->dwFrame;
+}
+
+number device_precache_frame(device d)
+{
+	if (!d) return no_answer();
+	return d->dwPrecacheFrame;
+}
+
+// Has the sound a CSound_emitter
+yes_no sound_playing(const CScriptSound* sound)
+{
+	if (!sound) return no_answer();
+	return sound->IsPlaying();
+}
+
+// CActor::mstate_real
+number actor_moving_state()
+{
+	if (!g_actor) return no_answer();
+	return g_actor->MovingState();
+}
+
+// CEnvironment::bWFX
+yes_no is_wfx_playing()
+{
+	if (!g_pGamePersistent) return no_answer();
+	return g_pGamePersistent->Environment().IsWFXPlaying();
+}
+
 // The clock of the game, computed from Device.dwTimeGlobal
 number time_hours()
 {
@@ -472,8 +539,22 @@ void opened()
 	calls.in_class<Fvector>();
 	for (const entry& e : {property<&vector_x>("x"), property<&vector_y>("y"), property<&vector_z>("z")})
 		calls.add(e);
+	calls.in_class<CRenderDevice>();
+	for (const entry& e : {
+		     method<&device_time_global>("time_global"),
+		     method<&device_time_continual>("time_continual"),
+		     property<&device_time_delta>("time_delta"),
+		     property<&device_f_time_delta>("f_time_delta"),
+		     property<&device_frame>("frame"),
+		     property<&device_precache_frame>("precache_frame"),
+	     })
+		calls.add(e);
+	calls.in_class<CScriptSound>();
+	calls.add(method<&sound_playing>("playing"));
 	for (const entry& e : {function<&time_global>("time_global"), function<&time_hours>("level.get_time_hours"),
-	                       function<&time_minutes>("level.get_time_minutes")})
+	                       function<&time_minutes>("level.get_time_minutes"),
+	                       function<&actor_moving_state>("level.actor_moving_state"),
+	                       function<&is_wfx_playing>("level.is_wfx_playing")})
 		calls.add(e);
 	frame();
 }
@@ -504,7 +585,7 @@ void report()
 	}
 	Msg("* what stopped the compiler, most often first:");
 	lua_State* const L = calls.state();
-	struct stop { const char* name; unsigned count; };
+	struct stop { const char* of; const char* name; unsigned count; }; // of: the class
 	xr_vector<stop> stops;
 	lua_CFunction function;
 	const void* key;
@@ -513,16 +594,21 @@ void report()
 	for (int i = 0; luaJIT_hoststop(L, i, &function, &key, &field, &count); ++i)
 	{
 		const char* name = field;
+		const char* of = nullptr;
 		if (function == &::luabind::detail::class_rep::function_dispatcher)
-			name = static_cast<const ::luabind::detail::method_rep*>(key)->name;
+		{
+			const auto* const m = static_cast<const ::luabind::detail::method_rep*>(key);
+			name = m->name;
+			of = m->crep ? m->crep->name() : nullptr;
+		}
 		else if (function == &::luabind::detail::free_functions::function_dispatcher)
 			name = static_cast<const ::luabind::detail::free_functions::function_rep*>(key)->name();
 		else if (function)
 			name = "a C function without a name here";
-		stops.push_back({name, count});
+		stops.push_back({of, name, count});
 	}
 	std::sort(stops.begin(), stops.end(), [](const stop& a, const stop& b) { return a.count > b.count; });
 	for (u32 i = 0; i < stops.size() && i < 40; ++i)
-		Msg("* %8u %s", stops[i].count, stops[i].name);
+		Msg("* %8u %s%s%s", stops[i].count, stops[i].of ? stops[i].of : "", stops[i].of ? ":" : "", stops[i].name);
 }
 }

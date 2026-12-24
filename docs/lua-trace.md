@@ -18,8 +18,9 @@ Of the script time in the profiles d-1 to d-3 only 3 to 4 % (main thread) and 7 
 | 1 | compiled code calls the functions of the table itself |
 | 2 | the interpreter calls them as before; after each call the helper is asked the same, and the answers are compared and counted |
 
-The table is in `src/xrGame/script_trace_calls.cpp`: 42 names (32 methods and 4 properties of `game_object`, x, y, z of
-`vector`, `time_global`, `level.get_time_hours`, `level.get_time_minutes`). Each has a **helper**, a small C++ function with
+The table is in `src/xrGame/script_trace_calls.cpp`: 51 names (32 methods and 4 properties of `game_object`, x, y, z of
+`vector`; `time_global()`, `time_continual()`, `time_delta`, `f_time_delta`, `frame` and `precache_frame` of `device()`; `playing()` of
+sounds; `time_global` and four functions of `level`). Each has a **helper**, a small C++ function with
 plain arguments and one answer. Above each stands what it reads. A list of names that look harmless and are not is there too
 (`relation`, `has_info`, `weapon_strapped` ...).
 
@@ -102,5 +103,39 @@ which every engine name is in the table (from d-1 to d-3), so that is about the 
 
 ## Known limits
 
-- LuaJIT 2.0.4 has faults in its compiler that later versions repaired. So far little was compiled; now it is much more.
-- `pairs` and `next` still end a trace, closures made in a loop and string joins too.
+- LuaJIT 2.0.4 had faults in its compiler; the ones upstream has repaired are gone (docs/luajit-fixes.md). What compiled code
+  and the interpreter do differently in every version is listed there too.
+- `pairs` and `next` still end a trace, closures made in a loop and string joins too (see the plan at the end).
+
+## `pairs`, string joins and closures: a plan, not built
+
+The compiler gives up at `pairs`/`next`, at `..` and where a function is made. How much script time only these three stop
+(three captures at 200 NPCs, 29,399 samples in scripts, each assigned to its innermost loop or else its function; upper bounds,
+because branches not taken count and what called functions stop does not):
+
+| stopped by nothing else than | in loops | outside | of the scripts' own 5.2 ms a frame |
+|---|---|---|---|
+| `pairs` | 1.0 % | 0.6 % | 0.08 ms |
+| joins | 0.0 % | 0.8 % | 0.04 ms |
+| closures | 0.0 % | 0.1 % | 0.01 ms |
+| any of the three | 1.0 % | 1.5 % | 0.13 ms (0.11 to 0.16 in the single captures) |
+
+That is the time spent there, not what would be saved. If the table answered every function of the engine, the last line would
+be 3.7 % (0.19 ms). In the game's own count "NYI: bytecode" is 7 % of all stops, C functions 58 %.
+
+What each would take:
+
+- **`pairs` and `next` as LuaJIT 2.1 has them**: upstream c6f5ef64 and bb0f2410 (27 files, 781 new lines, 345 of them for x86 or all
+  processors) and twelve corrections from September 2021 to November 2026 (28440544, 1aa4af0b, 191d87f5, 05f1984e,
+  4077f0c3, 1cdff194, d4b6bb80, 32984282, dad04f17, 119fd1fa, 27f169c6, 0c28742b). It changes interpreter, recorder, snapshots and
+  trace exits. The order of `pairs` would stay, both use the same walk through the table. One to two weeks with tests.
+- **Leave `pairs` to the interpreter and compile the loop's body**: every round enters and leaves compiled code. The hot
+  bodies are a handful of instructions, so little or nothing would be left of the gain.
+- **Joins**: upstream 5f1781a1 (18 files, 279 new lines) builds on the string buffers of 2.1, which 2.0 does not have; here it would be a call
+  of a C function with the pieces, two to three days.
+- **Closures**: 2.1 does not compile them either. Nothing to take over.
+
+Decision: none of them now. Each costs more than it can bring, and `pairs` touches the part every script runs through. To look at
+again if a capture with the switch on shows more than about 5 % in the first line. The larger share is with functions that
+return objects and vectors (`best_enemy`, `active_item`, `position` ...): with them the table would reach 45 % of the script time
+instead of 38 %, but they make a userdata each time, which a helper may not do.

@@ -117,6 +117,26 @@ int main()
 	run(L, script);
 	for (int i = 0; i < 5; ++i) CHECK(result(L) == expected);
 	CHECK(stat(L, -2) > 0);
+
+	// device() the way GAMMA has it: one userdata for good. Its method and members are read by compiled code
+	run(L, "local device_ = device() function device() return device_ end "
+	       "function work() local s = 0 for i = 1, 5000 do local d = device() s = s + d:time_global() + d.frame * 2 + d.f_time_delta + time_global() end return tostring(s) end");
+	helper_calls = 0;
+	const std::string sum = std::to_string(static_cast<long long>(5000 * (500 + 77 * 2 + 16.5 + now)));
+	for (int i = 0; i < 5; ++i) CHECK(result(L) == sum);
+	CHECK(helper_calls > 5 * 4 * 4500);
+	lua_CFunction dispatcher; const void* key; const char* field; unsigned count;
+	for (int i = 0; luaJIT_hoststop(L, i, &dispatcher, &key, &field, &count); ++i)
+		CHECK(!key || strcmp(static_cast<const luabind::detail::method_rep*>(key)->name, "time_global"));
+	// Off and compared
+	CHECK(trace_calls.apply(off));
+	helper_calls = 0;
+	CHECK(result(L) == sum && helper_calls == 0);
+	CHECK(trace_calls.apply(compare));
+	const int first = trace_calls.size() - 3;
+	CHECK(!strcmp(trace_calls.name(first), "time_global"));
+	CHECK(result(L) == sum);
+	for (int i = 0; i < 3; ++i) CHECK(trace_calls.count(first + i).same == 5000 && !trace_calls.count(first + i).different);
 	lua_close(L);
 	printf(failed ? "modes: %d checks failed\n" : "modes: ok\n", failed);
 	return failed != 0;

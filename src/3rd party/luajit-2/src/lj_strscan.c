@@ -1,9 +1,14 @@
 /*
 ** String scanning.
-** Copyright (C) 2005-2015 Mike Pall. See Copyright Notice in luajit.h
+** Copyright (C) 2005-2026 Mike Pall. See Copyright Notice in luajit.h
 */
 
 #include <math.h>
+
+/*
+** As in 2.0.4 on purpose. Upstream reads "-0" as -0, which scripts would show as
+** "-0", and exponents over a million as no number at all.
+*/
 
 #define lj_strscan_c
 #define LUA_CORE

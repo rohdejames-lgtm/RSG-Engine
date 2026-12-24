@@ -65,6 +65,15 @@ inline float distance_raw(thing* a, lua_State* L, thing* b)
 	return a->pos_.distance_to(b->pos_);
 }
 inline unsigned time_global() { return now; }
+
+struct render_device // CRenderDevice: one object of the engine, a method of the same name as a free function, plain members
+{
+	unsigned time = 500, frame = 77;
+	float delta = 16.5f;
+};
+inline render_device the_device;
+inline render_device* get_device() { return &the_device; }
+inline unsigned device_time(const render_device* d) { return d->time; }
 inline unsigned hours() { return now / 7 % 24; }
 
 inline std::vector<thing*> things;
@@ -96,6 +105,9 @@ namespace helpers
 	static number x(const vec* v) { if (!v) return no_answer(); return v->x; }
 	static number y(const vec* v) { if (!v) return no_answer(); return v->y; }
 	static number time() { ++helper_calls; return now; }
+	static number device_time(const render_device* d) { ++helper_calls; if (!d) return no_answer(); return d->time; }
+	static number device_frame(const render_device* d) { ++helper_calls; if (!d) return no_answer(); return d->frame; }
+	static number device_delta(const render_device* d) { ++helper_calls; if (!d) return no_answer(); return d->delta; }
 	static number hour() { ++helper_calls; return hours(); }
 }
 
@@ -126,6 +138,9 @@ inline lua_State* new_engine(int mode)
 			.def("position", &thing::position).def("plus", &thing::plus).def("is", &thing::is)
 			.def("moody", &thing::moody).def("faulty", &thing::faulty)
 			.def("distance_to", &distance_raw, raw<2>()).def("distance_to", (unsigned (thing::*)(const char*) const) &thing::memory_time),
+		class_<render_device>("render_device").def("time_global", &device_time)
+			.def_readonly("frame", &render_device::frame).def_readonly("f_time_delta", &render_device::delta),
+		def("device", &get_device),
 		def("time_global", &time_global), def("object_by_id", &object_by_id)
 	];
 	module(L, "level")[def("hours", &hours)];
@@ -144,6 +159,10 @@ inline lua_State* new_engine(int mode)
 	trace_calls.add(property<&helpers::y>("y"));
 	trace_calls.add(function<&helpers::time>("time_global"));
 	trace_calls.add(function<&helpers::hour>("level.hours"));
+	trace_calls.in_class<render_device>();
+	trace_calls.add(method<&helpers::device_time>("time_global"));
+	trace_calls.add(property<&helpers::device_frame>("frame"));
+	trace_calls.add(property<&helpers::device_delta>("f_time_delta"));
 	if (!trace_calls.apply(mode))
 		abort();
 	return L;
