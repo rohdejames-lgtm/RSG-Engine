@@ -14,9 +14,21 @@ extern "C"
 #include "lualib.h"
 #include "luajit.h"
 }
+#include <mutex>
+
+// add_caller as in src/xrGame/prof_lua.cpp, with the little it needs of the engine
+typedef unsigned int u32;
+typedef char string256[256];
+#define xr_sprintf snprintf
+static u32 GetCurrentThreadId() { return 1; }
+namespace prof_sampler { static u32 game_thread = 0; }
+static std::mutex lines_lock;
+static std::map<std::string, u32> callers;
+static u32 main_thread = 1;
+#include "add_caller.inc"
 
 static std::map<std::string, int> functions;
-static int states[128];
+static int states[128], with_caller;
 
 static void sample(void*, lua_State* L, int samples, int state)
 {
@@ -34,6 +46,8 @@ static void sample(void*, lua_State* L, int samples, int state)
 		return;
 	functions[std::string(ar.short_src) + ":" + std::to_string(ar.linedefined)] += samples;
 	states[state & 127] += samples;
+	with_caller += samples;
+	add_caller(L, samples);
 }
 
 static const char* const script = R"(
@@ -91,6 +105,8 @@ int main()
 	for (int jit = 0; jit < 2; ++jit)
 	{
 		functions.clear();
+		callers.clear();
+		with_caller = 0;
 		memset(states, 0, sizeof(states));
 		const int rounds = jit ? 400000 : 100000;
 		const double plain = run(jit, rounds, false, false), with = run(jit, rounds, true, false);
@@ -103,6 +119,15 @@ int main()
 			printf(", %s %.0f%%", f.first.c_str(), 100.0 * f.second / total);
 		printf("\n");
 		failed += plain != with || total < 50;
+		// Every sample has a caller; the functions stand below the script's main part, named as the caller knows them
+		int called = 0, heavy = 0;
+		for (auto& c : callers)
+		{
+			called += c.second;
+			heavy += c.first == "M ?:0:s|heavy:2:s" ? c.second : 0;
+			failed += c.first.compare(0, 7, "M ?:0:s") != 0;
+		}
+		failed += called != with_caller || heavy != (jit ? heavy : functions["s:2"]);
 		// 400 to 100 steps, but not equally fast ones: measured 3.0 to 4.1 to 1. Samples given to the wrong function
 		// would come out near 1 to 1
 		failed += functions["s:2"] < 2 * functions["s:7"] || functions["s:2"] > 6 * functions["s:7"];

@@ -2323,6 +2323,30 @@ static void hud_marker_sleep(CUIDialogWndEx* dialog, xr_object_id id, LPCSTR bon
 		dialog->sleep_offscreen(id, bone, adjust, updates);
 }
 
+// The object lies there for itself, and pos is more than nearest and at most farthest away from the player. As the script asks it:
+// object:parent(), alife_object(id), db.actor:position():distance_to(pos)
+bool hud_marker_far(xr_object_id id, const Fvector& pos, float nearest, float farthest)
+{
+	const CScriptGameObject* object = get_object_by_id(id);
+	const CActor* actor = Actor();
+	const CALifeSimulator* alife = ai().get_alife();
+	if (!object || !actor || !alife || object->Parent() || !alife->objects().object(id, true))
+		return false;
+
+	const float distance = actor->Position().distance_to(pos);
+	return distance > nearest && distance <= farthest;
+}
+
+// hud_marker_sleep_far(dialog, id, bone, adjust, updates, nearest, farthest): the same for a marker that is on the screen but shows
+// nothing beyond a distance. Its next Updates, at most so many, are left out as long as it stays on the screen, more than nearest and
+// at most farthest away from the player, and its object exists and is not in somebody's inventory
+static void hud_marker_sleep_far(CUIDialogWndEx* dialog, xr_object_id id, LPCSTR bone, const Fvector& adjust, u32 updates,
+                                 float nearest, float farthest)
+{
+	if (dialog)
+		dialog->sleep_far(id, bone, adjust, updates, nearest, farthest);
+}
+
 ::luabind::object world2ui_many(::luabind::object points, bool hud, bool allow_offscreen)
 {
 	::luabind::object table = ::luabind::newtable(ai().script_engine().lua());
@@ -3783,6 +3807,7 @@ void CLevel::script_register(lua_State* L)
 		def("world2ui_many", world2ui_many),
 		def("hud_marker_point", hud_marker_point),
 		def("hud_marker_sleep", hud_marker_sleep),
+		def("hud_marker_sleep_far", hud_marker_sleep_far),
 		def("level_names", game_level_names),
 		def("ui2world", (void (*)(Fvector2, Fvector&, xr_object_id&))&ui2world, pure_out_value<2>() + pure_out_value<3>()),
 		def("ui2world", (void (*)(Fvector&, Fvector&, xr_object_id&))&ui2world, pure_out_value<2>() + pure_out_value<3>()),

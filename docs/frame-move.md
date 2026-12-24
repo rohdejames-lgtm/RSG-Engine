@@ -83,8 +83,8 @@ skinned on its own, up to four bones for each of three vertices, although neighb
 
 | | M | |
 |---|---|---|
-| player's scripts | 1.43 | 106 listeners. The marker files are the largest part: add-on parts `hud_markers`, `marker_names`, `marker_prompts`. The next are at 0.02 to 0.06 each. They read and write NPCs, so nothing that works on NPCs may run beside them |
-| windows of scripts | 0.62 | the same marker files; `game.hud_marker_sleep` lets the engine ask for a marker that is off the screen |
+| player's scripts | 1.43 | 106 listeners. The HUD marker files take about 1.40 ms (M, own lines) of this and the next row together; nothing else is above 0.035. Add-on parts `hud_markers`, `marker_names`, `marker_prompts`, `marker_rest` (needs `game.hud_marker_sleep_far`) and `ended_markers`: the mod keeps every marker of the session on its callback lists, so this row grows with the time played. Which callback takes how long: "Scripts by caller" of `prof_report.py`. They read and write NPCs, so nothing that works on NPCs may run beside them |
+| windows of scripts | 0.62 | the same marker files; the engine asks for a marker that is off the screen (`game.hud_marker_sleep`) or on it and too far away to show anything (`game.hud_marker_sleep_far`) |
 | `TryPosition`, the rest | 0.39 (E) | NPCs push each other, one contact group for the world: the order is the result. Searching the tree in the phase before would save 0.08 (E) more |
 | animation of the NPCs | 0.22 | about a microsecond per NPC in ten small pieces. In a parallel phase 0.15 less (E), but it draws from `::Random`, and ends of animations call the planner and Lua: other random choices, and each such NPC would have to be found and kept on the main thread |
 | weapon planner | 0.30 | half of it is asking conditions: `ai_planner_answers` (branch audit-b) |

@@ -22,6 +22,8 @@ namespace
 {
 std::mutex lines_lock;
 std::unordered_map<std::string, u32> lines; // state, line, first line of the function, function, file
+std::unordered_map<std::string, u32> callers; // thread, then the functions from the one the engine called on
+u32 main_thread = 0;
 
 void add(int state, int line, int first, const char* function, const char* file, int samples)
 {
@@ -29,6 +31,29 @@ void add(int state, int line, int first, const char* function, const char* file,
 	xr_sprintf(key, sizeof(key), "%c %d %d %s %s", state, line, first, function, file);
 	std::lock_guard<std::mutex> guard(lines_lock);
 	lines[key] += samples;
+}
+
+// Which callback a sample belongs to: the outermost functions of the stack, "M name:first line:file|name:first line:file"
+void add_caller(lua_State* L, int samples)
+{
+	const int most = 5;
+	lua_Debug ar;
+	int depth = 0;
+	while (lua_getstack(L, depth, &ar))
+		++depth;
+	const u32 thread = GetCurrentThreadId();
+	std::string key(1, thread == prof_sampler::game_thread ? 'G' : thread == main_thread ? 'M' : 'O');
+	for (int level = depth - 1, found = 0; level >= 0 && found < most; --level)
+	{
+		if (!lua_getstack(L, level, &ar) || !lua_getinfo(L, "Sn", &ar) || ar.what[0] == 'C')
+			continue;
+		string256 function;
+		xr_sprintf(function, sizeof(function), "%c%.60s:%d:%s", found++ ? '|' : ' ', ar.name && ar.name[0] ? ar.name : "?",
+			ar.linedefined, ar.short_src);
+		key += function;
+	}
+	std::lock_guard<std::mutex> guard(lines_lock);
+	callers[key] += samples;
 }
 
 void script_sample(void*, lua_State* L, int samples, int state)
@@ -42,10 +67,12 @@ void script_sample(void*, lua_State* L, int samples, int state)
 	if (!samples || !lua_getstack(L, 0, &ar) || !lua_getinfo(L, "Sln", &ar))
 		return;
 	add(state, ar.currentline, ar.linedefined, ar.name && ar.name[0] ? ar.name : "?", ar.short_src, samples);
+	add_caller(L, samples);
 }
 
 void lua_frame(bool on)
 {
+	main_thread = GetCurrentThreadId();
 	CScriptEngine* const engine = ai().get_script_engine();
 	lua_State* const L = engine ? engine->lua() : nullptr;
 	if (!L || on == !!luaJIT_profile_running())
@@ -60,6 +87,7 @@ void lua_reset()
 {
 	std::lock_guard<std::mutex> guard(lines_lock);
 	lines.clear();
+	callers.clear();
 }
 
 void lua_write(FILE* f)
@@ -67,6 +95,8 @@ void lua_write(FILE* f)
 	std::lock_guard<std::mutex> guard(lines_lock);
 	for (const auto& line : lines)
 		fprintf(f, "lua %u %s\n", line.second, line.first.c_str());
+	for (const auto& caller : callers)
+		fprintf(f, "luacall %u %s\n", caller.second, caller.first.c_str());
 }
 
 // Not kept in user.ltx: a profiler that comes back with the next start would be a trap
