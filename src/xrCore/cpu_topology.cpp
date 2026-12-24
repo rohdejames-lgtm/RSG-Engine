@@ -2,6 +2,8 @@
 #pragma hdrstop
 
 #include "cpu_topology.h"
+#include "thread_plan.h"
+#include "thread_placement.h"
 #include <concrt.h>
 #include <intrin.h>
 #include <cstring>
@@ -219,4 +221,64 @@ void CPU::ApplyAffinity(_processor_info& processor, bool disabled)
 		policy, plan.mask == allowedMask ? " already selected" : " selected",
 		static_cast<unsigned long long>(allowedMask), static_cast<unsigned long long>(plan.mask),
 		Detail::CountProcessors(plan.mask), Detail::CountProcessors(allowedMask));
+}
+
+CPU::ThreadPair CPU::PlanThreads(int mode)
+{
+	ThreadPair pair = {};
+	DWORD_PTR processMask = 0, systemMask = 0;
+	if (GetActiveProcessorGroupCount() != 1 || !GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask))
+		return pair;
+	const auto plan = Detail::PlanThreadPair(TopologySnapshot(), processMask & systemMask, mode);
+	pair.main = plan.main;
+	pair.game = plan.game;
+	pair.domains = plan.domains;
+	pair.separate = plan.separate;
+	return pair;
+}
+
+void CPU::PlaceThread(u64 mask, const char* who)
+{
+	// Wine has only a SetThreadSelectedCpuSets that does nothing and no Get, so Get decides. Both need Windows 10
+	typedef BOOL (WINAPI* set_t)(HANDLE, const ULONG*, ULONG);
+	typedef BOOL (WINAPI* get_t)(HANDLE, PULONG, ULONG, PULONG);
+	static const HMODULE kernel = GetModuleHandleA("kernel32.dll");
+	static const set_t set = (set_t)GetProcAddress(kernel, "SetThreadSelectedCpuSets");
+	static const get_t get = (get_t)GetProcAddress(kernel, "GetThreadSelectedCpuSets");
+	const HANDLE thread = GetCurrentThread();
+
+	if (set && get)
+	{
+		ULONG ids[64], count = 0;
+		for (const auto& cpu : TopologySnapshot().cpuSets)
+			if (cpu.group == 0 && cpu.logicalProcessorIndex < 64 && (mask >> cpu.logicalProcessorIndex & 1) && count < 64)
+				ids[count++] = cpu.id;
+		if ((count || !mask) && set(thread, count ? ids : nullptr, count))
+		{
+			Msg("* mt_ccd: %s thread prefers processors 0x%016llX (CPU sets)", who, mask);
+			return;
+		}
+	}
+
+	DWORD_PTR processMask = 0, systemMask = 0;
+	if (!GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask) || !processMask)
+		return;
+	const DWORD_PTR wanted = mask & processMask ? DWORD_PTR(mask & processMask) : processMask;
+	if (SetThreadAffinityMask(thread, wanted))
+		Msg("* mt_ccd: %s thread kept on processors 0x%016llX (affinity)", who, u64(wanted));
+	else
+		Msg("! mt_ccd: %s thread cannot be placed, Windows error %lu", who, GetLastError());
+}
+
+int CPU::CurrentCache()
+{
+	struct table
+	{
+		signed char cache[64];
+		table() { Detail::CacheOfProcessors(TopologySnapshot(), cache); }
+	};
+	static const table t;
+	PROCESSOR_NUMBER n;
+	GetCurrentProcessorNumberEx(&n);
+	return n.Group == 0 && n.Number < 64 ? t.cache[n.Number] : -1;
 }

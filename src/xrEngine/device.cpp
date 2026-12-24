@@ -38,6 +38,8 @@
 #include "CustomHUD.h"
 #include "EngineThreading.h"
 #include "prof_sampler.h"
+#include "frame_log.h"
+#include "../xrCore/thread_placement.h"
 #include "IGame_Level.h"
 
 #include "Rain.h"
@@ -400,6 +402,7 @@ void CRenderDevice::on_idle()
 	{
 		// Loads lower the perf hub's gate, so the hub skips the frames they span
 		frame_record_on = false;
+		frame_log::drop();
 		{
 			PROF_EVENT("Loading...", PROF_CAT(UI));
 			if (g_loading_events.front()())
@@ -409,6 +412,9 @@ void CRenderDevice::on_idle()
 		pApp->LoadDraw();
 		return;
 	}
+
+	frame_log::begin();
+	XRay::Engine::PlaceThreads();
 
 	if (!Device.dwPrecacheFrame && !g_SASH.IsBenchmarkRunning() && g_bLoaded)
 	{
@@ -445,11 +451,13 @@ void CRenderDevice::on_idle()
 	// The perf hub raises the gate in seqFrame, so it holds from FrameMove to the next
 	if (frame_record_on)
 		frame_record.start = CPU::QPC();
+	frame_log::mark(frame_log::current.update);
 	FrameMove();
 	const bool record = frame_record_on;
 
 	if (g_pGameLevel)
 		g_pGameLevel->OnAfterFrameMove();
+	frame_log::mark(frame_log::current.prepare);
 
     if (g_pGamePersistent != nullptr)
     {
@@ -553,7 +561,12 @@ void CRenderDevice::on_idle()
         slReflexSleep(*PCL_currentFrame);
 #endif
 
-	secondary_tasks.run(&XRay::Engine::GameThread);
+	if (frame_log::on)
+	{
+		frame_log::current.launch = CPU::QPC();
+		frame_log::current.main_cache = CPU::CurrentCache();
+	}
+	XRay::Engine::StartGameThread();
 	
 	if (record)
 		frame_record.cap[0] = CPU::QPC();
@@ -583,6 +596,7 @@ void CRenderDevice::on_idle()
 #endif // ECO_RENDER END
 	if (record)
 		frame_record.cap[1] = CPU::QPC();
+	frame_log::mark(frame_log::current.render[0]);
 
 #ifndef DEDICATED_SERVER
     SetStreamlineMarker(sl::PCLMarker::eRenderSubmitStart);
@@ -604,7 +618,9 @@ void CRenderDevice::on_idle()
 			Statistic->Show();
 		}
 
+		frame_log::mark(frame_log::current.present[0]);
 		End();
+		frame_log::mark(frame_log::current.present[1]);
 	}
 	Statistic->RenderTOTAL_Real.End();
 	Statistic->RenderTOTAL_Real.FrameEnd();
@@ -613,15 +629,20 @@ void CRenderDevice::on_idle()
     SetStreamlineMarker(sl::PCLMarker::eRenderSubmitEnd);
 #endif
 	Device.isRendering = false;
+	frame_log::mark(frame_log::current.render[1]);
 
 	calculate_bones_tasks.wait();
+	frame_log::mark(frame_log::current.joined_bones);
 	if (record)
 		frame_record.join[0] = CPU::QPC();
 	{
 		PROF_EVENT("secondary_tasks.wait", PROF_CAT(Wait));
 		particle_task.wait();
+		// First: it may still give jobs to secondary_tasks
+		XRay::Engine::WaitGameThread();
 		secondary_tasks.wait();
 	}
+	frame_log::mark(frame_log::current.joined);
 	if (record)
 	{
 		frame_record.join[1] = CPU::QPC();
@@ -748,6 +769,7 @@ void CRenderDevice::Run()
 	//m_pRender->ClearTarget();
 	SetForegroundWindow(m_hWnd);
 	message_loop();
+	XRay::Engine::StopGameThread();
 	prof_sampler::shutdown();
 
 	seqAppEnd.Process(rp_AppEnd);

@@ -393,6 +393,12 @@
     <ClInclude Include="cpu_topology.h">
       <Filter>Math\CPU</Filter>
     </ClInclude>
+    <ClInclude Include="thread_plan.h">
+      <Filter>Math\CPU</Filter>
+    </ClInclude>
+    <ClInclude Include="thread_placement.h">
+      <Filter>Math\CPU</Filter>
+    </ClInclude>
     <ClInclude Include="FixedMap.h">
       <Filter>Math\STLext</Filter>
     </ClInclude>

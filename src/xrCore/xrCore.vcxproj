@@ -678,6 +678,8 @@
     <ClInclude Include="compression_ppmd_stream_inline.h" />
     <ClInclude Include="cpuid.h" />
     <ClInclude Include="cpu_topology.h" />
+    <ClInclude Include="thread_plan.h" />
+    <ClInclude Include="thread_placement.h" />
     <ClInclude Include="dump_string.h" />
     <CustomBuild Include="FileSystem.h" />
     <ClInclude Include="file_stream_reader.h" />

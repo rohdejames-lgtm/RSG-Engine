@@ -202,6 +202,9 @@ extern BOOL mt_calc_bones;
 extern BOOL mt_ph_commander;
 extern BOOL mt_TaskManager;
 extern BOOL mt_ui;
+extern int mt_game_thread;
+extern int mt_ccd;
+namespace frame_log { extern int enabled; }
 extern int SchedulerBatchSize;
 extern BOOL SchedulerSenseBatch;
 extern BOOL SchedulerLog;
@@ -3440,6 +3443,9 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "mt_calc_bones", &mt_calc_bones, 0, 2);
     CMD4(CCC_Integer, "mt_task_manager", &mt_TaskManager, 0, 1);
     CMD4(CCC_Integer, "mt_ui", &mt_ui, 0, 1);
+	CMD4(CCC_Integer, "mt_game_thread", &mt_game_thread, 0, 1);
+	CMD4(CCC_Integer, "mt_ccd", &mt_ccd, 0, 2);
+	CMD4(CCC_Integer, "mt_frame_log", &frame_log::enabled, 0, 1);
 
 	CMD4(CCC_Integer, "scheduler_batch_size", &SchedulerBatchSize, 32, 65536);
 	CMD4(CCC_Integer, "scheduler_log", &SchedulerLog, 0, 1);
