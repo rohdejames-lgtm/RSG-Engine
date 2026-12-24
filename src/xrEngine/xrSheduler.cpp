@@ -375,10 +375,37 @@ static float priority_target()
 	return SchedulerPriorityTargetMs > 0.f ? SchedulerPriorityTargetMs : sheduler_priority::automatic_target_ms;
 }
 
+bool CSheduler::FlushActive() const
+{
+	return g_pGameLevel && g_pGameLevel->schedulerFlush;
+}
+
+// level.scheduler_flush(true) switches off the batch limit and ai_priority while a level starts. The script that takes it
+// back does so by a time event, 8 s after the loading screen. If that event never comes (an error in another one can stop
+// the whole queue), every frame of the level updated everybody who was due. So it ends by itself
+static const u32 flush_longest_ms = 20000;
+
+void CSheduler::FlushLimit()
+{
+	if (!FlushActive() || Device.dwPrecacheFrame)
+	{
+		m_flush_since = 0;
+		return;
+	}
+	if (!m_flush_since)
+		m_flush_since = _max(Device.dwTimeGlobal, u32(1));
+	else if (Device.dwTimeGlobal - m_flush_since > flush_longest_ms)
+	{
+		g_pGameLevel->schedulerFlush = false;
+		m_flush_since = 0;
+		Msg("! scheduler_flush was still on after %u s and is switched off: no script has taken it back", flush_longest_ms / 1000);
+	}
+}
+
 bool CSheduler::PriorityActive() const
 {
 	return SchedulerPriority && priority.level > 0.f && Device.dwPrecacheFrame == 0
-		&& !(g_pGameLevel && g_pGameLevel->schedulerFlush);
+		&& !FlushActive();
 }
 
 // Before the pass: what the last frame cost
@@ -543,7 +570,7 @@ void CSheduler::ProcessStep()
 	u32 ItemsCount = Items.size();
 	float target = psShedulerTarget;
 
-    u32 batchSize = g_pGameLevel && g_pGameLevel->schedulerFlush ? 65536 : SchedulerBatchSize;
+    u32 batchSize = FlushActive() ? 65536 : SchedulerBatchSize;
 
 	{
 		xrSRWLockGuard g(ItemsLock);
@@ -791,6 +818,7 @@ void CSheduler::UpdateDeferred()
 	PROF_EVENT(PROF_CAT(GameLogic));
 
 	cycles_start = CPU::QPC();
+	FlushLimit();
 	PriorityFrame();
 	if (SchedulerBudgetMode)
 		psShedulerCurrent = psShedulerTarget = SchedulerBudgetMs;

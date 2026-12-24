@@ -58,6 +58,9 @@ private:
 
 	// ai_priority
 	bool PriorityActive() const;
+	bool FlushActive() const;
+	void FlushLimit();
+	u32 m_flush_since = 0; // game time at which level.scheduler_flush(true) was first seen, 0 - it is off
 	void PriorityFrame();
 	void PriorityStep();
 	void PriorityCount(const Item& T, u32 waited, u32 cost_us);
