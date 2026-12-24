@@ -33,6 +33,7 @@ private:
 
 protected:
 	IC CAgentManager& object() const;
+	u32 place(const CAI_Stalker* object) const; // in the list of members; their number if it is not there
 
 public:
 	IC CAgentMemberManager(CAgentManager* object);
@@ -47,7 +48,7 @@ public:
 	IC squad_mask_type mask(const CAI_Stalker* object) const;
 	squad_mask_type mask(const ALife::_OBJECT_ID& id) const;
 	IC bool group_behaviour() const;
-	IC iterator member(squad_mask_type mask);
+	IC iterator member(const squad_mask_type& mask);
 	void remove_links(CObject* object);
 	void register_in_combat(const CAI_Stalker* object);
 	void unregister_in_combat(const CAI_Stalker* object);

@@ -75,6 +75,13 @@ void CProblemSolverAbstract::setup()
 TEMPLATE_SPECIALIZATION
 IC bool CProblemSolverAbstract::actual() const
 {
+	return (actual(nullptr));
+}
+
+// told: gets every answer, the one that ends the comparison too
+TEMPLATE_SPECIALIZATION
+IC bool CProblemSolverAbstract::actual(xr_vector<COperatorCondition>* told) const
+{
 	if (!m_actuality)
 		return (false);
 
@@ -91,10 +98,25 @@ IC bool CProblemSolverAbstract::actual() const
 			evaluator((*I).condition()); // Log the unavailable property, including in Release.
 			return (false);
 		}
-		if ((*i).second->evaluate() != (*I).value())
+		const _value_type value = (*i).second->evaluate();
+		if (told)
+			told->push_back(COperatorCondition((*I).condition(), value));
+		if (value != (*I).value())
 			return (false);
 	}
 	return (true);
+}
+
+TEMPLATE_SPECIALIZATION
+IC const typename CProblemSolverAbstract::COperatorCondition* CProblemSolverAbstract::told(
+	const _condition_type& condition_id) const
+{
+	xr_vector<COperatorCondition>::const_iterator I = m_told.begin();
+	xr_vector<COperatorCondition>::const_iterator E = m_told.end();
+	for (; (I != E) && !(condition_id < (*I).condition()); ++I)
+		if ((*I).condition() == condition_id)
+			return (&*I);
+	return (nullptr);
 }
 
 TEMPLATE_SPECIALIZATION
@@ -249,7 +271,16 @@ IC bool CProblemSolverAbstract::evaluate_condition(typename xr_vector<COperatorC
 		return (false);
 
 	size_t index = I - m_current_state.conditions().begin();
+#ifndef AI_COMPILER
+	const COperatorCondition* const known = told(condition_id);
+	const bool compare = known && (planner_answers::setting != 1);
+	const _value_type value = (known && !compare) ? (*known).value() : condition_evaluator->evaluate();
+	if (known)
+		planner_answers::used(u32(condition_id), !compare || (value == (*known).value()), value);
+	m_current_state.add_condition(I, COperatorCondition(condition_id, value));
+#else
 	m_current_state.add_condition(I, COperatorCondition(condition_id, condition_evaluator->evaluate()));
+#endif
 	I = m_current_state.conditions().begin() + index;
 	E = m_current_state.conditions().end();
 	return (true);
@@ -423,7 +454,8 @@ IC void CProblemSolverAbstract::solve()
 #ifndef AI_COMPILER
 	m_solution_changed = false;
 
-	if (actual())
+	m_told.clear();
+	if (actual(planner_answers::setting ? &m_told : nullptr))
 		return;
 
 	m_actuality = true;
@@ -445,6 +477,7 @@ IC void CProblemSolverAbstract::solve()
 				8000
 			)
 		);
+	m_told.clear();
 #endif
 }
 

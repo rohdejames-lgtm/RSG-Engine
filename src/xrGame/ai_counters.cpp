@@ -34,6 +34,7 @@ namespace ai_counters
 			enemy_zones::report(0);
 			hearing_scripts::report(0);
 			evaluator_answers::report(0);
+			planner_answers::report(0);
 			visible_rules::report(0);
 			period_start_ms = Device.dwTimeGlobal ? Device.dwTimeGlobal : 1;
 			period_frames = 0;
@@ -56,6 +57,7 @@ namespace ai_counters
 		enemy_zones::report(period_frames);
 		hearing_scripts::report(period_frames);
 		evaluator_answers::report(period_frames);
+		planner_answers::report(period_frames);
 		visible_rules::report(period_frames);
 		lua_counters::report(period_frames);
 		period_start_ms = Device.dwTimeGlobal ? Device.dwTimeGlobal : 1;

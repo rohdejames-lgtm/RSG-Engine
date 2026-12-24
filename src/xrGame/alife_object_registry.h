@@ -10,6 +10,7 @@
 
 #include "xrServer_Objects_ALife.h"
 #include "profiler.h"
+#include "object_id_table.h"
 
 #pragma warning(push)
 #pragma warning(disable:4995)
@@ -24,6 +25,7 @@ public:
 
 protected:
 	OBJECT_REGISTRY m_objects;
+	object_id_table<CSE_ALifeDynamicObject> m_by_id; // the same objects, for object(); changed with m_objects only here
 
 private:
 	void save(IWriter& memory_stream, CSE_ALifeDynamicObject* object, u32& object_count);

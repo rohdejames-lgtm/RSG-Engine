@@ -168,6 +168,9 @@ void CSoundRender_Emitter::fill_block(void* ptr, u32 size)
 				fill_data(dest, get_cursor(false), rem);
 				move_cursor(rem);
 			}
+			else
+				// The tail was attached when the cursor was at the end already: go over to it, or this call repeats itself forever
+				set_cursor(get_cursor(true));
 #ifdef DEBUG
 			Msg							("recurce from next source %d", size-rem);
 #endif // #ifdef DEBUG

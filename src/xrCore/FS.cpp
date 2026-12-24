@@ -593,7 +593,7 @@ CVirtualFileRW::CVirtualFileRW(const char* cFileName)
 	R_ASSERT3(Size, cFileName, Debug.error2string(GetLastError()));
 
 	hSrcMap = CreateFileMapping(hSrcFile, 0, PAGE_READWRITE, 0, 0, 0);
-	R_ASSERT3(hSrcMap != INVALID_HANDLE_VALUE, cFileName, Debug.error2string(GetLastError()));
+	R_ASSERT3(hSrcMap, cFileName, Debug.error2string(GetLastError())); // null, not INVALID_HANDLE_VALUE, on failure
 
 	data = (char*)MapViewOfFile(hSrcMap, FILE_MAP_ALL_ACCESS, 0, 0, 0);
 	R_ASSERT3(data, cFileName, Debug.error2string(GetLastError()));
@@ -623,7 +623,7 @@ CVirtualFileReader::CVirtualFileReader(const char* cFileName)
 	R_ASSERT3(Size, cFileName, Debug.error2string(GetLastError()));
 
 	hSrcMap = CreateFileMapping(hSrcFile, 0, PAGE_READONLY, 0, 0, 0);
-	R_ASSERT3(hSrcMap != INVALID_HANDLE_VALUE, cFileName, Debug.error2string(GetLastError()));
+	R_ASSERT3(hSrcMap, cFileName, Debug.error2string(GetLastError())); // null, not INVALID_HANDLE_VALUE, on failure
 
 	data = (char*)MapViewOfFile(hSrcMap, FILE_MAP_READ, 0, 0, 0);
 	R_ASSERT3(data, cFileName, Debug.error2string(GetLastError()));

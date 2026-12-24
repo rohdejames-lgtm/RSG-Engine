@@ -266,6 +266,32 @@ namespace evaluator_answers
 	}
 }
 
+namespace planner_answers
+{
+	int setting = 0;
+
+	static u32 known = 0, different = 0, lines = 0;
+
+	void used(u32 property, bool same, bool value)
+	{
+		++known;
+		if (same)
+			return;
+		++different;
+		if (lines++ < 40)
+			Msg("! ai_planner_answers: property %u: %s in the check, %s in the search after it", property,
+			    value ? "false" : "true", value ? "true" : "false");
+	}
+
+	void report(u32 frames)
+	{
+		if (frames && known)
+			Msg("*   answers a new plan knew from the check before it: %.1f a frame; different (ai_planner_answers 2): %u",
+			    float(known) / frames, different);
+		known = different = 0;
+	}
+}
+
 #pragma optimize("s",on)
 void evaluator_answers_register(lua_State* L)
 {

@@ -39,24 +39,33 @@ CAgentMemberManager::~CAgentMemberManager()
 	delete_data(m_members);
 }
 
+// Every memory, danger and enemy query of an NPC asks for its mark: the NPC remembers its place, the search through
+// the group is left for one that is not (or not yet) a member here
+u32 CAgentMemberManager::place(const CAI_Stalker* object) const
+{
+	if (object)
+	{
+		const u32 known = object->m_group_place;
+		if (known < m_members.size() && &m_members[known]->object() == object)
+			return (known);
+	}
+
+	return (u32(std::find_if(m_members.begin(), m_members.end(), CMemberPredicate(object)) - m_members.begin()));
+}
+
 void CAgentMemberManager::add(CEntity* member)
 {
 	CAI_Stalker* stalker = smart_cast<CAI_Stalker*>(member);
 	if (!stalker || !stalker->g_Alive())
 		return;
 
-	VERIFY2(
-		sizeof(squad_mask_type)*8 > members().size(),
-		make_string(
-			"too many stalkers in group ([team:%d][squad:%d][group:%d]!",
-			m_members.front()->object().g_Team(),
-			m_members.front()->object().g_Squad(),
-			m_members.front()->object().g_Group()
-		)
-	);
+	// A member behind the last mark has none and so takes no part in what the group shares; it never gets another's
+	if (m_members.size() == squad_mask_type::bit_count)
+		Msg("! more than %u stalkers in one group (team %d, squad %d, group %d): the others share no memory with it",
+		    u32(squad_mask_type::bit_count), stalker->g_Team(), stalker->g_Squad(), stalker->g_Group());
 
-	iterator I = std::find_if(m_members.begin(), m_members.end(), CMemberPredicate(stalker));
-	VERIFY(I == m_members.end());
+	VERIFY(std::find_if(m_members.begin(), m_members.end(), CMemberPredicate(stalker)) == m_members.end());
+	stalker->m_group_place = u32(m_members.size());
 	m_members.push_back(xr_new<CMemberOrder>(stalker));
 }
 
@@ -84,7 +93,8 @@ void CAgentMemberManager::remove(CEntity* member)
 	iterator I = std::find_if(m_members.begin(), m_members.end(), CMemberPredicate(stalker));
 	VERIFY(I != m_members.end());
 	xr_delete(*I);
-	m_members.erase(I);
+	for (I = m_members.erase(I); I != m_members.end(); ++I)
+		(*I)->object().m_group_place = u32(I - m_members.begin());
 }
 
 void CAgentMemberManager::update()
@@ -248,7 +258,7 @@ MemorySpace::squad_mask_type CAgentMemberManager::mask(const ALife::_OBJECT_ID& 
 {
 	const_iterator I = std::find_if(members().begin(), members().end(), CMemberPredicate2(object_id));
 	VERIFY(I != members().end());
-	return (MemorySpace::squad_mask_type(1) << (I - members().begin()));
+	return (MemorySpace::squad_mask_type::of(I - members().begin()));
 }
 
 CMemberOrder* CAgentMemberManager::get_member(const ALife::_OBJECT_ID& object_id)

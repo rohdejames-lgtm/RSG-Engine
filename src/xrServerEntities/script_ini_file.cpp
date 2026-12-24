@@ -76,6 +76,12 @@ LPCSTR CScriptIniFile::r_string(LPCSTR S, LPCSTR L)
 	return (inherited::r_string(S, L));
 }
 
+LPCSTR CScriptIniFile::r_string_or_nil(LPCSTR S, LPCSTR L)
+{
+	const shared_str* const text = inherited::find_text(S, L);
+	return (text ? **text : nullptr);
+}
+
 u32 CScriptIniFile::r_u32(LPCSTR S, LPCSTR L)
 {
 	THROW3(inherited::section_exist(S), "Cannot find section", S);

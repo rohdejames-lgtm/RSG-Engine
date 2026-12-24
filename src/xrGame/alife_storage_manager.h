@@ -32,6 +32,7 @@ public:
 	bool load(LPCSTR save_name = 0);
 	void save(LPCSTR save_name = 0, bool update_name = true);
 	void save(NET_Packet& net_packet);
+	static bool last_save_failed(); // the last call of save() left no new file
 };
 
 #include "alife_storage_manager_inline.h"

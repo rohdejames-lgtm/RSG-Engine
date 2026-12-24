@@ -29,3 +29,14 @@ namespace evaluator_answers
 	void scripts_closing();
 	void report(u32 frames); // 0: forget what was counted
 }
+
+// A planner first compares the world it planned for with the world as it is and, at the first difference, plans anew. The
+// new search asked every evaluator again that the comparison had asked in the same instant
+namespace planner_answers
+{
+	// console variable ai_planner_answers. 0: as before, 1: the search takes the answers of the comparison,
+	// 2: the search asks as before, and answers that differ are counted and go to the log
+	extern int setting;
+	void used(u32 property, bool same, bool value);
+	void report(u32 frames); // 0: forget what was counted
+}

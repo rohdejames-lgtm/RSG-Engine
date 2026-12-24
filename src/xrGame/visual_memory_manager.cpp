@@ -264,6 +264,11 @@ bool CVisualMemoryManager::visible_now(const CGameObject* game_object) const
 	return ((objects().end() != I) && (*I).visible(mask()));
 }
 
+bool CVisualMemoryManager::visible_now(const CGameObject* game_object, const CVisibleObject* known) const
+{
+	return (known && known->visible(mask()) && !should_ignore_object(game_object));
+}
+
 void CVisualMemoryManager::enable(const CObject* object, bool enable)
 {
 	VISIBLES::iterator J = std::find(m_objects->begin(), m_objects->end(), object_id(object));
@@ -594,11 +599,12 @@ void CVisualMemoryManager::add_visible_object(const CObject* object, float time_
 	//	STOP_PROFILE
 
 	//	START_PROFILE("Memory Manager/visuals/update/add_visibles/fill")
+	const squad_mask_type mask = this->mask();
 	if (m_objects->end() == J)
 	{
 		CVisibleObject visible_object;
 
-		visible_object.fill(game_object, self, mask(), mask());
+		visible_object.fill(game_object, self, mask, mask);
 #ifdef USE_FIRST_GAME_TIME
 		visible_object.m_first_game_time	= Level().GetGameTime();
 #endif
@@ -619,11 +625,11 @@ void CVisualMemoryManager::add_visible_object(const CObject* object, float time_
 	else
 	{
 		if (!fictitious)
-			(*J).fill(game_object, self, (*J).m_squad_mask.get() | mask(), (*J).m_visible.get() | mask());
+			(*J).fill(game_object, self, (*J).m_squad_mask.get() | mask, (*J).m_visible.get() | mask);
 		else
 		{
-			(*J).m_visible.assign((*J).m_visible.get() | mask());
-			(*J).m_squad_mask.assign((*J).m_squad_mask.get() | mask());
+			(*J).m_visible.assign((*J).m_visible.get() | mask);
+			(*J).m_squad_mask.assign((*J).m_squad_mask.get() | mask);
 			(*J).m_enabled = true;
 		}
 	}
@@ -954,7 +960,8 @@ void CVisualMemoryManager::save(NET_Packet& packet) const
 #ifdef USE_FIRST_LEVEL_TIME
 		packet.w_u32			((Device.dwTimeGlobal >= (*I).m_level_time) ? (Device.dwTimeGlobal - (*I).m_first_level_time) : 0);
 #endif // USE_FIRST_LEVEL_TIME
-		packet.w_u64((*I).m_visible.flags);
+		// the format has room for the first 64 members; one behind them sees again at its next look
+		packet.w_u64((*I).m_visible.flags.low());
 	}
 
 	//	Msg("after saving object %s[%d]", m_object->cName().c_str(), packet.w_tell() );

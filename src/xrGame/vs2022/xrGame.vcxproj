@@ -919,6 +919,7 @@
     <ClInclude Include="..\alife_monster_patrol_path_manager.h" />
     <ClInclude Include="..\alife_monster_patrol_path_manager_inline.h" />
     <ClInclude Include="..\alife_object_registry.h" />
+    <ClInclude Include="..\object_id_table.h" />
     <ClInclude Include="..\alife_object_registry_inline.h" />
     <ClInclude Include="..\alife_online_offline_group_brain.h" />
     <ClInclude Include="..\alife_online_offline_group_brain_inline.h" />
@@ -1336,6 +1337,7 @@
     <ClInclude Include="..\memory_manager.h" />
     <ClInclude Include="..\memory_manager_inline.h" />
     <ClInclude Include="..\memory_space.h" />
+    <ClInclude Include="..\squad_mask.h" />
     <ClInclude Include="..\memory_space_impl.h" />
     <ClInclude Include="..\MercuryBall.h" />
     <ClInclude Include="..\Message_Filter.h" />

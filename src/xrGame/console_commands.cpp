@@ -257,6 +257,7 @@ extern int enemy_manager_useful_cache_enemy_time;
 extern int g_heard_enemy_answer_ms;
 extern int visible_value_cache_time;
 extern int g_ai_best_weapon_frame_cache;
+extern int g_ai_squad_updates_per_frame;
 
 extern u32 ENEMY_INERTIA_TIME_TO_SOMEBODY;
 extern u32 ENEMY_INERTIA_TIME_TO_ACTOR;
@@ -1199,10 +1200,8 @@ public:
 		S[0] = 0;
 		strncpy_s(S, sizeof(S), args, _MAX_PATH - 1);
 
-#ifdef DEBUG
-		CTimer					timer;
+		CTimer timer;
 		timer.Start();
-#endif
 		if (!xr_strlen(S))
 		{
 			strconcat(sizeof(S), S, Core.UserName, " - ", "quicksave");
@@ -1226,28 +1225,22 @@ public:
 			net_packet.w_u8(1);
 			Level().Send(net_packet, net_flags(TRUE));
 		}
-#ifdef DEBUG
-		Msg("Game save overhead  : %f milliseconds", timer.GetElapsed_sec()*1000.f);
-#endif
+		const float saved_ms = timer.GetElapsed_ms_f();
 		StaticDrawableWrapper* _s = CurrentGameUI()->AddCustomStatic("game_saved", true);
 		LPSTR save_name;
-		STRCONCAT(save_name, CStringTable().translate("st_game_saved").c_str(), ": ", S);
+		STRCONCAT(save_name, CALifeStorageManager::last_save_failed() ? "! NOT saved, see the log" : CStringTable().translate("st_game_saved").c_str(), ": ", S);
 		_s->wnd()->TextItemControl()->SetText(save_name);
 
 		xr_strcat(S, ".dds");
 		FS.update_path(S1, "$game_saves$", S);
 
-#ifdef DEBUG
-		timer.Start();
-#endif
 		MainMenu()->Screenshot(IRender_interface::SM_FOR_GAMESAVE, S1);
-
-#ifdef DEBUG
-		Msg("Screenshot overhead : %f milliseconds", timer.GetElapsed_sec()*1000.f);
-#endif
+		const float shot_ms = timer.GetElapsed_ms_f();
 		// Keep "save"/"load" autocomplete current right after saving.
 		xr_vector<shared_str> refreshed_saves;
 		get_files_list(refreshed_saves, "$game_saves$", SAVE_EXTENSION, true);
+		Msg("* Save command, ms: game %.1f, picture %.1f, list of saves %.1f",
+		    saved_ms, shot_ms - saved_ms, timer.GetElapsed_ms_f() - shot_ms);
 	} //virtual void Execute
 
 	virtual void fill_tips(vecTips& tips, u32 mode)
@@ -3084,6 +3077,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "g_heard_enemy_answer_ms", &g_heard_enemy_answer_ms, 0, 3000);
     CMD4(CCC_Integer, "g_visible_value_cache_time", &visible_value_cache_time, 0, 2000);
     CMD4(CCC_Integer, "ai_best_weapon_frame_cache", &g_ai_best_weapon_frame_cache, 0, 2);
+    CMD4(CCC_Integer, "ai_squad_updates_per_frame", &g_ai_squad_updates_per_frame, 0, 32);
 
     CMD4(CCC_Integer, "ai_enemy_inertia_time_to_somebody", (int*)&ENEMY_INERTIA_TIME_TO_SOMEBODY, 0, 120000);
     CMD4(CCC_Integer, "ai_enemy_inertia_time_to_actor", (int*)&ENEMY_INERTIA_TIME_TO_ACTOR, 0, 120000);
@@ -3684,6 +3678,9 @@ void CCC_RegisterCommands()
 	// NPC decision checks written in Lua are answered by rules the script add-on gives, where those decide (0 = off, 1 = on,
 	// 2 = the script is asked, too, and differences go to the log; numbers with ai_counters 1)
 	CMD4(CCC_Integer, "ai_evaluator_rules", &evaluator_answers::setting, 0, 2);
+	// A new plan of an NPC takes the answers of the check that asked for it instead of asking the scripts twice (0 = off,
+	// 1 = on, 2 = asked twice and compared, differences go to the log; numbers with ai_counters 1)
+	CMD4(CCC_Integer, "ai_planner_answers", &planner_answers::setting, 0, 2);
 	// How much more an NPC sees of an object in a look: worked out by the engine where the script add-on allows it (0 = off, the
 	// script is called; 1 = on; 2 = the script is asked, too, and decides, differences go to the log; numbers with ai_counters 1)
 	CMD4(CCC_Integer, "ai_visible_native", &visible_rules::setting, 0, 2);

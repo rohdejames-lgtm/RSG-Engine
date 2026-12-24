@@ -41,6 +41,12 @@ void CAgentMemoryManager::reset_memory_masks()
 	reset_memory_masks(hits());
 }
 
+// removes the mark of a leaving member, who is still in the list, and moves up those of the members behind it
+void CAgentMemoryManager::update_memory_mask(const squad_mask_type& mask, squad_mask_type& current)
+{
+	current.close_gap(mask.first(), object().member().members().size());
+}
+
 template <typename T>
 IC void CAgentMemoryManager::update_memory_masks(const squad_mask_type& mask, T& objects)
 {

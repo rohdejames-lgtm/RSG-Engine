@@ -1567,6 +1567,58 @@ void CLocatorAPI::w_close(IWriter*& S)
 	}
 }
 
+namespace
+{
+	// The names go to the C library and to Windows in the same code page as in CFileWriter
+	struct disk_files
+	{
+		typedef FILE* handle;
+		handle open(const char* name)
+		{
+			FILE* file = fopen(name, "wb");
+			if (!file)
+				Msg("! Can't write file: '%s'. Error: '%s'.", name, _sys_errlist[errno]);
+			return file;
+		}
+		bool write(handle file, const void* data, unsigned size) { return fwrite(data, size, 1, file) == 1; }
+		bool close(handle file) { return fclose(file) == 0; }
+		long long size(const char* name)
+		{
+			struct _stat64 st;
+			return _stat64(name, &st) ? -1 : st.st_size;
+		}
+		bool move_over(const char* from, const char* to)
+		{
+			if (MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING))
+				return true;
+			Msg("! Can't move '%s' over '%s' (error %u), writing into the old file", from, to, u32(GetLastError()));
+			return false;
+		}
+		void remove(const char* name) { DeleteFileA(name); }
+	};
+}
+
+safe_file::result CLocatorAPI::w_replace(LPCSTR full_name, const safe_file::part* parts, u32 count)
+{
+	string_path fname, beside;
+	xr_strcpy(fname, full_name);
+	xr_strlwr(fname); // as w_open
+	VerifyPath(fname);
+	beside[0] = 0;
+	if (xr_strlen(fname) + sizeof(".tmp") <= sizeof(beside))
+		strconcat(sizeof(beside), beside, fname, ".tmp");
+
+	disk_files files;
+	const safe_file::result result = safe_file::write(files, fname, beside, parts, count);
+	if (result == safe_file::replaced || result == safe_file::overwritten)
+	{
+		struct _stat st;
+		if (0 == _stat(fname, &st))
+			Register(fname, 0xffffffff, 0, 0, st.st_size, st.st_size, (u32)st.st_mtime); // as w_close
+	}
+	return result;
+}
+
 CLocatorAPI::files_it CLocatorAPI::file_find_it_nolock(LPCSTR fname)
 {
 	file desc_f;

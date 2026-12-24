@@ -44,6 +44,10 @@ void Touch::feel_touch_update(Fvector& C, float R)
 	g_pGameLevel->ObjectSpace.GetNearest(q_nearest, C, R, NULL);
 	xr_vector<CObject*>::iterator n_begin = q_nearest.begin();
 	xr_vector<CObject*>::iterator n_end = q_nearest.end();
+	// What is touched is moved to the front of the list, up to here: so the second loop need not ask again. Its answers
+	// hold until something is told about a new or a lost touch (scripts, taken items): from then on all are asked again
+	xr_vector<CObject*>::iterator n_touched = n_begin;
+	bool answers_hold = true;
 	if (n_end != n_begin)
 	{
 		// Process results (NEW)
@@ -52,6 +56,9 @@ void Touch::feel_touch_update(Fvector& C, float R)
 			CObject* O = *it;
 			if (O->getDestroy()) continue; // Don't touch candidates for destroy
 			if (!feel_touch_contact(O)) continue; // Actual contact
+
+			std::swap(*it, *n_touched);
+			++n_touched;
 
 			if (std::find(feel_touch.begin(), feel_touch.end(), O) == feel_touch.end())
 			{
@@ -67,6 +74,7 @@ void Touch::feel_touch_update(Fvector& C, float R)
 				// _new _
 				if (!bDeny)
 				{
+					answers_hold = false;
 					feel_touch.push_back(O);
 					feel_touch_new(O);
 				}
@@ -78,10 +86,20 @@ void Touch::feel_touch_update(Fvector& C, float R)
 	for (int d = 0; d < int(feel_touch.size()); d++)
 	{
 		CObject* O = feel_touch[d];
-		if (O->getDestroy() || !feel_touch_contact(O) || (std::find(n_begin, n_end, O) == n_end))
-			// Don't touch candidates for destroy
+		bool lost = !!O->getDestroy(); // Don't touch candidates for destroy
+		if (!lost)
+		{
+			const xr_vector<CObject*>::iterator known = std::find(n_begin, n_end, O);
+			// What is no longer near is asked all the same: monsters note anomalies in their answer
+			if (answers_hold && known != n_end)
+				lost = known >= n_touched;
+			else
+				lost = !feel_touch_contact(O) || known == n_end;
+		}
+		if (lost)
 		{
 			// _delete_
+			answers_hold = false;
 			feel_touch.erase_fast(feel_touch.begin() + d);
 			feel_touch_delete(O);
 			d--;

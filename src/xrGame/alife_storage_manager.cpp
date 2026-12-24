@@ -38,6 +38,14 @@ using namespace ALife;
 
 extern string_path g_last_saved_game;
 
+static bool s_last_save_failed = false;
+static float s_prepare_ms = 0.f; // of prepare_objects_for_save, for the times save() logs
+
+bool CALifeStorageManager::last_save_failed()
+{
+	return s_last_save_failed;
+}
+
 CALifeStorageManager::~CALifeStorageManager()
 {
 	*g_last_saved_game = 0;
@@ -46,12 +54,18 @@ CALifeStorageManager::~CALifeStorageManager()
 void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 {
 	PROF_EVENT(PROF_CAT(IO));
+	CTimer timer;
+	timer.Start();
+	float ms[6]; // the time after each step
+
 	LPCSTR game_saves_path = FS.get_path("$game_saves$")->m_Path;
 
 	string_path save_name;
 	strncpy_s(save_name, sizeof(save_name), save_name_no_check,
 	          sizeof(save_name) - 5 - xr_strlen(SAVE_EXTENSION) - xr_strlen(game_saves_path));
 
+	string_path last_saved_game;
+	xr_strcpy(last_saved_game, g_last_saved_game);
 	xr_strcpy(g_last_saved_game, save_name);
 
 	string_path save;
@@ -76,6 +90,7 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 		funct1((LPCSTR)m_save_name);
 #endif
 	//-Alundaio
+	ms[0] = timer.GetElapsed_ms_f();
 
 	u32 source_count;
 	u32 dest_count;
@@ -85,28 +100,44 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 		header().save(stream);
 		time_manager().save(stream);
 		spawns().save(stream);
+		ms[1] = timer.GetElapsed_ms_f();
 		objects().save(stream);
+		ms[2] = timer.GetElapsed_ms_f();
 		registry().save(stream);
+		ms[3] = timer.GetElapsed_ms_f();
 
 		source_count = stream.tell();
 		void* source_data = stream.pointer();
 		dest_count = rtc_csize(source_count);
 		dest_data = xr_malloc(dest_count);
 		dest_count = rtc_compress(dest_data, dest_count, source_data, source_count);
+		ms[4] = timer.GetElapsed_ms_f();
 	}
 
 	string_path temp;
 	FS.update_path(temp, "$game_saves$", m_save_name);
-	IWriter* writer = FS.w_open(temp);
-	writer->w_u32(u32(-1));
 	// Any id written in the long form since this game was started or loaded counts: scripts keep what they once
 	// wrote, and it goes from save to save as it is
-	writer->w_u32(g_wide_ids_written.load() ? ALIFE_VERSION_WIDE_IDS : ALIFE_VERSION);
-
-	writer->w_u32(source_count);
-	writer->w(dest_data, dest_count);
+	const u32 head[3] = {u32(-1), u32(g_wide_ids_written.load() ? ALIFE_VERSION_WIDE_IDS : ALIFE_VERSION), source_count};
+	const safe_file::part parts[2] = {{head, sizeof(head)}, {dest_data, dest_count}};
+	const safe_file::result result = FS.w_replace(temp, parts, 2);
 	xr_free(dest_data);
-	FS.w_close(writer);
+	ms[5] = timer.GetElapsed_ms_f();
+	Msg("* Save times, ms: objects' state %.1f, scripts %.1f, spawns %.1f, objects %.1f, registry %.1f, packing %.1f, file %.1f (%u KB)",
+	    s_prepare_ms, ms[0], ms[1] - ms[0], ms[2] - ms[1], ms[3] - ms[2], ms[4] - ms[3], ms[5] - ms[4], dest_count / 1024);
+	s_prepare_ms = 0.f;
+
+	s_last_save_failed = result != safe_file::replaced && result != safe_file::overwritten;
+	if (s_last_save_failed)
+	{
+		Msg("! Game %s is NOT saved, file '%s': %s", m_save_name, temp,
+		    result == safe_file::kept_old ? "disk full or no right to write; an older save of this name is still there" :
+		    result == safe_file::complete_beside ? "it could not be replaced; the new save lies beside it as .tmp" :
+		    "it was damaged while writing");
+		xr_strcpy(m_save_name, save);
+		xr_strcpy(g_last_saved_game, last_saved_game);
+		return;
+	}
 #ifdef DEBUG
 	Msg							("* Game %s is successfully saved to file '%s' (%d bytes compressed to %d)",m_save_name,temp,source_count,dest_count + 4);
 #else // DEBUG
@@ -242,7 +273,10 @@ bool CALifeStorageManager::load(LPCSTR save_name_no_check)
 void CALifeStorageManager::save(NET_Packet& net_packet)
 {
 	PROF_EVENT(PROF_CAT(IO));
+	CTimer timer;
+	timer.Start();
 	prepare_objects_for_save();
+	s_prepare_ms = timer.GetElapsed_ms_f();
 
 	shared_str game_name;
 	net_packet.r_stringZ(game_name);
