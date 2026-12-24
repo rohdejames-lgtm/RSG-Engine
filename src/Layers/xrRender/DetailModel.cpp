@@ -13,12 +13,27 @@ struct	vertHW
 	Fvector2 uv;
 };
 
+// TEXCOORD1 and 2 serve v_detail of our common_iostructs.h, which names both formats.
+// A shader uses one of them, but the input layout must have every declared element.
 static D3DVERTEXELEMENT9 dwDecl[] =
 {
 	{ 0, 0,  D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 }, // pos.frac
 	{ 0, 16, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 }, // uv
+	{ 0, 16, D3DDECLTYPE_SHORT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 1 }, // not read
+	{ 0, 16, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 2 }, // uv
 	D3DDECL_END()
 };
+
+#if defined(USE_DX11)
+static D3DVERTEXELEMENT9 dwDeclOld[] =
+{
+	{ 0, 0,  D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 }, // pos
+	{ 0, 12, D3DDECLTYPE_SHORT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 }, // u, v, height, 4 * blade
+	{ 0, 12, D3DDECLTYPE_SHORT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 1 }, // the same
+	{ 0, 12, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 2 }, // not read
+	D3DDECL_END()
+};
+#endif
 
 CDetail::~CDetail()
 {
@@ -43,8 +58,73 @@ void CDetail::Unload()
 	_RELEASE(hw_VB);
 	_RELEASE(hw_IB);
 	hw_Geom.destroy();
+	_RELEASE(old_VB);
+	_RELEASE(old_IB);
+	old_Geom.destroy();
 #endif
 }
+
+#if defined(USE_DX11)
+// Blades that fit into the shader's float4 array[], 0 if it does not read one.
+static u32 old_array_blades(const ShaderElement* element)
+{
+	u32 blades = 0;
+	if (!element)
+		return 0;
+	for (u32 n = 0; n < element->passes.size(); ++n)
+	{
+		const SPass* pass = element->passes[n]._get();
+		if (!pass || !pass->constants)
+			continue;
+		const R_constant* C = pass->constants->get("array");
+		if (!C || !C->used || !(C->destination & RC_dest_vertex) || C->vs.cls != RC_1x4)
+			continue;
+		u32 fits = C->vs.size / sizeof(DetailOldInstance);
+		// Written for as many blades, so it must not be the shorter one.
+		const R_constant* extra = pass->constants->get("exdata");
+		if (fits && extra && (extra->destination & RC_dest_vertex))
+			fits = _max(1u, _min(fits, u32(extra->vs.size / sizeof(Fvector4))));
+		blades = blades ? _min(blades, fits) : fits;
+	}
+	return blades;
+}
+
+void CDetail::DetectFormat()
+{
+	old_batch = 0;
+	for (u32 lod = 0; lod < 2; ++lod)
+	{
+		const u32 blades = old_array_blades(shader._get() ? shader->E[lod]._get() : nullptr);
+		old_format[lod] = blades != 0;
+		if (blades)
+			old_batch = _min(old_batch ? old_batch : DetailOldBatch, blades);
+	}
+}
+
+void CDetail::LoadOldGeometry()
+{
+	if (!uses_old_format() || !number_vertices || !number_indices)
+		return;
+	// 16-bit indices
+	old_batch = _max(1u, _min(old_batch, 65536u / number_vertices));
+
+	xr_vector<DetailOldVertex> vb;
+	xr_vector<u16> ib;
+	vb.reserve(old_batch * number_vertices);
+	ib.reserve(old_batch * number_indices);
+	const float height = bv_bb.max.y - bv_bb.min.y;
+	for (u32 blade = 0; blade < old_batch; ++blade)
+	{
+		for (u32 v = 0; v < number_vertices; ++v)
+			vb.push_back(detail_old_vertex(vertices[v].P, vertices[v].u, vertices[v].v, height, blade));
+		for (u32 i = 0; i < number_indices; ++i)
+			ib.push_back(u16(indices[i] + blade * number_vertices));
+	}
+	R_CHK(dx10BufferUtils::CreateVertexBuffer(&old_VB, vb.data(), old_batch * number_vertices * sizeof(DetailOldVertex)));
+	R_CHK(dx10BufferUtils::CreateIndexBuffer(&old_IB, ib.data(), old_batch * number_indices * sizeof(u16)));
+	old_Geom.create(dwDeclOld, old_VB, old_IB);
+}
+#endif
 
 void CDetail::transfer(Fmatrix& mXform, fvfVertexOut* vDest, u32 C, u16* iDest, u32 iOffset)
 {
@@ -166,6 +246,8 @@ void CDetail::Load(IReader* S)
 		R_CHK(dx10BufferUtils::CreateIndexBuffer(&hw_IB, indices, size_indices));
 		hw_Geom.create(dwDecl, hw_VB, hw_IB);
 	}
+	DetectFormat();
+	LoadOldGeometry();
 #endif
 
 }

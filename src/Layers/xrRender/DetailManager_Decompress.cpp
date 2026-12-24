@@ -329,6 +329,16 @@ RDEVICE.Statistic->TEST0.End		();
 
 			// Save it
 			D.G[index].items.push_back(ItemP);
+#ifdef USE_DX11
+			if (Dobj->uses_old_format())
+			{
+				auto& old = D.G[index].old;
+				if (!old)
+					old = std::make_unique<DetailOldPart>();
+				old->blades.push_back({mRotY.i, mRotY.j, mRotY.k, Item_P, DS.r_qclr(DS.c_dir, 15),
+					DS.r_qclr(DS.c_hemi, 15), Item.normal, 0.f});
+			}
+#endif
 		}
 	}
 
