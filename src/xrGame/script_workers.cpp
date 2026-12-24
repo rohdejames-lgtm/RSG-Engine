@@ -28,10 +28,22 @@ namespace script_workers
 	int use_jit = 1;
 	int mem_mb = 8;
 
-	static script_answers::boards the_boards;
-	static worker_pool<worker_state> pool;
-	static worker_state thread_states[max_threads]; // one per worker thread, for functions without memory
-	static worker_state shard_states[shard_count]; // for functions with memory: an observer is always in the same one
+	// Everything a worker thread touches. Never destroyed: a thread whose function does not return is
+	// left behind and may still be in here while the game's static objects go at exit.
+	struct thread_data
+	{
+		script_answers::boards boards;
+		worker_pool<worker_state> pool;
+		worker_state thread_states[max_threads]; // one per worker thread, for functions without memory
+		worker_state shard_states[shard_count]; // for functions with memory: an observer is always in the same one
+	};
+	static thread_data& threads_own = *new thread_data();
+	static script_answers::boards& the_boards = threads_own.boards;
+	static worker_pool<worker_state>& pool = threads_own.pool;
+	static worker_state (&thread_states)[max_threads] = threads_own.thread_states;
+	static worker_state (&shard_states)[shard_count] = threads_own.shard_states;
+	static const u32 stuck_ms = 2000; // a call that takes this long is taken for one that never returns
+	static std::atomic<bool> closing(false); // the game exits: threads left behind write no more to the log
 	static bool kind_stateful[max_kinds];
 	static bool any_stateful = false;
 	static bool loaded = false; // worker files are in the states
@@ -111,12 +123,14 @@ namespace script_workers
 
 	static void log_line(const char* text)
 	{
-		Msg("%s", text);
+		if (!closing.load(std::memory_order_relaxed))
+			Msg("%s", text);
 	}
 
 	static void worker_print(const char* text)
 	{
-		Msg("* [lua worker] %s", text);
+		if (!closing.load(std::memory_order_relaxed))
+			Msg("* [lua worker] %s", text);
 	}
 
 	bool running()
@@ -428,17 +442,23 @@ namespace script_workers
 		return true;
 	}
 
+	// A worker function that never returns. Its thread and state are left alone for good;
+	// nothing it holds points into the engine.
+	static void give_up()
+	{
+		broken = true;
+		pool.park(0); // the other threads sleep from now on
+		npc_snapshot::wanted_by_workers = 0;
+		Msg("! lua_workers: a worker function did not return within %u s; script workers are off until the game is restarted", stuck_ms / 1000);
+	}
+
 	static bool park()
 	{
 		if (broken)
 			return false;
-		if (pool.park(5000))
+		if (pool.park(stuck_ms))
 			return true;
-		// A worker function that never returns. Its thread and state are left alone for good;
-		// nothing it holds points into the engine.
-		broken = true;
-		npc_snapshot::wanted_by_workers = 0;
-		Msg("! lua_workers: a worker thread did not come back within 5 s; script workers are off until the game is restarted");
+		give_up();
 		return false;
 	}
 
@@ -456,6 +476,12 @@ namespace script_workers
 	{
 		if (broken)
 			return;
+		// Found here, without waiting, so that a level change, a load or the exit does not have to wait for it
+		if (loaded && pool.stuck(Device.dwTimeDelta, stuck_ms))
+		{
+			give_up();
+			return;
+		}
 
 		if (!setting)
 		{
@@ -540,9 +566,10 @@ namespace script_workers
 	void shutdown()
 	{
 		before_script_reload();
+		closing.store(true);
 		if (broken)
 			return;
-		if (!pool.stop())
+		if (!pool.stop(stuck_ms))
 		{
 			broken = true;
 			return;

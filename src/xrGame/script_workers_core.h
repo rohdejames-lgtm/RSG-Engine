@@ -84,6 +84,9 @@ namespace script_workers
 			{
 				m_states[i] = nullptr;
 				m_done[i] = 0;
+				m_calls[i].store(0);
+				m_calls_seen[i] = 0;
+				m_same_call_ms[i] = 0;
 			}
 			for (int i = 0; i < shard_count; ++i)
 			{
@@ -202,6 +205,27 @@ namespace script_workers
 			return m_idle.wait_for(guard, std::chrono::milliseconds(timeout_ms), [this] { return m_busy == 0; });
 		}
 
+		// Once a frame, from one thread: is a thread inside one call (one observer) for limit_ms?
+		// Never waits. A frame counts as 100 ms at most, so a pause of the game or of the PC is not
+		// taken for a call that does not end.
+		bool stuck(uint32_t frame_ms, uint32_t limit_ms)
+		{
+			if (frame_ms > 100)
+				frame_ms = 100;
+			bool result = false;
+			for (int i = 0; i < max_threads; ++i)
+			{
+				const uint32_t calls = m_calls[i].load(std::memory_order_relaxed);
+				if ((calls & 1) && calls == m_calls_seen[i])
+					m_same_call_ms[i] += frame_ms;
+				else
+					m_same_call_ms[i] = 0;
+				m_calls_seen[i] = calls;
+				result |= m_same_call_ms[i] >= limit_ms;
+			}
+			return result;
+		}
+
 		// For tests and for a dump: waits until the posted frame is worked through
 		bool wait_finished(uint32_t timeout_ms)
 		{
@@ -278,6 +302,15 @@ namespace script_workers
 			}
 		}
 
+		// While it lives the thread is inside a state; the counter is odd then
+		struct call_mark
+		{
+			std::atomic<uint32_t>& calls;
+
+			explicit call_mark(std::atomic<uint32_t>& c) : calls(c) { calls.fetch_add(1, std::memory_order_relaxed); }
+			~call_mark() { calls.fetch_add(1, std::memory_order_relaxed); }
+		};
+
 		bool superseded(const job& j) const
 		{
 			return m_parked.load(std::memory_order_acquire) || m_newest.load(std::memory_order_acquire) != j.serial;
@@ -303,7 +336,10 @@ namespace script_workers
 						waited = true;
 						++m_busy;
 						guard.unlock();
-						own->collect(true);
+						{
+							call_mark mark(m_calls[index]);
+							own->collect(true);
+						}
 						guard.lock();
 						if (--m_busy == 0)
 							m_idle.notify_all();
@@ -340,13 +376,13 @@ namespace script_workers
 			// does not always lose the same half
 			if ((uint64_t(index) + j.serial) & 1)
 			{
-				work_shards(j);
+				work_shards(index, j);
 				work_own(index, j);
 			}
 			else
 			{
 				work_own(index, j);
-				work_shards(j);
+				work_shards(index, j);
 			}
 		}
 
@@ -363,13 +399,14 @@ namespace script_workers
 				if (number >= rows)
 					break;
 				const uint32_t observer = (j.first_observer % rows + number) % rows;
+				call_mark mark(m_calls[index]);
 				if (judge_all(*state, false, j, observer))
 					counters.observers.fetch_add(1, std::memory_order_relaxed);
 			}
 		}
 
 		// Kinds with memory: any shard that has work and that no other thread has taken
-		void work_shards(job& j)
+		void work_shards(int index, job& j)
 		{
 			if (j.shards_left.load(std::memory_order_relaxed) == 0)
 				return;
@@ -388,7 +425,10 @@ namespace script_workers
 				if (!j.shard_done[shard].load(std::memory_order_acquire))
 				{
 					if (state)
+					{
+						call_mark mark(m_calls[index]);
 						run_forgets(shard, *state);
+					}
 					// From where the shard's last frame was left
 					const uint32_t first = rows ? m_shard_next[shard] % rows : 0;
 					uint32_t done = 0;
@@ -397,6 +437,7 @@ namespace script_workers
 						const uint32_t row = (first + done) % rows;
 						if (shard_of(j.frame->rows[row].id) != shard)
 							continue;
+						call_mark mark(m_calls[index]);
 						if (judge_all(*state, true, j, row))
 						{
 							counters.observers.fetch_add(1, std::memory_order_relaxed);
@@ -568,6 +609,8 @@ namespace script_workers
 		std::shared_ptr<job> m_job;
 		uint64_t m_serial;
 		uint64_t m_done[max_threads]; // per thread: serial of the last job it saw finished
+		std::atomic<uint32_t> m_calls[max_threads]; // per thread: raised on entering a state and on leaving it
+		uint32_t m_calls_seen[max_threads], m_same_call_ms[max_threads]; // only for stuck()
 		int m_active;
 		std::atomic<bool> m_parked;
 		bool m_stop, m_broken;

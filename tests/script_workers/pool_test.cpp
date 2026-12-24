@@ -525,11 +525,56 @@ static void run_late_start_test()
 	CHECK(pool.stop());
 }
 
+// A run that never returns is noticed without waiting, and parking and stopping do not wait for it
+static void run_stuck_test()
+{
+	// Never destroyed, as in the engine: the thread left behind may still be inside
+	static fake_state& state = *new fake_state();
+	static script_answers::board& board = *new script_answers::board();
+	static worker_pool<fake_state>& pool = *new worker_pool<fake_state>();
+	pool.set_state(0, &state);
+	pool.kinds[0].used = true;
+	pool.kinds[0].board = &board;
+	pool.set_threads(1);
+
+	// Working, but not stuck: every call ends
+	for (uint32_t n = 0; n < 50; ++n)
+	{
+		pool.post(make_frame(1000 + n * 16, 60), 1);
+		CHECK(pool.wait_finished(20000));
+		CHECK(!pool.stuck(100, 2000));
+	}
+
+	fake_state::waiting.store(0);
+	fake_state::gate.store(true);
+	pool.post(make_frame(3000, 60), 1);
+	while (!fake_state::waiting.load())
+		std::this_thread::yield();
+	CHECK(!pool.stuck(16, 2000)); // sees the call for the first time
+	CHECK(!pool.stuck(100000, 2000)); // one long frame is no proof: 100 ms
+	int frames = 0;
+	while (!pool.stuck(100, 2000))
+		CHECK(++frames < 100);
+	CHECK(frames == 18);
+
+	const auto start = std::chrono::steady_clock::now();
+	CHECK(!pool.park(0));
+	CHECK(!pool.stop(10));
+	CHECK(pool.broken());
+	CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
+	pool.post(make_frame(3100, 60), 1); // nothing happens any more
+	const uint64_t runs = state.runs.load();
+	fake_state::gate.store(false);
+	std::this_thread::sleep_for(std::chrono::milliseconds(50));
+	CHECK(state.runs.load() == runs); // it came back after all, found "stop" and ended
+}
+
 int main(int argc, char** argv)
 {
 	const int most = (argc > 1) ? atoi(argv[1]) : 1;
 	run_overload_test();
 	run_late_start_test();
+	run_stuck_test();
 	for (int threads = 1; threads <= most; threads = (threads < 2) ? 2 : threads * 2)
 	{
 		run_tests(threads);
