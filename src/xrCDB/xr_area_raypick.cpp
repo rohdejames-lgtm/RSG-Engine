@@ -23,6 +23,8 @@ namespace CObjectSpaceThreadData {
 	thread_local xrXRC xrc;
 	thread_local collide::rq_results r_temp;
 	thread_local xr_vector<ISpatialShared> r_spatial;
+	thread_local collide::rq_results r_sight;
+	thread_local collide::rq_results r_sight_full;
 }
 
 //--------------------------------------------------------------------------------
@@ -245,6 +247,60 @@ BOOL CObjectSpace::RayQueryWithStatic(collide::rq_results& dest, const collide::
 	BOOL _res = _RayQuery2(dest, R, CB, user_data, tb, ignore_object, &static_hits);
 	CObjectSpaceThreadData::r_spatial.clear_not_free();
 	return (_res);
+}
+
+int g_sight_rays = 0;
+
+// sight_rays 2: both lists must be the same up to the first opaque triangle, where every callback ends. Hits at the
+// same distance may change places, that is not counted
+static void compare_sight_hits(collide::rq_results& sight, collide::rq_results& full, const CDB::TRI* tris,
+                               CDB::tri_opaque* opaque)
+{
+	static xr_atomic_u32 rays, differences;
+
+	sight.r_sort();
+	full.r_sort();
+	bool same = true;
+	for (int i = 0; same && (i < full.r_count()); ++i)
+	{
+		const collide::rq_result& expected = full.r_begin()[i];
+		same = (i < sight.r_count()) && (sight.r_begin()[i].range == expected.range);
+		if (opaque(tris[expected.element]))
+			break;
+	}
+	if (same && !full.r_count())
+		same = !sight.r_count();
+
+	if (!same && (++differences <= 20))
+		Msg("! sight_rays: a ray differs, %d hits instead of %d", sight.r_count(), full.r_count());
+	const u32 count = ++rays;
+	if (0 == count % 100000)
+		Msg("* sight_rays: %u rays compared, %u differ", count, u32(differences));
+}
+
+BOOL CObjectSpace::RayQuerySight(collide::rq_results& dest, const collide::ray_defs& R, collide::rq_callback* CB,
+                                 LPVOID user_data, collide::test_callback* tb, CObject* ignore_object,
+                                 CDB::tri_opaque* opaque)
+{
+	if (!g_sight_rays || !(R.tgt & rqtStatic) || (R.flags & (CDB::OPT_ONLYFIRST | CDB::OPT_ONLYNEAREST)))
+		return RayQuery(dest, R, CB, user_data, tb, ignore_object);
+
+	collide::rq_results& hits = CObjectSpaceThreadData::r_sight;
+	hits.r_clear();
+	CObjectSpaceThreadData::xrc.ray_options(R.flags);
+	CObjectSpaceThreadData::xrc.ray_query_sight(&Static, R.start, R.dir, R.range, opaque);
+	for (int i = 0; i < CObjectSpaceThreadData::xrc.r_count(); ++i)
+	{
+		const CDB::RESULT& hit = CObjectSpaceThreadData::xrc.r_begin()[i];
+		hits.append_result(rq_result().set(0, hit.range, hit.id));
+	}
+
+	if (g_sight_rays > 1)
+	{
+		RayQueryStatic(CObjectSpaceThreadData::r_sight_full, R);
+		compare_sight_hits(hits, CObjectSpaceThreadData::r_sight_full, Static.get_tris(), opaque);
+	}
+	return RayQueryWithStatic(dest, R, hits, CB, user_data, tb, ignore_object);
 }
 
 BOOL CObjectSpace::_RayQuery2(collide::rq_results& r_dest, const collide::ray_defs& R, collide::rq_callback* CB,

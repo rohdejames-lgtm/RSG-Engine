@@ -4,8 +4,14 @@
 #include "xr_collide_form.h"
 #include "igame_level.h"
 #include "cl_intersect.h"
+#include "gamemtllib.h"
 
 using Feel::Vision;
+
+bool sight_opaque(const CDB::TRI& tri)
+{
+	return GMLib.GetMaterialByIdx(tri.material)->fVisTransparencyFactor == 0.f;
+}
 
 Vision::Vision(CObject* owner) :
 	pure_relcase(&Vision::feel_vision_relcase),
@@ -262,9 +268,9 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold)
 					};
 
 #ifdef SPATIAL_CHANGE
-					if (g_pGameLevel->ObjectSpace.RayQuery(RQR, RD, cb, &feel_params, feel_vision_test_callback, m_owner))
+					if (g_pGameLevel->ObjectSpace.RayQuerySight(RQR, RD, cb, &feel_params, feel_vision_test_callback, m_owner, sight_opaque))
 #else
-					if (g_pGameLevel->ObjectSpace.RayQuery(RQR, RD, cb, &feel_params, nullptr, m_owner))
+					if (g_pGameLevel->ObjectSpace.RayQuerySight(RQR, RD, cb, &feel_params, nullptr, m_owner, sight_opaque))
 #endif
 					{
 						I->Cache_vis = feel_params.vis;
@@ -280,7 +286,11 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold)
 				}
 			}
 			// Log("Vis",feel_params.vis);
-			g_SpatialSpace->q_ray(r_spatial, 0, STYPE_VISIBLEFORAI, P, D, f);
+			// An object in the way can only set vis to 0: no need to look for one if vis is too low already
+			if (g_sight_rays && (feel_params.vis < feel_params.vis_threshold))
+				r_spatial.clear();
+			else
+				g_SpatialSpace->q_ray(r_spatial, 0, STYPE_VISIBLEFORAI, P, D, f);
 
 			RD.flags = CDB::OPT_ONLYFIRST;
 

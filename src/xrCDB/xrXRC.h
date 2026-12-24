@@ -34,6 +34,12 @@ public:
 #endif
 	}
 
+	IC void ray_query_sight(const CDB::MODEL* m_def, const Fvector& r_start, const Fvector& r_dir, float r_range,
+	                        CDB::tri_opaque* opaque)
+	{
+		CL.ray_query_sight(m_def, r_start, r_dir, r_range, opaque);
+	}
+
 	IC void box_options(u32 f)
 	{
 		CL.box_options(f);

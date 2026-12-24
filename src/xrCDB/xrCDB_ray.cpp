@@ -221,7 +221,81 @@ void _stab(const AABBNoLeafNode* node)
 	if (node->HasLeaf2()) _prim(node->GetPrimitive2());
 	else _stab(node->GetNeg());
 }
+
+	// ray_query_sight: every hit up to the nearest triangle that is opaque. Such a hit shortens the ray, and the
+	// nearer child goes first, so that it is found early
+	tri_opaque* opaque = nullptr;
+
+	void _sight_prim(DWORD prim)
+	{
+		float u, v, r;
+		if (!_tri(tris[prim].verts, u, v, r)) return;
+		if (r <= 0 || r > rRange) return;
+
+		RESULT& R = dest->r_add();
+		R.id = prim;
+		R.range = r;
+		R.u = u;
+		R.v = v;
+		R.verts[0] = verts[tris[prim].verts[0]];
+		R.verts[1] = verts[tris[prim].verts[1]];
+		R.verts[2] = verts[tris[prim].verts[2]];
+		R.dummy = tris[prim].dummy;
+		if (opaque(tris[prim])) rRange = r;
+	}
+
+	ICF bool _sight_box(const AABBNoLeafNode* node, float& d)
+	{
+		return _box_sse((Fvector&)node->mAABB.mCenter, (Fvector&)node->mAABB.mExtents, d) && !(d > rRange);
+	}
+
+	// The node's own box is already known to be hit
+	void _sight(const AABBNoLeafNode* node)
+	{
+		const AABBNoLeafNode* first = nullptr;
+		const AABBNoLeafNode* second = nullptr;
+		float first_d = 0.f, second_d = 0.f;
+
+		if (node->HasLeaf()) _sight_prim(node->GetPrimitive());
+		else if (_sight_box(node->GetPos(), first_d)) first = node->GetPos();
+
+		if (node->HasLeaf2()) _sight_prim(node->GetPrimitive2());
+		else if (_sight_box(node->GetNeg(), second_d)) second = node->GetNeg();
+
+		if (first && second && (second_d < first_d))
+		{
+			std::swap(first, second);
+			std::swap(first_d, second_d);
+		}
+		// The ray may have become shorter since the boxes were tested
+		if (first && !(first_d > rRange)) _sight(first);
+		if (second && !(second_d > rRange)) _sight(second);
+	}
 };
+
+void COLLIDER::ray_query_sight(const MODEL* m_def, const Fvector& r_start, const Fvector& r_dir, float r_range,
+                               tri_opaque* opaque)
+{
+	PROF_EVENT("COLLIDER::ray_query_sight", PROF_CAT(Physics));
+	r_clear();
+	if (!m_def)
+		return;
+
+	if (!_finite(r_start.x) || !_finite(r_start.y) || !_finite(r_start.z))
+		return;
+
+	const_cast<MODEL*>(m_def)->syncronize();
+
+	const AABBNoLeafTree* T = (const AABBNoLeafTree*)m_def->tree->GetTree();
+	const AABBNoLeafNode* N = T->GetNodes();
+
+	cform_ray_collider RC(true, !!(ray_mode & OPT_CULL), false, false);
+	RC._init(this, m_def->verts, m_def->tris, r_start, r_dir, r_range);
+	RC.opaque = opaque;
+
+	float d;
+	if (RC._sight_box(N, d)) RC._sight(N);
+}
 
 void COLLIDER::ray_query(const MODEL* m_def, const Fvector& r_start, const Fvector& r_dir, float r_range)
 {

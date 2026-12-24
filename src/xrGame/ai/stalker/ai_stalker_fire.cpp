@@ -44,6 +44,7 @@
 #include "../../missile.h"
 #include "../../../xrphysics/iphworld.h"
 #include "../../stalker_animation_names.h"
+#include "../../../xrEngine/feel_vision.h"
 #include "../../agent_corpse_manager.h"
 #include "../../CharacterPhysicsSupport.h"
 #include "../../stalker_planner.h"
@@ -789,7 +790,7 @@ void CAI_Stalker::can_kill_entity(const Fvector& position, const Fvector& direct
 
 	ray_query_param params(this, memory().visual().transparency_threshold(), distance);
 
-	Level().ObjectSpace.RayQuery(rq_storage, ray_defs, ray_query_callback, &params,NULL, this);
+	Level().ObjectSpace.RayQuerySight(rq_storage, ray_defs, ray_query_callback, &params, NULL, this, sight_opaque);
 	m_can_kill_enemy = m_can_kill_enemy || params.m_can_kill_enemy;
 	m_can_kill_member = m_can_kill_member || params.m_can_kill_member;
 	m_pick_distance = _max(m_pick_distance, params.m_pick_distance);
@@ -936,7 +937,7 @@ namespace
 			param.m_hit = &hit;
 
 			collide::ray_defs ray_defs(job.m_position, direction, job.m_distance, CDB::OPT_CULL, collide::rqtBoth);
-			Level().ObjectSpace.RayQuery(storage, ray_defs, fire_ray_callback, &param, NULL, job.m_stalker);
+			Level().ObjectSpace.RayQuerySight(storage, ray_defs, fire_ray_callback, &param, NULL, job.m_stalker, sight_opaque);
 		}
 	}
 }
