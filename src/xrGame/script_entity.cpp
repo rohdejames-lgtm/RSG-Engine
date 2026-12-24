@@ -779,7 +779,8 @@ void CScriptEntity::sound_callback_known(bool game_object, const CObject* object
 
 bool CScriptEntity::sound_unwanted(int sound_type, bool fights) const
 {
-	if (!object().callback(GameObject::eSound))
+	// Not callback(): with mt_hearing 3 several workers ask for the same listener, and callback() may make the entry
+	if (!object().has_sound_callback())
 		return (true);
 
 	return (m_script_sound_filter.on &&

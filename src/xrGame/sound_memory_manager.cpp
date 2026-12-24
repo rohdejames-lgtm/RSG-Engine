@@ -1030,6 +1030,10 @@ bool CSoundMemoryManager::misses(const CObject* who, int sound_type, float sound
 	if (!m_stalker || !m_sounds)
 		return (false);
 
+	// First, because in a fight four of five sounds end here
+	if (!(loudness(sound_type, sound_power) < m_min_sound_threshold))
+		return (false);
+
 	const float factors[] = {m_weapon_factor, m_item_factor, m_npc_factor, m_anomaly_factor, m_world_factor};
 	float most = loudest;
 	for (float factor : factors)
@@ -1041,7 +1045,6 @@ bool CSoundMemoryManager::misses(const CObject* who, int sound_type, float sound
 	most = _max(most, m_sound_threshold);
 
 	return (
-		(loudness(sound_type, sound_power) < m_min_sound_threshold) &&
 		(m_self_sound_factor >= 0.f) && (m_self_sound_factor <= 1.f) &&
 		(m_decrease_factor > 0.f) && (m_decrease_factor <= 1.f) && m_sound_decrease_quant &&
 		(m_self_sound_factor * most <= m_min_sound_threshold) &&

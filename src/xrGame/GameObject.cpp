@@ -1349,6 +1349,12 @@ CGameObject::CScriptCallbackExVoid& CGameObject::callback(GameObject::ECallbackT
 	return (m_first_callbacks.get(*m_callbacks, type));
 }
 
+bool CGameObject::has_sound_callback() const
+{
+	const CScriptCallbackExVoid* const known = m_first_callbacks.find(GameObject::eSound);
+	return (known && *known);
+}
+
 LPCSTR CGameObject::visual_name(CSE_Abstract* server_entity)
 {
 	const CSE_Visual* visual = smart_cast<const CSE_Visual*>(server_entity);

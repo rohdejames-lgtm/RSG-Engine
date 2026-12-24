@@ -854,6 +854,19 @@ int main(int argc, char** argv)
 				E.over = random() % 200 == 0;
 				if (worlds[0]->calm) { E.over = false; E.power = float(random() % 1000) / 1000.f; }
 			}
+			if (seed % 4 == 2)
+			{
+				// No louder than sounds are in the game, or less: only then mt_hearing 3 may leave out many. Some just at the threshold
+				std::mt19937 random_quiet(seed * 977 + u32(frame));
+				static const float loudest_ones[] = {1.f, 1.f, 0.2f, 0.02f};
+				const float loudest = loudest_ones[random_quiet() % 4];
+				for (event& E : events)
+				{
+					const float least = static_cast<CAI_Stalker*>(worlds[0]->objects[E.dest])->mem.m_sound.m_min_sound_threshold;
+					E.power = float(random_quiet() % 1001) / 1000.f * loudest;
+					if (random_quiet() % 10 == 0 && least <= loudest) E.power = least;
+				}
+			}
 			std::mt19937 random_stage(seed * 131 + u32(frame)); // the other sounds stay as they are without this
 			staged put;
 			if (seed % 4 == 1 && enemy_manager_useful_cache_time > 0 && frame % 3 == 1)
@@ -989,7 +1002,7 @@ int main(int argc, char** argv)
 	for (u32 why : c.why) { printf(" %u", why); reasons += why; }
 	printf(" | out of date by a script %u, relations %u, answers %u | mt_hearing 3 left out %zu\n", c.by_script, c.by_relation, c.by_answers, left_out);
 	CHECK(reasons == c.in_full && c.by_script + c.by_relation + c.by_answers == c.doubted && !c.why[hearing_scripts::why_waits]);
-	CHECK(c.quiet > 1000 && c.voices > (quick ? 100u : 1000u) && c.why[hearing_scripts::why_unseen] > 100 && left_out > (quick ? 1000u : 10000u));
+	CHECK(c.quiet > 1000 && c.voices > (quick ? 100u : 1000u) && c.why[hearing_scripts::why_unseen] > 100 && left_out > (quick ? 10000u : 100000u));
 	CHECK(c.ready + c.live + c.in_full == c.sounds && c.ready > c.sounds / 20 && c.live > c.sounds / 20 && c.doubted > 1000 && zoned > (quick ? 300u : 3000u));
 	CHECK(calm_ready > calm_sounds / 2);
 	printf("a voice pushed the source of a loud sound out of sight: with the sound %zu, the listener's sound before %zu, another one's %zu; still seen %zu\n",
