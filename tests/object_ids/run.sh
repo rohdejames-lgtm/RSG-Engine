@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tests of the wide ids with g++: type, stored form, id generator, game graph and cross tables.
+# Tests of the wide ids with g++: type, stored form, id generator, object planner, scripts, game graph and cross tables.
 # "run.sh graph" runs only the graph part, "run.sh lua" only luabind with LuaJIT. GRAPH=<file> also runs the graph test on a real game graph (chunk 4 of an all.spawn, unpacked).
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -49,6 +49,20 @@ $cxx $flags -O2 "$here/ids_test.cpp" "$out/streams.cpp" -o "$out/ids"
 "$out/ids"
 $cxx $flags $san "$here/ids_test.cpp" "$out/streams.cpp" -o "$out/ids_san"
 "$out/ids_san" > /dev/null
+# Scripts of this engine: an id above 65535 is an object, only 65535 is none. The one place that asks for high ids is allowed
+bad=$(grep -nE '(id|ID|parent|owner)\)? *(<|>|<=|>=) *6553[45]' "$root"/gamedata/scripts/*.script | grep -vE '^[^:]*:[0-9]+:[[:space:]]*--' | grep -v 'type(id) == "number" and id > 65535 then' || true)
+[ -z "$bad" ] || { echo "scripts that take a high id for no object:"; echo "$bad"; exit 1; }
+# An item leaves the object planner of an NPC
+cut_planner() { tr -d '\r' < "$root/src/xrGame/$1" | awk -v s="$2" 'index($0, s) == 1 { on = 1; n++ } on { print } on && /^}/ { on = 0 } END { if (n != 1) exit 1 }'; }
+{
+	cut_planner object_handler_planner.cpp 'void CObjectHandlerPlanner::remove_evaluators('
+	cut_planner object_handler_planner.cpp 'void CObjectHandlerPlanner::remove_operators('
+	cut_planner object_handler_planner.cpp 'CObjectHandlerPlanner::_condition_type CObjectHandlerPlanner::uid('
+	cut_planner object_handler_planner_impl.h 'IC bool CObjectHandlerPlanner::object_action('
+	cut_planner object_handler_planner_impl.h 'IC xr_object_id CObjectHandlerPlanner::action_object_id('
+} > "$out/planner.inc"
+$cxx $flags $san -D_GLIBCXX_DEBUG -Wno-unknown-pragmas "$here/planner_test.cpp" -o "$out/planner"
+"$out/planner"
 sh "$here/must_not_compile.sh" "$cxx"
 lua_part
 }

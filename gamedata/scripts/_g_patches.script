@@ -1221,7 +1221,7 @@ end
 
 -- get_object_by_id that uses gameobjects_registry, more reliable than db.storage
 _G.get_object_by_id = function(id)
-	if (id == nil or id > 65535) then
+	if (id == nil or id > 1048575) then -- ids beyond 65535 are valid, 65535 itself is "no object"
 		callstack()
 		printe("!ERROR get_object_by_id | id (%s) is invalid", id)
 		return

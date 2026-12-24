@@ -81,6 +81,12 @@ What mods cannot do with a high id (they work as long as ids are low):
 
 So a map that really goes beyond 65,535 objects runs, but these loops and comparisons have to be corrected in the scripts it uses. A map below that needs nothing. Objects that no script looks for (lamps, smart covers, breakable and physics objects: 7,776 of the 18,652 stock templates (m)) could be given high ids first, to leave the low ones for the rest. That is not built.
 
+Of the scripts in GAMMA these do harm with a high id (r): `smart_terrain.script` line 989 forgets arriving NPCs at load, `meat_spoiling.script` (185, 216, 241) and `z_task_marker_delivery_fix.script` (26, 81) take an item with a high owner for one on the ground, `grok_artefact_despawner.script` (87, 120) too and may remove it, `xr_wounded.script` 182, `xr_conditions.script` 2475 and `dialogs.script` 1064, 1075 do not see who somebody surrendered to, `ish_kill_tracker.script` 311 does not count the kill.
+
+### Order of the ids
+
+Ids above 65535 come behind the invalid id, all others before it. Code that relied on "no object" being the last entry of a sorted list is wrong now, and the type cannot find it. One such place was found: `CObjectHandlerPlanner::remove_evaluators` and `remove_operators` had no check for the end of the list, because the entries of "no item" (65535) always came behind those of a real item. When an NPC lost the weapon or grenade with its highest id, and that was a high one, they removed an entry behind the end, which moves the memory behind the list by one entry until the first page that is not there (r). `tests/object_ids/planner_test.cpp` covers it.
+
 ### Trying it on a small map
 
 The command line switch `-test_high_ids` gives every new object an id from 65,536 up, as on a map that has used up the low ones. For tests only.
