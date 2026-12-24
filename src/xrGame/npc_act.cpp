@@ -8,7 +8,7 @@
 #include "../xrEngine/xr_collide_form.h"
 #include "../xrCore/thread_placement.h"
 
-int npc_act::enabled = 0;
+int npc_act::enabled = 1;
 
 namespace
 {

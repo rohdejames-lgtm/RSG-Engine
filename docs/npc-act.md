@@ -1,6 +1,6 @@
 # The per-frame update of the NPCs on several cores (`mt_npc_act`)
 
-`mt_npc_act 1` cuts `CAI_Stalker::UpdateCL` into phases (`src/xrGame/npc_act_core.h`, `npc_act.cpp`). Default 0.
+`mt_npc_act 1` cuts `CAI_Stalker::UpdateCL` into phases (`src/xrGame/npc_act_core.h`, `npc_act.cpp`). Default 1 since 24 December (3 of 3 profile pairs with 200 NPCs: game thread 48.8 -> 37.8 ms).
 Read `npc-update.md` first: it says what the update does. Paths are under `src/xrGame`.
 
 | Phase | Threads | What | May read | May write |
