@@ -58,6 +58,7 @@ void game_PlayerState::clear()
 	m_iDeaths = 0;
 	lasthitter = 0;
 	lasthitweapon = 0;
+	GameID = xr_object_id::invalid(); // had no value until the server set it
 	experience_Real = 0;
 	rank = 0;
 	af_count = 0;

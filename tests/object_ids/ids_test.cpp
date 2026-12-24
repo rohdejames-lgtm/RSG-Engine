@@ -1,3 +1,5 @@
+#include <new>
+#include <cstdio>
 // The id type, its stored form and the id generator. The stored form is tested with the engine's own
 // functions: run.sh cuts them out of NET_utils.cpp and FS.cpp (streams.inc).
 #include "engine.h"
@@ -245,6 +247,13 @@ static void generator_test()
 
 int main()
 {
+	{
+		// An id nobody gave a value is a small one, whatever was in the memory before
+		alignas(xr_object_id) unsigned char memory[sizeof(xr_object_id)];
+		for (unsigned char& byte : memory) byte = 0xCD;
+		const xr_object_id* id = new (memory) xr_object_id;
+		if (id->value() != 0) { std::puts("an id without a value is garbage"); return 1; }
+	}
 	type_test();
 	{
 		NET_Packet p;

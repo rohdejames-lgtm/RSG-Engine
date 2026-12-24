@@ -45,7 +45,9 @@ class xr_wide_id
 public:
 	typedef double luabind_number; // luabind passes it as a number, see luabind/detail/policy.hpp
 
-	xr_wide_id() = default;
+	// Never garbage: a 16-bit id without a value was always one that fits, of 32 bits it can be beyond the largest one.
+	// 0 as in xr_map::operator[] or resize() on a u16, not the invalid id, so that such code goes on as before
+	constexpr xr_wide_id() : m_value(0) {}
 
 	// A value of 32 bits or more loses nothing. -1 in any type is the invalid id
 	template <typename T, if_wide<T> = 0>
@@ -138,5 +140,4 @@ using xr_object_id = xr_wide_id<struct xr_object_id_tag>; // ALife::_OBJECT_ID, 
 using xr_spawn_id = xr_wide_id<struct xr_spawn_id_tag>; // ALife::_SPAWN_ID
 using xr_graph_id = xr_wide_id<struct xr_graph_id_tag>; // GameGraph::_GRAPH_ID
 
-static_assert(sizeof(xr_object_id) == 4 && std::is_trivially_copyable_v<xr_object_id> &&
-	std::is_trivially_default_constructible_v<xr_object_id>, "ids are kept in packed and copied structures");
+static_assert(sizeof(xr_object_id) == 4 && std::is_trivially_copyable_v<xr_object_id>, "ids are kept in packed and copied structures");
