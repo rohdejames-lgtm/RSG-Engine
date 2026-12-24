@@ -3315,6 +3315,12 @@
     <ClInclude Include="alife_storage_manager.h">
       <Filter>AI\ALife\update_manager\storage_manager</Filter>
     </ClInclude>
+    <ClInclude Include="save_pair.h">
+      <Filter>AI\ALife\update_manager\storage_manager</Filter>
+    </ClInclude>
+    <ClInclude Include="save_worker.h">
+      <Filter>AI\ALife\update_manager\storage_manager</Filter>
+    </ClInclude>
     <ClInclude Include="alife_storage_manager_inline.h">
       <Filter>AI\ALife\update_manager\storage_manager</Filter>
     </ClInclude>
@@ -5284,6 +5290,15 @@
       <Filter>AI\ASpace</Filter>
     </ClInclude>
     <ClInclude Include="script_workers.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="script_trace_calls.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="script_trace_helper.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="script_trace_selftest.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
     <ClInclude Include="script_own_ref.h">
@@ -8981,6 +8996,9 @@
       <Filter>AI\ASound</Filter>
     </ClCompile>
     <ClCompile Include="ai_space.cpp">
+      <Filter>AI\ASpace</Filter>
+    </ClCompile>
+    <ClCompile Include="script_trace_calls.cpp">
       <Filter>AI\ASpace</Filter>
     </ClCompile>
     <ClCompile Include="script_help_export.cpp">

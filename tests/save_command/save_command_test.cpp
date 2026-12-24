@@ -1,0 +1,137 @@
+// The engine's save() against just enough of a game, on a disk that can be slow, full or broken: with mt_save the same files
+// come out as without it, of the moment of the save and not of a later one, and whoever needs the result waits for it.
+#include <atomic>
+#include <chrono>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <vector>
+typedef const char* LPCSTR; typedef char string_path[260];
+static std::mutex log_lock; static std::vector<std::string> events;
+static void event(const std::string& s) { std::lock_guard<std::mutex> g(log_lock); events.push_back(s); }
+static void Msg(const char* f, ...) { char b[1000]; va_list a; va_start(a, f); std::vsnprintf(b, sizeof b, f, a); va_end(a); if (!std::strstr(b, "Save times")) event(b); }
+#include "windows_files.h"
+#include "save_pair.h"
+#include "save_worker.h"
+
+static int bad = 0;
+#define CHECK(x) do { if (!(x)) { std::printf("wrong: %s, line %d\n", #x, __LINE__); ++bad; } } while (0)
+#define PROF_EVENT(...)
+#define PROF_CAT(x)
+#define SAVE_EXTENSION ".scop"
+#define ENGINE_LUA_ALIFE_STORAGE_MANAGER_CALLBACKS
+enum { ALIFE_VERSION = 6, ALIFE_VERSION_WIDE_IDS = 7 };
+static std::atomic<u32> g_wide_ids_written{ 0 };
+static void xr_strcpy(string_path& d, const char* s) { std::snprintf(d, sizeof d, "%s", s); }
+static void strncpy_s(char* d, size_t size, const char* s, size_t n) { std::snprintf(d, std::min(size, n + 1), "%s", s); }
+static int xr_strlen(const char* s) { return int(std::strlen(s)); }
+static void strconcat(size_t n, char* d, const char* a, const char* b) { const std::string s = std::string(a) + b; std::snprintf(d, n, "%s", s.c_str()); }
+template <typename T> T* xr_new() { return new T(); }
+template <typename T> void xr_delete(T*& p) { delete p; p = nullptr; }
+static void* xr_malloc(size_t n) { return std::malloc(n); }
+static void xr_free(void* p) { std::free(p); }
+struct CTimer { std::chrono::steady_clock::time_point t; void Start() { t = std::chrono::steady_clock::now(); } float GetElapsed_ms_f() { return std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t).count(); } };
+struct CMemoryWriter { std::vector<char> v; void w(const void* p, size_t n) { v.insert(v.end(), (const char*)p, (const char*)p + n); } u32 tell() { return u32(v.size()); } char* pointer() { return v.data(); } };
+static u32 rtc_csize(u32 n) { return n + 100; }
+static u32 rtc_compress(void* d, u32, const void* s, u32 n) { for (u32 i = 0; i < n; ++i) ((char*)d)[i] = ((const char*)s)[i] ^ 1; return n; }
+static void _initialize_cpu_thread() {} static void thread_name(const char*) {}
+
+static std::string folder; static std::mutex hook_lock; static std::function<void()> hook;
+static void while_writing(std::function<void()> f) { std::lock_guard<std::mutex> g(hook_lock); hook = f; }
+struct { struct P { const char* m_Path; } p; P* get_path(const char*) { p.m_Path = folder.c_str(); return &p; }
+	void update_path(string_path& d, const char*, const char* n) { strconcat(sizeof d, d, folder.c_str(), n); }
+	safe_file::result w_replace(const char* n, const safe_file::part* p, u32 c) { std::function<void()> h; { std::lock_guard<std::mutex> g(hook_lock); h = hook; } if (h) h(); disk_files f; return safe_file::write(f, n, (std::string(n) + ".tmp").c_str(), p, c); }
+	void w_replaced(const char*) { event("on the list"); } } FS;
+
+// The game: a state that goes on after the save, and scripts that write their half first
+static std::vector<int> world(200000, 1); static int script_state = 1; static bool scripts_write = true;
+static std::string content(const std::string& n) { std::string s; if (FILE* f = std::fopen((folder + n).c_str(), "rb")) { char b[4096]; size_t k; while ((k = std::fread(b, 1, sizeof b, f))) s.append(b, k); std::fclose(f); } return s; }
+static void before_save(const char* name) { event("scripts before"); if (!scripts_write) return; const std::string n = folder + name; if (FILE* f = std::fopen((n.substr(0, n.size() - 5) + ".scoc").c_str(), "wb")) { std::fprintf(f, "scripts %d", script_state); std::fclose(f); } }
+namespace luabind { template <typename T> struct functor { void (*f)(const char*) = nullptr; void operator()(const char* n) { f(n); } }; }
+struct { bool functor(const char* n, luabind::functor<void>& f) { f.f = std::strstr(n, "before") ? before_save : [](const char* s) { event(std::string("scripts after ") + s); }; return true; } } engine_;
+struct { decltype(engine_)& script_engine() { return engine_; } } ai_; static auto& ai() { return ai_; }
+static string_path g_last_saved_game = "first";
+struct part_of_game { size_t from, to; void save(CMemoryWriter& w) { w.w(&world[from], (to - from) * sizeof(int)); } };
+struct CALifeStorageManager
+{
+	string_path m_save_name = "first.scop"; part_of_game parts[5] = { { 0, 10 }, { 10, 20 }, { 20, 1000 }, { 1000, 190000 }, { 190000, 200000 } };
+	part_of_game& header() { return parts[0]; } part_of_game& time_manager() { return parts[1]; } part_of_game& spawns() { return parts[2]; } part_of_game& objects() { return parts[3]; } part_of_game& registry() { return parts[4]; }
+	~CALifeStorageManager();
+	void save(LPCSTR save_name = 0, bool update_name = true, bool beside_the_game = false);
+	static void finish_save(); static void poll_save(); static void when_saved(void (*report)(bool)); static bool last_save_failed(); static void save_asked(); static void before_crash_save();
+};
+#include "save_part.h"
+
+static void report(bool failed) { event(failed ? "shown: NOT saved" : "shown: saved"); }
+static void go_on() { for (int& w : world) ++w; ++script_state; } // what a next frame does to the state
+static bool holds(const std::string& name, int state, int script) // the pair is of this state
+{
+	const std::string a = content(name + ".scop"); if (a.size() != 12 + world.size() * sizeof(int)) return false;
+	u32 head[3]; std::memcpy(head, a.data(), 12); if (head[0] != u32(-1) || head[1] != ALIFE_VERSION || head[2] != world.size() * sizeof(int)) return false;
+	std::string b = a.substr(12); for (char& c : b) c ^= 1;
+	const int* w = reinterpret_cast<const int*>(b.data()); for (size_t i = 0; i < world.size(); ++i) if (w[i] != state) return false;
+	return content(name + ".scoc") == "scripts " + std::to_string(script);
+}
+static void clear() { std::lock_guard<std::mutex> g(log_lock); events.clear(); }
+static bool happened(const char* s) { std::lock_guard<std::mutex> g(log_lock); for (auto& e : events) if (e.find(s) != std::string::npos) return true; return false; }
+static void frames_until_there() { for (int i = 0; s_job && i < 5000; ++i) { CALifeStorageManager::poll_save(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); } }
+static size_t files() { disk_files d; size_t n = 0; d.each(folder.c_str(), "*", [&](const char* x) { n += x[0] != '.'; }); return n; }
+
+int main(int, char** argv)
+{
+	folder = argv[1];
+	auto* game = new CALifeStorageManager; std::vector<std::string> usual;
+	for (int beside = 0; beside < 2; ++beside)
+	{
+		g_mt_save = beside; const std::string n = beside ? "b" : "a"; std::atomic<bool> go{ !beside };
+		while_writing([&] { while (!go) std::this_thread::yield(); });
+		clear(); int state = world[0], script = script_state;
+		CALifeStorageManager::save_asked(); game->save(n.c_str(), true, true); CALifeStorageManager::when_saved(report);
+		go_on(); CALifeStorageManager::poll_save(); // the game goes on while the disk is slow
+		CHECK(!!s_job == !!beside && happened("shown") == !beside); go = true; frames_until_there();
+		CHECK(holds(n, state, script) && !CALifeStorageManager::last_save_failed() && files() == size_t(beside ? 4 : 2) && !std::strcmp(g_last_saved_game, n.c_str()) && game->m_save_name == n + ".scop");
+		if (!beside) { usual = events; } else { CHECK(events.size() == usual.size() && events.size() == 5); for (size_t i = 0; i < events.size() && i < usual.size(); ++i) CHECK(events[i].substr(0, 7) == usual[i].substr(0, 7)); }
+
+		// it fails: the older save stays whole, the names go back, it is said so
+		const int state2 = world[0], script2 = script_state; clear(); commit_error = 112; // as set by the disk: full
+		CALifeStorageManager::save_asked(); game->save(n.c_str(), true, true); CALifeStorageManager::when_saved(report); if (beside) CHECK(s_job); frames_until_there(); commit_error = 0;
+		CHECK(CALifeStorageManager::last_save_failed() && holds(n, state, script) && happened("shown: NOT saved") && happened("is NOT saved") && !happened("scripts after") && !happened("on the list") && files() == size_t(beside ? 4 : 2));
+		CHECK(!std::strcmp(g_last_saved_game, n.c_str()) && game->m_save_name == n + ".scop");
+		// the same with a name that is new: "load the last save" must not look for it
+		commit_error = 112; game->save((n + "new").c_str(), true, true); frames_until_there(); commit_error = 0;
+		CHECK(CALifeStorageManager::last_save_failed() && !std::strcmp(g_last_saved_game, n.c_str()) && game->m_save_name == n + ".scop" && files() == size_t(beside ? 4 : 2));
+
+		// two in a row, and a look at the result at once: each waits
+		go = !beside; clear(); std::thread disk([&] { std::this_thread::sleep_for(std::chrono::milliseconds(20)); go = true; });
+		game->save(n.c_str(), true, true); go_on(); const int state3 = world[0], script3 = script_state;
+		game->save((n + "2").c_str(), false, true); CHECK(holds(n, state2, script2)); go_on();
+		CHECK(!CALifeStorageManager::last_save_failed() && !s_job && holds(n + "2", state3, script3) && holds(n, state2, script2) && game->m_save_name == n + ".scop"); disk.join();
+
+		// refused (the player is dead, a wrong name): it counts as failed; and the next good one does not
+		CALifeStorageManager::save_asked(); CHECK(CALifeStorageManager::last_save_failed()); game->save(n.c_str(), true, true); CHECK(!CALifeStorageManager::last_save_failed());
+		// a level change asks for its own at once
+		CALifeStorageManager::save_asked(); game->save("auto"); CHECK(!s_job && holds("auto", world[0], script_state)); unlink((folder + "auto.scop").c_str()); unlink((folder + "auto.scoc").c_str()); unlink((folder + n + "2.scop").c_str()); unlink((folder + n + "2.scoc").c_str());
+	}
+	{
+		// the level goes while a save is on its way: it is written, but neither scripts nor the screen hear of it
+		std::atomic<bool> go{ false }; while_writing([&] { while (!go) std::this_thread::yield(); }); clear(); const int state = world[0], script = script_state;
+		game->save("b", true, true); CALifeStorageManager::when_saved(report); go_on(); std::thread disk([&] { std::this_thread::sleep_for(std::chrono::milliseconds(20)); go = true; });
+		delete game; disk.join(); CHECK(holds("b", state, script) && !happened("shown") && !happened("scripts after") && !s_job && !*g_last_saved_game && !s_report);
+	}
+	for (int own = 0; own < 2; ++own)
+	{
+		// a crash while a save is on its way, on the thread that writes or on another while the disk hangs: the crash save must not wait for ever
+		s_crashed = false; game = new CALifeStorageManager; static std::atomic<bool> go, crashed; static auto& left = *new std::vector<save_job*>; // a crash leaves the one on its way as it is
+		 go = crashed = false; clear(); const int state = world[0], script = script_state;
+		while_writing([own, game] { if (own) { while_writing(nullptr); const auto t = std::chrono::steady_clock::now(); CALifeStorageManager::before_crash_save(); CHECK(std::chrono::steady_clock::now() - t < std::chrono::seconds(3)); left.push_back(s_job); game->save("crash", true, true); crashed = true; } while (!go) std::this_thread::yield(); });
+		if (own) { game->save("b", true, true); while (!crashed) std::this_thread::yield(); }
+		else { game->save("b", true, true); const auto t = std::chrono::steady_clock::now(); CHECK(!s_worker.wait_a_while(30) && std::chrono::steady_clock::now() - t < std::chrono::seconds(3)); s_crashed = true; left.push_back(s_job); while_writing(nullptr); game->save("crash", true, true); }
+		CHECK(holds("crash", state, script) && !s_job); go = true; s_worker.wait(); CHECK(holds("b", state, script));
+		s_crashed = false; delete game; unlink((folder + "crash.scop").c_str()); unlink((folder + "crash.scoc").c_str());
+	}
+	std::printf(bad ? "save_command: FAILED\n" : "save_command: passed\n");
+	return bad != 0;
+}

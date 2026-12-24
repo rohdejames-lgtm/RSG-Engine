@@ -1161,6 +1161,125 @@ static int nommstr(jit_State *J, TRef key)
   return 1;  /* CANNOT be a metamethod name. */
 }
 
+/* Load a part of the userdata of an object of the host, see luaJIT_sethost(). */
+static TRef rec_host_load(jit_State *J, TRef tr, int ofs, IRType t, IRRef mode)
+{
+  TRef ptr = emitir(IRT(IR_ADD, IRT_PTR), tr, lj_ir_kintp(J, (int32_t)sizeof(GCudata) + ofs));
+  return emitir(IRT(IR_XLOAD, t), ptr, mode);
+}
+
+/* Guard that an object of the host is of the same class. A userdata never changes its class. */
+void lj_record_hostclass(jit_State *J, TRef tr, GCudata *ud)
+{
+  const luaJIT_Host *h = J->host;
+  uint64_t klass = *(uint64_t *)((char *)uddata(ud) + h->class_ofs);
+  TRef trcl = rec_host_load(J, tr, h->class_ofs, IRT_P64, IRXLOAD_READONLY);
+  emitir(IRTG(IR_EQ, IRT_P64), trcl, lj_ir_kint64(J, klass));
+}
+
+/* Look up the key of ix in one table, without metatable. The compiled code guards what is found, also nil. */
+static TRef rec_host_tab(jit_State *J, RecordIndex *ix, TRef tr, GCtab *t)
+{
+  RecordIndex tix;
+  tix.tab = tr;
+  settabV(J->L, &tix.tabv, t);
+  tix.key = ix->key;
+  copyTV(J->L, &tix.keyv, &ix->keyv);
+  tix.val = 0;
+  tix.idxchain = 0;
+  return lj_record_idx(J, &tix);
+}
+
+/* An __index function of the host: record the lookups that lj_meta_tget() does in its place (meta_fastindex).
+** Returns 0 if the function itself would be needed, and HOST_CALL if the interpreter calls the one of a property.
+*/
+#define HOST_CALL	((TRef)~(TRef)0)
+static TRef rec_idx_host(jit_State *J, RecordIndex *ix, int slot)
+{
+  const luaJIT_Host *h = J->host;
+  luaJIT_IndexFind find = J2G(J)->fastindex[slot].find;
+  GCfunc *fn = funcV(&ix->mobjv);
+  luaJIT_IndexPlan plan;
+  TRef tr, own = 0;
+  cTValue *tv;
+  GCudata *ud;
+  int i;
+  if (!h || !tref_isk(ix->key) || !tvisstr(&ix->keyv))
+    return 0;
+  if (find == NULL) {  /* A name for which auto loading gives nil? */
+    if (!tref_istab(ix->tab) || fn->c.nupvalues == 0 || !tvistab(&fn->c.upvalue[0]))
+      return 0;
+    tv = lj_tab_getstr(tabV(&fn->c.upvalue[0]), strV(&ix->keyv));
+    if (!tv || tvisnil(tv))
+      return 0;
+    emitir(IRTG(IR_EQ, IRT_FUNC), ix->mobj, lj_ir_kfunc(J, fn));
+    rec_host_tab(J, ix, lj_ir_ktab(J, tabV(&fn->c.upvalue[0])), tabV(&fn->c.upvalue[0]));
+    return TREF_NIL;
+  }
+  if (!tref_isudata(ix->tab))
+    return 0;
+  ud = udataV(&ix->tabv);
+  if (!find(uddata(ud), strVdata(&ix->keyv), strV(&ix->keyv)->len, &plan))
+    return 0;
+  emitir(IRTG(IR_EQ, IRT_FUNC), ix->mobj, lj_ir_kfunc(J, fn));
+  if ((h->object_slots & (1 << slot))) {  /* The plan depends on the class and on whether there is an own table. */
+    int32_t ref = *(int32_t *)((char *)uddata(ud) + h->table_ofs);
+    lj_record_hostclass(J, ix->tab, ud);
+    tr = rec_host_load(J, ix->tab, h->table_ofs, IRT_INT, 0);
+    if (ref == h->no_table)
+      emitir(IRTGI(IR_EQ), tr, lj_ir_kint(J, ref));
+    else if (plan.nref > 0 && plan.ref[0] == ref)
+      own = tr;
+    else
+      return 0;
+  } else {  /* Specialize to this userdata. */
+    emitir(IRTG(IR_EQ, IRT_UDATA), ix->tab, lj_ir_kgc(J, obj2gco(ud), IRT_UDATA));
+  }
+  for (i = 0; i < plan.nref + (plan.getters != 0); i++) {
+    int32_t ref = i < plan.nref ? plan.ref[i] : plan.getters;
+    GCtab *reg = tabV(registry(J->L)), *t;
+    TRef trt;
+    tv = lj_tab_getint(reg, ref);
+    if (!tv || !tvistab(tv))
+      return 0;
+    t = tabV(tv);
+    if (i == 0 && own) {  /* registry[ref], another table for every object. */
+      RecordIndex rix;
+      rix.tab = lj_ir_ktab(J, reg);
+      settabV(J->L, &rix.tabv, reg);
+      rix.key = own;
+      setintV(&rix.keyv, ref);
+      rix.val = 0;
+      rix.idxchain = 0;
+      trt = lj_record_idx(J, &rix);
+      if (!tref_istab(trt))
+	return 0;
+    } else {
+      trt = lj_ir_ktab(J, t);
+    }
+    tr = rec_host_tab(J, ix, trt, t);
+    if (i == plan.nref) {
+      if (tref_isnil(tr))
+	break;
+      /* A property: its value comes from a C function that gets the object and the name. */
+      tv = lj_tab_getstr(t, strV(&ix->keyv));
+      if (!tref_isfunc(tr) || !lj_trace_hostfunc(J, funcV(tv)))
+	return 0;
+      ix->mobj = tr;
+      copyTV(J->L, &ix->mobjv, tv);
+      return HOST_CALL;
+    }
+    if (!tref_isnil(tr))
+      return tr;
+    if (tabref(t->metatable))
+      return 0;
+    emitir(IRTG(IR_EQ, IRT_TAB), emitir(IRT(IR_FLOAD, IRT_TAB), trt, IRFL_TAB_META), lj_ir_knull(J, IRT_TAB));
+  }
+  if (plan.complete && !memchr(strVdata(&ix->keyv), 0, strV(&ix->keyv)->len))
+    return TREF_NIL;
+  return 0;
+}
+
 /* Record indexed load/store. */
 TRef lj_record_idx(jit_State *J, RecordIndex *ix)
 {
@@ -1178,10 +1297,17 @@ TRef lj_record_idx(jit_State *J, RecordIndex *ix)
       BCReg func;
       TRef *base;
       TValue *tv;
-      if (!ix->val && lj_meta_fastindex(J2G(J), funcV(&ix->mobjv)) >= 0) {
+      int slot = ix->val ? -1 : lj_meta_fastindex(J2G(J), funcV(&ix->mobjv));
+      if (slot >= 0) {
 	/* The interpreter may not call it, see lj_meta_tget(). So give up here instead of at the C function. */
-	setfuncV(J->L, &J->errinfo, funcV(&ix->mobjv));
-	lj_trace_err_info(J, LJ_TRERR_NYICF);
+	TRef tr = rec_idx_host(J, ix, slot);
+	if (tr && tr != HOST_CALL)
+	  return tr;
+	if (!tr) {
+	  lj_trace_hoststop(J, funcV(&ix->mobjv), tvisstr(&ix->keyv) ? strV(&ix->keyv) : NULL);
+	  setfuncV(J->L, &J->errinfo, funcV(&ix->mobjv));
+	  lj_trace_err_info(J, LJ_TRERR_NYICF);
+	}
       }
       func = rec_mm_prep(J, ix->val ? lj_cont_nop : lj_cont_ra);
       base = J->base + func;

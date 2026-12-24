@@ -209,12 +209,6 @@ bool CALifeUpdateManager::change_level(NET_Packet& net_packet)
 	net_packet.r(&graph().actor()->m_tNodeID, sizeof(graph().actor()->m_tNodeID));
 	net_packet.r_vec3(graph().actor()->o_Position);
 	net_packet.r_vec3(graph().actor()->o_Angle);
-	if (ai().game_graph().valid_vertex_id(graph().actor()->m_tGraphID))
-	{
-		const GameGraph::_LEVEL_ID destination_level =
-			ai().game_graph().vertex(graph().actor()->m_tGraphID)->level_id();
-		pApp->LoadScreenSetLevelLogo(*ai().game_graph().header().level(destination_level).name());
-	}
 
 	Level().ClientSave();
 
@@ -242,9 +236,19 @@ bool CALifeUpdateManager::change_level(NET_Packet& net_packet)
 	LPCSTR temp0 = strstr(**m_server_command_line, "/");
 	VERIFY(temp0);
 	string256 temp;
+	const shared_str safe_command_line = *m_server_command_line;
 	*m_server_command_line = strconcat(sizeof(temp), temp, autoave_name, temp0);
 
 	save(autoave_name);
+
+	// The next level is this autosave, loaded. Without it an older autosave would be loaded or a new game started
+	const bool saved = !last_save_failed();
+	if (saved && ai().game_graph().valid_vertex_id(graph().actor()->m_tGraphID))
+	{
+		const GameGraph::_LEVEL_ID destination_level =
+			ai().game_graph().vertex(graph().actor()->m_tGraphID)->level_id();
+		pApp->LoadScreenSetLevelLogo(*ai().game_graph().header().level(destination_level).name());
+	}
 
 	graph().actor()->m_tGraphID = safe_graph_vertex_id;
 	graph().actor()->m_tNodeID = safe_level_vertex_id;
@@ -261,6 +265,14 @@ bool CALifeUpdateManager::change_level(NET_Packet& net_packet)
 		holder->o_Angle = holder_safe_angles;
 	}
 
+	if (!saved)
+	{
+		*m_server_command_line = safe_command_line;
+		m_changing_level = false;
+		Msg("! The level is not changed because the game could not be saved");
+		show_save_text("! NOT saved, so the level is not changed, see the log", autoave_name);
+		return (false);
+	}
 	return (true);
 }
 
@@ -341,6 +353,7 @@ void CALifeUpdateManager::reload(LPCSTR section)
 
 bool CALifeUpdateManager::load_game(LPCSTR game_name, bool no_assert)
 {
+	finish_save();
 	{
 		string_path temp, file_name;
 		strconcat(sizeof(temp), temp, game_name,SAVE_EXTENSION);

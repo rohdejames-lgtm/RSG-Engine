@@ -7,6 +7,7 @@ out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
 cut() {
 	mkdir -p "$2"; cp "$here"/*.cpp "$2"; $1 src/xrCore/wide_id.h > "$2/wide_id.h"
 	$1 src/xrGame/alife_object_registry_inline.h | tr -d '\r' | sed -n '/^IC.*::\(add\|remove\|object\)(/,/^}/p' > "$2/registry_part.h"
+	$1 src/xrGame/alife_object_registry.cpp | tr -d '\r' | sed -n '/::load(IReader/,/^}/p' > "$2/load_part.h"
 }
 now() { cat "$root/$1"; }
 before() { git -C "$root" show "$old:$1"; }

@@ -104,6 +104,7 @@ extern BOOL psLua_ParallelGC_debug;
 extern BOOL psLua_ParallelGC;
 extern int psLua_GCBudget;
 extern int psLua_GCPace;
+extern int lua_trace_engine_calls;
 extern int g_alife_smart_cost_limit;
 extern BOOL lua_debug;
 BOOL lua_busy_hands_debug = TRUE;
@@ -210,6 +211,7 @@ extern BOOL mt_TaskManager;
 extern BOOL mt_ui;
 extern int mt_game_thread;
 extern int mt_ccd;
+extern int g_mt_save;
 namespace frame_log { extern int enabled; }
 extern int SchedulerBatchSize;
 extern BOOL SchedulerSenseBatch;
@@ -1175,8 +1177,34 @@ class CCC_ALifeSave : public IConsole_Command
 public:
 	CCC_ALifeSave(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; };
 
+	// What is shown once the save is there, or is not
+	static inline string_path s_name;
+	static inline float s_game_ms;
+	static void report(bool failed)
+	{
+		CTimer timer;
+		timer.Start();
+		CALifeStorageManager::show_save_text(failed ? "! NOT saved, see the log" : CStringTable().translate("st_game_saved").c_str(), s_name);
+
+		if (!failed) // the picture there belongs to the older save
+		{
+			string_path picture, S1;
+			strconcat(sizeof(picture), picture, s_name, ".dds");
+			FS.update_path(S1, "$game_saves$", picture);
+
+			MainMenu()->Screenshot(IRender_interface::SM_FOR_GAMESAVE, S1);
+		}
+		const float shot_ms = timer.GetElapsed_ms_f();
+		// Keep "save"/"load" autocomplete current right after saving.
+		xr_vector<shared_str> refreshed_saves;
+		get_files_list(refreshed_saves, "$game_saves$", SAVE_EXTENSION, true);
+		Msg("* Save command, ms: game %.1f, picture %.1f, list of saves %.1f",
+		    s_game_ms, shot_ms, timer.GetElapsed_ms_f() - shot_ms);
+	}
+
 	virtual void Execute(LPCSTR args)
 	{
+		CALifeStorageManager::save_asked();
 #if 0
 		if (!Level().autosave_manager().ready_for_autosave()) {
 			Msg("! Cannot save the game right now!");
@@ -1196,7 +1224,7 @@ public:
 
 		// Console->Execute("stat_memory");
 
-		string_path S, S1;
+		string_path S;
 		S[0] = 0;
 		strncpy_s(S, sizeof(S), args, _MAX_PATH - 1);
 
@@ -1225,22 +1253,9 @@ public:
 			net_packet.w_u8(1);
 			Level().Send(net_packet, net_flags(TRUE));
 		}
-		const float saved_ms = timer.GetElapsed_ms_f();
-		StaticDrawableWrapper* _s = CurrentGameUI()->AddCustomStatic("game_saved", true);
-		LPSTR save_name;
-		STRCONCAT(save_name, CALifeStorageManager::last_save_failed() ? "! NOT saved, see the log" : CStringTable().translate("st_game_saved").c_str(), ": ", S);
-		_s->wnd()->TextItemControl()->SetText(save_name);
-
-		xr_strcat(S, ".dds");
-		FS.update_path(S1, "$game_saves$", S);
-
-		MainMenu()->Screenshot(IRender_interface::SM_FOR_GAMESAVE, S1);
-		const float shot_ms = timer.GetElapsed_ms_f();
-		// Keep "save"/"load" autocomplete current right after saving.
-		xr_vector<shared_str> refreshed_saves;
-		get_files_list(refreshed_saves, "$game_saves$", SAVE_EXTENSION, true);
-		Msg("* Save command, ms: game %.1f, picture %.1f, list of saves %.1f",
-		    saved_ms, shot_ms - saved_ms, timer.GetElapsed_ms_f() - shot_ms);
+		s_game_ms = timer.GetElapsed_ms_f(); // the game stood still for so long
+		xr_strcpy(s_name, S);
+		CALifeStorageManager::when_saved(&report);
 	} //virtual void Execute
 
 	virtual void fill_tips(vecTips& tips, u32 mode)
@@ -1335,6 +1350,7 @@ public:
 
 	virtual void Execute(LPCSTR args)
 	{
+		CALifeStorageManager::finish_save(); // it may put g_last_saved_game back
 		string_path saved_game = "";
 		if (args)
 		{
@@ -2926,6 +2942,10 @@ void CCC_RegisterCommands()
 	// COnLuaBindFatalError saves and pauses the game and then the call goes on into nothing (0, as before)
 	CMD4(CCC_Integer, "lua_dead_object_error", &::luabind::dead_objects::raise, 0, 1);
 
+	// Compiled Lua code calls the engine functions of the table in script_trace_calls.cpp by itself (0 = as before, the
+	// interpreter does). 2 = the interpreter does, and the answers of the direct calls are compared: lua_trace_stats
+	CMD4(CCC_Integer, "lua_trace_engine_calls", &lua_trace_engine_calls, 0, 2);
+
 	CMD4(CCC_Integer, "lua_debug", &lua_debug, 0, 1);
 	CMD4(CCC_Integer, "lua_use_functor_cache", &lua_use_functor_cache, 0, 1);
 	CMD4(CCC_Integer, "lua_busy_hands_debug", &lua_busy_hands_debug, 0, 1);
@@ -3482,6 +3502,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "mt_ui", &mt_ui, 0, 1);
 	CMD4(CCC_Integer, "mt_game_thread", &mt_game_thread, 0, 1);
 	CMD4(CCC_Integer, "mt_ccd", &mt_ccd, 0, 2);
+	CMD4(CCC_Integer, "mt_save", &g_mt_save, 0, 1); // the save command: packing and writing beside the game
 	CMD4(CCC_Integer, "mt_frame_log", &frame_log::enabled, 0, 1);
 
 	CMD4(CCC_Integer, "scheduler_batch_size", &SchedulerBatchSize, 32, 65536);

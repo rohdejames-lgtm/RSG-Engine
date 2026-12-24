@@ -216,6 +216,7 @@
         void iterate_objects(function(se_obj))
         void iterate_level_objects_of_clsid(number script_clsid, function(se_obj)) -- walks actor's current-level CSE registry filtered by m_script_clsid; functor returns true to stop early; must not release the currently iterated entity
         void force_update() -- forces an immediate alife scheduled update cycle
+        bool last_save_failed() -- the last save that was asked for left no new file, also when it was refused (dead player, name that is not allowed); waits for a save that is still being written (mt_save)
         number objects_per_update() -- current scheduled-update object budget, as last set by set_objects_per_update (initially alife.ltx [alife] objects_per_update)
         void set_scheduled_time_limit(number microseconds) -- Max time a scheduled update keeps updating objects, 0 = off.
         number scheduled_time_limit() -- current scheduled update time limit in microseconds, 0 = off (initially alife.ltx [alife] scheduled_time_limit)

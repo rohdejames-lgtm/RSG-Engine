@@ -103,9 +103,47 @@ LUA_API void luaJIT_setindex(lua_State *L, int slot, lua_CFunction index, luaJIT
 LUA_API void luaJIT_setudatamark(lua_State *L, const char *name);
 LUA_API int luaJIT_udatamark(lua_State *L, int idx);
 
-/* What the trace recorder did in this state: name and count of each reason to give up.
-** Returns NULL behind the last. i = -3: traces started, -2: compiled, -1: given up for good (blacklisted). */
+/* What the trace recorder did in this state: name and count of each reason to give up. Returns NULL behind the last.
+** i = -5: calls of luaJIT_sethost functions recorded, -4: all traces thrown away, -3: traces started, -2: compiled,
+** -1: given up for good (blacklisted). */
 LUA_API const char *luaJIT_tracestat(lua_State *L, int i, unsigned int *count);
+
+/* Functions of the host that compiled code calls by itself, instead of leaving to the interpreter at every one.
+** Without a host set nothing changes. With one, the recorder also follows the lookups of luaJIT_setindex; the
+** compiled code repeats their tests, so a member that is replaced or added later is found as the interpreter finds it.
+**
+** 'call' is RESULT call(const void *self, ARG arg) in the usual calling convention of C. ARG: const void * (an object),
+** int or const char *; what the function does not take is not passed. RESULT: for numbers a double, for false or true
+** a double 0 or 1, and NaN means "ask the interpreter": the function is then called in the usual way, errors included.
+** For texts a const char * that stays valid until it is copied, and NULL means that.
+** It is called while recording and may be called once more than the script does, so it must only read; it must not use
+** Lua, raise an error or let an exception out: there is compiled code above it that nobody can unwind. */
+typedef struct luaJIT_HostFunction {
+  lua_CFunction dispatch;	/* The C function of the closures that are this function ... */
+  const void *key;		/* ... and what lua_touserdata() gives for their first upvalue. */
+  void (*call)(void);
+  const void *klass;		/* Class of all its objects, as it stands in the userdata at class_ofs. */
+  char result;			/* n = number, b = false or true, s = text. */
+  char args[3];			/* o = object, i = whole number, s = string. The first one is self.
+				** - = given, but 'call' does not get it: the name, which functions of properties get. */
+} luaJIT_HostFunction;
+typedef struct luaJIT_Host {
+  const luaJIT_HostFunction *func;
+  int nfunc;
+  /* Where the userdata of objects hold: pointer to the object, pointer to the class, and the reference (int) of the
+  ** table of the object's own members or no_table. What 'find' plans must depend on the last two only. */
+  int object_ofs, class_ofs, table_ofs, no_table;
+  int object_slots;		/* Bit per luaJIT_setindex slot that serves such userdata. Others: one plan per userdata. */
+} luaJIT_Host;
+/* The host must stay as it is until another or NULL is set. Throws all traces away and gives those a new chance that
+** were given up. Returns 0 if it cannot do that now (inside a finalizer). */
+LUA_API int luaJIT_sethost(lua_State *L, const luaJIT_Host *host);
+/* What stopped the recorder: C function with its first upvalue, or the name of a field (function is NULL then).
+** i counts from 0; returns 0 behind the last. In no order. */
+LUA_API int luaJIT_hoststop(lua_State *L, int i, lua_CFunction *function, const void **key, const char **field,
+			    unsigned int *count);
+/* Sets a parameter of jit.opt (maxtrace, maxmcode, ...) and returns the old value, -1 if there is none of that name. */
+LUA_API int luaJIT_param(lua_State *L, const char *name, int value);
 
 /* lua_newuserdata for memory that needs no finalizer: __gc of its metatable is never called. The collector
 ** then frees it like a table, in one cycle instead of two and without walking over it in the atomic phase. */

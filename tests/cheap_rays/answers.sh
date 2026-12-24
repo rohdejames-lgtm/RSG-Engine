@@ -30,7 +30,7 @@ build() # name, file reader, flags
 	for f in Feel_Vision.cpp Feel_Vision.h xr_collide_form.cpp xr_collide_form.h cl_intersect.h; do $2 "src/xrEngine/$f" > "$d/xrEngine/$f"; done
 	ln -s Feel_Vision.h "$d/xrEngine/feel_vision.h"
 	for f in ik_foot_collider.cpp ik_foot_collider.h ik_collide_data.h; do $2 "src/xrGame/$f" > "$d/xrGame/$f"; done
-	cp "$here/stand_in.h" "$here/world.h" "$d/xrCDB"; cp "$here/answers_test.cpp" "$d/xrGame"
+	cp "$here/stand_in.h" "$here/world.h" "$here/people.h" "$d/xrCDB"; cp "$here/answers_test.cpp" "$d/xrGame"
 	echo '#include "../xrCDB/world.h"' | tee "$d/xrCDB/stdafx.h" "$d/xrEngine/stdafx.h" > "$d/xrGame/stdafx.h"; ln -s stdafx.h "$d/xrCDB/StdAfx.h"
 	echo '#include <math.h>' > "$d/xrCDB/Math.h"
 	for f in xrCDB/profiler xrCDB/intrin xrCDB/d3d9types xrCore/profiler xrCore/_thread_types xrEngine/ICollidable xrEngine/xr_object xrEngine/xrLevel xrEngine/render \

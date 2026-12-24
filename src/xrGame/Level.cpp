@@ -182,6 +182,7 @@ namespace crash_saving {
 
         int saveCount = -1;
         g_isSaving = true;
+        CALifeStorageManager::before_crash_save();
         auto data = make_intrusive<ProcessNetPacket>();
         NET_Packet& net_packet = data->P;
         net_packet.w_begin(M_SAVE_GAME);
@@ -1378,6 +1379,11 @@ extern BOOL psLua_ParallelGC;
 extern BOOL psLua_ParallelGC_debug;
 extern int psLua_GCPace;
 
+namespace script_trace_calls // script_trace_calls.h
+{
+	void frame();
+}
+
 void CLevel::script_gc()
 {
 	PROF_TAG("lua KB", lua_gc(ai().script_engine().lua(), LUA_GCCOUNT, 0));
@@ -1400,7 +1406,7 @@ void CLevel::script_gc()
 		PROF_EVENT("CLevel::script_gc", PROF_CAT(Script));
 		lua_gc(ai().script_engine().lua(), LUA_GCSTEP, psLUA_GCSTEP);
 	}
-	
+	script_trace_calls::frame();
 }
 
 // demonized: bind LuaGC call to be available in device.cpp

@@ -543,6 +543,11 @@ void force_update(CALifeSimulator* self)
 	self->update_scheduled(true);
 }
 
+bool last_save_failed(const CALifeSimulator*)
+{
+	return CALifeStorageManager::last_save_failed();
+}
+
 // demonized: iterate alife objects, functor style
 void CALifeSimulator__iterate_objects(const CALifeSimulator* self, const luabind::functor<bool>& functor)
 {
@@ -739,6 +744,7 @@ void CALifeSimulator::script_register(lua_State* L)
 		.def("scheduled_time_limit", &get_scheduled_time_limit)
 		.def("set_process_time", &set_process_time)
 		.def("force_update", &force_update)
+		.def("last_save_failed", &::last_save_failed)
 		.def("get_children", &get_children, return_stl_iterator)
 		//Alundaio: END
 

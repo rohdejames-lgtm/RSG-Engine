@@ -27,5 +27,5 @@ cxx="${CLANG:-clang++} -std=c++17 -O1 -g -w -fms-extensions -fdelayed-template-p
 $cxx "$out/now/planner_answers_test.cpp" -o "$out/now/test"; $cxx -DOLD "$out/before/planner_answers_test.cpp" -o "$out/before/test"
 "$out/before/test" > "$out/old" 2> "$out/log"; grep questions "$out/log"
 for s in 0 1 2; do "$out/now/test" $s > "$out/new" 2> "$out/log"; grep questions "$out/log"; cmp "$out/old" "$out/new"; done
-"$out/now/test" 2 3 2>&1 >/dev/null | grep questions | tee "$out/log"; ! grep -q ' 0 different' "$out/log"
+"$out/now/test" 2 3 2>&1 >/dev/null | grep questions | tee "$out/log"; if grep -q ' 0 different' "$out/log"; then exit 1; fi
 echo "planner_answers: passed, $(wc -l < "$out/old") plans the same"

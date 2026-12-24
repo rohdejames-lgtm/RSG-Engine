@@ -30,11 +30,17 @@ static const float drop_max_wind_vel = 20.0f;
 static const float drop_speed_min = 40.f;
 static const float drop_speed_max = 80.f;
 
+static const u32 rays_together = 64; // one search for the moving objects, the lock is held for that long
+
 const int max_particles = 1000;
 const int particles_cache = 400;
 const float particles_time = .3f;
 
 CPerlinNoise1D* RainPerlin;
+
+// 0: a drop farther than 18.75 m is moved to the other side of the player, whatever radius ssfx_rain_drops_setup sets.
+// With more than that it is put beyond the limit again: moved and traced in every frame until it is gone. 1: 1.5 times that radius
+int ps_rain_wrap = 0;
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -104,8 +110,8 @@ void CEffect_Rain::Prepare(Fvector2& offset, Fvector3& axis, float W_Velocity, f
 	offset.set(dist * _cos(fixNorth), dist * _sin(fixNorth));
 }
 
-// Born
-void CEffect_Rain::Born(Item& dest, float radius, float speed)
+// Where a new drop starts and how it falls; what it will hit is not known yet
+void CEffect_Rain::Place(Item& dest, float radius, float speed)
 {
 	// Prepare correct angle and distance to hit the player
 	Fvector Rain_Axis = { 0, -1, 0 };
@@ -138,9 +144,13 @@ void CEffect_Rain::Born(Item& dest, float radius, float speed)
 	// Set speed
 	dest.fSpeed = ::Random.randF(drop_speed_min, drop_speed_max) * speed * clampr(Wind_Velocity * 1.5f, 0.5f, 1.0f);
 
-	// Born
+}
+
+void CEffect_Rain::Trace(Item& dest)
+{
 	float height = max_distance;
-	RenewItem(dest, height, RayPick(dest.P, dest.D, height, collide::rqtBoth));
+	const BOOL hit = RayPick(dest.P, dest.D, height, collide::rqtBoth); // changes height
+	RenewItem(dest, height, hit);
 }
 
 BOOL CEffect_Rain::RayPick(const Fvector& s, const Fvector& d, float& range, collide::rq_target tgt)
@@ -277,7 +287,7 @@ void CEffect_Rain::UpdateItems()
 	float _drop_speed = 1.0f;
 	int rain_max_particles = max_desired_items;
 	float rain_radius = source_radius;
-	float b_radius_wrap_sqr = _sqr((rain_radius * 1.5f));
+	float wrap_radius = rain_radius * 1.5f;
 
 	// SSS Rain shader is available
 #if (RENDER==R_R4)
@@ -289,8 +299,11 @@ void CEffect_Rain::UpdateItems()
 		_drop_speed = ps_ssfx_rain_1.z;
 		rain_max_particles = ps_ssfx_rain_drops_setup.x;
 		rain_radius = ps_ssfx_rain_drops_setup.y;
+		if (ps_rain_wrap)
+			wrap_radius = rain_radius * 1.5f;
 	}
 #endif
+	const float b_radius_wrap_sqr = _sqr(wrap_radius);
 
 	u32 desired_items = iFloor(0.01f * (1.f + factor * r_rain_k) * float(rain_max_particles));
     
@@ -298,16 +311,15 @@ void CEffect_Rain::UpdateItems()
 	if (items.size() > desired_items)
 		items.resize(desired_items);
 
-	// born _new_ if needed
-	// owner.items.reserve		(desired_items);
+	// New ones, still without a place: they get it below
+	const u32 now = Device.dwTimeGlobal;
 	while (items.size() < desired_items)
 	{
-		Born(items.emplace_back(), rain_radius, _drop_speed);
+		Item& one = items.emplace_back();
+		one.dwTime_Hit = now;
+		one.invalidate();
 	}
 	current_items.store(desired_items, std::memory_order_relaxed);
-
-    if (items.size() > desired_items) // In case of a lower rain_max_particles
-        items.resize(desired_items);
 
 	// build source plane
 	Fplane src_plane;
@@ -316,74 +328,123 @@ void CEffect_Rain::UpdateItems()
 	upper.set(Device.vCameraPosition.x, Device.vCameraPosition.y + source_offset, Device.vCameraPosition.z);
 	src_plane.build(upper, norm);
 
-	// perform update
+	// First all drops move, and those that need a ray are noted; then the rays are cast together
+	falls.clear();
 	const Fvector& vEye = Device.vCameraPosition;
-	for (CEffect_Rain::Item& one : items)
+	const float dt = Device.fTimeDelta;
+	for (u32 n = 0; n < items.size(); ++n)
 	{
-		if (one.dwTime_Hit < Device.dwTimeGlobal)
+		Item& one = items[n];
+		if (one.dwTime_Hit < now)
 		{
 			Hit(one.Phit);
 			if (current_items.load(std::memory_order_relaxed) > desired_items)
 				current_items.fetch_sub(1, std::memory_order_relaxed); // Hit something
 		}
-		if (one.dwTime_Life < Device.dwTimeGlobal)
+
+		Fall fall;
+		fall.item = n;
+		fall.is_new = one.dwTime_Life < now;
+		fall.behind = -1.f;
+		if (fall.is_new)
 		{
-			Born(one, rain_radius, _drop_speed);
+			Place(one, rain_radius, _drop_speed);
+			fall.first_place = one.P;
 			if (current_items.load(std::memory_order_relaxed) > desired_items)
 				current_items.fetch_sub(1, std::memory_order_relaxed); // Out of life ( invalidated, never hit something, etc. )
 		}
 
-		// последняя дельта ??
-		//.		float xdt		= float(one.dwTime_Hit-Device.dwTimeGlobal)/1000.f;
-		//.		float dt		= Device.fTimeDelta;//xdt<Device.fTimeDelta?xdt:Device.fTimeDelta;
-		float dt = Device.fTimeDelta;
 		one.P.mad(one.D, one.fSpeed * dt);
 
 		Fvector wdir;
 		wdir.set(one.P.x - vEye.x, 0, one.P.z - vEye.z);
 		float wlen = wdir.square_magnitude();
+		fall.lost = false;
 		if (wlen > b_radius_wrap_sqr)
 		{
+			// To the other side of the player; a ray from the plane above tells what is under it there
 			wlen = _sqrt(wlen);
-			if ((one.P.y - vEye.y) < sink_offset)
+			fall.lost = true;
+			if (!((one.P.y - vEye.y) < sink_offset))
 			{
-				// need born
-				one.invalidate();
-			}
-			else
-			{
-				Fvector inv_dir, src_p;
+				Fvector inv_dir;
 				inv_dir.invert(one.D);
 				wdir.div(wlen);
 				one.P.mad(one.P, wdir, -(wlen + rain_radius));
-				if (src_plane.intersectRayPoint(one.P, inv_dir, src_p))
+				if (src_plane.intersectRayPoint(one.P, inv_dir, fall.start))
 				{
-					float dist_sqr = one.P.distance_to_sqr(src_p);
-					float height = max_distance;
-					if (RayPick(src_p, one.D, height, collide::rqtBoth))
-					{
-						if (_sqr(height) <= dist_sqr)
-						{
-							one.invalidate(); // need born
-						}
-						else
-						{
-							RenewItem(one, height - _sqrt(dist_sqr), TRUE); // fly to point
-						}
-					}
-					else
-					{
-						RenewItem(one, max_distance - _sqrt(dist_sqr), FALSE); // fly ...
-					}
-				}
-				else
-				{
-					// need born
-					one.invalidate();
+					fall.behind = one.P.distance_to(fall.start);
+					fall.lost = false;
 				}
 			}
 		}
+		if (fall.behind >= 0.f)
+			falls.push_back(fall);
+		else if (fall.is_new)
+		{
+			fall.start = fall.first_place;
+			falls.push_back(fall);
+		}
+		else if (fall.lost)
+			one.invalidate(); // need born
 	}
+	Cast();
+}
+
+// The rays of all drops in falls. A drop that is new and moved at once has two places, but only the second one counts
+void CEffect_Rain::Cast()
+{
+	const bool ready = g_pGameLevel && g_pGameLevel->bReady;
+	CObject* const view_entity = ready ? g_pGameLevel->CurrentViewEntity() : nullptr;
+	const u32 types = CObjectSpace::spatial_types(collide::rqtBoth);
+	const u32 masks[2] = {types, types};
+	for (u32 from = 0; from < falls.size(); from += rays_together)
+	{
+		const u32 count = _min(rays_together, u32(falls.size()) - from);
+		if (ready)
+		{
+			spatial_ray rays[rays_together];
+			for (u32 i = 0; i < count; ++i)
+			{
+				rays[i].start = falls[from + i].start;
+				rays[i].dir = items[falls[from + i].item].D;
+				rays[i].range = max_distance;
+				rays[i].wants = 1;
+				rays[i].skip = nullptr;
+				rays[i].skip_for = 0;
+			}
+			g_SpatialSpace->q_rays(objects, masks, rays, count, nullptr);
+		}
+		for (u32 i = 0; i < count; ++i)
+		{
+			const Fall& fall = falls[from + i];
+			Item& one = items[fall.item];
+			collide::rq_result RQ;
+			const BOOL hit = ready && g_pGameLevel->ObjectSpace.RayPickAmong(
+				fall.start, one.D, max_distance, collide::rqtBoth, RQ, view_entity, objects, i);
+			const float height = hit ? RQ.range : max_distance;
+			if ((fall.behind >= 0.f) && !(hit && (height <= fall.behind)))
+			{
+				RenewItem(one, height - fall.behind, hit);
+				continue;
+			}
+
+			// It stays where it is, or there is a roof above its second place
+			if (fall.is_new)
+			{
+				const Fvector P = one.P;
+				one.P = fall.first_place;
+				if (fall.behind >= 0.f)
+					Trace(one);
+				else
+					RenewItem(one, height, hit);
+				one.P = P;
+			}
+			if (fall.lost || (fall.behind >= 0.f))
+				one.invalidate(); // need born
+		}
+	}
+	objects.clear();
 }
 
 void CEffect_Rain::Render()

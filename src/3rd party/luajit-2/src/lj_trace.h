@@ -31,6 +31,8 @@ LJ_FUNC void lj_trace_flush(jit_State *J, TraceNo traceno);
 LJ_FUNC int lj_trace_flushall(lua_State *L);
 LJ_FUNC void lj_trace_initstate(global_State *g);
 LJ_FUNC void lj_trace_freestate(global_State *g);
+LJ_FUNC const struct luaJIT_HostFunction *lj_trace_hostfunc(jit_State *J, GCfunc *fn);
+LJ_FUNC void lj_trace_hoststop(jit_State *J, GCfunc *fn, GCstr *field);
 
 /* Event handling. */
 LJ_FUNC void lj_trace_ins(jit_State *J, const BCIns *pc);

@@ -128,11 +128,42 @@ static int as_u64()
 	}
 	return 0;
 }
+
+// NPCs go from one group to another and back, die and come back: the place an NPC remembers is then the one of another
+// group or of nobody. Asked in both groups after every step
+static int two_groups()
+{
+	std::mt19937 random(5); int wrong = 0;
+	CAgentManager groups[2]; std::vector<CAI_Stalker> npcs(90); std::vector<CAI_Stalker*> in[2];
+	for (u32 i = 0; i < npcs.size(); ++i) npcs[i].id = i + 1;
+	for (u32 step = 0; step < 3000 && !wrong; ++step)
+	{
+		CAI_Stalker* const s = &npcs[random() % npcs.size()];
+		for (int g = 0; g < 2; ++g)
+		{
+			const auto at = std::find(in[g].begin(), in[g].end(), s);
+			if (at != in[g].end()) { in[g].erase(at); groups[g].member().remove(s); }
+		}
+		const u32 to = random() % 3; // 2: dead, in no group
+		if (to < 2) { in[to].push_back(s); groups[to].member().add(s); }
+		for (int g = 0; g < 2; ++g)
+			for (CAI_Stalker& n : npcs)
+			{
+				const u32 place = u32(std::find(in[g].begin(), in[g].end(), &n) - in[g].begin());
+				if (groups[g].member().place(&n) != place) ++wrong; // also of one that is no member: nobody's place
+			}
+	}
+	std::printf("two groups: %s\n", wrong ? "WRONG" : "right");
+	return wrong != 0;
+}
 #endif
 
 int main(int argc, char** argv)
 {
 	int bad = 0;
+#ifndef OLD
+	bad += two_groups();
+#endif
 	for (int i = 1; i < argc; ++i)
 	{
 		int wrong = 0;

@@ -1,13 +1,16 @@
 #include "pch_script.h"
 #include "fs_registrator.h"
 #include "../xrcore/LocatorApi.h"
+#include "alife_storage_manager.h"
 
 using namespace luabind;
 
 LPCSTR get_file_age_str(CLocatorAPI* fs, LPCSTR nm);
 
+// A save that is still being written (mt_save) comes first: scripts look for its files, rename and delete them
 CLocatorAPI* getFS()
 {
+	CALifeStorageManager::finish_save();
 	return &FS;
 }
 
@@ -167,17 +170,38 @@ void FS_file_list_ex::Sort(u32 flags)
 
 FS_file_list_ex file_list_open_ex(CLocatorAPI* fs, LPCSTR path, u32 flags, LPCSTR mask)
 {
+	CALifeStorageManager::finish_save();
 	return FS_file_list_ex(path, flags, mask);
 }
 
 FS_file_list file_list_open_script(CLocatorAPI* fs, LPCSTR initial, u32 flags)
 {
+	CALifeStorageManager::finish_save();
 	return FS_file_list(fs->file_list_open(initial, flags));
 }
 
 FS_file_list file_list_open_script_2(CLocatorAPI* fs, LPCSTR initial, LPCSTR folder, u32 flags)
 {
+	CALifeStorageManager::finish_save();
 	return FS_file_list(fs->file_list_open(initial, folder, flags));
+}
+
+void file_delete_script(CLocatorAPI* fs, LPCSTR full_path)
+{
+	CALifeStorageManager::finish_save();
+	fs->file_delete(full_path);
+}
+
+void file_delete_script_2(CLocatorAPI* fs, LPCSTR path, LPCSTR nm)
+{
+	CALifeStorageManager::finish_save();
+	fs->file_delete(path, nm);
+}
+
+void file_rename_script(CLocatorAPI* fs, LPCSTR src, LPCSTR dest, bool overwrite)
+{
+	CALifeStorageManager::finish_save();
+	fs->file_rename(src, dest, overwrite);
 }
 
 void dir_delete_script_2(CLocatorAPI* fs, LPCSTR path, LPCSTR nm, int remove_files)
@@ -263,13 +287,13 @@ void fs_registrator::script_register(lua_State* L)
 
 		.def("rescan_pathes", &rescan_pathes_script)
 
-		.def("file_delete", (void (CLocatorAPI::*)(LPCSTR, LPCSTR))(&CLocatorAPI::file_delete))
-		.def("file_delete", (void (CLocatorAPI::*)(LPCSTR))(&CLocatorAPI::file_delete))
+		.def("file_delete", &file_delete_script_2)
+		.def("file_delete", &file_delete_script)
 
 		.def("dir_delete", &dir_delete_script)
 		.def("dir_delete", &dir_delete_script_2)
 
-		.def("file_rename", &CLocatorAPI::file_rename)
+		.def("file_rename", &file_rename_script)
 		.def("file_length", &CLocatorAPI::file_length)
 		.def("file_copy", &CLocatorAPI::file_copy)
 

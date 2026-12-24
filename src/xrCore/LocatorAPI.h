@@ -163,7 +163,9 @@ public:
 	IC IWriter* w_open_ex(LPCSTR N) { return w_open_ex(0, N); }
 	void w_close(IWriter*& S);
 	// Writes a whole file so that the old one is there until the new one is complete, see safe_file.h
+	// Any thread; the file is not on the list of files before w_replaced
 	safe_file::result w_replace(LPCSTR full_name, const safe_file::part* parts, u32 count);
+	void w_replaced(LPCSTR full_name);
 
 	// Borrowed metadata for the legacy script API; invalidated by index mutation.
 	// File opens take their own metadata and mapping snapshots instead.
