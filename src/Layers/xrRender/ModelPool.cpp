@@ -324,10 +324,16 @@ dxRender_Visual* CModelPool::Create(const char* name, IReader* data, bool assert
 		if (0 == Base)
 		{
 			// 2. If not found
-			t_allow_children_duplicate = FALSE;
-			if (data) Base = Instance_Load(low_name, data, TRUE);
-			else Base = Instance_Load(low_name, TRUE, assert);
-			t_allow_children_duplicate = TRUE;
+			{
+				// Set back also when loading ends in an exception
+				struct no_duplicates
+				{
+					no_duplicates() { t_allow_children_duplicate = FALSE; }
+					~no_duplicates() { t_allow_children_duplicate = TRUE; }
+				} guard;
+				if (data) Base = Instance_Load(low_name, data, TRUE);
+				else Base = Instance_Load(low_name, TRUE, assert);
+			}
 			if (!Base)
 			{
 				// If not found and assert is false, return nullptr
