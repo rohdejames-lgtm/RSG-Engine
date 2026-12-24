@@ -50,6 +50,7 @@
 #include "../../ai_counters.h"
 #include "../../effectorshot.h"
 #include "../../visual_memory_manager.h"
+#include "../../danger_manager.h"
 #include "../../enemy_manager.h"
 #include "../../../xrServerEntities/alife_human_brain.h"
 #include "profiler.h"
@@ -1018,8 +1019,42 @@ void CAI_Stalker::destroy_anim_mov_ctrl()
 std::atomic<u32> g_prof_stalker_updates = 0;
 #endif
 
+int g_ai_unseen_update_ms = 0; // console variable ai_unseen_update_ms, 0 = off
+float g_ai_unseen_update_dist = 10.f; // console variable ai_unseen_update_dist
+
+// Nobody sees this NPC and nothing depends on its exact frame: the update can wait. The next one
+// covers the time in between, client_update_delta reaches back 100 ms at most
+bool CAI_Stalker::unseen_update_can_wait()
+{
+	if (!g_ai_unseen_update_ms || (Device.dwTimeGlobal - last_client_update_time() >= u32(g_ai_unseen_update_ms)))
+		return false;
+
+	if (!g_Alive() || H_Parent() || !Visual() || (Visual()->getVisData().hom_frame + 2 > Device.dwFrame))
+		return false;
+
+	if (Device.vCameraPosition.distance_to_sqr(Position()) < _sqr(g_ai_unseen_update_dist))
+		return false;
+
+	if (memory().enemy().selected() || memory().danger().selected())
+		return false;
+
+	if (animation_movement_controlled() || bfScriptAnimation() || PPhysicsShell())
+		return false;
+
+	// Pushed or walking among physics objects
+	CPHMovementControl* movement_control = character_physics_support()->movement();
+	return movement_control->CharacterExist() && !movement_control->IsCharacterEnabled();
+}
+
 void CAI_Stalker::UpdateCL()
 {
+	if (unseen_update_can_wait())
+	{
+		// Stay in the list of objects to update
+		MakeMeCrow();
+		return;
+	}
+
 #if XRCORE_PROFILER == PROFILER_OPTICK
 	++g_prof_stalker_updates;
 #endif

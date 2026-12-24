@@ -317,6 +317,9 @@ public:
 	u32 m_anomaly_detect_suppress_until;
 
 private:
+	bool unseen_update_can_wait();
+
+private:
 	bool m_can_kill_member;
 	bool m_can_kill_enemy;
 	float m_pick_distance;

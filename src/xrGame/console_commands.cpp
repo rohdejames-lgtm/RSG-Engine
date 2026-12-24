@@ -3564,6 +3564,17 @@ void CCC_RegisterCommands()
 	// Trace the friend/enemy fire rays of NPCs as one batch on all cores at the start of the frame (0 = when asked, as before)
 	extern int g_mt_fire_rays;
 	CMD4(CCC_Integer, "mt_fire_rays", &g_mt_fire_rays, 0, 1);
+	// Look for the physics objects in the way of walking NPCs as one batch on all cores at the start of the frame (0 = when asked, as before)
+	extern int g_mt_npc_gather;
+	CMD4(CCC_Integer, "mt_npc_gather", &g_mt_npc_gather, 0, 1);
+	// A walking NPC that met no obstacle within two metres more than it needs does not look again for this many ms, or until it leaves that sphere (0 = every frame, as before)
+	extern int g_ai_obstacle_clear_time;
+	CMD4(CCC_Integer, "ai_obstacle_clear_time", &g_ai_obstacle_clear_time, 0, 2000);
+	// NPCs out of sight, not fighting and farther than ai_unseen_update_dist metres update their movement, animation and sight only every so many ms (0 = every frame, as before)
+	extern int g_ai_unseen_update_ms;
+	extern float g_ai_unseen_update_dist;
+	CMD4(CCC_Integer, "ai_unseen_update_ms", &g_ai_unseen_update_ms, 0, 100);
+	CMD4(CCC_Float, "ai_unseen_update_dist", &g_ai_unseen_update_dist, 0.f, 30.f);
 	// Vision of all NPCs due this frame as one batch on all cores, joined before their updates (0 = inside each update, as before)
 	CMD4(CCC_Integer, "ai_sense_batch", &SchedulerSenseBatch, 0, 1);
 	// Count and time the script calls of NPC thinking, averages to the log every ten seconds (measuring only)

@@ -63,6 +63,7 @@
 
 #include "ai/stalker/ai_stalker.h"
 #include "ai_counters.h"
+#include "moving_objects.h"
 #include "npc_snapshot.h"
 #include "ai_compare.h"
 #include "script_workers.h"
@@ -1186,6 +1187,8 @@ void CLevel::OnFrame()
 
 	// Fire rays of the NPCs that asked for them last frame (mt_fire_rays), before UpdateCL uses them
 	CAI_Stalker::trace_fire_rays();
+	// Obstacles around the NPCs that looked for them last frame (mt_npc_gather), likewise
+	moving_objects::gather_static();
 	ai_counters::on_frame();
 	ai_compare::on_frame();
 
@@ -1194,6 +1197,7 @@ void CLevel::OnFrame()
 		ai_counters::scope counter(ai_counters::level_objects);
 		inherited::OnFrame();
 	}
+	moving_objects::gather_done();
 #if XRCORE_PROFILER == PROFILER_OPTICK
 	PROF_TAG("stalker UpdateCL", g_prof_stalker_updates.exchange(0));
 	PROF_TAG("binder updates", g_prof_binder_updates.exchange(0));
