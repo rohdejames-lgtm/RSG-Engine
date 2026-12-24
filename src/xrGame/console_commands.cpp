@@ -235,6 +235,7 @@ extern float IK_ALWAYS_CALC_DIST;
 extern BOOL r_optimize_calculate_bones;
 extern BOOL r_optimize_torch;
 extern BOOL hud_frequent_updates;
+extern BOOL ui_script_dialogs_once;
 
 extern BOOL lua_use_functor_cache;
 
@@ -3505,6 +3506,8 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "r__optimize_calculate_bones", &r_optimize_calculate_bones, 0, 1);
     CMD4(CCC_Integer, "r__optimize_torch", &r_optimize_torch, 0, 1);
 	CMD4(CCC_Integer, "hud_frequent_updates", &hud_frequent_updates, 0, 1);
+	// Script dialogs (markers, HUD add-ons) once a frame instead of twice; works at once, unlike hud_frequent_updates 0 (0 = as before)
+	CMD4(CCC_Integer, "ui_script_dialogs_once", &ui_script_dialogs_once, 0, 1);
 
 	CMD4(CCC_Integer, "g_progressive_stamina_cost", &progressiveStaminaCost, 0, 1);
 	CMD4(CCC_Integer, "g_npcs_look_at_actor", &NPCsLookAtActor, 0, 1);

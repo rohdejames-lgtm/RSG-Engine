@@ -33,6 +33,7 @@ public:
 	virtual bool Dispatch(int cmd, int param) { return true; }
 
 	virtual CUIWindow* ui_cast_window() { return this; }
+	virtual bool is_script_dialog() const { return true; }
 
 	/*
 	template<typename T>

@@ -61,6 +61,7 @@ private:
 	CHitMarker HitMarker;
 	CHUDTarget* m_pHUDTarget;
 	bool b_online;
+	bool m_ui_in_frame_list; // pUIGame is in Device.seqFrame too and gets a second OnFrame every frame
 	SPickParam PP;
 	collide::rq_results RQR;
 public:
