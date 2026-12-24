@@ -328,13 +328,12 @@ namespace script_workers
 			return false;
 		}
 
-		string_path folder;
-		FS.update_path(folder, "$game_data$", "scripts_worker\\");
+		// As MainMenu.cpp lists ui\textures_descr: names come back with the folder in front
 		FS_FileSet files;
-		FS.file_list(files, folder, FS_ListFiles | FS_RootOnly, "*.lua");
+		FS.file_list(files, "$game_data$", FS_ListFiles, "scripts_worker\\*.lua");
 		if (files.empty())
 		{
-			Msg("* lua_workers: no worker files in %s, nothing to do", folder);
+			Msg("* lua_workers: no worker files (gamedata\\scripts_worker\\*.lua), nothing to do");
 			return false;
 		}
 
@@ -352,9 +351,10 @@ namespace script_workers
 
 		for (const FS_File& file : files)
 		{
-			string_path path;
-			strconcat(sizeof(path), path, folder, file.name.c_str());
-			IReader* reader = FS.r_open(path);
+			// The mask's star also takes folders below: only files of the folder itself are worker files
+			if (file.name.find('\\', xr_strlen("scripts_worker\\")) != xr_string::npos)
+				continue;
+			IReader* reader = FS.r_open("$game_data$", file.name.c_str());
 			if (!reader)
 				continue;
 
