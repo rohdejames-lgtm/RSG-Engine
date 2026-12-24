@@ -103,8 +103,9 @@ int main()
 			printf(", %s %.0f%%", f.first.c_str(), 100.0 * f.second / total);
 		printf("\n");
 		failed += plain != with || total < 50;
-		// 400 to 100 steps
-		failed += functions["s:2"] < 3 * functions["s:7"] || functions["s:2"] > 6 * functions["s:7"];
+		// 400 to 100 steps, but not equally fast ones: measured 3.0 to 4.1 to 1. Samples given to the wrong function
+		// would come out near 1 to 1
+		failed += functions["s:2"] < 2 * functions["s:7"] || functions["s:2"] > 6 * functions["s:7"];
 	}
 	const double small = run(true, 300, false, false);
 	for (int i = 0; i < 400; ++i)
