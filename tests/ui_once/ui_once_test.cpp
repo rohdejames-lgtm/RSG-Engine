@@ -25,6 +25,8 @@ struct CUIWindow
 	bool IsShown() { return shown; }
 	bool IsEnabled() { return enabled; }
 	bool is_script_dialog() const { return script; }
+	int asleep = 0, asked = 0; // game.hud_marker_sleep
+	bool sleeps_offscreen() { ++asked; return asleep && asleep--; }
 	void Update() { on_update(*this); }
 };
 typedef CUIWindow CUIDialogWnd;
@@ -134,8 +136,36 @@ struct world
 	}
 };
 
+// A dialog that sleeps is asked once instead of each update, and all the others are updated as ever
+static void sleeping()
+{
+	std::vector<std::unique_ptr<CUIWindow>> windows;
+	now::CDialogHolder holder;
+	for (int i = 0; i < 6; ++i)
+	{
+		windows.emplace_back(new CUIWindow);
+		windows[i]->script = i != 0;
+		windows[i]->on_update = [](CUIWindow& me) { ++me.updates; };
+		holder.AddDialogToRender(windows[i].get());
+	}
+	windows[2]->asleep = 3;
+	windows[4]->asleep = 100;
+	windows[5]->enabled = false;
+	for (int f = 0; f < 10; ++f)
+	{
+		holder.m_script_dialogs = holder_base::eScriptDialogsLater;
+		holder.OnFrame();
+		holder.m_script_dialogs = holder_base::eScriptDialogsOnce;
+		holder.OnFrame();
+	}
+	const int updates[] = {20, 10, 7, 10, 0, 0}, asked[] = {20, 10, 10, 10, 10, 0};
+	for (int i = 0; i < 6; ++i)
+		CHECK(windows[i]->updates == updates[i] && windows[i]->asked == asked[i]);
+}
+
 int main()
 {
+	sleeping();
 	int script_updates[2] = {0, 0}, order_only = 0, stale[2] = {0, 0}, all = 0, twice = 0;
 	for (unsigned seed = 0; seed < 4000; ++seed)
 	{

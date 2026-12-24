@@ -18,6 +18,7 @@
 #include "game_cl_base.h"
 #include "UIGameCustom.h"
 #include "UI/UIDialogWnd.h"
+#include "ui\UIScriptWnd.h"
 #include "date_time.h"
 #include "ai_space.h"
 #include "level_graph.h"
@@ -2287,7 +2288,7 @@ const Fvector2 world2ui(Fvector pos, bool hud = false, bool allow_offscreen = fa
 // level.object_by_id, get_bone_id, bone_position (bone "": center), + adjust, world2ui.
 // 0: there is no such object, pos and ui stay. 1: pos is set, not on the screen. 2: pos and ui are set.
 // 3: the model does not have this bone, pos and ui stay; the script has its own answer to that.
-static int hud_marker_point(xr_object_id id, LPCSTR bone, const Fvector& adjust, Fvector& pos, Fvector2& ui)
+int hud_marker_point(xr_object_id id, LPCSTR bone, const Fvector& adjust, Fvector& pos, Fvector2& ui)
 {
 	CScriptGameObject* object = get_object_by_id(id);
 	if (!object)
@@ -2312,6 +2313,14 @@ static int hud_marker_point(xr_object_id id, LPCSTR bone, const Fvector& adjust,
 		return 1;
 	ui = res;
 	return 2;
+}
+
+// hud_marker_sleep(dialog, id, bone, adjust, updates): the dialog's next Updates, at most so many, are left out as long as
+// hud_marker_point(id, bone, adjust) is 0 or 1. For a marker whose Update does nothing off the screen
+static void hud_marker_sleep(CUIDialogWndEx* dialog, xr_object_id id, LPCSTR bone, const Fvector& adjust, u32 updates)
+{
+	if (dialog)
+		dialog->sleep_offscreen(id, bone, adjust, updates);
 }
 
 ::luabind::object world2ui_many(::luabind::object points, bool hud, bool allow_offscreen)
@@ -3773,6 +3782,7 @@ void CLevel::script_register(lua_State* L)
 		def("world2ui_with_depth", world2ui_with_depth),
 		def("world2ui_many", world2ui_many),
 		def("hud_marker_point", hud_marker_point),
+		def("hud_marker_sleep", hud_marker_sleep),
 		def("level_names", game_level_names),
 		def("ui2world", (void (*)(Fvector2, Fvector&, xr_object_id&))&ui2world, pure_out_value<2>() + pure_out_value<3>()),
 		def("ui2world", (void (*)(Fvector&, Fvector&, xr_object_id&))&ui2world, pure_out_value<2>() + pure_out_value<3>()),

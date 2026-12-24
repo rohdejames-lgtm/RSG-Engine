@@ -4,8 +4,37 @@
 #include "../callback_info.h"
 
 
+int hud_marker_point(xr_object_id id, LPCSTR bone, const Fvector& adjust, Fvector& pos, Fvector2& ui); // level_script.cpp
+
 CUIDialogWndEx::CUIDialogWndEx()
 {
+	m_sleep_updates = 0;
+	m_sleep_adjust.set(0.f, 0.f, 0.f);
+}
+
+void CUIDialogWndEx::sleep_offscreen(xr_object_id id, LPCSTR bone, const Fvector& adjust, u32 updates)
+{
+	m_sleep_updates = updates;
+	m_sleep_id = id;
+	m_sleep_bone = bone;
+	m_sleep_adjust = adjust;
+}
+
+bool CUIDialogWndEx::sleeps_offscreen()
+{
+	if (!m_sleep_updates)
+		return false;
+
+	Fvector pos;
+	Fvector2 ui;
+	const int where = hud_marker_point(m_sleep_id, m_sleep_bone.c_str(), m_sleep_adjust, pos, ui);
+	if (where > 1) // on the screen, or the model has changed
+	{
+		m_sleep_updates = 0;
+		return false;
+	}
+	--m_sleep_updates;
+	return true;
 }
 
 CUIDialogWndEx::~CUIDialogWndEx()

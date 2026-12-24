@@ -131,6 +131,8 @@ public:
 	virtual CUIWindow* ui_cast_window() { return this; }
 	// Its Update is a Lua function (or may be one)
 	virtual bool is_script_dialog() const { return false; }
+	// Asked once instead of each Update by the holder of the dialogs; true: this Update is left out
+	virtual bool sleeps_offscreen() { return false; }
 	virtual CUIStatic* ui_cast_static() { return nullptr; }
 	virtual CUICellItem* ui_cast_cell_item() { return nullptr; }
 	virtual CUIListBoxItem* ui_cast_list_box_item() { return nullptr; }
