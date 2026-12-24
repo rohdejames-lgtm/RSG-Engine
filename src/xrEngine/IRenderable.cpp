@@ -25,16 +25,22 @@ IRenderable::~IRenderable()
 {
 	VERIFY(!g_bRendering);
 	Render->model_Delete(renderable.visual);
-	if (renderable.pROS) Render->ros_destroy(renderable.pROS);
+	if (IRender_ObjectSpecific* light = renderable.pROS.exchange(nullptr)) Render->ros_destroy(light);
 	renderable.visual = NULL;
-	renderable.pROS = NULL;
 	ShaderBus::object_forget(this);
 }
 
 IRender_ObjectSpecific* IRenderable::renderable_ROS()
 {
-	if (0 == renderable.pROS && renderable.pROS_Allowed) renderable.pROS = Render->ros_create(this);
-	return renderable.pROS;
+	IRender_ObjectSpecific* light = renderable.pROS.load(std::memory_order_acquire);
+	if (light || !renderable.pROS_Allowed)
+		return light;
+	// The game thread and several recording threads may ask for a new object at once: the first light state counts
+	IRender_ObjectSpecific* own = Render->ros_create(this);
+	if (renderable.pROS.compare_exchange_strong(light, own, std::memory_order_acq_rel, std::memory_order_acquire))
+		return own;
+	Render->ros_destroy(own);
+	return light;
 }
 
 // The caller holds renderable_lock

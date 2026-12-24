@@ -390,7 +390,7 @@ void CRender::apply_object(CBackend& cmd_list, IRenderable* O)
 	if (0 == O) return;
 	if (O->renderable_ROS())
 	{
-		CROS_impl& LT = *((CROS_impl*)O->renderable.pROS);
+		CROS_impl& LT = *((CROS_impl*)O->renderable_ROS());
 		float o_hemi = 0.5f * LT.get_hemi();
 		float o_sun = 0.5f * LT.get_sun();
 		cmd_list.set_c(c_ldynamic_props, o_sun, o_sun, o_sun, o_hemi);

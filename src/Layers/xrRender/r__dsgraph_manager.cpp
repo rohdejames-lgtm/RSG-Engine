@@ -331,7 +331,7 @@ void CDSGraphManager::set_Object(IRenderable* O)
 	if (val_pObject)
 	{
 		VERIFY(smart_cast<CObject*>(O) || smart_cast<CPS_Instance*>(O));
-		if (O->renderable.pROS) { VERIFY(smart_cast<CROS_impl*>(O->renderable.pROS)); }
+		if (IRender_ObjectSpecific* light = O->renderable.pROS) { VERIFY(smart_cast<CROS_impl*>(light)); }
 	}
 	if (CRender::PHASE_NORMAL == i_phase)
 	{

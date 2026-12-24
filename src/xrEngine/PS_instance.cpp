@@ -28,7 +28,7 @@ CPS_Instance::~CPS_Instance()
 //----------------------------------------------------
 void CPS_Instance::shedule_Update(u32 dt)
 {
-	if (renderable.pROS) ::Render->ros_destroy(renderable.pROS); //. particles doesn't need ROS
+	if (IRender_ObjectSpecific* light = renderable.pROS.exchange(nullptr)) ::Render->ros_destroy(light); //. particles doesn't need ROS
 
 	// ISheduled::shedule_Update(dt);
 	m_iLifeTime -= dt;
