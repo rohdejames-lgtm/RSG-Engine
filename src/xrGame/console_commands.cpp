@@ -2919,8 +2919,9 @@ void CCC_RegisterCommands()
 	// With lua_parallel_gc 1: clean up script memory for this many microseconds a frame, right after the scripts (0 = as before)
 	CMD4(CCC_Integer, "lua_gc_budget_us", &psLua_GCBudget, 0, 10000);
 	// Clean up script memory after the scripts of a frame and not inside them, see lua_gc_pace.h. Replaces the
-	// lua_parallel_gc commands and lua_gc_budget_us while it is on (0 = as before)
-	CMD4(CCC_Integer, "lua_gc_pace", &psLua_GCPace, 0, 1);
+	// lua_parallel_gc commands and lua_gc_budget_us while it is on (0 = as before). 2 = also on another core while
+	// the game thread is in the parallel loops of mt_hearing, see lua_gc_beside.h
+	CMD4(CCC_Integer, "lua_gc_pace", &psLua_GCPace, 0, 2);
 	// Scripts get the same userdata for a game object every time, not a new one (0 = as before).
 	// Tables with objects as keys and fields set on objects then behave differently, see luabind/userdata_slot.hpp
 	CMD4(CCC_Integer, "lua_object_cache", &::luabind::userdata_slot::enabled, 0, 1);

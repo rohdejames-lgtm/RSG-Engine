@@ -113,8 +113,9 @@ LUA_API void *luaJIT_newuserdata_plain(lua_State *L, size_t size);
 
 /* For a host that decides itself when the collector works (console variable lua_gc_pace).
 ** luaJIT_gc_work does steps worth about `work` (roughly bytes marked; 10 per object swept, 100 per finalizer).
-** flags: 1 = may begin a new cycle, 2 = may run the atomic phase, which cannot be interrupted.
-** Returns 0 = there is more to do, 1 = no cycle is running, 2 = stopped before the atomic phase.
+** flags: 1 = may begin a new cycle, 2 = may run the atomic phase, which cannot be interrupted,
+** 4 = no finalizers: nothing of the host is called, so another thread may do it while the state's own is outside Lua.
+** Returns 0 = there is more to do, 1 = no cycle is running, 2 = stopped before the atomic phase or a finalizer.
 ** luaJIT_gc_headroom: allocations set off no step of their own until `bytes` more are in use. After that
 ** the collector works by itself again as usual.
 ** luaJIT_gc_live: KB that survived the last cycle, without what was made while it ran. Valid while none is running. */

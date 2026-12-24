@@ -24,6 +24,11 @@ function fill(n)
 	live = all
 	collectgarbage() collectgarbage()
 end
+function next_level(n)
+	local all = {}
+	live = all
+	for i = 1, n / 6 do all[i] = {i, name = "m" .. i, at = vector():set(i, 0, 0)} end
+end
 planners = {}
 function add_npc(i) local p = planner() for k = 1, 30 do local e = action("p" .. k) e:setup(object_by_id(i)) p:add_evaluator(k, e) end planners[i] = p end
 function get_planner(i) return planners[i] end
