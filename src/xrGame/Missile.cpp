@@ -290,7 +290,8 @@ void CMissile::UpdateCL()
 	Center(P);
 
 	m_sounds.UpdateAllSoundsPositions(P);
-	if (m_sounds.FindSoundItem("sndThrow", false) && m_fake_missile)
+	// pointer test first: the name search ran every frame for every grenade and bolt, thrown or not
+	if (m_fake_missile && m_sounds.FindSoundItem("sndThrow", false))
 		m_sounds.SetPosition("sndThrow", m_fake_missile->Position());
 }
 
