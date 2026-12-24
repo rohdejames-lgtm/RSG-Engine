@@ -128,6 +128,12 @@ One call for what `utils_catspaw_hudmarks` asks for each marker: the object, its
 screen position to `ui`. 0: no such object, nothing written. 1: not on the screen, only `pos` written. 2: both. 3: the model does not have the bone, nothing
 written, the script looks itself. No switch: nobody calls it but the script. Code: `level_script.cpp`.
 
+    game.hud_marker_sleep(dialog, id, bone, adjust, updates)
+
+For a marker that has just found itself off the screen and hidden: the engine leaves out the next `updates` calls of the dialog's `Update`, as
+long as `hud_marker_point(id, bone, adjust)` says 0 or 1; it asks that in every frame, so the marker is back in the frame in which
+its place comes onto the screen. `updates` 0 ends it. Code: `UIScriptWnd.cpp`, `UIDialogHolder.cpp`.
+
 ## Single calls
 
 - `npc_script_flags(npc)`: 1 `alive()`, 2 `best_enemy()`, 4 `best_danger()`, 8 `critically_wounded()`, 16 `in_smart_cover()`,

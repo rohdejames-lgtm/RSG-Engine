@@ -452,6 +452,9 @@
     <ClInclude Include="PHMoveStorage.h">
       <Filter>physics\Base\Objects\MoveStorage</Filter>
     </ClInclude>
+    <ClInclude Include="PHNearSearch.h">
+      <Filter>physics\Base\Objects\MoveStorage</Filter>
+    </ClInclude>
     <ClInclude Include="DisablingParams.h">
       <Filter>physics\Base\Objects\Disabling</Filter>
     </ClInclude>

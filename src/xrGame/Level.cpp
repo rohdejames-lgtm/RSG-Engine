@@ -1133,6 +1133,8 @@ void CLevel::OnFrame()
 	PROF_EVENT("CLevel::OnFrame()", PROF_CAT(GameLogic));
     Device.SetStreamlineMarker(sl::PCLMarker::eSimulationStart);
 
+	SoundEvent_Ahead();
+
     // demonized: update wallmarks before rendering
     ::Render->update_Wallmarks();
 

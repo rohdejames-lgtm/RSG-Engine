@@ -491,6 +491,7 @@
     <ClInclude Include="PHJoint.h" />
     <ClInclude Include="PHJointDestroyInfo.h" />
     <ClInclude Include="PHMoveStorage.h" />
+    <ClInclude Include="PHNearSearch.h" />
     <ClInclude Include="PHObject.h" />
     <ClInclude Include="PHShell.h" />
     <ClInclude Include="PHShellBuildJoint.h" />

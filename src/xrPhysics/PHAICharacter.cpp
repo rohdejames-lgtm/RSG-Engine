@@ -29,13 +29,19 @@ void CPHAICharacter::Create(dVector3 sizes)
 	m_forced_physics_control = false; //.
 }
 
+extern u32 ph_contacts_met;
+
 bool CPHAICharacter::TryPosition(Fvector pos, bool exact_state)
 {
 	if (!b_exist) return false;
 	if (m_forced_physics_control || JumpState()) return false; //b_was_on_object||b_on_object||
-	if (DoCollideObj()) return false;
 	Fvector current_pos;
 	GetPosition(current_pos);
+	// Up to three collisions, here and up to a foot's width from here
+	CPHNearObjects near_objects(*this, _min(pos.distance_to(current_pos), FootRadius()) + 0.01f);
+	const u32 contacts_before = ph_contacts_met;
+	if (DoCollideObj()) return false;
+	bool nothing_met = contacts_before == ph_contacts_met;
 	Fvector cur_vel;
 	GetVelocity(cur_vel);
 
@@ -72,7 +78,9 @@ bool CPHAICharacter::TryPosition(Fvector pos, bool exact_state)
 	{
 		SetVelocity(vel);
 		Enable();
-		if (!step_single(fixed_step))
+		const bool stepped = step_single(fixed_step, nothing_met);
+		nothing_met = false;
+		if (!stepped)
 		{
 			SetVelocity(cur_vel);
 			ret = false;
@@ -83,7 +91,7 @@ bool CPHAICharacter::TryPosition(Fvector pos, bool exact_state)
 	vel.mul(displace, rest / fixed_step / disp_mag);
 	SetVelocity(vel);
 	Enable();
-	ret = step_single(fixed_step);
+	ret = step_single(fixed_step, nothing_met);
 
 
 	dBodySetGravityMode(m_body, save_gm);

@@ -12,6 +12,7 @@
 #include "xr_object.h"
 #include "feel_sound.h"
 #include "hearing_batch.h"
+#include "hearing_ahead.h"
 #include "hearing_judge.h"
 #include <atomic>
 #include "shader_bus.h"
@@ -30,6 +31,9 @@ extern BOOL g_bLoaded;
 // everything that calls scripts or writes. 0: one sound and one listener after the other, as it was
 // 2: each listener also decides there what it will make of its sounds. 3: and gets no sound that makes no difference to it
 int g_mt_hearing = 2;
+// 1: who hears the sounds, the first of the steps above, is worked out beside the start of the frame (hearing_ahead.h), from
+// where everybody was at the end of the last frame. Needs mt_hearing and snd_mt_update
+int g_mt_hearing_ahead = 0;
 
 namespace
 {
@@ -81,6 +85,11 @@ namespace
 			VERIFY(CO);
 			if (CO->getDestroy()) return false;
 			at = spatial->spatial.sphere.P;
+			return loudness(source, at, power);
+		}
+
+		static bool loudness(const heard_source& source, const Fvector& at, float& power)
+		{
 			float dist = source.position.distance_to(at);
 			if (dist > source.max_ai_distance) return false;
 			power = (1.f - dist / source.max_ai_distance) * source.volume;
@@ -104,6 +113,85 @@ namespace
 		{
 			IGame_Level::_esound_delegate D = {dest, source.S, power};
 			events.push_back(D);
+		}
+	};
+
+	// What hearing_ahead asks: the same steps, with everything a worker reads noted before
+	struct ahead_world : hearing_world
+	{
+		CRandom& random; // the task's own row
+
+		ahead_world(const hearing_world& world, CRandom& row) : hearing_world(world), random(row) {}
+
+		static Fbox around(const heard_source& source)
+		{
+			Fvector size = {source.range, source.range, source.range};
+			Fbox box;
+			box.setb(source.position, size);
+			return box;
+		}
+
+		// Around all sounds
+		struct region
+		{
+			Fbox all;
+
+			region() { all.invalidate(); }
+			void add(const heard_source& source) { all.merge(around(source)); }
+
+			// There is at least one sound
+			void search(xr_vector<ISpatialShared>& R) const
+			{
+				Fvector center, size;
+				all.getcenter(center);
+				size.set(_max(all.max.x - center.x, center.x - all.min.x), _max(all.max.y - center.y, center.y - all.min.y),
+				         _max(all.max.z - center.z, center.z - all.min.z));
+				size.add(EPS_L); // rounding: one too many does not matter, reaches() looks again
+				g_SpatialSpace->q_box(R, 0, STYPE_REACTTOSOUND, center, size);
+			}
+		};
+
+		static bool place(const ISpatialShared& spatial, Fvector& at, float& radius)
+		{
+			if (!listener(spatial))
+				return false;
+			at = spatial->spatial.sphere.P;
+			radius = spatial->spatial.sphere.R;
+			return true;
+		}
+
+		// As ISpatial_DB::q_box and listen()
+		bool reaches(const heard_source& source, const Fvector& at, float radius, float& power) const
+		{
+			Fbox ear;
+			ear.set(at.x - radius, at.y - radius, at.z - radius, at.x + radius, at.y + radius, at.z + radius);
+			return ear.intersect(around(source)) && loudness(source, at, power);
+		}
+
+		Fvector ray_target(const heard_source& source) const
+		{
+			Fvector target;
+			target.random_dir(random);
+			target.mul(0.2f); // dispersion of get_occlusion_to
+			target.add(source.position);
+			return target;
+		}
+
+		// The first tests of SoundEvent_Register, now that the start is over
+		static bool sounds(const heard_source& source)
+		{
+			if (source.S->g_object && source.S->g_object->getDestroy())
+			{
+				source.S->g_object = 0;
+				return false;
+			}
+			return 0 != source.S->feedback;
+		}
+
+		static Feel::Sound* listener(const ISpatialShared& spatial)
+		{
+			Feel::Sound* const dest = spatial->dcast_FeelSound(); // 0: deleted
+			return dest && !spatial->dcast_CObject()->getDestroy() ? dest : 0;
 		}
 	};
 
@@ -208,6 +296,10 @@ namespace
 struct IGame_Level::hearing_state
 {
 	hearing_batch<hearing_world> batch;
+	hearing_ahead<ahead_world> ahead; // mt_hearing_ahead
+	bool collects_ahead = false; // what the collector collects is for it
+	CRandom ahead_random;
+	xr_task_group ahead_task;
 	std::atomic<DWORD> collector{0}; // the thread between SoundEvent_Collect and SoundEvent_Collected
 	known_facts facts; // of snd_Events, entry for entry, while they are given out
 	hearing_listeners<listen_world> listeners; // mt_hearing 2
@@ -232,6 +324,7 @@ IGame_Level::IGame_Level()
 
 IGame_Level::~IGame_Level()
 {
+	m_hearing->ahead_task.wait();
 	Device.calculate_bones_tasks.wait();
 	Device.particle_task.wait();
 	Device.secondary_tasks.wait();
@@ -495,10 +588,9 @@ void IGame_Level::SoundEvent_Collect()
 
 void IGame_Level::SoundEvent_Collected()
 {
-	if (m_hearing->collector.load() != GetCurrentThreadId())
-		return;
-	m_hearing->collector.store(0);
-	if (m_hearing->batch.empty())
+	if (m_hearing->collector.load() == GetCurrentThreadId())
+		m_hearing->collector.store(0);
+	if (m_hearing->batch.empty() && m_hearing->ahead.empty())
 		return;
 
 	PROF_EVENT("IGame_Level::SoundEvent_Collected", PROF_CAT(Audio));
@@ -506,11 +598,62 @@ void IGame_Level::SoundEvent_Collected()
 	if (world.leaves_out)
 		for (size_t i = 0; i < snd_Events.size(); ++i)
 			world.loudest = _max(world.loudest, snd_Events[i].power);
+	if (!m_hearing->ahead.empty())
+	{
+		// No worker was free: here
+		hearing_ahead_work();
+		if (!m_hearing->ahead.ready())
+			m_hearing->ahead_task.wait();
+		ahead_world after(world, m_hearing->ahead_random);
+		m_hearing->ahead.expect(after);
+		m_hearing->batch.expect(after);
+		m_hearing->ahead.finish(after);
+		world.loudest = after.loudest;
+	}
+	if (m_hearing->batch.empty())
+		return;
 	const unsigned threads = CPU::ParallelThreads(hearing_threads_most);
 	m_hearing->batch.run(world, [threads](size_t count, const auto& body)
 	{
 		hearing_jobs(count, threads, hearing_parallel(), body);
 	});
+}
+
+// A task beside the start of the frame, or the game thread when that task has not begun
+void IGame_Level::hearing_ahead_work()
+{
+	PROF_EVENT("IGame_Level::hearing_ahead_work", PROF_CAT(Audio));
+	xr_vector<_esound_delegate> none; // events come with finish()
+	const hearing_world world = {none, false, 0.f};
+	ahead_world here(world, m_hearing->ahead_random);
+	// Not all of them: the start has parallel phases of its own. The Lua state is not lent, the main thread runs scripts
+	const unsigned threads = _max(1u, CPU::ParallelThreads(hearing_threads_most) / 2);
+	m_hearing->ahead.work(here, [threads](size_t count, const auto& body)
+	{
+		hearing_jobs(count, threads, [](size_t jobs, const auto& job)
+		{
+			xr_parallel_for(size_t(0), jobs, [&job](size_t i) { job(i); });
+		}, body);
+	});
+}
+
+void IGame_Level::SoundEvent_Ahead()
+{
+	// ahead.empty(): those of the last frame were given out, as always
+	if (!g_mt_hearing_ahead || !g_mt_hearing || !g_bLoaded || !::Sound || !m_hearing->ahead.empty())
+		return;
+
+	PROF_EVENT("IGame_Level::SoundEvent_Ahead", PROF_CAT(Audio));
+	m_hearing->collects_ahead = true;
+	m_hearing->collector.store(GetCurrentThreadId());
+	::Sound->update_results(true);
+	m_hearing->collector.store(0);
+	m_hearing->collects_ahead = false;
+	if (m_hearing->ahead.empty())
+		return; // nothing to hear, or the sound task is still at work: SoundEvent_Collected finds it
+
+	m_hearing->ahead.begin();
+	m_hearing->ahead_task.run([this]() { hearing_ahead_work(); });
 }
 
 void IGame_Level::SoundEvent_Register(ref_sound_data_ptr S, float range)
@@ -543,7 +686,10 @@ void IGame_Level::SoundEvent_Register(ref_sound_data_ptr S, float range)
 	if (m_hearing->collector.load(std::memory_order_relaxed) == GetCurrentThreadId())
 	{
 		heard_source source = {S, snd_position, range, p->max_ai_distance, p->volume};
-		m_hearing->batch.add(source);
+		if (m_hearing->collects_ahead)
+			m_hearing->ahead.add(source);
+		else
+			m_hearing->batch.add(source);
 		return;
 	}
 

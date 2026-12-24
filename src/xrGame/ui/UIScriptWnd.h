@@ -14,6 +14,10 @@ class CUIDialogWndEx : public CUIDialogWnd, public DLL_Pure
 
 private:
 	CALLBACKS m_callbacks;
+	u32 m_sleep_updates;
+	xr_object_id m_sleep_id;
+	shared_str m_sleep_bone;
+	Fvector m_sleep_adjust;
 	virtual void SendMessage(CUIWindow* pWnd, s16 msg, void* pData = NULL);
 	SCallbackInfo* NewCallback();
 protected:
@@ -34,6 +38,11 @@ public:
 
 	virtual CUIWindow* ui_cast_window() { return this; }
 	virtual bool is_script_dialog() const { return true; }
+
+	// For a HUD marker that has just found itself off the screen: its next Updates, at most so many, are left out as long as
+	// game.hud_marker_point says "not on the screen" for this place. 0: no longer
+	void sleep_offscreen(xr_object_id id, LPCSTR bone, const Fvector& adjust, u32 updates);
+	virtual bool sleeps_offscreen();
 
 	/*
 	template<typename T>

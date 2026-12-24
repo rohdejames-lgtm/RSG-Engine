@@ -1166,6 +1166,9 @@ void CCC_Register()
 	CMD3(CCC_Mask, "mt_particles", &psDeviceFlags, mtParticles);
 	// Update the particle systems on several cores (0 = one by one, as before)
 	CMD4(CCC_Integer, "mt_particles_split", &mt_particles_split, 0, 1);
+	// Who hears the sounds (mt_hearing) is worked out beside the start of the frame, before the game thread runs (0 = by the game thread)
+	extern int g_mt_hearing_ahead;
+	CMD4(CCC_Integer, "mt_hearing_ahead", &g_mt_hearing_ahead, 0, 1);
 	// Who hears the sounds of a frame, on several cores (0 = one sound after the other), 2: and what they make
 	// of them, 3: without those too quiet for a listener
 	extern int g_mt_hearing;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Physics.h"
+#include "PHNearSearch.h"
 #include "phupdateobject.h"
 #include "IPHWorld.h"
 #include "../xrCore/_noncopyable.h"
@@ -68,6 +69,7 @@ class CPHWorld : public pureFrame,
 	CRenderDeviceBase* m_device;
 public:
 	xr_vector<ISpatialShared> r_spatial;
+	CPHNearSearch<xr_vector<ISpatialShared>, Fbox, Fvector> near_objects; // by CPHNearObjects
 public:
 	u64 m_steps_num;
 private:

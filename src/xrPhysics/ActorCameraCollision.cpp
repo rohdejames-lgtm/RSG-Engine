@@ -292,6 +292,10 @@ void do_collide_and_move(const Fmatrix& xform, IPhysicsShellHolder* l_actor, CPh
 		//debug_output().DBG_OpenCashedDraw();
 #endif
 		cam_step = true;
+		CPHObject* shell_object = smart_cast<CPHObject*>(shell);
+		VERIFY(shell_object);
+		// It is pushed out of what it touches, seldom further than this
+		CPHNearObjects near_objects(*shell_object, 0.25f);
 		for (u16 i = 0; i < cam_correction_steps_num; ++i)
 		{
 			shell->set_LinearVel(Fvector().set(0, 0, 0));

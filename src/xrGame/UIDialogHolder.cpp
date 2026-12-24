@@ -274,7 +274,7 @@ void CDialogHolder::OnFrame()
 	m_b_in_update = true;
 	CUIDialogWnd* wnd = TopInputReceiver();
 	const bool skip_scripts = m_script_dialogs == eScriptDialogsLater;
-	if (wnd && wnd->IsEnabled() && !(skip_scripts && wnd->is_script_dialog()))
+	if (wnd && wnd->IsEnabled() && !(skip_scripts && wnd->is_script_dialog()) && !wnd->sleeps_offscreen())
 	{
 		wnd->Update();
 	}
@@ -282,7 +282,8 @@ void CDialogHolder::OnFrame()
 	{
 		xr_vector<dlgItem>::iterator it = m_dialogsToRender.begin();
 		for (; it != m_dialogsToRender.end(); ++it)
-			if ((*it).enabled && (*it).wnd && (*it).wnd->IsEnabled() && !(skip_scripts && (*it).wnd->is_script_dialog()))
+			if ((*it).enabled && (*it).wnd && (*it).wnd->IsEnabled() && !(skip_scripts && (*it).wnd->is_script_dialog())
+				&& !(*it).wnd->sleeps_offscreen())
 				(*it).wnd->Update();
 	}
 
