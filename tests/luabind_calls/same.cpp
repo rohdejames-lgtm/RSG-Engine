@@ -168,7 +168,7 @@ try("hot changing", function()
 	return s end)
 try("hot functions", function()
 	local f, s = {}, 0
-	for i = 1, 300 do f[i] = loadstring("local o = ... local s = 0 for i = 1, 3 do s = s + o:id() * " .. i .. " end return s") end
+	for i = 1, 300 do f[i] = loadstring("return function(o) local s = 0 for i = 1, 3 do s = s + o:id() * " .. i .. " end return s end")() end
 	local o = object_by_id(1)
 	for r = 1, 400 do for i = 1, 300 do s = s + f[i](o) end end
 	return s end)

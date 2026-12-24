@@ -21,16 +21,23 @@ struct wide
 };
 struct wide_child : vec, wide {};
 
-template<class C, int... N>
-static auto define(C&& c, std::integer_sequence<int, N...>)
+static std::string names[4][64];
+
+template<int... N>
+static void define(luabind::class_<wide>& c, std::integer_sequence<int, N...>)
 {
-	static std::string names[4][64];
-	((names[0][N] = "m" + std::to_string(N), names[1][N] = "n" + std::to_string(N), names[2][N] = "p" + std::to_string(N),
-	  names[3][N] = "action_" + std::to_string(N)), ...);
-	(std::move(c).def(names[0][N].c_str(), &wide::method<N>), ...);
-	(std::move(c).def(names[1][N].c_str(), &wide::method1<N>), ...);
-	(std::move(c).property(names[2][N].c_str(), &wide::method<N>), ...);
-	return std::move(c).enum_("e")[(luabind::value(names[3][N].c_str(), N), ...)];
+	(void(std::move(c).def(names[0][N].c_str(), &wide::method<N>)), ...);
+	(void(std::move(c).def(names[1][N].c_str(), &wide::method1<N>)), ...);
+	(void(std::move(c).property(names[2][N].c_str(), &wide::method<N>)), ...);
+}
+
+struct kinds {};
+static luabind::value_vector constants()
+{
+	luabind::value_vector v;
+	for (int i = 0; i < 64; ++i)
+		v.push_back(luabind::value(names[3][i].c_str(), i));
+	return v;
 }
 
 using clock_type = std::chrono::steady_clock;
@@ -54,11 +61,20 @@ int main(int argc, char** argv)
 	for (int i = 0; i < 100; ++i)
 		objects().push_back(new game_object(i));
 	lua_State* L = new_game();
+	for (int i = 0; i < 64; ++i)
+	{
+		const char* prefix[4] = {"m", "n", "p", "action_"};
+		for (int k = 0; k < 4; ++k)
+			names[k][i] = prefix[k] + std::to_string(i);
+	}
+	class_<wide> c("wide");
+	std::move(c).def(constructor<>()).def("three", &wide::three).def("with", &wide::with).def("self", &wide::self)
+		.def("over", (int (wide::*)(int)) &wide::over).def("over", (int (wide::*)(const char*)) &wide::over)
+		.def("over", (int (wide::*)(const vec&)) &wide::over).def("over", (int (wide::*)(const wide*, int) const) &wide::over);
+	define(c, std::make_integer_sequence<int, 64>());
+	module(L)[std::move(c)];
+	module(L)[class_<kinds>("kinds").enum_("e")[constants()]];
 	module(L)[
-		define(class_<wide>("wide").def(constructor<>()).def("three", &wide::three).def("with", &wide::with).def("self", &wide::self)
-			.def("over", (int (wide::*)(int)) &wide::over).def("over", (int (wide::*)(const char*)) &wide::over)
-			.def("over", (int (wide::*)(const vec&)) &wide::over).def("over", (int (wide::*)(const wide*, int) const) &wide::over),
-			std::make_integer_sequence<int, 64>()),
 		class_<wide_child, bases<vec, wide>>("wide_child").def(constructor<>())
 	];
 	run(L, R"lua(
@@ -132,7 +148,8 @@ int main(int argc, char** argv)
 		{"overloaded, 1 of 3 by vector", "w:over(v)", nullptr},
 		{"returning an object", "local x = w:self()", nullptr},
 		{"returning a vector", "local x = o:position()", nullptr},
-		{"enum value (stalker_ids.action_..)", "local x = wide.action_40", "x = wide.action_#"},
+		{"enum value (stalker_ids.action_..)", "local x = kinds.action_40", "x = kinds.action_#"},
+		{"missing enum value", "local x = kinds.nothing", nullptr},
 		{"field of a Lua class object", "local x = s.field", nullptr},
 		{"missing field of a Lua class object", "local x = s.missing", "x = s.missing#"},
 		{"method of a Lua class object", "s:method()", nullptr},
@@ -170,7 +187,7 @@ int main(int argc, char** argv)
 	run(L, R"lua(
 		jit.on()
 		functions = {}
-		for i = 1, 2000 do functions[i] = loadstring("local o = ... local a = " .. i .. " return o:id()") end
+		for i = 1, 2000 do functions[i] = loadstring("return function(o) local a = " .. i .. " return o:id() end")() end
 		function many() local o, f = object_by_id(1), functions for i = 1, #f do f[i](o) end end
 	)lua");
 	for (int part = 0; part < 4; ++part)

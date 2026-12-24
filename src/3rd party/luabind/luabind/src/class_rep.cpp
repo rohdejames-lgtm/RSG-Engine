@@ -279,9 +279,14 @@ int luabind::detail::class_rep::find_static_index(const void* ud, const char*, s
 	const class_rep* crep = static_cast<const class_rep*>(ud);
 	plan->nref = 0;
 	plan->ref[plan->nref++] = crep->m_default_table_ref.get_ref();
-	if (crep->constant_table_valid())
-		plan->ref[plan->nref++] = crep->m_constant_table_ref.get_ref();
 	plan->getters = plan->complete = 0;
+	if (crep->constant_table_valid())
+	{
+		plan->ref[plan->nref++] = crep->m_constant_table_ref.get_ref();
+#ifdef LUABIND_NO_ERROR_CHECKING
+		plan->complete = 1; // otherwise an unknown name is an error
+#endif
+	}
 	return 1;
 }
 

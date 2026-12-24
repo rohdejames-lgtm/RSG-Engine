@@ -1,0 +1,410 @@
+round	1
+missing member	true
+missing method	false [string "..."]:14: attempt to call method 'nothing' (a nil value)
+odd keys	true nil nil 1 1
+boolean key	true
+ok	true true true true true
+ok set	true true
+fields	true 7 own 2
+field hides method	true 3 function
+field over property	true 4 5
+inherited property	true 10 20 30 40
+inherited set	true 1 2 3 4 1 2 3
+read only	true 3
+property function	true 42
+inherited call	true 2 6 1
+casts	true 2 -1 2 20
+wrong object	true 4
+overloads	true 1 2 3 4 5
+overload ambiguous	true 3
+overload nil	true 1
+overload none	false no matching overload for 'take_over'
+overload count	false no matching overload for 'take_over'
+methods	true 1 2 3 6 5 6
+method number string	true 2
+method ambiguous	true 6
+method nil	true 1
+method wrong	false no matching overload for 'f'
+method wrong object	true 6
+method count	false no matching overload for 'f'
+method no self	false no matching overload for 'f'
+const	true 7 8
+const only	false no matching overload for 'f'
+single nil	true 1 3 5 1
+single fewer	false no matching overload for 'set'
+single more	true 2
+object argument	true 1
+enum	true 1 2 1000000 -7
+enum missing	true
+enum odd	true
+class function	true function function
+static form	false pure virtual function called
+class set	true 3 22 3
+class unset	true nil 2
+class patched	true 6 3
+class method replaced	true 20 77 1 2
+operators	true true game_object true
+operator missing	false ! No such operator [__add] defined in class [game_object]
+index chain	true function
+index chain property	true 7 function
+getmetatable	true true function true
+foreign userdata	false no matching overload for 'take_over'
+foreign marked	false no matching overload for 'f'
+round	2
+missing member	true
+missing method	false [string "..."]:14: attempt to call method 'nothing' (a nil value)
+odd keys	true nil nil 1 1
+boolean key	true
+ok	true true true true true
+ok set	true true
+fields	true 7 own 2
+field hides method	true 3 function
+field over property	true 4 5
+inherited property	true 10 20 30 40
+inherited set	true 1 2 3 4 1 2 3
+read only	true 3
+property function	true 42
+inherited call	true 2 6 1
+casts	true 2 -1 2 20
+wrong object	true 4
+overloads	true 1 2 3 4 5
+overload ambiguous	true 3
+overload nil	true 1
+overload none	false no matching overload for 'take_over'
+overload count	false no matching overload for 'take_over'
+methods	true 1 2 3 6 5 6
+method number string	true 2
+method ambiguous	true 6
+method nil	true 1
+method wrong	false no matching overload for 'f'
+method wrong object	true 6
+method count	false no matching overload for 'f'
+method no self	false no matching overload for 'f'
+const	true 7 8
+const only	false no matching overload for 'f'
+single nil	true 1 3 5 1
+single fewer	false no matching overload for 'set'
+single more	true 2
+object argument	true 1
+enum	true 1 2 1000000 -7
+enum missing	true
+enum odd	true
+class function	true function function
+static form	false pure virtual function called
+class set	true 3 22 3
+class unset	true nil 2
+class patched	true 6 3
+class method replaced	true 77 77 2 2
+operators	true true game_object true
+operator missing	false ! No such operator [__add] defined in class [game_object]
+index chain	true function
+index chain property	true 7 function
+getmetatable	true true function true
+foreign userdata	false no matching overload for 'take_over'
+foreign marked	false no matching overload for 'f'
+round	3
+missing member	true
+missing method	false [string "..."]:14: attempt to call method 'nothing' (a nil value)
+odd keys	true nil nil 1 1
+boolean key	true
+ok	true true true true true
+ok set	true true
+fields	true 7 own 2
+field hides method	true 3 function
+field over property	true 4 5
+inherited property	true 10 20 30 40
+inherited set	true 1 2 3 4 1 2 3
+read only	true 3
+property function	true 42
+inherited call	true 2 6 1
+casts	true 2 -1 2 20
+wrong object	true 4
+overloads	true 1 2 3 4 5
+overload ambiguous	true 3
+overload nil	true 1
+overload none	false no matching overload for 'take_over'
+overload count	false no matching overload for 'take_over'
+methods	true 1 2 3 6 5 6
+method number string	true 2
+method ambiguous	true 6
+method nil	true 1
+method wrong	false no matching overload for 'f'
+method wrong object	true 6
+method count	false no matching overload for 'f'
+method no self	false no matching overload for 'f'
+const	true 7 8
+const only	false no matching overload for 'f'
+single nil	true 1 3 5 1
+single fewer	false no matching overload for 'set'
+single more	true 2
+object argument	true 1
+enum	true 1 2 1000000 -7
+enum missing	true
+enum odd	true
+class function	true function function
+static form	false pure virtual function called
+class set	true 3 22 3
+class unset	true nil 2
+class patched	true 6 3
+class method replaced	true 77 77 2 2
+operators	true true game_object true
+operator missing	false ! No such operator [__add] defined in class [game_object]
+index chain	true function
+index chain property	true 7 function
+getmetatable	true true function true
+foreign userdata	false no matching overload for 'take_over'
+foreign marked	false no matching overload for 'f'
+lua class	true 6 8 7 9
+lua class default	true engine lua engine engine engine lua engine
+same object	true true 8 true
+lua class members	true 8 nil table 7 true
+lua class number key	true one one
+instance method	true 200 10
+class changed	true extra
+plain	true 1 3
+plain nil	false [string "..."]:94: attempt to call method 'nothing' (a nil value)
+on data	true 4 2 8 nil 6
+on hierarchy	false pure virtual function called
+statics	true function nil function
+lua error in callback	false [string "..."]:98: bad
+wrong self	true 3
+lua class	true 6 8 7 9
+lua class default	true engine lua engine engine engine lua engine
+same object	true true 8 true
+lua class members	true 8 nil table 7 true
+lua class number key	true one one
+instance method	true 200 10
+class changed	true extra
+plain	true 1 3
+plain nil	false [string "..."]:94: attempt to call method 'nothing' (a nil value)
+on data	true 4 2 8 nil 6
+on hierarchy	false pure virtual function called
+statics	true function nil function
+lua error in callback	false [string "..."]:98: bad
+wrong self	true 3
+lua class	true 6 8 7 9
+lua class default	true engine lua engine engine engine lua engine
+same object	true true 8 true
+lua class members	true 8 nil table 7 true
+lua class number key	true one one
+instance method	true 200 10
+class changed	true extra
+plain	true 1 3
+plain nil	false [string "..."]:94: attempt to call method 'nothing' (a nil value)
+on data	true 4 2 8 nil 6
+on hierarchy	false pure virtual function called
+statics	true function nil function
+lua error in callback	false [string "..."]:98: bad
+wrong self	true 3
+hot	true 12527500
+hot changing	true 30000
+hot functions	true 54180000
+coroutine	true 1 nil 1 1
+coroutine again	true 2 nil 1 2
+dofile	true function nil 2
+closed: evaluators 0 calls 3 errors 0
+round	1
+missing member	true
+missing method	false [string "..."]:14: attempt to call method 'nothing' (a nil value)
+odd keys	true nil nil 1 1
+boolean key	true
+ok	true true true true true
+ok set	true true
+fields	true 7 own 2
+field hides method	true 3 function
+field over property	true 4 5
+inherited property	true 10 20 30 40
+inherited set	true 1 2 3 4 1 2 3
+read only	true 3
+property function	true 42
+inherited call	true 2 6 1
+casts	true 2 -1 2 20
+wrong object	true 4
+overloads	true 1 2 3 4 5
+overload ambiguous	true 3
+overload nil	true 1
+overload none	false no matching overload for 'take_over'
+overload count	false no matching overload for 'take_over'
+methods	true 1 2 3 6 5 6
+method number string	true 2
+method ambiguous	true 6
+method nil	true 1
+method wrong	false no matching overload for 'f'
+method wrong object	true 6
+method count	false no matching overload for 'f'
+method no self	false no matching overload for 'f'
+const	true 7 8
+const only	false no matching overload for 'f'
+single nil	true 1 3 5 1
+single fewer	false no matching overload for 'set'
+single more	true 2
+object argument	true 1
+enum	true 1 2 1000000 -7
+enum missing	true
+enum odd	true
+class function	true function function
+static form	false pure virtual function called
+class set	true 3 22 3
+class unset	true nil 2
+class patched	true 6 3
+class method replaced	true 20 77 1 2
+operators	true true game_object true
+operator missing	false ! No such operator [__add] defined in class [game_object]
+index chain	true function
+index chain property	true 7 function
+getmetatable	true true function true
+foreign userdata	false no matching overload for 'take_over'
+foreign marked	false no matching overload for 'f'
+round	2
+missing member	true
+missing method	false [string "..."]:14: attempt to call method 'nothing' (a nil value)
+odd keys	true nil nil 1 1
+boolean key	true
+ok	true true true true true
+ok set	true true
+fields	true 7 own 2
+field hides method	true 3 function
+field over property	true 4 5
+inherited property	true 10 20 30 40
+inherited set	true 1 2 3 4 1 2 3
+read only	true 3
+property function	true 42
+inherited call	true 2 6 1
+casts	true 2 -1 2 20
+wrong object	true 4
+overloads	true 1 2 3 4 5
+overload ambiguous	true 3
+overload nil	true 1
+overload none	false no matching overload for 'take_over'
+overload count	false no matching overload for 'take_over'
+methods	true 1 2 3 6 5 6
+method number string	true 2
+method ambiguous	true 6
+method nil	true 1
+method wrong	false no matching overload for 'f'
+method wrong object	true 6
+method count	false no matching overload for 'f'
+method no self	false no matching overload for 'f'
+const	true 7 8
+const only	false no matching overload for 'f'
+single nil	true 1 3 5 1
+single fewer	false no matching overload for 'set'
+single more	true 2
+object argument	true 1
+enum	true 1 2 1000000 -7
+enum missing	true
+enum odd	true
+class function	true function function
+static form	false pure virtual function called
+class set	true 3 22 3
+class unset	true nil 2
+class patched	true 6 3
+class method replaced	true 77 77 2 2
+operators	true true game_object true
+operator missing	false ! No such operator [__add] defined in class [game_object]
+index chain	true function
+index chain property	true 7 function
+getmetatable	true true function true
+foreign userdata	false no matching overload for 'take_over'
+foreign marked	false no matching overload for 'f'
+round	3
+missing member	true
+missing method	false [string "..."]:14: attempt to call method 'nothing' (a nil value)
+odd keys	true nil nil 1 1
+boolean key	true
+ok	true true true true true
+ok set	true true
+fields	true 7 own 2
+field hides method	true 3 function
+field over property	true 4 5
+inherited property	true 10 20 30 40
+inherited set	true 1 2 3 4 1 2 3
+read only	true 3
+property function	true 42
+inherited call	true 2 6 1
+casts	true 2 -1 2 20
+wrong object	true 4
+overloads	true 1 2 3 4 5
+overload ambiguous	true 3
+overload nil	true 1
+overload none	false no matching overload for 'take_over'
+overload count	false no matching overload for 'take_over'
+methods	true 1 2 3 6 5 6
+method number string	true 2
+method ambiguous	true 6
+method nil	true 1
+method wrong	false no matching overload for 'f'
+method wrong object	true 6
+method count	false no matching overload for 'f'
+method no self	false no matching overload for 'f'
+const	true 7 8
+const only	false no matching overload for 'f'
+single nil	true 1 3 5 1
+single fewer	false no matching overload for 'set'
+single more	true 2
+object argument	true 1
+enum	true 1 2 1000000 -7
+enum missing	true
+enum odd	true
+class function	true function function
+static form	false pure virtual function called
+class set	true 3 22 3
+class unset	true nil 2
+class patched	true 6 3
+class method replaced	true 77 77 2 2
+operators	true true game_object true
+operator missing	false ! No such operator [__add] defined in class [game_object]
+index chain	true function
+index chain property	true 7 function
+getmetatable	true true function true
+foreign userdata	false no matching overload for 'take_over'
+foreign marked	false no matching overload for 'f'
+lua class	true 6 8 7 9
+lua class default	true engine lua engine engine engine lua engine
+same object	true true 8 true
+lua class members	true 8 nil table 7 true
+lua class number key	true one one
+instance method	true 200 10
+class changed	true extra
+plain	true 1 3
+plain nil	false [string "..."]:94: attempt to call method 'nothing' (a nil value)
+on data	true 4 2 8 nil 6
+on hierarchy	false pure virtual function called
+statics	true function nil function
+lua error in callback	false [string "..."]:98: bad
+wrong self	true 3
+lua class	true 6 8 7 9
+lua class default	true engine lua engine engine engine lua engine
+same object	true true 8 true
+lua class members	true 8 nil table 7 true
+lua class number key	true one one
+instance method	true 200 10
+class changed	true extra
+plain	true 1 3
+plain nil	false [string "..."]:94: attempt to call method 'nothing' (a nil value)
+on data	true 4 2 8 nil 6
+on hierarchy	false pure virtual function called
+statics	true function nil function
+lua error in callback	false [string "..."]:98: bad
+wrong self	true 3
+lua class	true 6 8 7 9
+lua class default	true engine lua engine engine engine lua engine
+same object	true true 8 true
+lua class members	true 8 nil table 7 true
+lua class number key	true one one
+instance method	true 200 10
+class changed	true extra
+plain	true 1 3
+plain nil	false [string "..."]:94: attempt to call method 'nothing' (a nil value)
+on data	true 4 2 8 nil 6
+on hierarchy	false pure virtual function called
+statics	true function nil function
+lua error in callback	false [string "..."]:98: bad
+wrong self	true 3
+hot	true 12527500
+hot changing	true 30000
+hot functions	true 54180000
+coroutine	true 1 nil 1 1
+coroutine again	true 2 nil 1 2
+dofile	true function nil 2
+closed: evaluators 0 calls 6 errors 0
