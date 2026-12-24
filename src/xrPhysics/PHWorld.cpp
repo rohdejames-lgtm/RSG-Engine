@@ -397,16 +397,31 @@ void CPHWorld::Step()
 	//////////////////////////////////////////////////////////////////////
 	// Objects that touch share one island, so the active islands can be solved side by side
 	m_step_islands.clear();
+	int work = 0;
+	static const auto island_work = [](CPHObject* object) { return object->Island().nb + 4 * object->Island().nj; };
 	if (ph_console::ph_mt_islands)
 		for (i_object = m_objects.begin(); m_objects.end() != i_object; ++i_object)
 			if ((*i_object)->Island().IsActive() && (*i_object)->Island().nb)
+			{
 				m_step_islands.push_back(*i_object);
+				work += island_work(*i_object);
+			}
 
-	if (m_step_islands.size() >= 8)
-		xr_parallel_for(size_t(0), size_t(m_step_islands.size()), [this](size_t i)
+	// The work estimate, its limit and heaviest first are from Quark Engine
+	if (m_step_islands.size() > 1 && work >= 96)
+	{
+		std::sort(m_step_islands.begin(), m_step_islands.end(), [](CPHObject* a, CPHObject* b)
 		{
-			m_step_islands[i]->IslandStep(fixed_step);
+			return island_work(a) > island_work(b);
 		});
+		const u32 count = m_step_islands.size();
+		xr_atomic_u32 next(0);
+		xr_parallel_for(u32(0), _min(count, u32(8)), [this, &next, count](u32)
+		{
+			for (u32 i; (i = next++) < count;)
+				m_step_islands[i]->IslandStep(fixed_step);
+		});
+	}
 	else
 	for (i_object = m_objects.begin(); m_objects.end() != i_object;)
 	{

@@ -8,11 +8,24 @@
 #include <algorithm>
 #include <iterator>
 #include <type_traits>
+#include <xmmintrin.h>
 
 // Atomic types
 using xr_atomic_u32 = std::atomic_uint32_t;
 using xr_atomic_s32 = std::atomic_int;
 using xr_atomic_bool = std::atomic_bool;
+
+// Pool workers start with the default float mode. The engine's own threads flush denormals to zero
+// (_initialize_cpu_thread), so without this the same maths is slower there and can give another result.
+// Idea from IX-Ray (Platform/FloatingPointMode.h)
+struct xr_worker_float_mode
+{
+	const unsigned int saved;
+	xr_worker_float_mode() : saved(_mm_getcsr()) { _mm_setcsr(saved | 0x8040); }
+	~xr_worker_float_mode() { _mm_setcsr(saved); }
+	xr_worker_float_mode(const xr_worker_float_mode&) = delete;
+	xr_worker_float_mode& operator=(const xr_worker_float_mode&) = delete;
+};
 
 // Tasks Redefinition
 #if defined(XRCORE_PROFILER) && defined(PROFILER_OPTICK) && XRCORE_PROFILER == PROFILER_OPTICK
@@ -26,11 +39,19 @@ public:
 	template <typename Function>
 	void run(const Function& Func)
 	{
-		concurrency::task_group::run([Func]() { ::xrProfiler::RegisterWorker(); Func(); });
+		concurrency::task_group::run([Func]() { ::xrProfiler::RegisterWorker(); xr_worker_float_mode mode; Func(); });
 	}
 };
 #else
-using xr_task_group = concurrency::task_group;
+class xr_task_group : public concurrency::task_group
+{
+public:
+	template <typename Function>
+	void run(const Function& Func)
+	{
+		concurrency::task_group::run([Func]() { xr_worker_float_mode mode; Func(); });
+	}
+};
 #endif
 
 template <typename T, typename U>
@@ -43,9 +64,9 @@ template<typename BlockRangeType, typename Body>
 inline void xr_parallel_for(BlockRangeType Begin, BlockRangeType End, Body Functor)
 {
 #ifdef XR_PROFILER_WORKERS
-	concurrency::parallel_for(Begin, End, [&Functor](BlockRangeType i) { ::xrProfiler::RegisterWorker(); Functor(i); });
+	concurrency::parallel_for(Begin, End, [&Functor](BlockRangeType i) { ::xrProfiler::RegisterWorker(); xr_worker_float_mode mode; Functor(i); });
 #else
-	concurrency::parallel_for(Begin, End, Functor);
+	concurrency::parallel_for(Begin, End, [&Functor](BlockRangeType i) { xr_worker_float_mode mode; Functor(i); });
 #endif
 }
 
@@ -53,9 +74,9 @@ template<typename Index, typename Body>
 inline void xr_parallel_foreach(Index Begin, Index End, Body Functor)
 {
 #ifdef XR_PROFILER_WORKERS
-	concurrency::parallel_for_each(Begin, End, [&Functor](auto&& v) { ::xrProfiler::RegisterWorker(); Functor(v); });
+	concurrency::parallel_for_each(Begin, End, [&Functor](auto&& v) { ::xrProfiler::RegisterWorker(); xr_worker_float_mode mode; Functor(v); });
 #else
-	concurrency::parallel_for_each(Begin, End, Functor);
+	concurrency::parallel_for_each(Begin, End, [&Functor](auto&& v) { xr_worker_float_mode mode; Functor(v); });
 #endif
 }
 // Helper to deduce the value type for the default predicate
