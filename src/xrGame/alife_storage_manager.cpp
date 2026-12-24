@@ -24,6 +24,8 @@
 #include "autosave_manager.h"
 #include "UIGameCustom.h"
 #include "ui/UIStatic.h"
+#include "../xrCore/disk_files.h"
+#include "save_pair.h"
 //Alundaio
 #ifdef ENGINE_LUA_ALIFE_STORAGE_MANAGER_CALLBACKS
 #include "pch_script.h"
@@ -94,6 +96,12 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 		}
 	}
 
+	string_path temp;
+	FS.update_path(temp, "$game_saves$", m_save_name);
+	disk_files files;
+	save_pair<disk_files> pair(files);
+	pair.before_scripts(temp);
+
 	//Alundaio: To get the savegame fname to make our own custom save states
 #ifdef ENGINE_LUA_ALIFE_STORAGE_MANAGER_CALLBACKS
 	::luabind::functor<void> funct1;
@@ -125,14 +133,11 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 		ms[4] = timer.GetElapsed_ms_f();
 	}
 
-	string_path temp;
-	FS.update_path(temp, "$game_saves$", m_save_name);
 	// Any id written in the long form since this game was started or loaded counts: scripts keep what they once
 	// wrote, and it goes from save to save as it is
 	const u32 head[3] = {u32(-1), u32(g_wide_ids_written.load() ? ALIFE_VERSION_WIDE_IDS : ALIFE_VERSION), source_count};
 	const safe_file::part parts[2] = {{head, sizeof(head)}, {dest_data, dest_count}};
-	const bool had_old = !!FS.exist(temp);
-	const safe_file::result result = FS.w_replace(temp, parts, 2);
+	const safe_file::result result = pair.write([&] { return FS.w_replace(temp, parts, 2); });
 	xr_free(dest_data);
 	ms[5] = timer.GetElapsed_ms_f();
 	Msg("* Save times, ms: objects' state %.1f, scripts %.1f, spawns %.1f, objects %.1f, registry %.1f, packing %.1f, file %.1f (%u KB)",
@@ -143,11 +148,12 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 	if (s_last_save_failed)
 	{
 		Msg("! Game %s is NOT saved, file '%s': %s%s", m_save_name, temp,
+		    pair.scripts_fault() ? pair.scripts_fault() :
 		    result == safe_file::kept_old ? "disk full or no right to write" :
 		    result == safe_file::complete_beside ? "another program holds it; the new save lies beside it as .tmp" :
 		    result == safe_file::complete_beside_damaged ? "it was damaged while writing; the new save lies beside it as .tmp" :
 		    "it was damaged while writing",
-		    had_old && (result == safe_file::kept_old || result == safe_file::complete_beside) ? "; the older save of this name is as it was" : "");
+		    pair.had_scop() && (result == safe_file::kept_old || result == safe_file::complete_beside) ? "; the older save of this name is as it was" : "");
 		xr_strcpy(m_save_name, save);
 		xr_strcpy(g_last_saved_game, last_saved_game);
 		return;
@@ -239,6 +245,20 @@ bool CALifeStorageManager::load(LPCSTR save_name_no_check)
 	}
 	string_path file_name;
 	FS.update_path(file_name, "$game_saves$", m_save_name);
+
+	{
+		// Of all names: once a game is loaded, scripts give autosaves other names
+		disk_files files;
+		string_path folder;
+		FS.update_path(folder, "$game_saves$", "");
+		if (save_pair<disk_files>::recover(files, folder)) // scripts look for the files in the list of FS
+		{
+			FS.get_path("$game_saves$")->m_Flags.set(FS_Path::flNeedRescan, TRUE);
+			FS.m_Flags.set(CLocatorAPI::flNeedCheck, TRUE);
+			FS.rescan_pathes();
+			FS.m_Flags.set(CLocatorAPI::flNeedCheck, FALSE);
+		}
+	}
 
 	xr_strcpy(g_last_saved_game, save_name);
 	xr_strcpy(g_bug_report_file, file_name);

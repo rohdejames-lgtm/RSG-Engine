@@ -1,48 +1,10 @@
 // safe_file::write against files in memory where each step can fail or the process can end, and then with the engine's
-// own access to the disk (cut out of LocatorAPI.cpp by run.sh). The way it was before (empty the file, write into it)
+// own access to the disk (disk_files.h). The way it was before (empty the file, write into it)
 // goes through the same accidents for comparison.
-#include <cerrno>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <map>
-#include <set>
-#include <string>
-#include <sys/stat.h>
-#include <unistd.h>
+#include "fake_files.h"
 #include "safe_file.h"
 
-struct ended {}; // the process ends here
-struct memory_files
-{
-	struct open_file { std::string* to; bool lost; };
-	typedef open_file* handle;
-	std::map<std::string, std::string> disk;
-	std::set<std::string> loose; // written, but still in Windows' memory: gone when the power goes
-	int held = 0, pauses = 0;    // so many moves fail because another program has the file open
-	bool no_flush = false;
-	std::string locked;    // cannot be opened for writing nor replaced
-	int steps_left = -1;   // the process ends after so many steps
-	size_t room = 1 << 20; // bytes left on the disk, not counting what is there at the start
-	bool can_move = true, late_error = false;
-	open_file opened{};
-	void step() { if (steps_left >= 0 && steps_left-- == 0) throw ended(); }
-	handle open(const char* n) { step(); if (locked == n || locked == "*") return nullptr; room += disk[n].size(); disk[n].clear(); loose.insert(n); opened = { &disk[n], false }; return &opened; }
-	bool write(handle f, const void* d, unsigned size)
-	{
-		const unsigned fits = unsigned(std::min<size_t>(size, room));
-		f->to->append(static_cast<const char*>(d), fits / 2); step(); f->to->append(static_cast<const char*>(d) + fits / 2, fits - fits / 2);
-		room -= fits; f->lost = fits != size;
-		return late_error || !f->lost;
-	}
-	bool flush(handle f) { step(); for (auto& d : disk) if (&d.second == f->to && !f->lost && !no_flush) loose.erase(d.first); return !f->lost && !no_flush; }
-	void pause() { ++pauses; }
-	void power_cut() { for (auto& n : loose) if (disk.count(n)) disk[n].assign(disk[n].size(), '\0'); }
-	bool close(handle f) { const bool ok = !f->lost; step(); return ok; }
-	long long size(const char* n) { step(); return disk.count(n) ? (long long)disk[n].size() : -1; }
-	bool move_over(const char* a, const char* b) { step(); if (!can_move || locked == b || held > 0) { --held; return false; } disk[b] = disk[a]; disk.erase(a); loose.erase(b); if (loose.erase(a)) loose.insert(b); return true; }
-	void remove(const char* n) { step(); disk.erase(n); }
-};
 // as CFileWriter in w_open did it
 static void old_way(memory_files& f, const char* name, const safe_file::part* p, unsigned n)
 {
@@ -56,22 +18,8 @@ static int bad = 0;
 #define CHECK(x) do { if (!(x)) { std::printf("wrong: %s, line %d\n", #x, __LINE__); ++bad; } } while (0)
 
 // The engine's own access to the disk, with what it calls
-typedef unsigned u32;
-#define _sys_errlist sys_error
-struct { const char* operator[](int e) const { return std::strerror(e); } } sys_error;
-#define _stat64 stat
-#define MOVEFILE_REPLACE_EXISTING 1
-static int moves = 0;
-static int held_for = 0, slept = 0, commits = 0, commit_error = 0; static u32 _doserrno;
-enum { ERROR_INVALID_FUNCTION = 1, ERROR_DISK_FULL = 112, ERROR_NOT_SUPPORTED = 50, ERROR_INVALID_PARAMETER = 87 };
-static bool MoveFileExA(const char* a, const char* b, u32) { ++moves; if (held_for > 0) { --held_for; return false; } return std::rename(a, b) == 0; }
-static void Sleep(u32 ms) { slept += ms; }
-static int _fileno(FILE* f) { return fileno(f); }
-static int _commit(int file) { ++commits; _doserrno = commit_error; return commit_error ? -1 : fsync(file); }
-static u32 GetLastError() { return u32(errno); }
-static void DeleteFileA(const char* n) { unlink(n); }
 template <typename... A> void Msg(const char*, A...) {}
-#include "disk_part.h"
+#include "windows_files.h"
 
 static std::string content(const std::string& n) { std::string s; if (FILE* f = std::fopen(n.c_str(), "rb")) { char b[4096]; size_t k; while ((k = std::fread(b, 1, sizeof b, f))) s.append(b, k); std::fclose(f); } return s; }
 

@@ -453,6 +453,9 @@
     <ClInclude Include="safe_file.h">
       <Filter>FS</Filter>
     </ClInclude>
+    <ClInclude Include="disk_files.h">
+      <Filter>FS</Filter>
+    </ClInclude>
     <ClInclude Include="LocatorAPI_defs.h">
       <Filter>FS</Filter>
     </ClInclude>
