@@ -119,6 +119,8 @@ public:
 	// specified object is visible now or 
 	// some time ago <= current_params.m_still_visible_time
 	bool visible_now(const CGameObject* game_object) const;
+	// the same with what the search in objects() would find: the members of a group share one list
+	bool visible_now(const CGameObject* game_object, const CVisibleObject* known) const;
 
 public:
 	void enable(const CObject* object, bool enable);

@@ -364,17 +364,31 @@ void CAgentEnemyManager::permutate_enemies()
 	VERIFY(!m_enemies.empty());
 	if (!m_only_wounded_left)
 	{
+		// The members share one list of seen objects: it is searched once per enemy, not by every member again
+		const CVisualMemoryManager::VISIBLES& shared = object().memory().visibles();
+		const u32 enemy_count = m_enemies.size();
+		const CVisibleObject** seen = (const CVisibleObject**)_alloca(enemy_count * sizeof(const CVisibleObject*));
+		for (u32 i = 0; i < enemy_count; ++i)
+		{
+			CVisualMemoryManager::VISIBLES::const_iterator found = std::find(shared.begin(), shared.end(),
+			                                                                 object_id(m_enemies[i].m_object));
+			seen[i] = (found != shared.end()) ? &*found : 0;
+		}
+
 		CAgentMemberManager::iterator I = object().member().combat_members().begin();
 		CAgentMemberManager::iterator E = object().member().combat_members().end();
 		for (; I != E; ++I)
 		{
 			CVisualMemoryManager& visual = (*I)->object().memory().visual();
 			CHitMemoryManager& hit = (*I)->object().memory().hit();
+			const bool in_shared = visual.objectsPtr() == &shared;
 			ENEMIES::iterator i = m_enemies.begin();
 			ENEMIES::iterator e = m_enemies.end();
 			for (; i != e; ++i)
 			{
-				if (visual.visible_now((*i).m_object))
+				if (in_shared
+					    ? visual.visible_now((*i).m_object, seen[i - m_enemies.begin()])
+					    : visual.visible_now((*i).m_object))
 				{
 					(*i).m_distribute_mask.assign(
 						(*i).m_distribute_mask.get() | object().member().mask(&(*I)->object()));
@@ -418,10 +432,30 @@ void CAgentEnemyManager::assign_enemy_masks()
 		ENEMIES::iterator E = m_enemies.end();
 		for (; I != E; ++I)
 		{
+			// Once the enemy is in the list the members share, all that is left of the call for another member is its
+			// mark: put there for all of them at the end, without seven searches for each
+			CVisibleObject* entry = 0;
+			squad_mask_type others = 0;
 			CAgentMemberManager::MEMBER_STORAGE::const_iterator i = object().member().combat_members().begin();
 			CAgentMemberManager::MEMBER_STORAGE::const_iterator e = object().member().combat_members().end();
 			for (; i != e; ++i)
-				(*i)->object().memory().make_object_visible_somewhen((*I).m_object, (*i)->object().memory());
+			{
+				CMemoryManager& memory = (*i)->object().memory();
+				const bool in_shared = (*i)->object().g_Alive() &&
+					memory.visual().objectsPtr() == &object().memory().visibles();
+				if (entry && in_shared)
+				{
+					others |= object().member().mask(&(*i)->object());
+					continue;
+				}
+
+				memory.make_object_visible_somewhen((*I).m_object, memory);
+				if (in_shared && !(*I).m_object->getDestroy())
+					entry = memory.visual().visible_object((*I).m_object);
+			}
+
+			if (entry)
+				entry->m_squad_mask.set(others,TRUE);
 		}
 	}
 

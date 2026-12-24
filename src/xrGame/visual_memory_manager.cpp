@@ -263,6 +263,11 @@ bool CVisualMemoryManager::visible_now(const CGameObject* game_object) const
 	return ((objects().end() != I) && (*I).visible(mask()));
 }
 
+bool CVisualMemoryManager::visible_now(const CGameObject* game_object, const CVisibleObject* known) const
+{
+	return (known && known->visible(mask()) && !should_ignore_object(game_object));
+}
+
 void CVisualMemoryManager::enable(const CObject* object, bool enable)
 {
 	VISIBLES::iterator J = std::find(m_objects->begin(), m_objects->end(), object_id(object));
