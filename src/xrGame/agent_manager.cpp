@@ -118,13 +118,34 @@ float CAgentManager::shedule_Scale		()
 
 #else // USE_SCHEDULER_IN_AGENT_MANAGER
 
+// Console: ai_squad_updates_per_frame. Every group works out once a second who fights whom, all in one call. Groups that
+// came up together do it in the same frame, every second again. A number above 0: at most so many groups per frame,
+// the others in the next frames; after half a second of waiting a group goes ahead in any case. 0: as before
+int g_ai_squad_updates_per_frame = 0;
+
 void CAgentManager::update()
 {
 	if (Device.dwTimeGlobal <= m_last_update_time)
 		return;
 
-	if (Device.dwTimeGlobal - m_last_update_time < m_update_rate)
+	const u32 passed = Device.dwTimeGlobal - m_last_update_time;
+	if (passed < m_update_rate)
 		return;
+
+	if (g_ai_squad_updates_per_frame > 0 && passed < m_update_rate + 500)
+	{
+		// only the game's own thread updates the groups
+		static u32 s_frame = u32(-1);
+		static int s_updates = 0;
+		if (s_frame != Device.dwFrame)
+		{
+			s_frame = Device.dwFrame;
+			s_updates = 0;
+		}
+		if (s_updates >= g_ai_squad_updates_per_frame)
+			return;
+		++s_updates;
+	}
 
 	m_last_update_time = Device.dwTimeGlobal;
 	update_impl();
