@@ -18,8 +18,9 @@ Of the script time in the profiles d-1 to d-3 only 3 to 4 % (main thread) and 7 
 | 1 | compiled code calls the functions of the table itself |
 | 2 | the interpreter calls them as before; after each call the helper is asked the same, and the answers are compared and counted |
 
-The table is in `src/xrGame/script_trace_calls.cpp`: 42 names (32 methods and 4 properties of `game_object`, x, y, z of
-`vector`, `time_global`, `level.get_time_hours`, `level.get_time_minutes`). Each has a **helper**, a small C++ function with
+The table is in `src/xrGame/script_trace_calls.cpp`: 51 names (32 methods and 4 properties of `game_object`, x, y, z of
+`vector`; `time_global()`, `time_continual()`, `time_delta`, `f_time_delta`, `frame` and `precache_frame` of `device()`; `playing()` of
+sounds; `time_global` and four functions of `level`). Each has a **helper**, a small C++ function with
 plain arguments and one answer. Above each stands what it reads. A list of names that look harmless and are not is there too
 (`relation`, `has_info`, `weapon_strapped` ...).
 
