@@ -7,6 +7,7 @@
 #include "xrLevel.h"
 #include "fmesh.h"
 #include "../xrCDB/frustum.h"
+#include "../xrCDB/ray_four_spheres.h"
 
 //#include "skeletoncustom.h"
 #include "../Include/xrRender/Kinematics.h"
@@ -142,6 +143,35 @@ CCF_Skeleton::CCF_Skeleton(CObject* O) : ICollisionForm(O, cftObject)
 
 CCF_Skeleton::CCF_Skeleton(script_attachment* O) : ICollisionForm(O, cftObject){}
 
+// Squared radii of spheres around the shapes, flt_max for a shape that is too distorted to say
+static float box_bound2(const Fmatrix& TW, const Fvector& h)
+{
+	const float ii = TW.i.square_magnitude(), jj = TW.j.square_magnitude(), kk = TW.k.square_magnitude();
+	const float ij = _abs(TW.i.dotproduct(TW.j)), jk = _abs(TW.j.dotproduct(TW.k)), ki = _abs(TW.k.dotproduct(TW.i));
+	// Not a turned box of about its own size: its inverse may be too inexact
+	const bool good = (_min(ii, _min(jj, kk)) > 0.25f) && (_max(ii, _max(jj, kk)) < 4.f) && (_max(ij, _max(jk, ki)) < 0.1f);
+	if (!good)
+		return flt_max;
+	// The farthest corner is no farther than this
+	return ii * h.x * h.x + jj * h.y * h.y + kk * h.z * h.z + 2 * (ij * _abs(h.x * h.y) + jk * _abs(h.y * h.z) + ki * _abs(h.z * h.x));
+}
+
+static float cylinder_bound2(const Fcylinder& c)
+{
+	// Its test takes the direction as one of length 1
+	const float length2 = c.m_direction.square_magnitude();
+	if (!((length2 > 0.98f) && (length2 < 1.02f)))
+		return flt_max;
+	return c.m_radius * c.m_radius + 0.25f * c.m_height * c.m_height;
+}
+
+// A tenth of the square and more for the rounding of the shapes themselves and of their tests: these work with
+// coordinates of up to some 1000 m, the test of a cylinder takes a ray within 3.5e-4 of its axis as parallel to it
+static float bound_with_room(float radius2)
+{
+	return (radius2 < 1e6f) ? 1.1f * _sqr(_sqrt(radius2) + 0.01f) : flt_max;
+}
+
 static std::atomic<bool> s_wait_for_bones(false);
 
 void CCF_Skeleton::wait_for_bones(bool wait)
@@ -176,7 +206,10 @@ void CCF_Skeleton::BuildState()
 		// Bone ids of a replaced model must not reach the hit code: better no hit for a frame
 		xrSRWLockGuard guard(&build_lock, false);
 		if (vis_mask != K->LL_GetBonesVisible())
+		{
 			elements.clear_not_free();
+			bounds.clear_not_free();
+		}
 		return;
 	}
 
@@ -200,10 +233,13 @@ void CCF_Skeleton::BuildState()
 		}
 	}
 
+	bounds.resize((elements.size() + 3) / 4);
 	for (ElementVecIt I = elements.begin(); I != elements.end(); I++)
 	{
 		if (!I->valid()) continue;
 		SBoneShape& shape = K->LL_GetData(I->elem_id).shape;
+		Fvector around;
+		float radius2;
 		Fmatrix ME, T, TW;
 		const Fmatrix& Mbone = K->LL_GetTransform(I->elem_id);
 #ifdef DEBUG
@@ -236,6 +272,8 @@ void CCF_Skeleton::BuildState()
 #endif //#ifdef DEBUG
 					I->elem_id = u16(-1); //. hack - disable invalid bone
 				}
+				around = TW.c;
+				radius2 = box_bound2(TW, I->b_hsize);
 			}
 			break;
 		case SBoneShape::stSphere:
@@ -244,6 +282,8 @@ void CCF_Skeleton::BuildState()
 				Mbone.transform_tiny(I->s_sphere.P, S.P);
 				L2W.transform_tiny(I->s_sphere.P);
 				I->s_sphere.R = S.R;
+				around = I->s_sphere.P;
+				radius2 = S.R * S.R;
 			}
 			break;
 		case SBoneShape::stCylinder:
@@ -255,9 +295,21 @@ void CCF_Skeleton::BuildState()
 				L2W.transform_dir(I->c_cylinder.m_direction);
 				I->c_cylinder.m_height = C.m_height;
 				I->c_cylinder.m_radius = C.m_radius;
+				around = I->c_cylinder.m_center;
+				radius2 = cylinder_bound2(I->c_cylinder);
 			}
 			break;
+		default:
+			around.set(0, 0, 0);
+			radius2 = flt_max;
+			break;
 		}
+		const u32 n = u32(I - elements.begin());
+		four_bounds& B = bounds[n / 4];
+		B.x[n % 4] = around.x;
+		B.y[n % 4] = around.y;
+		B.z[n % 4] = around.z;
+		B.radius2[n % 4] = bound_with_room(radius2);
 	}
 }
 
@@ -315,29 +367,47 @@ BOOL CCF_Skeleton::_RayQuery(const collide::ray_defs& Q, collide::rq_results& R)
 
 	BOOL bHIT = FALSE;
 	xrSRWLockGuard guard(&build_lock, true);
-	for (ElementVecIt I = elements.begin(); I != elements.end(); I++)
+	const u32 count = u32(elements.size());
+	// The bounds are for rays of length 1. No end of the range for them: a box measures it in its own scale
+	const bool bounded = (bounds.size() == (count + 3) / 4) && (_abs(Q.dir.square_magnitude() - 1.f) < 2e-6f);
+	const __m128 sx = _mm_set1_ps(Q.start.x), sy = _mm_set1_ps(Q.start.y), sz = _mm_set1_ps(Q.start.z);
+	const __m128 dx = _mm_set1_ps(Q.dir.x), dy = _mm_set1_ps(Q.dir.y), dz = _mm_set1_ps(Q.dir.z);
+	for (u32 four = 0; four < count; four += 4)
 	{
-		if (!I->valid())continue;
-		bool res = false;
-		float range = Q.range;
-		switch (I->type)
+		u32 left = 15;
+		if (bounded)
 		{
-		case SBoneShape::stBox:
-			res = RAYvsOBB(I->b_IM, I->b_hsize, Q.start, Q.dir, range, Q.flags & CDB::OPT_CULL);
-			break;
-		case SBoneShape::stSphere:
-			res = RAYvsSPHERE(I->s_sphere, Q.start, Q.dir, range, Q.flags & CDB::OPT_CULL);
-
-			break;
-		case SBoneShape::stCylinder:
-			res = RAYvsCYLINDER(I->c_cylinder, Q.start, Q.dir, range, Q.flags & CDB::OPT_CULL);
-			break;
+			const four_bounds& B = bounds[four / 4];
+			left = ray_four_spheres(_mm_sub_ps(sx, _mm_loadu_ps(B.x)), _mm_sub_ps(sy, _mm_loadu_ps(B.y)), _mm_sub_ps(sz, _mm_loadu_ps(B.z)),
+			                        dx, dy, dz, _mm_set1_ps(flt_max), _mm_loadu_ps(B.radius2));
 		}
-		if (res)
+		for (; left; left &= left - 1)
 		{
-			bHIT = TRUE;
-			R.append_result(owner, range, I->elem_id, Q.flags & CDB::OPT_ONLYNEAREST);
-			if (Q.flags & CDB::OPT_ONLYFIRST) break;
+			const u32 n = four + lowest_bit(left);
+			if (n >= count) break;
+			const SElement* I = &elements[n];
+			if (!I->valid())continue;
+			bool res = false;
+			float range = Q.range;
+			switch (I->type)
+			{
+			case SBoneShape::stBox:
+				res = RAYvsOBB(I->b_IM, I->b_hsize, Q.start, Q.dir, range, Q.flags & CDB::OPT_CULL);
+				break;
+			case SBoneShape::stSphere:
+				res = RAYvsSPHERE(I->s_sphere, Q.start, Q.dir, range, Q.flags & CDB::OPT_CULL);
+
+				break;
+			case SBoneShape::stCylinder:
+				res = RAYvsCYLINDER(I->c_cylinder, Q.start, Q.dir, range, Q.flags & CDB::OPT_CULL);
+				break;
+			}
+			if (res)
+			{
+				bHIT = TRUE;
+				R.append_result(owner, range, I->elem_id, Q.flags & CDB::OPT_ONLYNEAREST);
+				if (Q.flags & CDB::OPT_ONLYFIRST) return bHIT;
+			}
 		}
 	}
 	return bHIT;

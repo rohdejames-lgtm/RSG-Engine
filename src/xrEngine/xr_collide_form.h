@@ -161,6 +161,15 @@ protected:
 	u64 vis_mask;
 	ElementVec elements;
 
+	// A sphere around each element, four together: BuildState makes them, _RayQuery leaves out what they rule out.
+	// Empty: no element is left out
+	struct four_bounds
+	{
+		float x[4], y[4], z[4];
+		float radius2[4]; // squared, larger than needed
+	};
+	xr_vector<four_bounds> bounds;
+
 	u32 dwFrame; // The model itself
 	u32 dwFrameTL; // Top level
 
