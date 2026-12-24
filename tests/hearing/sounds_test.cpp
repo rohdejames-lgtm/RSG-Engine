@@ -137,7 +137,20 @@ struct sound_system
 	}
 	const Fvector& listener_position() { return ear; }
 } the_sound, *Sound = &the_sound;
-struct { Fvector vCameraPosition{1, 2, 3}; } Device;
+// The Lua state is lent around each parallel loop and always taken back
+struct lent_state
+{
+	int now = 0, times = 0;
+	explicit operator bool() const { return true; }
+	void operator()(bool begin)
+	{
+		now += begin ? 1 : -1;
+		times += begin;
+		if (now < 0 || now > 1)
+			puts("the Lua state was lent twice or taken back twice"), exit(1);
+	}
+};
+struct { Fvector vCameraPosition{1, 2, 3}; lent_state LuaGCBeside; } Device;
 static bool g_bLoaded = true;
 
 #include "hearing_batch.h"
