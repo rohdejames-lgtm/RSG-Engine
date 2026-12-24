@@ -320,6 +320,13 @@ function on_game_start()
 		return
 	end
 
+	-- Without "45- Stealth Overhaul" the version for the modded exes from GAMMA's modpack_patches is
+	-- loaded. Its is_enemy has a fourth argument the copy below does not know: leave that one alone
+	if (xr_combat_ignore.on_update_enemy_id) then
+		printf("! lw_gamma_enemy_range: xr_combat_ignore.script is not the one of Stealth Overhaul, add-on not used")
+		return
+	end
+
 	original_is_enemy = xr_combat_ignore.is_enemy
 	xr_combat_ignore.is_enemy = function(obj,enemy,no_memory)
 		-- Off, or the worker function is not loaded: the original, untouched
