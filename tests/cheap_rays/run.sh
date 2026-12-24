@@ -22,6 +22,7 @@ git show "$before:src/xrCDB/ISpatial_q_ray.cpp" | sed 's/spatial_ray_walker/old_
 cd "$out/xrCDB"
 build() { ${CXX:-g++} -std=c++17 -g -w -fpermissive -fno-strict-aliasing -pthread -I. -I../xrCore "$@"; }
 turn="flock -w 5400 /tmp/xray-mt-bench.lock timeout 180 nice -n 19" # more than two threads take their turn
+[ -z "$HAVE_TURN" ] || turn="timeout 180 nice -n 19" # the caller holds the lock already
 if [ "$1" = time ]; then build -O2 -msse2 tree_test.cpp -o ../test; ../test time 1; $turn ../test time 8; exit; fi
 build -O2 -DCHECKED tree_test.cpp -o ../test & p=$!
 build -O1 -fsanitize=address,undefined -fno-sanitize=float-divide-by-zero,vptr tree_test.cpp -o ../asan; wait $p
