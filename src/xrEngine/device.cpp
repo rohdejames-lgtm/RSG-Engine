@@ -591,6 +591,7 @@ void CRenderDevice::on_idle()
 		seqRender.Process(rp_Render);
 		STOP_PROFILE;
 
+		Memory.stat_calls_on = !!psDeviceFlags.test(rsStatistic);
 		if (psDeviceFlags.test(rsCameraPos) || psDeviceFlags.test(rsStatistic) || Statistic->errors.size())
 		{
 			PROF_EVENT("Draw statistics", PROF_CAT(Debug));

@@ -155,7 +155,13 @@ void CCF_Skeleton::BuildState()
     // and that disables the shape. dwFrame is left alone, so the next query tries again.
     xrCriticalSectionTryGuard g(K->UCalc_Mutex);
 	if (!g.owns_lock())
+	{
+		// Bone ids of a replaced model must not reach the hit code: better no hit for a frame
+		xrSRWLockGuard guard(&build_lock, false);
+		if (vis_mask != K->LL_GetBonesVisible())
+			elements.clear_not_free();
 		return;
+	}
 
 	xrSRWLockGuard guard(&build_lock, false);
 	dwFrame = Device.dwFrame;

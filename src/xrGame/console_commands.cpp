@@ -3466,7 +3466,7 @@ void CCC_RegisterCommands()
 
 	// Monster Stuck Fix
 	// Build the paths of several NPCs at once on up to this many cores (0 = one by one, as before)
-	CMD4(CCC_Integer, "mt_paths", &path_batch::workers, 0, 32);
+	CMD4(CCC_Integer, "mt_paths", &path_batch::workers, 0, 16);
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);
 
 	// Timestamps in log
