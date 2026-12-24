@@ -2,8 +2,8 @@
 
 // Scripts keep pointers to engine objects longer than those live. An object of a class with a userdata_slot is not
 // freed when it ends but marked dead (userdata_slot::set_dead), and an object that belongs to a Lua object can let that
-// go (forget_userdata). A call or a property that gets such an object, as itself or as an argument, is then an
-// ordinary error of the script, raised before the C++ function runs.
+// go (forget_userdata in wrapper_base.hpp). A call or a property that gets such an object, as itself or as an argument,
+// is then an ordinary error of the script, raised before the C++ function runs.
 //
 // The check lies in front of the converters (dead_arguments) and only answers dead_call. The error is raised by the
 // function Lua called, after its C++ objects are gone and outside of its try blocks: an error of Lua is a structured
@@ -20,8 +20,6 @@ struct lua_State;
 
 namespace luabind
 {
-	struct wrap_base;
-
 	struct LUABIND_API dead_objects
 	{
 		static int raise; // console variable lua_dead_object_error
@@ -89,9 +87,5 @@ namespace luabind
 			}
 			return false;
 		}
-
-		// The Lua object of a wrapper that ends: does not point to it any longer if the wrapper belonged to C++.
-		// For the destructor of the wrapper
-		LUABIND_API void forget_userdata(const wrap_base& wrapper);
 	}
 }
