@@ -47,6 +47,7 @@
 #include "../../stalker_sound_data_visitor.h"
 #include "ai_stalker_space.h"
 #include "../../mt_config.h"
+#include "../../ai_counters.h"
 #include "../../effectorshot.h"
 #include "../../visual_memory_manager.h"
 #include "../../enemy_manager.h"
@@ -1022,6 +1023,7 @@ void CAI_Stalker::UpdateCL()
 #if XRCORE_PROFILER == PROFILER_OPTICK
 	++g_prof_stalker_updates;
 #endif
+	ai_counters::scope counter(ai_counters::npc_update);
 	{
 		{
 			VERIFY2(PPhysicsShell()||getEnabled(), *cName());
@@ -1030,6 +1032,7 @@ void CAI_Stalker::UpdateCL()
 			{
 				if (CObjectHandler::planner().initialized())
 				{
+					ai_counters::scope handler_counter(ai_counters::npc_handler);
 					update_object_handler();
 				}
 
@@ -1061,6 +1064,7 @@ void CAI_Stalker::UpdateCL()
 			}
 
 			{
+				ai_counters::scope physics_counter(ai_counters::npc_physics);
 				m_pPhysics_support->in_UpdateCL();
 			}
 
@@ -1068,6 +1072,7 @@ void CAI_Stalker::UpdateCL()
 			{
 				{
 					VERIFY(!m_pPhysicsShell);
+					ai_counters::scope sight_counter(ai_counters::npc_sight);
 					try
 					{
 						sight().update();
@@ -1082,6 +1087,7 @@ void CAI_Stalker::UpdateCL()
 				}
 
 				{
+					ai_counters::scope steps_counter(ai_counters::npc_steps);
 					CStepManager::update(false);
 				}
 

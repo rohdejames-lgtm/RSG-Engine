@@ -7,6 +7,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "ai_counters.h"
 #include "stalker_movement_manager_obstacles.h"
 #include "stalker_movement_manager_space.h"
 #include "ai_space.h"
@@ -158,7 +159,10 @@ void stalker_movement_manager_obstacles::move_along_path_impl(CPHMovementControl
 		}
 	}
 
-	m_static_obstacles.update();
+	{
+		ai_counters::scope counter(ai_counters::npc_obstacles);
+		m_static_obstacles.update();
+	}
 
 	if (
 #ifndef MASTER_GOLD
@@ -177,7 +181,12 @@ void stalker_movement_manager_obstacles::move_along_path(CPHMovementControl* mov
 {
 	VERIFY(m_doors_actor);
 
-	if (!ai().doors().actualize_doors_state(*m_doors_actor, old_desirable_speed()))
+	bool doors_passable;
+	{
+		ai_counters::scope counter(ai_counters::npc_doors);
+		doors_passable = ai().doors().actualize_doors_state(*m_doors_actor, old_desirable_speed());
+	}
+	if (!doors_passable)
 	{
 		//		Msg							( "%6d stalker %s waits for the some door to be open/closed", Device.dwTimeGlobal, object().cName().c_str() );
 		float desirable_speed = old_desirable_speed();

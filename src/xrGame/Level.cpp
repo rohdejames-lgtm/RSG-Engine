@@ -1190,7 +1190,10 @@ void CLevel::OnFrame()
 	ai_compare::on_frame();
 
 	// Inherited update
-	inherited::OnFrame();
+	{
+		ai_counters::scope counter(ai_counters::level_objects);
+		inherited::OnFrame();
+	}
 #if XRCORE_PROFILER == PROFILER_OPTICK
 	PROF_TAG("stalker UpdateCL", g_prof_stalker_updates.exchange(0));
 	PROF_TAG("binder updates", g_prof_binder_updates.exchange(0));

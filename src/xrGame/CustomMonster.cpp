@@ -33,6 +33,7 @@
 #include "material_manager.h"
 #include "sound_user_data_visitor.h"
 #include "mt_config.h"
+#include "ai_counters.h"
 #include "PHMovementControl.h"
 #include "profiler.h"
 #include "date_time.h"
@@ -576,10 +577,14 @@ void CCustomMonster::UpdateCL()
 void CCustomMonster::UpdatePositionAnimation()
 {
 	START_PROFILE("CustomMonster/client_update/movement", PROF_CAT(Navigation))
-		movement().on_frame(character_physics_support()->movement(), NET_Last.p_pos);
+		{
+			ai_counters::scope counter(ai_counters::npc_move);
+			movement().on_frame(character_physics_support()->movement(), NET_Last.p_pos);
+		}
 	STOP_PROFILE
 
 	START_PROFILE("CustomMonster/client_update/animation", PROF_CAT(Animation))
+		ai_counters::scope counter(ai_counters::npc_animation);
 		if (!bfScriptAnimation())
 			SelectAnimation(XFORM().k, movement().detail().direction(), movement().speed());
 	STOP_PROFILE
