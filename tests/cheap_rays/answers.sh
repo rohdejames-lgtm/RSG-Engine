@@ -40,11 +40,20 @@ build() # name, file reader, flags
 		${CXX:-g++} $flags -pthread xrCDB/*.o xrEngine/*.o xrGame/*.o -o test)
 }
 old() { git show "$before:$1"; }
-build before old "${FLAGS:--O2}"; build now cat "${FLAGS:--O2}"
+[ -n "$NO_BUILD" ] || { build before old "${FLAGS:--O2}"; build now cat "${FLAGS:--O2}"; } 2>&1 | grep -E "error|undefined" || true
+[ -x "$out/now/test" ] || exit 1
 [ -z "$BUILD_ONLY" ] || exit 0
-turn="flock -w 5400 /tmp/xray-mt-bench.lock timeout 180 nice -n 19"
 data="$out/$level.cform $out/$level.ai $out/gamemtl.xr"
-for sight in 0 1; do for threads in 1 8; do
-	for v in before now; do printf "%-7s" $v; $turn "$out/$v/test" $data "$out/$v.bin" 60 $threads $sight; done
+one() # threads, sight_rays, place
+{
+	for v in before now; do printf "%-7s" $v; "$out/$v/test" $data "$out/$v.bin" ${FRAMES:-30} $1 $2 $3; done
 	cmp "$out/before.bin" "$out/now.bin" && echo "same answers, $(stat -c %s "$out/now.bin") bytes"
+}
+if [ "$TURN" ]; then one $TURN; exit; fi
+for place in 7 8 9; do for sight in 0 1; do
+	TURN="1 $sight $place" NO_BUILD=1 OUT=$out nice -n 19 "$here/answers.sh" "$game" "$level"
 done; done
+# More than two threads take their turn
+for sight in 0 1; do
+	TURN="8 $sight 7" NO_BUILD=1 OUT=$out flock -w 5400 /tmp/xray-mt-bench.lock timeout 180 nice -n 19 "$here/answers.sh" "$game" "$level"
+done

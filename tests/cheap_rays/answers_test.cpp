@@ -211,12 +211,12 @@ int main(int argc, char** argv)
 	std::vector<eyes*> sight; std::vector<ik_foot_collider> feet(people * 2);
 	for (u32 i = 0; i < people; ++i) sight.push_back(new eyes(all[i]));
 
-	std::vector<double> t_sight, t_feet; u64 items = 0, visible = 0, on_ground = 0, dynamic_hits = 0;
+	std::vector<double> t_sight, t_feet, t_mesh, t_rain; u64 items = 0, visible = 0, on_ground = 0, dynamic_hits = 0;
 	for (u32 frame = 1; frame <= frames; ++frame)
 	{
 		++the_device.dwFrame;
 		std::thread([&] { for (u32 i = 0; i < all.size(); ++i) { all[i]->place(frame, i); all[i]->spatial_move(); } }).join();
-		std::vector<note> notes(people); std::vector<double> times(threads * 2);
+		std::vector<note> notes(people); std::vector<double> times(threads * 4);
 		std::atomic<u32> next{0}, ready{0}; std::vector<std::thread> pool;
 		for (u32 t = 0; t < threads; ++t)
 			pool.emplace_back([&, t]
@@ -247,7 +247,15 @@ int main(int argc, char** argv)
 						g.set(p[0], p[1], p[2]); feet[n * 2 + k].collide(cld[k], g, &me, false);
 					}
 					const double t2 = now_us();
-					times[t * 2] += t1 - t0; times[t * 2 + 1] += t2 - t1;
+					times[t * 4] += t1 - t0; times[t * 4 + 1] += t2 - t1;
+					// The level mesh alone, for the same lines
+					collide::rq_results hits; const double t3 = now_us();
+					if (frame % 3 != n % 3) for (auto& i : e.feel_visible)
+					{
+						Fvector d; d.sub(i.cp_LAST, eye); const float range = d.magnitude(); d.div(range);
+						Level().ObjectSpace.RayQueryStatic(hits, collide::ray_defs(eye, d, range, CDB::OPT_CULL, collide::rqtStatic));
+					}
+					times[t * 4 + 2] += now_us() - t3;
 
 					note& w = notes[n];
 					// The order of the items follows the addresses of the objects: write them by number
@@ -259,6 +267,18 @@ int main(int argc, char** argv)
 					}
 					for (auto& m : by_number) { w.add(m.first); w.words.insert(w.words.end(), m.second.words.begin(), m.second.words.end()); }
 					for (auto& c : cld) { w.add(c.m_plane); w.add(u32(c.collided)); w.add(u32(c.m_collide_point)); }
+
+					// Drops of rain, as Rain.cpp sends them
+					Fvector from[20], down[20]; collide::rq_result drop[20];
+					for (u32 i = 0; i < 20; ++i)
+					{
+						from[i] = all[points() % all.size()]->xform.c; from[i].add(Fvector().set(real(points, -9, 9), 15, real(points, -9, 9)));
+						down[i].set(real(points, -.3f, .3f), -1, real(points, -.3f, .3f)); down[i].normalize();
+					}
+					const double t4 = now_us();
+					for (u32 i = 0; i < 20; ++i) Level().ObjectSpace.RayPick(from[i], down[i], 30, collide::rqtBoth, drop[i], &me);
+					times[t * 4 + 3] += now_us() - t4;
+					for (auto& q : drop) { w.add(q.O ? u32((person*)q.O - objects) : ~0u); w.add(q.range); w.add(q.element); }
 
 					// Rays of all kinds
 					for (u32 i = 0; i < 30; ++i)
@@ -278,15 +298,15 @@ int main(int argc, char** argv)
 				}
 			});
 		for (auto& t : pool) t.join();
-		double a = 0, b = 0; for (u32 t = 0; t < threads; ++t) { a += times[t * 2]; b += times[t * 2 + 1]; }
-		t_sight.push_back(a); t_feet.push_back(b);
+		double a = 0, b = 0, c = 0, d = 0; for (u32 t = 0; t < threads; ++t) { a += times[t * 4]; b += times[t * 4 + 1]; c += times[t * 4 + 2]; d += times[t * 4 + 3]; }
+		t_sight.push_back(a); t_feet.push_back(b); t_mesh.push_back(c); t_rain.push_back(d);
 		for (note& n : notes) fwrite(n.words.data(), 4, n.words.size(), out);
 		for (u32 n = 0; n < people; ++n) if (frame % 3 != n % 3) { items += sight[n]->feel_visible.size(); for (auto& i : sight[n]->feel_visible) visible += i.fuzzy > 0; }
 	}
 	fclose(out);
-	std::sort(t_sight.begin(), t_sight.end()); std::sort(t_feet.begin(), t_feet.end());
+	std::sort(t_sight.begin(), t_sight.end()); std::sort(t_feet.begin(), t_feet.end()); std::sort(t_mesh.begin(), t_mesh.end()); std::sort(t_rain.begin(), t_rain.end());
 	const double per_frame = double(items) / frames;
-	printf("sight %.0f lines a frame, %.0f %% free: %6.2f us a line; feet %6.2f us each (%u threads, sight_rays %d)\n",
-		per_frame, 100. * visible / items, t_sight[frames / 2] / per_frame, t_feet[frames / 2] / (people * 2), threads, g_sight_rays);
+	printf("sight %.0f lines a frame, %.0f %% free: %5.2f us a line, the level mesh alone %5.2f; a foot %5.2f; a drop of rain %5.2f (%u threads, sight_rays %d)\n",
+		per_frame, 100. * visible / items, t_sight[frames / 2] / per_frame, t_mesh[frames / 2] / per_frame, t_feet[frames / 2] / (people * 2), t_rain[frames / 2] / (people * 20), threads, g_sight_rays);
 	return 0;
 }
