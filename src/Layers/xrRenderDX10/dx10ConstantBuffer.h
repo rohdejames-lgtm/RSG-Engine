@@ -20,7 +20,8 @@ public:
 	u32 m_context_id{u32(-1)};
 #endif
 
-	void Flush(u32 context_id);
+	//	Bytes sent to the driver, 0 when nothing has changed
+	u32 Flush(u32 context_id);
 
 	//	Set copy data into constant buffer
 	//	Plain buffer member

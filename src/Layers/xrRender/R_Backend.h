@@ -292,6 +292,9 @@ public:
 		// Detail recording time is local to this backend until submission.
 		u64 detail_render_ticks;
 		u32 detail_render_count;
+		// Constant buffers sent to the driver
+		u32 constant_maps;
+		u64 constant_bytes;
 
 		void merge(const _stats& other)
 		{
@@ -305,6 +308,8 @@ public:
 			target_zb += other.target_zb;
 			detail_render_ticks += other.detail_render_ticks;
 			detail_render_count += other.detail_render_count;
+			constant_maps += other.constant_maps;
+			constant_bytes += other.constant_bytes;
 #ifdef DEBUG
 			decl += other.decl;
 			vb += other.vb;

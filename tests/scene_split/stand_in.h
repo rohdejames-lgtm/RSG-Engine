@@ -65,13 +65,13 @@ struct Draw { int visual, light, targets; bool operator==(const Draw& o) const {
 struct CBackend
 {
 	struct { Fmatrix m_w, m_v, m_p, m_w_prev, m_v_prev, m_p_prev; } xforms;
-	struct S { u32 calls = 0; } stat;
+	struct S { u32 calls = 0, constant_maps = 0; u64 constant_bytes = 0; } stat;
 	u32 context_id = 99; int light = 0, targets = 0; std::thread::id user;
 	std::vector<Draw> draws; inline static std::vector<Draw> screen; // what the immediate context has got, in order
 	void set_xform_world(const Fmatrix&) {} void set_xform_view(const Fmatrix&) {} void set_xform_project(const Fmatrix&) {}
 	void set_xform_world_prev(const Fmatrix&) {} void set_xform_view_prev(const Fmatrix&) {} void set_xform_project_prev(const Fmatrix&) {}
 	void Invalidate() { light = 0; targets = 0; }
-	void draw(int visual) { Draw d{visual, light, targets}; if (context_id == 99) screen.push_back(d); else draws.push_back(d); ++stat.calls; }
+	void draw(int visual) { Draw d{visual, light, targets}; if (context_id == 99) screen.push_back(d); else draws.push_back(d); ++stat.calls; stat.constant_maps += 2; stat.constant_bytes += 100; }
 	void submit() { screen.insert(screen.end(), draws.begin(), draws.end()); draws.clear(); stat = {}; Invalidate(); }
 	void discard() { CHECK(draws.empty()); Invalidate(); }
 };

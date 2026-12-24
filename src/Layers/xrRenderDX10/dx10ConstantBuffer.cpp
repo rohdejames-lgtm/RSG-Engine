@@ -92,7 +92,7 @@ bool dx10ConstantBuffer::Similar(dx10ConstantBuffer& _in)
 	return true;
 }
 
-void dx10ConstantBuffer::Flush(u32 context_id)
+u32 dx10ConstantBuffer::Flush(u32 context_id)
 {
     if (m_bChanged)
     {
@@ -113,5 +113,7 @@ void dx10ConstantBuffer::Flush(u32 context_id)
         m_pBuffer->Unmap();
 #endif
         m_bChanged = false;
+        return m_uiBufferSize;
     }
+    return 0;
 }
