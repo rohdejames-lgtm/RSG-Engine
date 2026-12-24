@@ -77,6 +77,9 @@ struct text // like shared_str
 	void operator=(const std::string& t) { s = std::make_shared<std::string>(t); }
 	LPCSTR operator*() const { return s ? s->c_str() : nullptr; }
 };
+struct ISE_Shape { virtual ~ISE_Shape() {} };
+struct shape_def { u8 type; float box[12]; };
+struct CSE_Shape : ISE_Shape { std::vector<shape_def> shapes; };
 struct CSE_ALifeDynamicObject
 {
 	char* s_name_replace;
@@ -106,6 +109,7 @@ struct CSE_ALifeDynamicObject
 	virtual void UPDATE_Write(NET_Packet& p) { if (online) p.w_u8(1); }
 	virtual LPCSTR name_replace() const { return s_name_replace; }
 	virtual bool can_save() const { say("object can_save %u", ID.value()); return may_save; }
+	virtual ISE_Shape* shape() { return nullptr; }
 	virtual bool redundant() const { return unneeded; }
 	virtual bool can_switch_online() const { say("object can_switch_online %u", ID.value()); return online; }
 	void can_switch_online(bool value) { say("object can_switch_online %u := %d", ID.value(), value); online = value; }
@@ -114,11 +118,13 @@ struct CSE_ALifeDynamicObject
 	virtual void update() { say("object update %u", ID.value()); }
 	u32 id() const { return ID.value(); }
 };
-struct zone : CSE_ALifeDynamicObject
+struct zone : CSE_ALifeDynamicObject, CSE_Shape
 {
-	zone(LPCSTR s) : CSE_ALifeDynamicObject(s) {}
+	zone(LPCSTR s) : CSE_ALifeDynamicObject(s) { shapes.resize(ID_Parent.value() % 3 + 1); }
+	ISE_Shape* shape() override { return this; }
 	bool can_save() const override { say("zone can_save %u", ID.value()); return may_save && CSE_ALifeDynamicObject::can_save(); }
-	void STATE_Write(NET_Packet& p) override { say("zone STATE_Write %u", ID.value()); CSE_ALifeDynamicObject::STATE_Write(p); p.w_u16(77); }
+	void STATE_Write(NET_Packet& p) override { say("zone STATE_Write %u", ID.value()); CSE_ALifeDynamicObject::STATE_Write(p);
+		for (const shape_def& d : shapes) { p.w_u8(d.type); p.w(d.box, 48); } }
 	void on_register() override { say("zone on_register %u", ID.value()); update(); }
 };
 struct item : CSE_ALifeDynamicObject
