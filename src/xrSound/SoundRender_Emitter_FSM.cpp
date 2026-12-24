@@ -385,7 +385,31 @@ BOOL CSoundRender_Emitter::update_culling(float dt)
 		//v2v3v4 out
 
 		// Update occlusion
-		float occ = (owner_data->g_type == SOUND_TYPE_WORLD_AMBIENT) ? 1.0f : SoundRender->get_occlusion(p_source.position, .2f, occluder);
+		float occ;
+		if (owner_data->g_type == SOUND_TYPE_WORLD_AMBIENT)
+			occ = 1.0f;
+		else if (!psSoundOcclusionBudget)
+			occ = SoundRender->get_occlusion(p_source.position, .2f, occluder);
+		else
+		{
+			// From NextRay (SoundRender_Emitter_FSM.cpp): one ray per emitter every 50 ms,
+			// and only while the update still has rays and time left
+			m_occ_timer -= dt;
+			if (m_occ_timer <= 0.f)
+			{
+				if (SoundRender->try_begin_occlusion_query())
+				{
+					const u64 occ_start = CPU::QPC();
+					m_cached_occ = SoundRender->get_occlusion(p_source.position, .2f, occluder);
+					SoundRender->finish_occlusion_query(CPU::QPC() - occ_start);
+					m_occ_timer = 0.05f;
+				}
+				else
+					m_occ_timer = 0.033f;
+			}
+			// no ray yet: keep the value the start state measured
+			occ = (m_cached_occ < 0.f) ? occluder_volume : m_cached_occ;
+		}
 		volume_lerp(occluder_volume, occ, 1.f, dt);
 		clamp(occluder_volume, 0.f, 1.f);
 	}

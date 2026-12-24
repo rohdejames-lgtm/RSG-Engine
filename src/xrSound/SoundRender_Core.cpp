@@ -15,6 +15,7 @@ float psSpeedOfSound = 1.f;
 int psSoundTargets = 1024;
 Flags32 psSoundFlags = {ss_Hardware | ss_EFX};
 float psSoundOcclusionScale = 0.5f;
+int psSoundOcclusionBudget = 0; // 1 = limit occlusion rays per emitter and per update (from NextRay)
 float psSoundCull = 0.01f;
 float psSoundRolloff = 0.75f;
 u32 psSoundModel = 0;

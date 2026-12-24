@@ -49,6 +49,8 @@ public:
 	float occluder_volume; // USER
 	float fade_volume;
 	Fvector occluder [3];
+	float m_cached_occ; // snd_occlusion_budget: last ray result, below 0 = none yet
+	float m_occ_timer; // seconds to the next ray
 
 	State m_current_state;
 	u32 m_stream_cursor;
