@@ -491,6 +491,7 @@ void CScriptEngine::init()
 	::luabind::open(lua());
 	::luabind::bind_class_info(lua());
 	setup_callbacks();
+	lua_register(lua(), "call_apart", &::luabind::dead_objects::call_apart); // axr_main.script, gamma_perf_callbacks.script
 	export_classes(lua());
 	setup_auto_load();
 #ifdef XRGAME_EXPORTS

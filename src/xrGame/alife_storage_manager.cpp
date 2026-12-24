@@ -57,7 +57,7 @@ namespace
 		string_path name, file;           // with extension; with the folder as well
 		string_path old_name, old_last;   // of m_save_name and g_last_saved_game
 		u32 version, packed;
-		bool update_name, beside;
+		bool update_name, beside, partly;
 		float ms[6], prepare_ms;          // the time after each step, and before them
 		safe_file::result result;
 
@@ -85,7 +85,8 @@ namespace
 	save_job* s_job = nullptr; // on its way
 	save_worker s_worker;
 	void (*s_report)(bool failed) = nullptr;
-	bool s_last_save_failed = false, s_crashed = false, s_leaving = false;
+	bool s_last_save_failed = false, s_last_save_partly = false, s_crashed = false, s_leaving = false;
+	bool s_scripts_write = false; // the scripts have a part of their own in a save, as GAMMA's do
 	float s_prepare_ms = 0.f; // of prepare_objects_for_save, for the times in the log
 }
 
@@ -107,6 +108,11 @@ bool CALifeStorageManager::last_save_failed()
 {
 	finish_save();
 	return s_last_save_failed;
+}
+
+bool CALifeStorageManager::last_save_partly()
+{
+	return s_last_save_partly;
 }
 
 void CALifeStorageManager::save_asked()
@@ -167,12 +173,20 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name, boo
 	xr_strcpy(job->name, m_save_name);
 	FS.update_path(job->file, "$game_saves$", m_save_name);
 	job->pair.before_scripts(job->file);
+	job->partly = false;
 
 	//Alundaio: To get the savegame fname to make our own custom save states
 #ifdef ENGINE_LUA_ALIFE_STORAGE_MANAGER_CALLBACKS
 	::luabind::functor<void> funct1;
+	const unsigned ended_apart = ::luabind::dead_objects::ended_apart;
+	::luabind::dead_objects::last_call_failed = false;
 	if (ai().script_engine().functor("alife_storage_manager.CALifeStorageManager_before_save", funct1))
 		funct1((LPCSTR)m_save_name);
+	const bool scripts_failed = ::luabind::dead_objects::last_call_failed;
+	disk_files disk;
+	s_scripts_write |= save_pair<disk_files>::has_scripts_part(disk, job->file);
+	job->pair.after_scripts(scripts_failed, s_scripts_write);
+	job->partly = ended_apart != ::luabind::dead_objects::ended_apart;
 #endif
 	//-Alundaio
 	job->ms[0] = timer.GetElapsed_ms_f();
@@ -224,6 +238,7 @@ void CALifeStorageManager::finish_save()
 	    job->packed / 1024, job->beside ? ", the last two beside the game" : "");
 
 	s_last_save_failed = !safe_file::is_written(job->result);
+	s_last_save_partly = job->partly && !s_last_save_failed;
 	if (s_last_save_failed)
 	{
 		const safe_file::result result = job->result;
@@ -347,6 +362,7 @@ bool CALifeStorageManager::load(LPCSTR save_name_no_check)
 			FS.rescan_pathes();
 			FS.m_Flags.set(CLocatorAPI::flNeedCheck, FALSE);
 		}
+		s_scripts_write |= save_pair<disk_files>::has_scripts_part(files, file_name);
 	}
 
 	xr_strcpy(g_last_saved_game, save_name);

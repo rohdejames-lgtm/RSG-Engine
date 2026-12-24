@@ -47,11 +47,12 @@ struct { struct P { const char* m_Path; } p; P* get_path(const char*) { p.m_Path
 	safe_file::result w_replace(const char* n, const safe_file::part* p, u32 c) { std::function<void()> h; { std::lock_guard<std::mutex> g(hook_lock); h = hook; } if (h) h(); disk_files f; return safe_file::write(f, n, (std::string(n) + ".tmp").c_str(), p, c); }
 	void w_replaced(const char*) { event("on the list"); } } FS;
 
+namespace luabind { struct dead_objects { static inline bool last_call_failed = false; static inline unsigned ended_apart = 0; }; }
 // The game: a state that goes on after the save, and scripts that write their half first
-static std::vector<int> world(200000, 1); static int script_state = 1; static bool scripts_write = true;
+static std::vector<int> world(200000, 1); static int script_state = 1; static bool scripts_write = true, script_fails = false, script_partly = false;
 static std::string content(const std::string& n) { std::string s; if (FILE* f = std::fopen((folder + n).c_str(), "rb")) { char b[4096]; size_t k; while ((k = std::fread(b, 1, sizeof b, f))) s.append(b, k); std::fclose(f); } return s; }
 static std::function<void()> scripts_do; // GAMMA answers an error in the scripts with a save of its own, from within this one
-static void before_save(const char* given) { const std::string name = given; /* a script gets a copy */ event("scripts before"); if (scripts_do) { auto f = scripts_do; scripts_do = nullptr; f(); } if (!scripts_write) return; const std::string n = folder + name; if (FILE* f = std::fopen((n.substr(0, n.size() - 5) + ".scoc").c_str(), "wb")) { std::fprintf(f, "scripts %d", script_state); std::fclose(f); } }
+static void before_save(const char* given) { const std::string name = given; /* a script gets a copy */ event("scripts before"); if (scripts_do) { auto f = scripts_do; scripts_do = nullptr; f(); } luabind::dead_objects::ended_apart += script_partly; luabind::dead_objects::last_call_failed = script_fails; if (!scripts_write || script_fails) return; const std::string n = folder + name; if (FILE* f = std::fopen((n.substr(0, n.size() - 5) + ".scoc").c_str(), "wb")) { std::fprintf(f, "scripts %d", script_state); std::fclose(f); } }
 namespace luabind { template <typename T> struct functor { void (*f)(const char*) = nullptr; void operator()(const char* n) { f(n); } }; }
 struct { bool functor(const char* n, luabind::functor<void>& f) { f.f = std::strstr(n, "before") ? before_save : [](const char* s) { event(std::string("scripts after ") + s); }; return true; } } engine_;
 struct { decltype(engine_)& script_engine() { return engine_; } } ai_; static auto& ai() { return ai_; }
@@ -63,11 +64,11 @@ struct CALifeStorageManager
 	part_of_game& header() { return parts[0]; } part_of_game& time_manager() { return parts[1]; } part_of_game& spawns() { return parts[2]; } part_of_game& objects() { return parts[3]; } part_of_game& registry() { return parts[4]; }
 	~CALifeStorageManager();
 	void save(LPCSTR save_name = 0, bool update_name = true, bool beside_the_game = false);
-	static void finish_save(); static void poll_save(); static void when_saved(void (*report)(bool)); static bool last_save_failed(); static void save_asked(); static void before_crash_save();
+	static void finish_save(); static void poll_save(); static void when_saved(void (*report)(bool)); static bool last_save_failed(); static bool last_save_partly(); static void save_asked(); static void before_crash_save();
 };
 #include "save_part.h"
 
-static void report(bool failed) { event(failed ? "shown: NOT saved" : "shown: saved"); }
+static void report(bool failed) { event(failed ? "shown: NOT saved" : CALifeStorageManager::last_save_partly() ? "shown: partly" : "shown: saved"); }
 static void go_on() { for (int& w : world) ++w; ++script_state; } // what a next frame does to the state
 static u32 version_now = ALIFE_VERSION;
 static bool holds(const std::string& name, int state, int script) // the pair is of this state
@@ -166,6 +167,26 @@ int main(int count, char** argv)
 			game->save(n.c_str(), true, true); go_on(); bool finished = false; scripts_do = [&] { finished = !s_job && !s_worker.running() && content(n + ".scoc").empty(); };
 			const int state5 = world[0], script5 = script_state; game->save(n.c_str(), true, true); go_on(); frames_until_there(); slow.join();
 			CHECK(finished && !CALifeStorageManager::last_save_failed() && holds(n, state5, script5) && files() == there);
+		}
+
+		// a script that failed, or none that wrote: never "saved", the older pair stays, also twice in a row, under a new name and at a level change
+		for (int no_error = 0; no_error < 2; ++no_error)
+		{
+			const size_t there = files(); const std::string scop_before = content(n + ".scop"), scoc_before = content(n + ".scoc"); (no_error ? scripts_write : script_fails) = no_error == 0;
+			for (const std::string& name : { n, n, n + "new", std::string("auto") })
+			{
+				go_on(); clear(); CALifeStorageManager::save_asked();
+				if (name == "auto") game->save("auto"); else { game->save(name.c_str(), true, true); CALifeStorageManager::when_saved(report); frames_until_there(); CHECK(happened("shown: NOT saved")); }
+				CHECK(CALifeStorageManager::last_save_failed() && !happened("shown: saved") && happened(no_error ? "is NOT saved, file" : "a script failed before") && (!no_error || happened("the scripts wrote no part of it")) && !happened("successfully"));
+				CHECK(content(n + ".scop") == scop_before && content(n + ".scoc") == scoc_before && files() == there && game->m_save_name == n + ".scop" && !std::strcmp(g_last_saved_game, n.c_str()));
+			}
+			script_fails = false; scripts_write = true;
+		}
+		// a script that did not finish its part: a good save, but the player is told; and the next one is as usual
+		for (int partly = 1; partly >= 0; --partly)
+		{
+			script_partly = partly; go_on(); clear(); const int state7 = world[0], script7 = script_state; game->save(n.c_str(), true, true); CALifeStorageManager::when_saved(report); frames_until_there();
+			CHECK(holds(n, state7, script7) && happened(partly ? "shown: partly" : "shown: saved") && !CALifeStorageManager::last_save_failed() && CALifeStorageManager::last_save_partly() == !!partly);
 		}
 
 		// ids in the long form: the version is the one of the moment of the save, also if the first such id comes while the disk is slow

@@ -682,6 +682,17 @@ function callback_unset(name,func_or_userdata)
 	end
 end
 
+-- What the listeners of save_state put into the table goes to the disk after the last of them. One that still used an object the
+-- game has removed ended the whole callback, and the save had no scripts' part. With call_apart it ends only itself.
+-- Every other error is as before; engines without call_apart have no such error
+local function call_listener(apart, name, func, ...)
+	if not apart(func, ...) then
+		local i = debug and debug.getinfo and debug.getinfo(func, "S")
+		printf("! [script] %s: the listener %s:%s stopped at a removed object (see above). What it saves may be older than the rest",
+			name, i and i.short_src or "?", i and i.linedefined or "?")
+	end
+end
+
 function make_callback(name,...)
 	if (intercepts[name]) then
 		local callbacks = intercepts[name]
@@ -702,13 +713,22 @@ function make_callback(name,...)
 			table.sort(list, function(a, b) return callbacks[a] < callbacks[b] end)
 			callback_sorted[name] = list
 		end
+		local apart = name == "save_state" and rawget(_G, "call_apart")
 		for i = 1, #list do
 			local func_or_userdata = list[i]
 			if callbacks[func_or_userdata] ~= nil then
 				if (type(func_or_userdata) == "function") then
-					func_or_userdata(...)
+					if apart then
+						call_listener(apart, name, func_or_userdata, ...)
+					else
+						func_or_userdata(...)
+					end
 				elseif (func_or_userdata[name]) then
-					func_or_userdata[name](func_or_userdata,...)
+					if apart then
+						call_listener(apart, name, func_or_userdata[name], func_or_userdata, ...)
+					else
+						func_or_userdata[name](func_or_userdata,...)
+					end
 				end
 			end
 		end
