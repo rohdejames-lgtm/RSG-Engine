@@ -14,6 +14,7 @@
 #include "npc_snapshot.h"
 #include "ai_compare.h"
 #include "script_workers.h"
+#include "prof_lua.h"
 #include "alife_spawn_registry.h"
 #include "game_cl_base.h"
 #include "game_cl_single.h"
@@ -3585,6 +3586,8 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "lua_workers_jit", &script_workers::use_jit, 0, 1);
 	CMD4(CCC_Integer, "lua_workers_mem_mb", &script_workers::mem_mb, 1, 48);
 	CMD1(CCC_LuaWorkersDump, "lua_workers_dump");
+	// Sampling profiler: prof_sample <samples per second>, prof_sample_all, prof_sample_dump
+	prof_register_commands();
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);
 
 	// Timestamps in log

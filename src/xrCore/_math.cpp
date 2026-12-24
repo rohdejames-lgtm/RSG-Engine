@@ -354,6 +354,15 @@ void thread_name(const char* name)
 	tn.szName = name;
 	tn.dwThreadID = DWORD(-1);
 	tn.dwFlags = 0;
+
+	// The exception below only reaches a debugger that is attached now; this name stays with the thread
+	typedef HRESULT (WINAPI* set_description_t)(HANDLE, PCWSTR);
+	const set_description_t set_description =
+		(set_description_t)GetProcAddress(GetModuleHandleA("kernel32.dll"), "SetThreadDescription");
+	WCHAR wide[64];
+	if (set_description && name && MultiByteToWideChar(CP_ACP, 0, name, -1, wide, 64))
+		set_description(GetCurrentThread(), wide);
+
 	__try
 	{
 		RaiseException(0x406D1388, 0, sizeof(tn) / sizeof(DWORD), (ULONG_PTR *)&tn);

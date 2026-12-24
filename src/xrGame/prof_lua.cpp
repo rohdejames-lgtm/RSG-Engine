@@ -1,0 +1,106 @@
+#include "pch_script.h"
+#include "prof_lua.h"
+#include "ai_space.h"
+#include "script_engine.h"
+#include "../xrEngine/prof_sampler.h"
+#include "../xrEngine/xr_ioconsole.h"
+#include "../xrEngine/xr_ioc_cmd.h"
+#include <mutex>
+#include <string>
+#include <unordered_map>
+
+extern "C"
+{
+#include "luajit.h"
+extern const char lj_vm_asm_begin[];
+}
+
+// The script side of the sampling profiler. The sampler only says "a sample was inside Lua" (luaJIT_profile_tick);
+// LuaJIT then calls script_sample before the next interpreted instruction, where the state may be read. Compiled code
+// is not interrupted, its samples ('N') count for the function and line where the running trace starts.
+namespace
+{
+std::mutex lines_lock;
+std::unordered_map<std::string, u32> lines; // state, line, first line of the function, function, file
+
+void add(int state, int line, int first, const char* function, const char* file, int samples)
+{
+	string512 key;
+	xr_sprintf(key, sizeof(key), "%c %d %d %s %s", state, line, first, function, file);
+	std::lock_guard<std::mutex> guard(lines_lock);
+	lines[key] += samples;
+}
+
+void script_sample(void*, lua_State* L, int samples, int state)
+{
+	char file[LUA_IDSIZE];
+	int first, at;
+	while (luaJIT_profile_trace(L, file, &first, &at))
+		add('N', at, first, "?", file, 1);
+
+	lua_Debug ar;
+	if (!samples || !lua_getstack(L, 0, &ar) || !lua_getinfo(L, "Sln", &ar))
+		return;
+	add(state, ar.currentline, ar.linedefined, ar.name && ar.name[0] ? ar.name : "?", ar.short_src, samples);
+}
+
+void lua_frame(bool on)
+{
+	CScriptEngine* const engine = ai().get_script_engine();
+	lua_State* const L = engine ? engine->lua() : nullptr;
+	if (!L || on == !!luaJIT_profile_running())
+		return;
+	if (on)
+		luaJIT_profile_start(L, "x", script_sample, nullptr);
+	else
+		luaJIT_profile_stop(L);
+}
+
+void lua_reset()
+{
+	std::lock_guard<std::mutex> guard(lines_lock);
+	lines.clear();
+}
+
+void lua_write(FILE* f)
+{
+	std::lock_guard<std::mutex> guard(lines_lock);
+	for (const auto& line : lines)
+		fprintf(f, "lua %u %s\n", line.second, line.first.c_str());
+}
+
+// Not kept in user.ltx: a profiler that comes back with the next start would be a trap
+class CCC_ProfInteger : public CCC_Integer
+{
+public:
+	CCC_ProfInteger(LPCSTR N, int* V, int _min, int _max) : CCC_Integer(N, V, _min, _max)
+	{
+	};
+	virtual void	Save(IWriter* F)
+	{
+	}
+};
+
+class CCC_ProfDump : public IConsole_Command
+{
+public:
+	CCC_ProfDump(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; };
+	virtual void	Execute(LPCSTR args)
+	{
+		prof_sampler::dump_wanted = true;
+		prof_sampler::busy = true;
+	}
+	virtual void	Info(TInfo& I)
+	{
+		xr_strcpy(I, "writes the samples since prof_sample or the last dump to logs\\prof_<time>.prof");
+	}
+};
+}
+
+void prof_register_commands()
+{
+	prof_sampler::lua = {lj_vm_asm_begin, lua_frame, luaJIT_profile_tick, lua_reset, lua_write};
+	CMD4(CCC_ProfInteger, "prof_sample", &prof_sampler::rate, 0, 2000);
+	CMD4(CCC_ProfInteger, "prof_sample_all", &prof_sampler::all_threads, 0, 1);
+	CMD1(CCC_ProfDump, "prof_sample_dump");
+}
