@@ -12,8 +12,9 @@ constexpr u32 ShadowContextCount = SunCascadeCount + AuxiliaryContextCount;
 constexpr u32 DetailContext = ShadowContextCount;
 constexpr u32 SceneStaticFirst = DetailContext + 1;
 constexpr u32 SceneStaticCount = 3;
-constexpr u32 SceneDynamic = SceneStaticFirst + SceneStaticCount;
-constexpr u32 DeferredContextCount = SceneDynamic + 1;
+constexpr u32 SceneDynamicFirst = SceneStaticFirst + SceneStaticCount;
+constexpr u32 SceneDynamicCount = 3; // only the first one without r2_mt_render_dynamic
+constexpr u32 DeferredContextCount = SceneDynamicFirst + SceneDynamicCount;
 constexpr u32 ContextCount = DeferredContextCount + 1;
 #endif
 } // namespace RenderContext

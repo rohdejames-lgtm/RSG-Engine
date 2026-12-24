@@ -10,6 +10,34 @@ CBackend& GetRCache()
 	return RImplementation.get_imm_command_list();
 }
 
+#if RENDER != R_R1
+R_constant* CBackend::base_texture_constant()
+{
+	if (!m_base_texture_known)
+	{
+		static shared_str name(c_sbase);
+		m_base_texture_constant = get_c(name);
+		m_base_texture_known = true;
+	}
+	return m_base_texture_constant;
+}
+#endif
+
+const CBackend::SkinnedConstants& CBackend::skinned_constants()
+{
+	if (!m_skinned_known)
+	{
+		static shared_str wvp_prev("m_wvp_prev");
+		static shared_str bones("sbones_array");
+		static shared_str bones_prev("sbones_array_prev");
+		m_skinned_constants.wvp_prev = get_c(wvp_prev);
+		m_skinned_constants.bones = get_c(bones);
+		m_skinned_constants.bones_prev = get_c(bones_prev);
+		m_skinned_known = true;
+	}
+	return m_skinned_constants;
+}
+
 void CBackend::apply_lmaterial()
 {
 	bus_object.apply_static();
@@ -22,7 +50,7 @@ void CBackend::apply_lmaterial()
 #if RENDER == R_R1
 	return;
 #else
-	R_constant* C = get_c(c_sbase); // get sampler
+	R_constant* C = base_texture_constant(); // get sampler
 	if (!C)
 		return;
 

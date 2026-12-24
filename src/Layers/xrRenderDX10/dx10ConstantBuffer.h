@@ -20,7 +20,8 @@ public:
 	u32 m_context_id{u32(-1)};
 #endif
 
-	void Flush(u32 context_id);
+	//	Bytes sent to the driver, 0 when nothing has changed
+	u32 Flush(u32 context_id);
 
 	//	Set copy data into constant buffer
 	//	Plain buffer member
@@ -31,6 +32,7 @@ public:
 	//	Array buffer member
 	void seta(R_constant* C, R_constant_load& L, u32 e, const Fmatrix& A);
 	void seta(R_constant* C, R_constant_load& L, u32 e, const Fvector4& A);
+	void seta_rows(R_constant* C, R_constant_load& L, const Fvector4* rows, u32 count);
 	//	Raw bytes over the declared size, the tail past the data is zeroed
 	void set_bytes(R_constant_load& L, const void* data, u32 bytes);
 

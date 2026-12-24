@@ -261,6 +261,9 @@
     <ClInclude Include="..\xrRender\SkinnedVertexCache.h">
       <Filter>Wallmarks</Filter>
     </ClInclude>
+    <ClInclude Include="..\xrRender\BonePalette.h">
+      <Filter>Refactored\Execution &amp; 3D\Visuals\Skeleton</Filter>
+    </ClInclude>
     <ClInclude Include="blender_bloom_build.h">
       <Filter>Shading templates</Filter>
     </ClInclude>

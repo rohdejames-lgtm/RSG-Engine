@@ -75,26 +75,33 @@ dx10ConstantBuffer& R_constants::GetCBuffer(R_constant* C, BufferType BType)
 
 void R_constants::flush_cache()
 {
+	const auto sent = [this](u32 bytes)
+	{
+#ifdef USE_DX11
+		cmd_list.stat.constant_maps += bytes != 0;
+		cmd_list.stat.constant_bytes += bytes;
+#endif
+	};
 	for (int i = 0; i < CBackend::MaxCBuffers; ++i)
 	{
 		if (cmd_list.m_aVertexConstants[i])
-			cmd_list.m_aVertexConstants[i]->Flush(cmd_list.context_id);
+			sent(cmd_list.m_aVertexConstants[i]->Flush(cmd_list.context_id));
 
 		if (cmd_list.m_aPixelConstants[i])
-			cmd_list.m_aPixelConstants[i]->Flush(cmd_list.context_id);
+			sent(cmd_list.m_aPixelConstants[i]->Flush(cmd_list.context_id));
 
 		if (cmd_list.m_aGeometryConstants[i])
-			cmd_list.m_aGeometryConstants[i]->Flush(cmd_list.context_id);
+			sent(cmd_list.m_aGeometryConstants[i]->Flush(cmd_list.context_id));
 
 #ifdef USE_DX11
 		if (cmd_list.m_aHullConstants[i])
-			cmd_list.m_aHullConstants[i]->Flush(cmd_list.context_id);
+			sent(cmd_list.m_aHullConstants[i]->Flush(cmd_list.context_id));
 
 		if (cmd_list.m_aDomainConstants[i])
-			cmd_list.m_aDomainConstants[i]->Flush(cmd_list.context_id);
+			sent(cmd_list.m_aDomainConstants[i]->Flush(cmd_list.context_id));
 
 		if (cmd_list.m_aComputeConstants[i])
-			cmd_list.m_aComputeConstants[i]->Flush(cmd_list.context_id);
+			sent(cmd_list.m_aComputeConstants[i]->Flush(cmd_list.context_id));
 #endif
 	}
 }

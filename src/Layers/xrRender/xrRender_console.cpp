@@ -228,6 +228,8 @@ int ps_r2_mt_render_details = 1;
 int ps_r2_mt_render_lights = 1;
 int ps_r2_mt_render_static = 1;
 int ps_r2_mt_particle_vertices = 0;
+int ps_r2_mt_wallmarks = 0;
+int ps_r2_mt_render_dynamic = 0; // 0 one list, 1 up to three, 2 no list, 3 the three in turn, to compare them (mt_frame_log 1)
 
 // R2-specific
 Flags32 ps_r2_ls_flags = {
@@ -1837,6 +1839,8 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_mt_render_lights", &ps_r2_mt_render_lights, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_static", &ps_r2_mt_render_static, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_particle_vertices", &ps_r2_mt_particle_vertices, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_wallmarks", &ps_r2_mt_wallmarks, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_render_dynamic", &ps_r2_mt_render_dynamic, 0, 3);
 #endif
 
 #ifdef DEBUG

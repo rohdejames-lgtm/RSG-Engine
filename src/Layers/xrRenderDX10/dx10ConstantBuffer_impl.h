@@ -182,6 +182,16 @@ IC void dx10ConstantBuffer::seta(R_constant* C, R_constant_load& L, u32 e, const
 	//c_f.dirty	(base,base+1);
 }
 
+IC void dx10ConstantBuffer::seta_rows(R_constant* C, R_constant_load& L, const Fvector4* rows, u32 count)
+{
+	if (!count)
+		return;
+	VERIFY(RC_float == C->type);
+	VERIFY(RC_1x4 == L.cls || RC_1x3 == L.cls || RC_1x2 == L.cls);
+	VERIFY((u32)L.index + count * lineSize <= m_uiBufferSize);
+	CopyMemory(Access(L.index), rows, count * lineSize);
+}
+
 IC void dx10ConstantBuffer::set_bytes(R_constant_load& L, const void* data, u32 bytes)
 {
 	VERIFY((u32)L.index + L.size <= m_uiBufferSize);

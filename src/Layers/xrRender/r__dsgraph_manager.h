@@ -40,6 +40,8 @@ public:
 	FixedMAP<CSector*, std::pair<xr_vector<CFrustum>, FixedSet<CPortal*>>>		m_sector_frustums;
 	xr_unordered_flat_set<dxRender_Visual*>				m_static_seen;
 	xr_vector<ISpatialShared>				lstRenderables, lstLights;
+	struct VisibleObject { IRenderable* renderable; bool bind; };
+	xr_vector<VisibleObject>				lstVisible; // mt_bones_no_wait, within r_dsgraph_capture_dynamic
 	FixedMAP<CPortal*, float>				f_portals;
 	sPoly S, D;
 	ref_shader								f_shader;

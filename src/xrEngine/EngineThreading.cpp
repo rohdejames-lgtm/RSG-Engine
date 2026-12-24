@@ -79,6 +79,7 @@ void XRay::Engine::PreRenderPostTransformsThread()
 }
 
 extern BOOL mt_calc_bones;
+extern ENGINE_API int mt_bones_no_wait;
 
 struct SpatialSnapshot
 {
@@ -159,6 +160,17 @@ void XRay::Engine::CalculateBonesThread()
 	};
 	std::sort(spatialsSnapshot.begin(), spatialsSnapshot.end(), sortFunc);
 
+	// mt_bones_no_wait: the objects other threads were busy with, for the end
+	const bool no_wait = mt_bones_no_wait != 0;
+	static xr_vector<IRenderable*> busy;
+	busy.clear();
+	const auto finish_busy = []()
+	{
+		PROF_EVENT("CalculateBones: busy ones", PROF_CAT(Animation));
+		for (IRenderable* renderable : busy)
+			renderable->renderable_Pose(true);
+	};
+
 #ifndef DEBUG
 	// mt_calc_bones 2: every skeleton is a job of its own
 	if (mt_calc_bones == 2 && spatialsSnapshot.size() >= 8)
@@ -173,6 +185,18 @@ void XRay::Engine::CalculateBonesThread()
 		};
 		for (auto& snapshot : spatialsSnapshot)
 		{
+			if (no_wait && snapshot.pRenderable->renderable_Posed())
+			{
+				snapshot.pKin = nullptr;
+				continue;
+			}
+			xrCriticalSectionTryGuard at_once(&snapshot.pRenderable->renderable_lock);
+			if (no_wait && !at_once.owns_lock())
+			{
+				busy.push_back(snapshot.pRenderable);
+				snapshot.pKin = nullptr;
+				continue;
+			}
 			xrCriticalSectionGuard guard(&snapshot.pRenderable->renderable_lock);
 			IKinematics* pKin = skeleton(snapshot);
 			IKinematicsAnimated* animated = pKin ? pKin->dcast_PKinematicsAnimated() : nullptr;
@@ -190,17 +214,40 @@ void XRay::Engine::CalculateBonesThread()
 			animated->UpdateTracks();
 		}
 
-		xr_parallel_for(size_t(0), size_t(spatialsSnapshot.size()), [](size_t i)
+		xr_parallel_for(size_t(0), size_t(spatialsSnapshot.size()), [no_wait](size_t i)
 		{
 			if (!spatialsSnapshot[i].pKin)
 				return;
+			if (no_wait)
+			{
+				// Tracks are up to date and there is no callback: only the pose is left
+				if (spatialsSnapshot[i].pRenderable->renderable_TryPose(true))
+					spatialsSnapshot[i].pKin = nullptr;
+				return;
+			}
 			xrCriticalSectionGuard guard(&spatialsSnapshot[i].pRenderable->renderable_lock);
 			if (IKinematics* pKin = skeleton(spatialsSnapshot[i]))
 				pKin->CalculateBones(TRUE);
 		});
+		if (no_wait)
+		{
+			for (auto& snapshot : spatialsSnapshot)
+				if (snapshot.pKin)
+					busy.push_back(snapshot.pRenderable);
+			finish_busy();
+		}
 		return;
 	}
 #endif
+
+	if (no_wait)
+	{
+		for (const auto& snapshot : spatialsSnapshot)
+			if (!snapshot.pRenderable->renderable_TryPose(true))
+				busy.push_back(snapshot.pRenderable);
+		finish_busy();
+		return;
+	}
 
 	for (const auto& snapshot : spatialsSnapshot)
 	{

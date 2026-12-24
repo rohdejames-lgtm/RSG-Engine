@@ -52,6 +52,7 @@ namespace PAPI
         virtual void				SetCallback(int effect_id, OnBirthParticleCB b, OnDeadParticleCB d, void* owner, u32 param);
         virtual void				GetParticles(int effect_id, Particle*& particles, u32& cnt);
         virtual u32					GetParticlesCount(int effect_id);
+        virtual void				GetParticlesPlace(int effect_id, Particle* const*& particles, const u32*& cnt);
 
         // action
         virtual ParticleAction* CreateAction(PActionEnum action_id);

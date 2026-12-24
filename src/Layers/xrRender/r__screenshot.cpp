@@ -16,6 +16,23 @@
 
 #define	GAMESAVE_SIZE	128
 
+#if defined(USE_DX10) || defined(USE_DX11)
+// The driver may pad the rows of a mapped texture: RowPitch is the distance between them.
+// change is called for each pixel, pixels becomes width * height without gaps
+template <class Change>
+static void read_mapped_pixels(const D3D_MAPPED_TEXTURE2D& mapped, u32 width, u32 height, xr_vector<u32>& pixels, Change change)
+{
+	pixels.resize(size_t(width) * height);
+	for (u32 y = 0; y < height; ++y)
+	{
+		const u32* row = (const u32*)((const u8*)mapped.pData + size_t(mapped.RowPitch) * y);
+		u32* to = pixels.data() + size_t(width) * y;
+		for (u32 x = 0; x < width; ++x)
+			to[x] = change(row[x]);
+	}
+}
+#endif
+
 extern u32 ps_r_screenshot_token;
 
 IC u32 convert(float c)
@@ -404,19 +421,14 @@ void CRender::ScreenshotImpl(ScreenshotMode mode, LPCSTR name, CMemoryWriter* me
 		pTex->Map(0, D3D_MAP_READ, 0, &MappedData);
 #endif
 		// Swap r and b, but don't kill alpha
+		xr_vector<u32> pixels;
+		read_mapped_pixels(MappedData, Device.dwWidth, Device.dwHeight, pixels, [](u32 p)
 		{
-			u32* pPixel = (u32*)MappedData.pData;
-			u32* pEnd = pPixel + (Device.dwWidth * Device.dwHeight);
-
-			for (; pPixel != pEnd; pPixel++)
-			{
-				u32 p = *pPixel;
-				*pPixel = color_argb(color_get_A(p), color_get_B(p), color_get_G(p), color_get_R(p));
-			}
-		}
+			return color_argb(color_get_A(p), color_get_B(p), color_get_G(p), color_get_R(p));
+		});
 
 		u32* data = (u32*)xr_malloc(Device.dwHeight * Device.dwHeight * 4);
-		imf_Process(data, Device.dwHeight, Device.dwHeight, (u32*)MappedData.pData, Device.dwWidth, Device.dwHeight, imf_lanczos3);
+		imf_Process(data, Device.dwHeight, Device.dwHeight, pixels.data(), Device.dwWidth, Device.dwHeight, imf_lanczos3);
 #ifdef USE_DX11
 		HW.get_context(CHW::IMM_CTX_ID)->Unmap(pTex, 0);
 #else
@@ -652,23 +664,16 @@ void CRender::ScreenshotAsyncEnd(CMemoryWriter& memory_writer)
 #endif
 
 	{
-		u32* pPixel = (u32*)MappedData.pData;
-		u32* pEnd = pPixel + (Device.dwWidth * Device.dwHeight);
-
 		//	Kill alpha and swap r and b.
-		for (; pPixel != pEnd; pPixel++)
+		xr_vector<u32> pixels;
+		read_mapped_pixels(MappedData, Device.dwWidth, Device.dwHeight, pixels, [](u32 p)
 		{
-			u32 p = *pPixel;
-			*pPixel = color_xrgb(
-				color_get_B(p),
-				color_get_G(p),
-				color_get_R(p)
-			);
-		}
+			return color_xrgb(color_get_B(p), color_get_G(p), color_get_R(p));
+		});
 
 		memory_writer.w(&Device.dwWidth, sizeof(Device.dwWidth));
 		memory_writer.w(&Device.dwHeight, sizeof(Device.dwHeight));
-		memory_writer.w(MappedData.pData, (Device.dwWidth * Device.dwHeight) * 4);
+		memory_writer.w(pixels.data(), (Device.dwWidth * Device.dwHeight) * 4);
 	}
 
 #ifdef USE_DX11

@@ -1117,6 +1117,7 @@ ENGINE_API float hit_modifier = 1.0f;
 extern float g_dispersion_base;
 extern float g_dispersion_factor;
 extern int g_ai_unlimited_ammo;
+extern ENGINE_API int mt_bones_no_wait;
 float g_AimLookFactor = 1.f;
 
 int ps_framelimiter = 0;
@@ -1169,6 +1170,8 @@ void CCC_Register()
 	// of them, 3: without those too quiet for a listener
 	extern int g_mt_hearing;
 	CMD4(CCC_Integer, "mt_hearing", &g_mt_hearing, 0, 3);
+	// Threads that need the poses of the same bodies share them out instead of waiting for each other
+	CMD4(CCC_Integer, "mt_bones_no_wait", &mt_bones_no_wait, 0, 1);
 
 #ifdef DEBUG
     CMD1(CCC_MotionsStat, "stat_motions");

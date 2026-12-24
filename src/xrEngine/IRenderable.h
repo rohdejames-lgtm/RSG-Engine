@@ -16,6 +16,12 @@ class ENGINE_API IRenderable:
 {
 public:
 	xrCriticalSection renderable_lock;
+private:
+	// dwTimeGlobal of the last pose worked out through this object. A pose can be made invalid after that, so it only
+	// tells where there is nothing to gain; renderable_Render_safed asks the skeleton itself
+	xr_atomic_u32 pose_time{0};
+	void calculate_pose(bool with_track_callback);
+public:
 
 	struct
 	{
@@ -37,6 +43,12 @@ public:
 	BENCH_SEC_SCRAMBLEVTBL2
 	virtual void renderable_Render(IDSGraphManager* DM) = 0;
 	void renderable_Render_safed(IDSGraphManager* DM);
+	// mt_bones_no_wait: works out the pose of this frame if it is not there, under renderable_lock.
+	// A skeleton with a callback for its tracks is asked as often as before: only by the bones task and when it is drawn
+	void renderable_Pose(bool with_track_callback);
+	bool renderable_Posed() const;
+	// As renderable_Pose, but false when another thread is at this object
+	bool renderable_TryPose(bool with_track_callback);
 	virtual void renderable_RenderUI() {}
 	virtual BOOL renderable_ShadowGenerate() { return FALSE; };
 	virtual BOOL renderable_ShadowReceive() { return FALSE; };

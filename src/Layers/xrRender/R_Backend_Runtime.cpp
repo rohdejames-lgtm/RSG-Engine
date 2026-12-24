@@ -257,6 +257,7 @@ void CBackend::Invalidate()
 	cs = 0;
 #endif
 	ctable = NULL;
+	forget_constants();
 
 	T = NULL;
 	M = NULL;

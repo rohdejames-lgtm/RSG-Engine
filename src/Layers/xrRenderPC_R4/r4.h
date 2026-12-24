@@ -13,6 +13,7 @@
 #include "../xrRender/detailmanager.h"
 #include "../xrRender/modelpool.h"
 #include "../xrRender/wallmarksengine.h"
+#include "../xrRender/ClaimedJobs.h"
 
 #include "smap_allocator.h"
 #include "../xrRender/light_db.h"
@@ -231,8 +232,10 @@ public:
 	CBackend detail_cmd_list;
 	xr_task_group detail_render_task;
 	CBackend scene_static_cmd_lists[RenderContext::SceneStaticCount];
-	CBackend scene_dynamic_cmd_list;
+	CBackend scene_dynamic_cmd_lists[RenderContext::SceneDynamicCount];
 	xr_task_group scene_static_tasks[RenderContext::SceneStaticCount];
+	xr_task_group scene_dynamic_tasks[RenderContext::SceneDynamicCount - 1];
+	ClaimedJobs scene_dynamic_jobs;
 	xr_task_group light_render_tasks[CDSGraphManagerPool::WorkerContextCount - 1];
 	bool m_mt_render_allowed = false;
 	bool m_sun_render_async = false;

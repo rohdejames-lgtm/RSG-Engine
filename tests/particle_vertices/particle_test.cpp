@@ -2,7 +2,14 @@
 // drawing at the same time. Vertices and the smoothed particle state must be the same to the bit.
 #include "stubs.h"
 #include "ClaimedJobs.h"
+// Both in a namespace: the types of the arguments are global, functions there would be found from both
+namespace now {
 #include "stream.inc"
+}
+using now::ParticleRenderStream;
+namespace old {
+#include "stream_old.inc"
+}
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -12,7 +19,7 @@
 #define CHECK(x) do { if (!(x)) { printf("FAILED %s:%d %s\n", __FILE__, __LINE__, #x); exit(1); } } while (0)
 
 struct Effect { CPEDef def; CParticleEffect pe; std::vector<PAPI::Particle> p; };
-struct Item { u32 first; bool beyond_fog; };
+struct Item { u32 first; u32 visible; };
 
 static std::vector<Effect> make(u32 effects, u32 max_sprites, u32 seed)
 {
@@ -32,7 +39,7 @@ static std::vector<Effect> make(u32 effects, u32 max_sprites, u32 seed)
 		{
 			memset(&m, 0, sizeof(m));
 			m.rot.x = f(-3, 3);
-			// now and then a sprite far beyond the fog: such an effect stops there and is not drawn
+			// now and then a sprite far beyond the fog: it alone is not drawn
 			m.pos.set(f(-5, 5), f(-5, 5), rng() % 2000 ? f(-5, 5) : 5000.f);
 			m.posI = m.pos;
 			m.posI.x += .5f;
@@ -88,13 +95,13 @@ int main(int argc, char** argv)
 		for (u32 i = 0; i < after.size(); ++i) { before[i].pe.m_Def = &before[i].def; after[i].pe.m_Def = &after[i].def; }
 		u32 total = 0;
 		std::vector<Item> items;
-		for (auto& e : after) { items.push_back({ total, false }); total += u32(e.p.size()) * 4; }
+		for (auto& e : after) { items.push_back({ total, 0 }); total += u32(e.p.size()) * 4; }
 		std::vector<FVF::LIT> expected(total), prepared(total), drawn(total);
 
 		// two draws, as for an effect that is both in the sorted and the distortion list
 		for (int draw = 0; draw < 2; ++draw)
 			for (u32 i = 0; i < before.size(); ++i)
-				if (ParticleRenderStream(&expected[items[i].first], u32(before[i].p.size()), before[i].p.data(), &before[i].pe, false))
+				if (!ParticleRenderStream(&expected[items[i].first], u32(before[i].p.size()), before[i].p.data(), &before[i].pe, false))
 					memset(&expected[items[i].first], 0, before[i].p.size() * 4 * sizeof(FVF::LIT));
 
 		jobs.reset(u32(items.size()));
@@ -104,7 +111,7 @@ int main(int argc, char** argv)
 			for (u32 w = 0; w < 1 + round % 3; ++w)
 				workers.emplace_back([&] { jobs.work([&](u32 i)
 				{
-					items[i].beyond_fog = ParticleRenderStream(&prepared[items[i].first], u32(after[i].p.size()), after[i].p.data(), &after[i].pe, false);
+					items[i].visible = ParticleRenderStream(&prepared[items[i].first], u32(after[i].p.size()), after[i].p.data(), &after[i].pe, false);
 				}); });
 		};
 		// early, or when a third of the effects is already drawn
@@ -117,20 +124,20 @@ int main(int argc, char** argv)
 				if (late && !draw && i == late) start_workers();
 				FVF::LIT* to = &drawn[items[i].first];
 				const u32 count = u32(after[i].p.size());
-				bool far_away;
+				u32 visible;
 				if (!draw && !jobs.claim(i))
 				{
 					jobs.wait(i);
 					++by_worker;
-					far_away = items[i].beyond_fog;
+					visible = items[i].visible;
 					memcpy((void*)to, &prepared[items[i].first], count * 4 * sizeof(FVF::LIT));
 				}
 				else
 				{
 					by_main += !draw;
-					far_away = ParticleRenderStream(to, count, after[i].p.data(), &after[i].pe, false);
+					visible = ParticleRenderStream(to, count, after[i].p.data(), &after[i].pe, false);
 				}
-				if (far_away)
+				if (!visible)
 					memset((void*)to, 0, count * 4 * sizeof(FVF::LIT));
 			}
 		jobs.cancel();
@@ -140,6 +147,55 @@ int main(int argc, char** argv)
 			CHECK(!memcmp(before[i].p.data(), after[i].p.data(), after[i].p.size() * sizeof(PAPI::Particle)));
 	}
 	CHECK(by_worker && by_main);
+
+	// beside the code before: the same vertices and state while everything is before the fog. With a sprite beyond it the
+	// old code drew nothing; now the others are drawn as if the far one were not there
+	u32 same = 0, kept = 0;
+	for (u32 round = 0; round < 60; ++round)
+	{
+		auto now = make(100, 60, 1000 + round);
+		for (Effect& e : now)
+		{
+			e.pe.m_Def = &e.def;
+			if (!(e.pe.m_RT_Flags.f & 4)) e.pe.m_XFORM.identity();
+			auto p = e.p, near_ones = e.p;
+			const u32 count = u32(p.size());
+			const auto beyond = [&](PAPI::Particle m)
+			{
+				Fvector w = m.pos;
+				if (e.pe.m_RT_Flags.f & 4) e.pe.m_XFORM.transform_tiny(w, m.pos);
+				return w.distance_to_sqr(Device.vCameraPosition) > 1000.f * 1000.f; // the smoothed place is far as well
+			};
+			std::vector<FVF::LIT> a(count * 4), b(count * 4), c(count * 4);
+			const u32 visible = ParticleRenderStream(a.data(), count, e.p.data(), &e.pe, false);
+			const bool left_out = old::ParticleRenderStream(b.data(), count, p.data(), &e.pe, false);
+			if (visible == count)
+			{
+				CHECK(!left_out && !memcmp(a.data(), b.data(), count * 4 * sizeof(FVF::LIT)));
+				CHECK(!memcmp(p.data(), e.p.data(), count * sizeof(PAPI::Particle)));
+				++same;
+				continue;
+			}
+			CHECK(left_out);
+			near_ones.erase(std::remove_if(near_ones.begin(), near_ones.end(), beyond), near_ones.end());
+			CHECK(near_ones.size() == visible);
+			CHECK(!old::ParticleRenderStream(c.data(), visible, near_ones.data(), &e.pe, false));
+			for (u32 i = 0, k = 0; i < count; ++i)
+			{
+				const FVF::LIT nothing[4] = {};
+				if (memcmp(&a[i * 4], nothing, sizeof(nothing)))
+				{
+					CHECK(!memcmp(&a[i * 4], &c[k * 4], sizeof(nothing)));
+					++k;
+				}
+				else
+					CHECK(beyond(e.p[i]));
+				kept += i + 1 == count ? k : 0;
+			}
+		}
+	}
+	CHECK(same && kept);
+	printf("%u effects before the fog as by the old code; %u sprites drawn that a far one had hidden\n", same, kept);
 
 	// cancelled before the end: nothing runs after the join, every job was done at most once
 	for (u32 round = 0; round < 300; ++round)

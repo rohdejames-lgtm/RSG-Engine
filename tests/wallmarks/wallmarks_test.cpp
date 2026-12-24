@@ -113,8 +113,9 @@ struct body
 	template <class Model, class Skin>
 	void copy_to(Model& model, Skin (&skins)[4]) const
 	{
-		model.bones = bones;
+		model.bone_data = bones;
 		model.instances = instances;
+		model.bone_instances = model.instances.data();
 		for (int i = 0; i < 4; ++i)
 		{
 			skins[i].Parent = &model;
@@ -166,6 +167,66 @@ struct crowd
 		}
 	}
 };
+
+// Marks drawn on bodies in another pose: the same vertices as before, and the place they are tested at is the right one
+static void drawn(const std::vector<std::unique_ptr<before::CKinematics>>& old, const std::vector<std::unique_ptr<now::CKinematics>>& fresh)
+{
+	size_t vertices = 0, near_now = 0, near_before = 0, marks = 0;
+	std::vector<FVF::LIT> a(100000), b(100000);
+	for (size_t m = 0; m < old.size(); ++m)
+	{
+		for (size_t i = 0; i < old[m]->instances.size(); ++i)
+		{
+			CBoneInstance& bone = old[m]->instances[i];
+			Fmatrix bind, turn; bind.invert(bone.mTransform); bind.mulB_43(bone.mRenderTransform); turn.setHPB(.3f, .8f, -.2f);
+			bone.mTransform.mulA_43(turn); bone.mRenderTransform.mul_43(bone.mTransform, bind);
+			fresh[m]->instances[i] = bone;
+		}
+		CHECK(old[m]->wallmarks.size() == fresh[m]->wallmarks.size());
+		for (size_t w = 0; w < old[m]->wallmarks.size(); ++w)
+		{
+			auto& x = old[m]->wallmarks[w]; auto& y = fresh[m]->wallmarks[w];
+			if (x->m_Faces.empty()) continue;
+			x->end = y->end = whole(0, 3) ? number(1.f, 60.f) : -1.f; x->start = y->start = number(-60.f, 3.f);
+			const Fsphere tested = x->m_Bounds; // what the old code decides with before it draws
+			const u32 first = u32(whole(0, int(x->m_Faces.size()) - 1)), count = u32(whole(1, 60));
+			FVF::LIT *p = a.data(), *q = b.data();
+			old[m]->RenderWallmark(x, p, first, count); fresh[m]->RenderWallmark(y, q, first, count);
+			CHECK(p - a.data() == q - b.data() && p > a.data() && !memcmp(a.data(), b.data(), (p - a.data()) * sizeof(FVF::LIT)));
+			vertices += p - a.data();
+			fresh[m]->PlaceWallmark(*y);
+			const auto near_to = [&](const Fsphere& s) { for (FVF::LIT* v = a.data(); v != p; ++v) if (v->p.distance_to(s.P) > s.R + .15f) return false; return true; };
+			++marks; near_now += near_to(y->m_Bounds); near_before += near_to(tested);
+		}
+	}
+	std::printf("%zu vertices drawn as before; of %zu marks on moved bodies %zu are tested where they are, %zu by the old code\n", vertices, marks, near_now, near_before);
+	CHECK(near_now == marks && near_before < marks / 2);
+}
+
+// One place hit 20 times, seen in between: how many marks are left to draw
+template <class Model, class Skin> static size_t same_place(const std::vector<std::unique_ptr<body>>& bodies)
+{
+	RImplementation.given.clear(); ::Random.fixed = true;
+	crowd<Model, Skin> c(bodies); size_t at = 0; Fmatrix x; x.translate(0.f, 0.f, 9.f);
+	Fvector start, dir; start.set(0.f, .9f, 6.f); dir.set(0.f, 0.f, 1.f);
+	for (;; ++at) { c.models[at]->AddWallmark(&x, start, dir, 1, .06f); if (!c.models[at]->wallmarks.empty()) break; } // some bones cannot be hit
+	Model& m = *c.models[at]; m.wallmarks.clear();
+	for (int i = 0; i < 20; ++i)
+	{
+		m.AddWallmark(&x, start, dir, 1, .06f); ++RDEVICE.dwFrame; m.CalculateWallmarks();
+		CHECK(m.wallmarks.empty() && RImplementation.given.size() == size_t(i + 1));
+	}
+	// A replaced mark is not drawn; it stays until the next UpdateWallmarks and nobody asks for its body
+	const auto drawn_ones = [&] { size_t n = 0; for (auto& g : RImplementation.given) n += !static_cast<decltype(m.wallmarks[0].get())>(g.second.get())->m_Replaced; return n; };
+	const size_t left = drawn_ones();
+	// Out of view it stays with the body until it is seen again
+	x.translate(0.f, 0.f, -9.f); start.set(.01f, .8f, -12.f); m.AddWallmark(&x, start, dir, 1, .06f); ++RDEVICE.dwFrame; m.CalculateWallmarks();
+	CHECK(m.wallmarks.size() == 1);
+	RDEVICE.fTimeGlobal += 100.f; ++RDEVICE.dwFrame; m.CalculateWallmarks(); CHECK(m.wallmarks.empty()); RDEVICE.fTimeGlobal -= 100.f;
+	m.ClearWallmarks();
+	std::printf("one place hit 20 times: %zu marks drawn, %zu left behind by a body that is gone\n", left, drawn_ones());
+	return left * 100 + drawn_ones();
+}
 
 int main(int argc, char** argv)
 {
@@ -270,6 +331,9 @@ int main(int argc, char** argv)
 		fire(a.models, false);
 		fire(b.models, false);
 		CHECK(bytes(a.models) == bytes(b.models));
+		drawn(a.models, b.models);
+		CHECK((same_place<before::CKinematics, before::CSkeletonX>(bodies)) == 2020);
+		CHECK((same_place<now::CKinematics, now::CSkeletonX>(bodies)) == 100);
 	}
 
 	// The memory of skinned vertices: after its counter of rounds has run out, and with places used twice

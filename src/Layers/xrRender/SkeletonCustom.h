@@ -6,6 +6,7 @@
 #include		"../../xrEngine/bone.h"
 #include		"../../Include/xrRender/Kinematics.h"
 #include "../../xrEngine/IRenderable.h"
+#include "BonePalette.h"
 #include <optional>
 
 // refs
@@ -43,7 +44,10 @@ public:
 	DEFINE_VECTOR(WMFace, WMFacesVec, WMFacesVecIt);
 	WMFacesVec m_Faces; // 16 
 public:
-	Fsphere m_Bounds; // 16		world space
+	Fsphere m_Bounds; // 16		world space, where CKinematics::PlaceWallmark found it last
+	Fvector3 m_BonePoint; // the contact point as m_Bone sees it: it goes where the bone goes
+	u16 m_Bone;
+	std::atomic<bool> m_Replaced{false}; // a new mark is in its place: not drawn, dropped by UpdateWallmarks
 public:
 	CSkeletonWallmark(CKinematics* p, const Fmatrix* m, ref_shader s, const Fvector& cp, float ts, float te):
 		m_Parent(p), m_XForm(m), m_Shader(s), m_fTimeStart(ts), m_ContactPoint(cp), m_fTimeEnd(te)
@@ -123,11 +127,17 @@ public:
 #endif
 
 protected:
-	SkeletonWMVec wallmarks;
+	SkeletonWMVec wallmarks; // not seen yet
+	SkeletonWMVec drawn_wallmarks; // handed over to CWallmarksEngine, which draws them and drops them
 	u32 wm_frame;
 	u32 CurrentFrame;
 	Fmatrix	Matrix_Prev;
 	Fmatrix Matrix_Temp;
+	BonePalette palette;
+	// Goes up after every write to an mRenderTransform. The writers hold UCalc_Mutex or have the model for themselves,
+	// so there is nothing to add up between threads
+	xr_atomic_u32 pose_number{1};
+	void pose_changed() { pose_number.store(pose_number.load(std::memory_order_relaxed) + 1, std::memory_order_release); }
 
 	// Globals
 	CInifile* pUserData;
@@ -175,7 +185,9 @@ public:
 	static void begin_wallmark_batch();
 	static void end_wallmark_batch();
 	void CalculateWallmarks();
-	void RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT* & verts, u32 first_face, u32 faces);
+	// Works out m_Bounds for the pose of now
+	void PlaceWallmark(CSkeletonWallmark& wm) const;
+	void RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT* & verts, u32 first_face, u32 faces);
 	void ClearWallmarks();
 private:
 	// Reads the model, writes nothing but the mark: may run for several marks at once. 0: the ray misses.

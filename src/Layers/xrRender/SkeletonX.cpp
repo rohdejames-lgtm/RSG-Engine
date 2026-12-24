@@ -20,8 +20,6 @@
 #include "../../xrEngine/fmesh.h"
 #include "../../xrCPU_Pipe/xrCPU_Pipe.h"
 
-shared_str s_bones_array_const;
-shared_str s_bones_array_prev_const;
 
 //////////////////////////////////////////////////////////////////////
 // Body Part
@@ -58,117 +56,94 @@ void CSkeletonX::_Copy(CSkeletonX* B)
 //////////////////////////////////////////////////////////////////////
 void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u32 phase)
 {
-	xrCriticalSectionGuard guard(&Parent->UCalc_Mutex);
-	Fmatrix p_WV, p_WVP;
+	cmd_list.stat.r.s_dynamic.add(vCount);
+	Fmatrix W;
+	{
+		// For what is read from the skeleton. The draw itself uses only what is in cmd_list by then
+		xrCriticalSectionGuard guard(&Parent->UCalc_Mutex);
+		// Read before the matrices: a write that comes in between is packed again at the next draw
+		const u32 pose = Parent->pose_number.load(std::memory_order_acquire);
+		const u32 bone_count = Parent->LL_BoneCount();
 
 #ifdef USE_DX11 //
-	if (RImplementation.o.ssfx_motionvectors)
-	{
-		if (Device.dwFrame > Parent->CurrentFrame)
+		if (RImplementation.o.ssfx_motionvectors)
 		{
-			// Save current frame
-			Parent->CurrentFrame = Device.dwFrame;
-
-			// Save prev m_W and save current m_W for the next frame
-			Parent->Matrix_Prev.set(Parent->Matrix_Temp);
-			Parent->Matrix_Temp.set(cmd_list.xforms.m_w);
-
-			// Save bone matrix to use in the next frame
-			for (u16 b = 0; b < Parent->LL_BoneCount(); b++)
+			Fmatrix p_WV, p_WVP;
+			if (Device.dwFrame > Parent->CurrentFrame)
 			{
-				CBoneInstance& Bone = Parent->LL_GetBoneInstance(b);
-				Bone.mRenderTransform_prev.set(Bone.mRenderTransform_temp);
-				Bone.mRenderTransform_temp.set(Bone.mRenderTransform);
+				// Save prev m_W and save current m_W for the next frame. Never drawn: it has not moved
+				Parent->Matrix_Prev.set(Parent->CurrentFrame ? Parent->Matrix_Temp : cmd_list.xforms.m_w);
+				Parent->Matrix_Temp.set(cmd_list.xforms.m_w);
+
+				// Save current frame
+				Parent->CurrentFrame = Device.dwFrame;
+
+				// Save bone matrix to use in the next frame
+				Parent->palette.next_frame(Parent->bone_instances, bone_count, pose);
 			}
-		}
 
-		// Build previous WV & WVP
-		if (RenderMode == 1)
-		{
-			// RM_SINGLE
-			Fmatrix Bone_Prev;
-			Bone_Prev.mul_43(Parent->Matrix_Prev, Parent->LL_GetBoneInstance(u16(RMS_boneid)).mRenderTransform_prev);
-			p_WV.mul_43(cmd_list.xforms.m_v_prev, Bone_Prev);
-			p_WVP.mul(cmd_list.xforms.m_p_prev, p_WV);
-		}
-		else
-		{
-			// RM_SKINNING_1B ~ RM_SKINNING_4B
-			p_WV.mul_43(cmd_list.xforms.m_v_prev, Parent->Matrix_Prev);
-			p_WVP.mul(cmd_list.xforms.m_p_prev, p_WV);
-		}
+			// Build previous WV & WVP
+			if (RenderMode == RM_SINGLE)
+			{
+				Fmatrix Bone_Prev, Bone_Rows;
+				BonePalette::read(Parent->palette.previous() + RMS_boneid * 3, Bone_Rows);
+				Bone_Prev.mul_43(Parent->Matrix_Prev, Bone_Rows);
+				p_WV.mul_43(cmd_list.xforms.m_v_prev, Bone_Prev);
+				p_WVP.mul(cmd_list.xforms.m_p_prev, p_WV);
+			}
+			else
+			{
+				// RM_SKINNING_1B ~ RM_SKINNING_4B
+				p_WV.mul_43(cmd_list.xforms.m_v_prev, Parent->Matrix_Prev);
+				p_WVP.mul(cmd_list.xforms.m_p_prev, p_WV);
+			}
 
-		cmd_list.set_c("m_wvp_prev", p_WVP); // Apply prev matrix
-	}
+			cmd_list.set_c(cmd_list.skinned_constants().wvp_prev, p_WVP); // Apply prev matrix
+		}
 #endif
 
-	cmd_list.stat.r.s_dynamic.add(vCount);
+		switch (RenderMode)
+		{
+		case RM_SKINNING_SOFT:
+			_Render_soft(cmd_list, hGeom, vCount, iOffset, pCount);
+			cmd_list.stat.r.s_dynamic_sw.add(vCount);
+			return;
+		case RM_SINGLE:
+			W.mul_43(cmd_list.xforms.m_w, Parent->LL_GetTransform_R(u16(RMS_boneid)));
+			break;
+		case RM_SKINNING_1B:
+		case RM_SKINNING_2B:
+		case RM_SKINNING_3B:
+		case RM_SKINNING_4B:
+			{
+				// Transfer matrices ( current and previous )
+				PROF_EVENT("SEND_MATRICES", PROF_CAT(Rendering));
+				const CBackend::SkinnedConstants& known = cmd_list.skinned_constants();
+				const u32 rows = _min(u32(RMS_bonecount), bone_count) * 3;
+				cmd_list.set_ca_rows(known.bones, Parent->palette.current(Parent->bone_instances, bone_count, pose), rows);
+#ifdef USE_DX11
+				if ((phase == RImplementation.PHASE_NORMAL) && RImplementation.o.ssfx_motionvectors)
+					cmd_list.set_ca_rows(known.bones_prev, Parent->palette.previous(), rows);
+#endif
+			}
+			break;
+		default:
+			return;
+		}
+	}
+
+	// render
+	if (RM_SINGLE == RenderMode)
+		cmd_list.set_xform_world(W);
+	cmd_list.set_Geometry(hGeom);
+	cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
 	switch (RenderMode)
 	{
-	case RM_SKINNING_SOFT:
-		_Render_soft(cmd_list, hGeom, vCount, iOffset, pCount);
-		cmd_list.stat.r.s_dynamic_sw.add(vCount);
-		break;
-	case RM_SINGLE:
-		{
-			Fmatrix W;
-			W.mul_43(cmd_list.xforms.m_w, Parent->LL_GetTransform_R(u16(RMS_boneid)));
-			cmd_list.set_xform_world(W);
-			//
-			cmd_list.set_Geometry(hGeom);
-			cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
-			cmd_list.stat.r.s_dynamic_inst.add(vCount);
-		}
-		break;
-	case RM_SKINNING_1B:
-	case RM_SKINNING_2B:
-	case RM_SKINNING_3B:
-	case RM_SKINNING_4B:
-		{
-			// Transfer matrices ( current and previous )
-			R_constant* array = cmd_list.get_c(s_bones_array_const);
-			R_constant* array_prev = phase == RImplementation.PHASE_NORMAL ? cmd_list.get_c(s_bones_array_prev_const) : array;
-
-			{
-				PROF_EVENT("SEND_MATRICES", PROF_CAT(Rendering));
-				u32 count = RMS_bonecount;
-				for (u32 mid = 0; mid < count; mid++)
-				{
-					Fmatrix& M = Parent->LL_GetTransform_R(u16(mid));
-					u32 id = mid * 3;
-					cmd_list.set_ca(&*array, id + 0, M._11, M._21, M._31, M._41);
-					cmd_list.set_ca(&*array, id + 1, M._12, M._22, M._32, M._42);
-					cmd_list.set_ca(&*array, id + 2, M._13, M._23, M._33, M._43);
-
-#ifdef USE_DX11
-					if (phase == RImplementation.PHASE_NORMAL)
-					{
-						if (RImplementation.o.ssfx_motionvectors)
-						{
-							// Save previous transform
-							Fmatrix& Mprev = Parent->LL_GetBoneInstance(u16(mid)).mRenderTransform_prev;
-							cmd_list.set_ca(&*array_prev, id + 0, Mprev._11, Mprev._21, Mprev._31, Mprev._41);
-							cmd_list.set_ca(&*array_prev, id + 1, Mprev._12, Mprev._22, Mprev._32, Mprev._42);
-							cmd_list.set_ca(&*array_prev, id + 2, Mprev._13, Mprev._23, Mprev._33, Mprev._43);
-						}
-					}
-#endif
-				}
-			}
-
-			// render
-			cmd_list.set_Geometry(hGeom);
-			cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
-			if (RM_SKINNING_1B == RenderMode)
-				cmd_list.stat.r.s_dynamic_1B.add(vCount);
-			else if (RM_SKINNING_2B == RenderMode)
-				cmd_list.stat.r.s_dynamic_2B.add(vCount);
-			else if (RM_SKINNING_3B == RenderMode)
-				cmd_list.stat.r.s_dynamic_3B.add(vCount);
-			else if (RM_SKINNING_4B == RenderMode)
-				cmd_list.stat.r.s_dynamic_4B.add(vCount);
-		}
-		break;
+	case RM_SINGLE: cmd_list.stat.r.s_dynamic_inst.add(vCount); break;
+	case RM_SKINNING_1B: cmd_list.stat.r.s_dynamic_1B.add(vCount); break;
+	case RM_SKINNING_2B: cmd_list.stat.r.s_dynamic_2B.add(vCount); break;
+	case RM_SKINNING_3B: cmd_list.stat.r.s_dynamic_3B.add(vCount); break;
+	case RM_SKINNING_4B: cmd_list.stat.r.s_dynamic_4B.add(vCount); break;
 	}
 }
 
@@ -234,8 +209,6 @@ void CSkeletonX::_Render_soft(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u
 
 void CSkeletonX::_Load(const char* N, IReader* data, u32& dwVertCount)
 {
-	s_bones_array_const = "sbones_array";
-	s_bones_array_prev_const = "sbones_array_prev";
 	xr_vector<u16> bids;
 
 	// Load vertices

@@ -1,7 +1,7 @@
 // Stand-ins for a skinned model, once in namespace before and once in namespace now. The functions that make marks
 // are the engine's own, cut out by run.sh.
 struct CKinematics;
-struct CSkeletonWallmark
+struct CSkeletonWallmark : std::enable_shared_from_this<CSkeletonWallmark>
 {
 	struct WMFace
 	{
@@ -17,6 +17,12 @@ struct CSkeletonWallmark
 	float start, end;
 	Fsphere m_LocalBounds, m_Bounds;
 	std::vector<WMFace> m_Faces;
+	Fvector3 m_BonePoint;
+	u16 m_Bone = 0;
+	std::atomic<bool> m_Replaced{false};
+	float TimeStart() { return start; }
+	float TimeEnd() { return end; }
+	u32 intrusive_ref_count() const { return u32(weak_from_this().use_count()); }
 
 	CSkeletonWallmark(CKinematics* p, const Fmatrix* m, ref_shader s, const Fvector& cp, float ts, float te)
 		: parent(p), xform(m), shader(s), contact(cp), start(ts), end(te) {}
@@ -45,19 +51,27 @@ struct CSkeletonX
 
 struct CKinematics
 {
-	std::vector<CBoneData> bones;
+	std::vector<CBoneData> bone_data;
 	std::vector<CBoneInstance> instances;
+	void* bones = this;
+	CBoneInstance* bone_instances = 0;
+	u32 wm_frame = 0;
 	std::vector<CSkeletonX*> children;
-	std::vector<intrusive_ptr<CSkeletonWallmark>> wallmarks;
+	typedef std::vector<intrusive_ptr<CSkeletonWallmark>> SkeletonWMVec;
+	typedef SkeletonWMVec::iterator SkeletonWMVecIt;
+	SkeletonWMVec wallmarks, drawn_wallmarks;
 
-	u16 LL_BoneCount() const { return u16(bones.size()); }
-	CBoneData& LL_GetData(u16 i) { return bones[i]; }
+	u16 LL_BoneCount() const { return u16(bone_data.size()); }
+	CBoneData& LL_GetData(u16 i) { return bone_data[i]; }
 	CBoneInstance& LL_GetBoneInstance(u16 i) { return instances[i]; }
-	BOOL LL_GetBoneVisible(u16 i) { return bones[i].visible; }
+	BOOL LL_GetBoneVisible(u16 i) { return bone_data[i].visible; }
 	CSkeletonX* LL_GetChild(u32 i) { return children[i]; }
 	void AddWallmark(const Fmatrix* parent, const Fvector3& start, const Fvector3& dir, ref_shader shader, float size, float ttl = 0.f);
 	void ClearWallmarks();
+	void CalculateWallmarks();
 #ifdef NOW
+	void PlaceWallmark(CSkeletonWallmark& wm) const;
+	void RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT*& verts, u32 first_face, u32 faces);
 	static void begin_wallmark_batch();
 	static void end_wallmark_batch();
 	intrusive_ptr<CSkeletonWallmark> BuildWallmark(const Fmatrix* parent, const Fvector3& start, const Fvector3& dir,
@@ -65,5 +79,7 @@ struct CKinematics
 	void KeepWallmark(const intrusive_ptr<CSkeletonWallmark>& mark);
 	struct wallmark_job;
 	struct wallmark_batch;
+#else
+	void RenderWallmark(intrusive_ptr<CSkeletonWallmark> wm, FVF::LIT*& verts, u32 first_face, u32 faces);
 #endif
 };

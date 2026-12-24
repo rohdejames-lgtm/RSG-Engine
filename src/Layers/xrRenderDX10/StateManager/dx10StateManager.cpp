@@ -48,6 +48,10 @@ void dx10StateManager::Reset()
 	dx10StateUtils::ResetDescription(m_DSDesc);
 	dx10StateUtils::ResetDescription(m_BDesc);
 
+	for (KnownRasterizerState& known : m_KnownR)
+		known.state = 0;
+	m_KnownRNext = 0;
+
 	m_bOverrideScissoring = false;
 	m_bOverrideScissoringValue = FALSE;
 	m_uiSampleMask = 0xffffffff;
@@ -151,6 +155,20 @@ void dx10StateManager::ApplyDepthClipOverride()
 	m_pRState = RSManager.GetState(desc);
 }
 
+//	Every particle effect changes the cull mode and back, so the same few descriptions come again and again
+ID3DRasterizerState* dx10StateManager::FindRasterizerState()
+{
+	static_assert(sizeof(D3D_RASTERIZER_DESC) == 10 * sizeof(u32), "padding would make memcmp miss");
+	for (const KnownRasterizerState& known : m_KnownR)
+		if (known.state && !memcmp(&known.desc, &m_RDesc, sizeof(m_RDesc)))
+			return known.state;
+
+	KnownRasterizerState& known = m_KnownR[m_KnownRNext++ % KnownRasterizerStates];
+	known.desc = m_RDesc;
+	known.state = RSManager.GetState(m_RDesc);
+	return known.state;
+}
+
 void dx10StateManager::ValidateRDesc()
 {
 	if (m_bRDInvalid)
@@ -198,7 +216,7 @@ void dx10StateManager::Apply()
 	{
 		if (m_bRSChanged)
 		{
-			m_pRState = RSManager.GetState(m_RDesc);
+			m_pRState = FindRasterizerState();
 			m_bRSChanged = false;
 		}
 
