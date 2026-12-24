@@ -1,0 +1,104 @@
+// The switch while scripts run, the comparison, several states, and what a state keeps
+#include "engine.h"
+
+static int failed = 0;
+#define CHECK(x) do { if (!(x)) printf("%s:%d: %s\n", __FILE__, __LINE__, #x), ++failed; } while (0)
+
+static void run(lua_State* L, const char* code)
+{
+	if (luaL_dostring(L, code)) printf("%s\n", lua_tostring(L, -1)), ++failed;
+}
+static unsigned stat(lua_State* L, int i) { unsigned c = 0; luaJIT_tracestat(L, i, &c); return c; }
+static std::string result(lua_State* L)
+{
+	lua_getglobal(L, "work"); lua_call(L, 0, 1);
+	std::string s = lua_tostring(L, -1);
+	lua_pop(L, 1);
+	return s;
+}
+static const char* script = R"lua(
+	local a, b = object_by_id(5), object_by_id(7)
+	function work()
+		local s = 0
+		for i = 1, 5000 do
+			if a:alive() and a:see(b) then s = s + a:memory_time(b) end
+			s = s + b:light() + #a:section() + a.health
+		end
+		return tostring(s)
+	end
+)lua";
+
+int main()
+{
+	using namespace script_trace_calls;
+	for (int i = 0; i < 40; ++i) things.push_back(new thing(i));
+	lua_State* L = new_engine(off);
+	run(L, script);
+
+	// Off: as before, and the function is given up for good
+	const std::string expected = result(L);
+	for (int i = 0; i < 30; ++i) CHECK(result(L) == expected);
+	CHECK(helper_calls == 0 && stat(L, -2) == 0 && stat(L, -1) > 0);
+
+	// On: the same function gets another chance
+	CHECK(trace_calls.apply(compiled));
+	for (int i = 0; i < 30; ++i) CHECK(result(L) == expected);
+	CHECK(helper_calls > 100000 && stat(L, -2) > 0 && stat(L, -5) > 0);
+	const int traces = luaJIT_param(L, "maxtrace", 8000);
+	CHECK(traces == 8000);
+
+	// Off again: no helper runs any more, the limits are the old ones
+	CHECK(trace_calls.apply(off));
+	helper_calls = 0;
+	for (int i = 0; i < 5; ++i) CHECK(result(L) == expected);
+	CHECK(helper_calls == 0);
+	CHECK(luaJIT_param(L, "maxtrace", 1000) == 1000 && luaJIT_param(L, "maxmcode", 512) == 512 &&
+	      luaJIT_param(L, "maxirconst", 500) == 500 && luaJIT_param(L, "maxside", 100) == 100 && luaJIT_param(L, "nonsense", 1) == -1);
+
+	// Comparison: the interpreter's results, and a helper that is wrong is found
+	CHECK(trace_calls.apply(compare));
+	CHECK(result(L) == expected);
+	const int id = 0, faulty = 11;
+	CHECK(!strcmp(trace_calls.name(id), "id") && !strcmp(trace_calls.name(faulty), "faulty"));
+	run(L, "for i = 1, 30 do object_by_id(i):faulty() object_by_id(i):id() object_by_id(i):moody() object_by_id(i):wounded(false) object_by_id(i):see('x') end");
+	CHECK(trace_calls.count(faulty).different == 10 && trace_calls.count(faulty).same == 20 && table_messages == 3);
+	CHECK(trace_calls.count(id).same == 30 && trace_calls.count(id).different == 0);
+	CHECK(trace_calls.count(10).unknown == 15 && trace_calls.count(10).same == 15);
+	CHECK(trace_calls.count(6).same == 0); // wounded(bool) is another function
+
+	// In a finalizer the traces cannot be thrown away, compiled code may lie beneath
+	run(L, "u = newproxy(true)");
+	lua_getglobal(L, "u"); lua_getmetatable(L, -1);
+	static bool in_finalizer = true;
+	lua_pushcfunction(L, [](lua_State*) { in_finalizer = trace_calls.apply(compiled); return 0; });
+	lua_setfield(L, -2, "__gc"); lua_pop(L, 2);
+	run(L, "u = nil collectgarbage() collectgarbage()");
+	CHECK(!in_finalizer && trace_calls.mode() == compare);
+	CHECK(trace_calls.apply(compiled) && trace_calls.mode() == compiled);
+
+	// Another state has no table, whatever the game's does
+	helper_calls = 0;
+	lua_State* other = luaL_newstate();
+	luaL_openlibs(other);
+	lua_register(other, "engine_call", [](lua_State* L) { lua_pushnumber(L, 1); return 1; });
+	run(other, "local s = 0 for i = 1, 5000 do s = s + engine_call() end");
+	CHECK(helper_calls == 0 && stat(other, -5) == 0 && stat(other, -2) == 0);
+	lua_close(other);
+	CHECK(result(L) == expected && helper_calls > 0);
+
+	// A thread of the game's state is the game's state
+	helper_calls = 0;
+	run(L, "co = coroutine.wrap(function() for i = 1, 3 do coroutine.yield(work()) end end) r = co() assert(r == co())");
+	CHECK(helper_calls > 0);
+
+	// The scripts start again
+	lua_close(L);
+	for (thing* t : things) t->luabind_userdata = luabind::userdata_slot();
+	L = new_engine(compiled);
+	run(L, script);
+	for (int i = 0; i < 5; ++i) CHECK(result(L) == expected);
+	CHECK(stat(L, -2) > 0);
+	lua_close(L);
+	printf(failed ? "modes: %d checks failed\n" : "modes: ok\n", failed);
+	return failed != 0;
+}

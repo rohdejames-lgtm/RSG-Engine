@@ -335,6 +335,8 @@ private:
 	int m_script_clsid;
 public:
 	CScriptGameObject* lua_game_object() const;
+	// Is this what lua_game_object() gives? Without its message about a destroyed object, and creating nothing
+	bool has_script_object(const CScriptGameObject* object) const { return m_spawned && m_lua_game_object == object; }
 
 	int clsid() const
 	{

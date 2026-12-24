@@ -957,6 +957,9 @@
     <ClInclude Include="script_workers.h" />
     <ClInclude Include="script_workers_lanes.h" />
     <ClInclude Include="script_own_ref.h" />
+    <ClInclude Include="script_trace_calls.h" />
+    <ClInclude Include="script_trace_helper.h" />
+    <ClInclude Include="script_trace_selftest.h" />
     <ClInclude Include="script_workers_lanes_api.h" />
     <ClInclude Include="script_workers_lanes_core.h" />
     <ClInclude Include="prof_lua.h" />
@@ -2654,6 +2657,10 @@
     <ClCompile Include="AI_PhraseDialogManager.cpp" />
     <ClCompile Include="ai_sounds.cpp" />
     <ClCompile Include="ai_space.cpp" />
+    <ClCompile Include="script_trace_calls.cpp">
+      <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
+      <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
+    </ClCompile>
     <ClCompile Include="script_help_export.cpp">
       <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>
       <PrecompiledHeaderOutputFile>$(IntDir)$(ProjectName)_script.pch</PrecompiledHeaderOutputFile>
