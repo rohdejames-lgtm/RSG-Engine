@@ -152,7 +152,12 @@ bool CDetailManager::BeginFrame()
 
 bool CDetailManager::CanRecordAsync() const
 {
-	if (!m_detail_frame.outdoor_visible || objects.empty())
+	return m_detail_frame.outdoor_visible && TexturesReady();
+}
+
+bool CDetailManager::TexturesReady() const
+{
+	if (objects.empty())
 		return false;
 
 	// Both detail variants bind the first model's shader. First-use uploads

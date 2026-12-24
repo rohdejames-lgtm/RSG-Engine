@@ -598,8 +598,6 @@ void CTexture::ProcessStaging()
 	*/
 
 
-	flags.bLoadedAsStaging = FALSE;
-
 	//	Check if texture was not copied _before_ it was converted.
 	ULONG RefCnt = pSurface->Release();
 	pSurface = 0;
@@ -607,6 +605,9 @@ void CTexture::ProcessStaging()
 	VERIFY(!RefCnt);
 
 	surface_set(pTargetSurface);
+
+	// Last: a thread asking can_bind_async() must not be told "ready" before the view exists
+	flags.bLoadedAsStaging = FALSE;
 
 	_RELEASE(pTargetSurface);
 }

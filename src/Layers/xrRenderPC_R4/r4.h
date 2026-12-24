@@ -236,6 +236,9 @@ public:
 	xr_task_group light_render_tasks[CDSGraphManagerPool::WorkerContextCount - 1];
 	bool m_mt_render_allowed = false;
 	bool m_sun_render_async = false;
+	// Written by the shadow tasks, read after their join: recorded on the render thread instead
+	bool m_sun_record_late[light::DirectionalDataCount] = {};
+	bool m_rain_record_late = false;
 	xr_concurrency_event m_scene_pass_complete;
 	xr_atomic_bool m_cancel_sun_details{ false };
 
