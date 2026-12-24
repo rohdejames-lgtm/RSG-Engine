@@ -29,6 +29,7 @@
 #include "ai_counters.h"
 #include "ai_compare.h"
 #include "npc_snapshot.h"
+#include "script_workers.h"
 
 u32 ENEMY_INERTIA_TIME_TO_SOMEBODY = 3000;
 u32 ENEMY_INERTIA_TIME_TO_ACTOR = 0;
@@ -109,8 +110,14 @@ bool CEnemyManager::ask_script(const CEntityAlive* entity_alive) const
 	if (!m_useful_callback)
 		return (true);
 
-	ai_counters::scope counter(ai_counters::enemy_script);
-	return (m_useful_callback(m_object->lua_game_object(), entity_alive->lua_game_object()));
+	bool result;
+	{
+		ai_counters::scope counter(ai_counters::enemy_script);
+		result = m_useful_callback(m_object->lua_game_object(), entity_alive->lua_game_object());
+	}
+	if (ai_compare::enabled)
+		script_workers::compare_enemy(m_object, entity_alive, result);
+	return (result);
 }
 
 int enemy_manager_useful_cache_time = 200;

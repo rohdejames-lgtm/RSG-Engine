@@ -2,6 +2,7 @@
 #include "npc_snapshot.h"
 #include "ai_counters.h"
 #include "ai_compare.h"
+#include "script_workers.h"
 #include "Level.h"
 #include "../xrEngine/xr_object_list.h"
 #include "../xrEngine/device.h"
@@ -297,6 +298,7 @@ namespace npc_snapshot
 	{
 		holder.drop();
 		ai_compare::reset();
+		script_workers::on_level_unload();
 	}
 
 	void on_script_reload()
@@ -304,6 +306,7 @@ namespace npc_snapshot
 		++script_generation;
 		holder.drop();
 		ai_compare::reset();
+		script_workers::on_script_reload();
 	}
 
 	void dump()

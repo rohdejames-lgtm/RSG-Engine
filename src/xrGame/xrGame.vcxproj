@@ -950,6 +950,8 @@
     <ClInclude Include="ai_obstacle_inline.h" />
     <ClInclude Include="AI_PhraseDialogManager.h" />
     <ClInclude Include="ai_space.h" />
+    <ClInclude Include="script_answers.h" />
+    <ClInclude Include="script_workers.h" />
     <ClInclude Include="ai_compare_core.h" />
     <ClInclude Include="ai_compare.h" />
     <ClInclude Include="npc_snapshot.h" />
@@ -2620,6 +2622,7 @@
     <ClCompile Include="AI_PhraseDialogManager.cpp" />
     <ClCompile Include="ai_sounds.cpp" />
     <ClCompile Include="ai_space.cpp" />
+    <ClCompile Include="script_workers.cpp" />
     <ClCompile Include="ai_compare.cpp" />
     <ClCompile Include="npc_frame_build.cpp" />
     <ClCompile Include="ai_counters.cpp" />
