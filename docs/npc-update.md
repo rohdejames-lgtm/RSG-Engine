@@ -136,6 +136,15 @@ memory about 1.5) is engine work that reads what the scripts of the same update 
 - `ai_priority_think_share` (default 1 = as before): under overload NPC thinking gets what the rest of the frame leaves
   of `ai_priority_target_ms`, at least this share of it, and an NPC that has waited 0.9 s runs in any case. With 1 the
   thinking alone may fill a whole target frame.
+- `ai_priority` when even the longest waits do not fit under the ceiling: the waits go on growing step by step, background
+  first (`squeeze_steps` in `xrShedulerPriority.h`): idle, low, normal out of sight to 0.9 s, then normal on screen (and
+  companions, and who fights the player without a place in a top tier) to 0.65 s, then high to 0.35 s; only then beyond a
+  second. Nothing changes as long as the work fits.
+- `level.scheduler_flush(true)` ends by itself after 20 s of game time (log: `scheduler_flush was still on`). It switches
+  `ai_priority` and the batch limit off; the script takes it back by a time event, and in the profile `q-1-zones` it was
+  still on in the fight: 11.1 fps, 79 updates a frame, none put off, all through `CSheduler::ProcessStep`.
+- `ai_counters 1` also writes a line `* ai_priority, ... frames` every 10 s: updates a frame, put off, overdue, longest wait
+  of each class, and whether the flush is on.
 - `planner:replace_evaluator` (docs/script-help.md), used by the script add-on for the state manager's evaluators.
 
 Tests: `tests/scheduler/run.sh` (1, 2, 3, 4, 6, 8 lanes with the thread sanitizer; the share rule with the real

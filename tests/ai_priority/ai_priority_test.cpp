@@ -55,6 +55,12 @@ int main()
 
 	ai_priority::dump(); puts(last_log.c_str()); last_log.clear();
 	ai_priority::log = 1; frames(700); CHECK(!last_log.empty());
+	ai_priority::log = 0; last_log.clear(); frames(700); CHECK(last_log.empty());
+	ai_counters::enabled = 1; frames(1);
+	Engine.Sheduler.priority_period.passes = 100; Engine.Sheduler.priority_period.updates[tier_idle] = 250; Engine.Sheduler.priority_period.longest_wait[tier_idle] = 777;
+	frames(700); CHECK(last_log.find("2.5 NPC updates a frame") != std::string::npos && last_log.find("0/0/0/0/777 ms") != std::string::npos);
+	puts(last_log.c_str()); CHECK(Engine.Sheduler.priority_period.passes == 0); ai_counters::enabled = 0;
+	CHECK(fighter->shedule_kept && !idle->shedule_kept);
 	ai_priority::reset(); CHECK(Engine.Sheduler.priority_counters.trimmed[tier_idle] == 0);
 
 	SchedulerPriority = FALSE; CHECK(ai_priority::tier(*fighter) == 0 && ai_priority::load() == 0.f && !ai_priority::trim(*idle)); SchedulerPriority = TRUE;
