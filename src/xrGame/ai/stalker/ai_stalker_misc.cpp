@@ -113,7 +113,7 @@ void CAI_Stalker::feel_sound_judge(const Feel::sound_given* sounds, size_t count
 
 ALife::ERelationType CAI_Stalker::tfGetRelationType(const CEntityAlive* tpEntityAlive) const
 {
-	const CInventoryOwner* pOtherIO = smart_cast<const CInventoryOwner*>(tpEntityAlive);
+	const CInventoryOwner* pOtherIO = const_cast<CEntityAlive*>(tpEntityAlive)->cast_inventory_owner();
 
 	ALife::ERelationType relation = ALife::eRelationTypeDummy;
 

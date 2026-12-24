@@ -982,7 +982,7 @@ void CCustomMonster::PitchCorrection()
 
 bool CCustomMonster::feel_touch_on_contact(CObject* O)
 {
-	CCustomZone* custom_zone = smart_cast<CCustomZone*>(O);
+	CCustomZone* custom_zone = O->cast_custom_zone();
 	if (!custom_zone)
 		return (true);
 
@@ -997,7 +997,7 @@ bool CCustomMonster::feel_touch_on_contact(CObject* O)
 
 bool CCustomMonster::feel_touch_contact(CObject* O)
 {
-	CCustomZone* custom_zone = smart_cast<CCustomZone*>(O);
+	CCustomZone* custom_zone = O->cast_custom_zone();
 	if (!custom_zone)
 		return (true);
 

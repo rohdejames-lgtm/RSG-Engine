@@ -583,11 +583,11 @@ float CEnemyManager::evaluate(const CEntityAlive* object) const
 {
 	//	Msg						("[%6d] enemy manager %s evaluates %s",Device.dwTimeGlobal,*m_object->cName(),*object->cName());
 
-	const CActor* actor = smart_cast<const CActor*>(object);
+	const CActor* actor = const_cast<CEntityAlive*>(object)->cast_actor();
 	if (actor)
 		m_ready_to_save = false;
 
-	const CAI_Stalker* stalker = smart_cast<const CAI_Stalker*>(object);
+	const CAI_Stalker* stalker = const_cast<CEntityAlive*>(object)->cast_stalker();
 	bool wounded = stalker ? stalker->wounded(&m_object->movement().restrictions()) : false;
 	if (wounded)
 	{

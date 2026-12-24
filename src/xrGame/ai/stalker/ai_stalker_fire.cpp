@@ -55,6 +55,7 @@
 #include "../../trajectories.h"
 #include "../../npc_act.h"
 #include "../../npc_act_core.h"
+#include "../../ai_compare.h"
 #include "script_hit.h"
 #include "../../xrServerEntities/script_engine.h"
 
@@ -490,6 +491,9 @@ void CAI_Stalker::OnItemDrop(CInventoryItem* inventory_item, bool just_before_de
 // Off by default because scripts can see it: update_best_weapon (and the npc_on_choose_weapon callback behind
 // it) runs once a frame per NPC, not once per query, and a change the engine is not told about
 // (a weapon running dry, a script changing its own tables) is noticed on the next frame.
+// shedule_Update makes the choice anew, so what the NPC fired since is known to its thinking.
+// 2: every query chooses as with 0 and decides; what 1 would have answered is compared with it (ai_compare 1,
+// lines "best_weapon": old and new are the weapons' ids, -1 for none).
 int g_ai_best_weapon_frame_cache = 0;
 
 void CAI_Stalker::update_best_item_info()
@@ -506,6 +510,8 @@ void CAI_Stalker::update_best_item_info()
 		{
 			if (trim)
 				ai_priority::trimmed(*this);
+			else if (g_ai_best_weapon_frame_cache >= 2)
+				compare_best_item_info();
 			return;
 		}
 
@@ -513,6 +519,20 @@ void CAI_Stalker::update_best_item_info()
 	}
 
 	update_best_item_info_impl();
+}
+
+void CAI_Stalker::compare_best_item_info()
+{
+	const CInventoryItem* const kept[] = {m_best_item_to_kill, m_best_ammo, m_best_found_item_to_kill, m_best_found_ammo};
+	const auto id = [](const CInventoryItem* item) { return item ? float(u32(item->object_id())) : -1.f; };
+	const float kept_id = id(kept[0]); // the choice below runs scripts, the item may not be there afterwards
+	update_best_item_info_impl();
+	if (!ai_compare::enabled)
+		return;
+	const bool equal = (kept[0] == m_best_item_to_kill) && (kept[1] == m_best_ammo) &&
+		(kept[2] == m_best_found_item_to_kill) && (kept[3] == m_best_found_ammo);
+	ai_compare::add(ai_compare::kind_script, "best_weapon", this, m_best_item_to_kill ? &m_best_item_to_kill->object() : nullptr,
+	                id(m_best_item_to_kill), kept_id, true, equal, 0, 0.f, 0, 0);
 }
 
 void CAI_Stalker::update_best_item_info_impl()
@@ -1057,7 +1077,7 @@ bool CAI_Stalker::inside_anomaly()
 	xr_vector<CObject*>::const_iterator E = feel_touch.end();
 	for (; I != E; ++I)
 	{
-		CCustomZone* zone = smart_cast<CCustomZone*>(*I);
+		CCustomZone* zone = (*I)->cast_custom_zone();
 		if (zone && (zone->restrictor_type() != RestrictionSpace::eRestrictorTypeNone))
 		{
 			if (smart_cast<CRadioactiveZone*>(zone))

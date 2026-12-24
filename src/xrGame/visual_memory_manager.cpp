@@ -9,6 +9,7 @@
 #include "pch_script.h"
 #include "visual_memory_manager.h"
 #include "script_workers_lanes.h"
+#include "visible_rules.h"
 #include "ai/stalker/ai_stalker.h"
 #include "memory_space_impl.h"
 #include "../Include/xrRender/Kinematics.h"
@@ -380,14 +381,25 @@ float CVisualMemoryManager::get_visible_value(const CGameObject* game_object, fl
 	if (distance <= always_visible_distance + EPS_L)
 		return (current_state().m_visibility_threshold);
 
+	// ai_visible_native: worked out by the engine as the script would, while that is the function in place
+	float native_value = 0.f;
+	const visible_rules::reply native = visible_rules::setting
+		? visible_rules::visible(m_object, game_object, current_state().m_time_quant, luminocity, current_state().m_velocity_factor,
+		                         object_velocity, distance, object_distance, native_value)
+		: visible_rules::reply_none;
+	if (native == visible_rules::reply_value)
+		return native_value * g_ai_vision_speed_boost * m_vision_speed;
+
 	// lua_lanes: the script's answer from a script lane (1), or the script itself (0), or both (2).
 	// A lane answers only while the scripts have said that the function is the one it is a copy of.
 	float lane_value = 0.f;
-	const int lane = script_workers::lanes::setting
+	const int lane = script_workers::lanes::setting && (native != visible_rules::reply_script)
 		? script_workers::lanes::visible_answer(m_object, game_object, time_delta, current_state().m_time_quant, luminocity,
 		                                        current_state().m_velocity_factor, object_velocity, distance, object_distance,
 		                                        always_visible_distance, lane_value)
 		: 0;
+	if (lane == 1 && native == visible_rules::reply_compare)
+		visible_rules::compare(m_object, game_object, lane_value);
 	if (lane == 1)
 		return lane_value * g_ai_vision_speed_boost * m_vision_speed;
 
@@ -403,6 +415,8 @@ float CVisualMemoryManager::get_visible_value(const CGameObject* game_object, fl
 		{
 			if (lane == 2)
 				script_workers::lanes::visible_compare(m_object, game_object, value);
+			if (native == visible_rules::reply_compare)
+				visible_rules::compare(m_object, game_object, value);
 			return value * g_ai_vision_speed_boost * m_vision_speed;
 		}
 	}

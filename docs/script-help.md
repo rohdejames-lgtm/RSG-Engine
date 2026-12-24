@@ -87,6 +87,28 @@ one (a mod, a part of the add-on switched off) that function is called. A rule m
 function asks them. The engine does not check either. NPCs that are no CAI_Stalker are always left to the script. `k` is held weakly.
 Main thread only, as the evaluators. Code: `script_answer_rules.h`, `evaluator_answers.cpp`; tests: `tests/answer_rules/run.sh [bench]`.
 
+## The visible value
+
+    visible_value_rules{ script=, name=, replacement=, original=, db=, frame=, class=, divisor=, night_factor= }   -- true if taken
+    visible_value_rules()                                                                                        -- none
+
+Switched by the console variable `ai_visible_native`: 0 off (default), 1 on, 2 the script is asked, too, and decides; differences go to
+the log. With `ai_counters 1` the report says how many values a frame came from the engine and from the script.
+
+For `visual_memory_manager.get_visible_value` of Stealth Overhaul / G.A.M.M.A., asked for every NPC and every object in its view. The engine
+works out the same formula while `script[name]` is `original` or `replacement`; with any other function there it calls that one.
+
+- `original`: read and written through its local variables `vision_memory`, `marked`, `actor_marked`, `pewpewmult`, `get_camo_k`,
+  `jacketmult`, `is_r1`, at the moment of the question, as the script does. All seven have to be there. Also read: `db.storage[id].active_scheme`.
+- `frame()`: called before the first answer of a frame (time_global() has changed). Returns 14 numbers in the order of `frame_values` in
+  `visible_rules_core.h`, or nothing: the script answers in this frame.
+- `class(clsid)`: 1 stalker or player, 2 monster, 0 neither. Asked once per class id.
+- `divisor`, `night_factor`: the numbers in which the known versions of the function differ.
+
+An error in `frame` or `class` is logged and ends the rules until the scripts are loaded again. Values differ from the script's in the last bits
+of a double at most, because x^1.6 comes from another library. Main thread only: `actor_marked` passes from one question to the next, so
+the order of the questions counts. Code: `visible_rules_core.h`, `visible_rules.cpp`; test: `tests/equality/visible.sh` of the add-on.
+
 ## A friend in the line of fire
 
     npc_friend_in_line(npc, enemy, actor, ids, storage, close, strictly, slack)
