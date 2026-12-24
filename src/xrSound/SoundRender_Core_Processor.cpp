@@ -97,6 +97,10 @@ void CSoundRender_Core::update(const Fvector& P, const Fvector& D, const Fvector
 	//Msg	("! update: targets");
 	s_targets_defer.clear();
 	s_targets_pu ++;
+	// snd_decode_budget, from NextRay
+	m_target_buffers_primed = 0;
+	m_target_prime_time_ticks = 0;
+	m_target_prime_time_budget_ticks = CPU::qpc_freq * u64(_max(psSoundDecodeBudget, 0)) / 1000ull;
 	// u32 PU				= s_targets_pu%s_targets.size();
 	for (it = 0; it < s_targets.size(); it++)
 	{

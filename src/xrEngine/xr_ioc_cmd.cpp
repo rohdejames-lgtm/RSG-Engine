@@ -1268,6 +1268,7 @@ void CCC_Register()
 	CMD4(CCC_Integer, "snd_targets", &psSoundTargets, 32, 1024);
 	CMD4(CCC_Integer, "snd_cache_size", &psSoundCacheSizeMB, 8, 256);
 	CMD4(CCC_Integer, "snd_occlusion_budget", &psSoundOcclusionBudget, 0, 1);
+	CMD4(CCC_Integer, "snd_decode_budget", &psSoundDecodeBudget, 0, 10);
 
 	// Distance based delay power
 	CMD4(CCC_Float, "snd_distance_based_delay_power", &soundSmoothingParams::distanceBasedDelayPower, 0.f, 2.f);

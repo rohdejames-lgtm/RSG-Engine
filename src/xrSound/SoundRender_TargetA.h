@@ -18,8 +18,14 @@ public:
 	ALuint Slot;
 
 	ALuint buf_block;
+	// snd_decode_budget (NextRay/Quark target priming)
+	u32 startup_buffers_queued; // below sdef_target_count: update() still has start blocks to queue
+	float startup_audio_left; // estimate: seconds queued and not played yet
 private:
 	void fill_block(ALuint BufferID);
+	void fill_block(ALuint BufferID, ALuint block_size);
+	void queue_initial_buffer();
+	void prime_buffer();
 public:
 	CSoundRender_TargetA();
 	virtual ~CSoundRender_TargetA();

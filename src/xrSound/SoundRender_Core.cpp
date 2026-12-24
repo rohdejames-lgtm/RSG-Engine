@@ -15,6 +15,7 @@ float psSpeedOfSound = 1.f;
 int psSoundTargets = 1024;
 Flags32 psSoundFlags = {ss_Hardware | ss_EFX};
 float psSoundOcclusionScale = 0.5f;
+int psSoundDecodeBudget = 0; // ms per update for the blocks a starting sound still needs, 0 = all at the start (from NextRay)
 int psSoundOcclusionBudget = 0; // 1 = limit occlusion rays per emitter and per update (from NextRay)
 float psSoundCull = 0.01f;
 float psSoundRolloff = 0.75f;
