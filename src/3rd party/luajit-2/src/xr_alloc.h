@@ -11,4 +11,10 @@ void XR_DESTROY(void* p, size_t size);
 
 void XR_EARLY_INIT();
 
+/* Script workers (lua_workers). A thread that called XR_WORKER_THREAD(1) takes
+** script memory from the small worker arena, never from the game's. */
+void XR_WORKER_THREAD(int on);
+/* Size of the worker arena in KB, 0 when it could not be reserved */
+int XR_WORKER_ARENA_KB(int* used_kb);
+
 #endif
