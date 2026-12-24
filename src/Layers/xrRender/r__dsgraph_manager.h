@@ -123,6 +123,11 @@ public:
 	void AddToRenderQueue(R_dsgraph::RenderQueue& queue, const R_dsgraph::DSGraphItem<u32, false>& item, const SPass& pass);
 	template<bool BusMask = false>
 	void r_dsgraph_render_graph(R_dsgraph::RenderQueueArray& queue, u32 _priority, bool _clear = true, bool static_geometry = true);
+#if RENDER == R_R4
+	// False when recording this graph's shadow queues would touch the immediate context: the first use of a
+	// texture uploads it there, videos update there, and streamed vertices (particles, software skinning) live there
+	bool can_record_async() const;
+#endif
 	// copies the matrices of tagged queue 0 items so both draws use one value
 	void r_dsgraph_bus_keep_xforms();
 #if defined(USE_DX10) || defined(USE_DX11)

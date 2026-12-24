@@ -2877,6 +2877,10 @@ void CCC_RegisterCommands()
 	// The first ray of every bullet against the level mesh on all cores before the bullet pass (0 = inside the pass, as before)
 	extern int g_mt_bullets_rays;
 	CMD4(CCC_Integer, "mt_bullets_rays", &g_mt_bullets_rays, 0, 1);
+	// Sight, fire and crosshair rays stop at the first opaque surface instead of collecting all behind it. Same answers.
+	// 0 = off, 1 = on, 2 = on and compared with the full ray (differences in the log)
+	extern int g_sight_rays;
+	CMD4(CCC_Integer, "sight_rays", &g_sight_rays, 0, 2);
 
 #ifndef MASTER_GOLD
 	// ai

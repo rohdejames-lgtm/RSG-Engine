@@ -5,6 +5,7 @@
 #include "../xrEngine/igame_level.h"
 #include "../xrEngine/xr_input.h"
 #include "../xrEngine/gamemtllib.h"
+#include "../xrEngine/feel_vision.h"
 #include "MainMenu.h"
 #include "grenade.h"
 #include "spectator.h"
@@ -408,13 +409,14 @@ bool CHUDManager::DoPick(SPickParam& pp)
 
 	collide::rq_results rqr;
 	rqr.r_clear();
-	return Level().ObjectSpace.RayQuery(
+	return Level().ObjectSpace.RayQuerySight(
 		rqr,
 		pp.defs,
 		pick_trace_callback,
 		&pp,
 		NULL,
-		Level().CurrentEntity()
+		Level().CurrentEntity(),
+		sight_opaque
 	);
 }
 

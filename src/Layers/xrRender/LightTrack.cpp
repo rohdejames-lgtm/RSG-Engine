@@ -16,6 +16,7 @@
 #endif
 
 #include "../xrServerEntities/smart_cast.h"
+#include <mutex>
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -349,10 +350,18 @@ extern float ps_r2_lt_smooth;
 // hemi & sun: update and smooth
 void CROS_impl::update_smooth(IRenderable* O)
 {
-	if (dwFrameSmooth == Device.dwFrame)
+	const u32 frame = Device.dwFrame;
+	if (smooth_done.load(std::memory_order_acquire) == frame)
 		return;
 
-	dwFrameSmooth = Device.dwFrame;
+	// Recursive: the first update of an object smooths from inside update(). Several locks, so that threads
+	// updating different objects rarely meet
+	static std::recursive_mutex locks[16];
+	std::lock_guard<std::recursive_mutex> guard(locks[(size_t(this) >> 6) % 16]);
+	if (dwFrameSmooth == frame)
+		return;
+
+	dwFrameSmooth = frame;
 	PROF_EVENT("CROS_impl::update_smooth", PROF_CAT(Rendering));
 #if RENDER==R_R1
 	if (O && (0 == result_count))
@@ -370,6 +379,7 @@ void CROS_impl::update_smooth(IRenderable* O)
 	{
 		hemi_cube_smooth[i] = hemi_cube[i] * l_f + hemi_cube_smooth[i] * l_i;
 	}
+	smooth_done.store(frame, std::memory_order_release);
 }
 
 void CROS_impl::calc_sun_value(Fvector& position, CObject* _object)

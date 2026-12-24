@@ -69,6 +69,12 @@
     <ClInclude Include="SoundRender_Cache.h">
       <Filter>Cache</Filter>
     </ClInclude>
+    <ClInclude Include="SoundRender_Ahead.h">
+      <Filter>Emitter</Filter>
+    </ClInclude>
+    <ClInclude Include="SoundRender_Front.h">
+      <Filter>Emitter</Filter>
+    </ClInclude>
     <ClInclude Include="NotificationClient.h">
       <Filter>Core</Filter>
     </ClInclude>
@@ -130,6 +136,12 @@
     </ClCompile>
     <ClCompile Include="SoundRender_Cache.cpp">
       <Filter>Cache</Filter>
+    </ClCompile>
+    <ClCompile Include="SoundRender_Ahead.cpp">
+      <Filter>Emitter</Filter>
+    </ClCompile>
+    <ClCompile Include="SoundRender_Front.cpp">
+      <Filter>Emitter</Filter>
     </ClCompile>
     <ClCompile Include="NotificationClient.cpp">
       <Filter>Core</Filter>

@@ -36,6 +36,8 @@
 
 namespace npc_snapshot
 {
+	using namespace npc_frame_space;
+
 	int enabled = 0;
 	int use_relation = 0;
 	worker_wish wanted_by_workers;
@@ -44,8 +46,6 @@ namespace npc_snapshot
 	static frame_recycler frames;
 	static bool dump_wanted = false;
 	static u32 script_generation = 1;
-
-	using namespace npc_frame_space;
 
 	// The living objects of the level, kept up to date by CEntityAlive so that nobody has to look
 	// for them among all objects once a frame. The casts are done once, too.

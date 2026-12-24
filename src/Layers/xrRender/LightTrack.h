@@ -6,6 +6,8 @@
 #define AFX_LIGHTTRACK_H__89914D61_AC0B_4C7C_BA8C_D7D810738CE7__INCLUDED_
 #pragma once
 
+#include <atomic>
+
 const float lt_inc = 4.f;
 const float lt_dec = 2.f;
 const int lt_hemisamples = 26;
@@ -46,6 +48,9 @@ public:
 	u32 MODE;
 	u32 dwFrame;
 	u32 dwFrameSmooth;
+	// The frame whose values are complete. Shadow cascades and the world pass record the same object on several
+	// threads: only this one may be read without the lock in update_smooth()
+	std::atomic<u32> smooth_done{ u32(-1) };
 
 	// 
 	xr_vector<Item> track; // everything what touches
@@ -98,25 +103,25 @@ public:
 
 	ICF float get_hemi()
 	{
-		if (dwFrameSmooth != Device.dwFrame) update_smooth();
+		if (smooth_done.load(std::memory_order_acquire) != Device.dwFrame) update_smooth();
 		return hemi_smooth;
 	}
 
 	ICF float get_sun()
 	{
-		if (dwFrameSmooth != Device.dwFrame) update_smooth();
+		if (smooth_done.load(std::memory_order_acquire) != Device.dwFrame) update_smooth();
 		return sun_smooth;
 	}
 
 	ICF Fvector3& get_approximate()
 	{
-		if (dwFrameSmooth != Device.dwFrame) update_smooth();
+		if (smooth_done.load(std::memory_order_acquire) != Device.dwFrame) update_smooth();
 		return approximate;
 	}
 
 	const float* get_hemi_cube()
 	{
-		if (dwFrameSmooth != Device.dwFrame) update_smooth();
+		if (smooth_done.load(std::memory_order_acquire) != Device.dwFrame) update_smooth();
 		return hemi_cube_smooth;
 	}
 

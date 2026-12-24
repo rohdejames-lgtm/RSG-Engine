@@ -34,6 +34,7 @@ public:
 	bool load(LPCSTR name, bool prefetch = false);
 	void unload();
 	void decompress(u32 line, OggVorbis_File* ovf);
+	void decompress_to(u32 line, OggVorbis_File* ovf, void* dest); // touches neither the cache nor this source
 
 	virtual float length_sec() const { return fTimeTotal; }
 	virtual u32 game_type() const { return m_uGameType; }

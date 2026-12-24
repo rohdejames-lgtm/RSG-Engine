@@ -7,6 +7,9 @@
 
 CSoundRender_Source* CSoundRender_Core::i_create_source(LPCSTR name)
 {
+	// snd_mt_update: the sound task looks up the next source of a sound with a tail
+	xrCriticalSectionGuard guard(&m_sources_lock);
+
 	// Search
 	string256 id;
 	xr_strcpy(id, name);

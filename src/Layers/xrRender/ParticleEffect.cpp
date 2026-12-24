@@ -3,9 +3,14 @@
 
 #include "ParticleEffect.h"
 #include "CHudInitializer.h"
+#if RENDER == R_R4
+#include "ClaimedJobs.h"
+#include "ParticleVertices.h"
+#endif
 #include <tbb/parallel_for.h>
 #include <tbb/blocked_range.h>
 #include "../../xrEngine/IRenderable.h"
+#include "../../xrEngine/fmesh.h"
 
 #ifndef _EDITOR
 #include <xmmintrin.h>
@@ -504,7 +509,8 @@ __forceinline void magnitude_sse(Fvector& vec, float& res)
 	_mm_store_ss((float*)&res, tv);
 }
 
-bool ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, CParticleEffect * pPE)
+// redraw: the sprites were already drawn this frame, keep their smoothed state
+bool ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, CParticleEffect * pPE, bool redraw)
 {
 	float sina = 0.0f, cosa = 0.0f;
 	// Xottab_DUTY: changed angle to be float instead of DWORD
@@ -523,7 +529,7 @@ bool ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, C
 				m.velI.set(m.vel);
 				m.sizeI.set(m.size);
 			}
-			else if (!RCache.bus_object.redraw)
+			else if (!redraw)
 			{
 				float dt = 1.f-10.f*Device.fTimeDelta;
 				clamp(dt,0.f,0.99f);
@@ -643,6 +649,121 @@ bool ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, C
 	return false;
 }
 
+#if RENDER == R_R4
+extern int ps_r2_mt_particle_vertices;
+
+namespace particle_vertices
+{
+struct Item
+{
+	CParticleEffect* effect;
+	PAPI::Particle* particles;
+	u32 count; // sprites
+	u32 first; // vertex
+	bool beyond_fog; // ParticleRenderStream found a particle beyond the fog: the effect is not drawn
+};
+
+// Handing this out costs about as much as filling a few hundred sprites
+constexpr u32 MinSprites = 1024;
+constexpr u32 SpritesPerWorker = 8192;
+constexpr u32 MaxWorkers = 3;
+
+static xr_vector<Item> items;
+static xr_vector<FVF::LIT> vertices;
+static ClaimedJobs jobs;
+static xr_task_group tasks;
+static u32 run = 0;
+static u32 started_frame = u32(-1);
+static bool active = false;
+
+static void add(dxRender_Visual* visual, u32& sprites)
+{
+	if (visual->Type != MT_PARTICLE_EFFECT)
+		return;
+	CParticleEffect* effect = static_cast<CParticleEffect*>(visual);
+	// An effect can be in several lists. Its first draw moves the smoothed state, only that one is prepared
+	if (effect->m_prepared_run == run || !effect->m_Def || !effect->m_Def->m_Flags.is(CPEDef::dfSprite))
+		return;
+	Item item = {};
+	item.effect = effect;
+	ParticleManager()->GetParticles(effect->GetHandleEffect(), item.particles, item.count);
+	if (!item.count)
+		return;
+	item.first = sprites * 4;
+	sprites += item.count;
+	effect->m_prepared_run = run;
+	effect->m_prepared_slot = u32(items.size());
+	items.push_back(item);
+}
+
+bool wanted() { return ps_r2_mt_particle_vertices && !active && started_frame != Device.dwFrame; }
+
+void start(CDSGraphManager& graph)
+{
+	if (!wanted())
+		return;
+	PROF_EVENT("Particle vertices: start", PROF_CAT(VFX));
+	started_frame = Device.dwFrame;
+	if (!++run)
+		++run;
+	items.clear();
+	u32 sprites = 0;
+	for (auto& pass : graph.RGraph.mapDynamicPasses[1])
+		for (auto& packet : pass)
+			add(packet.item.pVisual, sprites);
+	for (auto* list : { &graph.RGraph.mapDynamicSorted.Sorted, &graph.RGraph.mapCustomFOVSorted.Sorted, &graph.RGraph.mapHUDSorted.Sorted })
+		for (auto& item : *list)
+			add(item.pVisual, sprites);
+	PROF_TAG("Particle sprites", sprites);
+	if (sprites < MinSprites)
+	{
+		++run; // forget the slots
+		return;
+	}
+
+	if (vertices.size() < sprites * 4)
+		vertices.resize(sprites * 4 + sprites);
+	jobs.reset(u32(items.size()));
+	active = true;
+	const u32 workers = _min(_min(1 + sprites / SpritesPerWorker, MaxWorkers), u32(items.size()));
+	for (u32 i = 0; i < workers; ++i)
+		tasks.run([caller = GetCurrentThreadId()]
+		{
+			if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+			PROF_EVENT("Particle vertices: fill", PROF_CAT(VFX));
+			jobs.work([](u32 index)
+			{
+				Item& item = items[index];
+				item.beyond_fog = ParticleRenderStream(vertices.data() + item.first, item.count, item.particles, item.effect, false);
+			});
+		});
+}
+
+void finish()
+{
+	if (!active)
+		return;
+	PROF_EVENT("Particle vertices: join", PROF_CAT(Wait));
+	jobs.cancel();
+	tasks.wait();
+	active = false;
+}
+
+// The prepared sprites of an effect, or null when Render() has to fill them itself
+static const Item* take(CParticleEffect* effect, bool redraw)
+{
+	if (!active || effect->m_prepared_run != run)
+		return nullptr;
+	const u32 slot = effect->m_prepared_slot;
+	effect->m_prepared_run = 0;
+	if (jobs.claim(slot))
+		return nullptr;
+	jobs.wait(slot);
+	return redraw ? nullptr : &items[slot];
+}
+}
+#endif
+
 void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 {
 #ifdef _GPA_ENABLED
@@ -659,8 +780,24 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 	{
 		if (m_Def && m_Def->m_Flags.is(CPEDef::dfSprite))
 		{
+			const bool redraw = RCache.bus_object.redraw;
+			const FVF::LIT* prepared = nullptr;
+#if RENDER == R_R4
+			if (const auto* item = particle_vertices::take(this, redraw))
+			{
+				if (item->beyond_fog)
+					return;
+				p_cnt = item->count;
+				particles = item->particles;
+				prepared = particle_vertices::vertices.data() + item->first;
+			}
+#endif
 			FVF::LIT* pv_start = (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(p_cnt * 4, geom->vb_stride, dwOffset);
-			bool NeedExit = ParticleRenderStream(pv_start, p_cnt, particles, this);
+			bool NeedExit = false;
+			if (prepared)
+				CopyMemory(pv_start, prepared, p_cnt * 4 * sizeof(FVF::LIT));
+			else
+				NeedExit = ParticleRenderStream(pv_start, p_cnt, particles, this, redraw);
 
 			dwCount = p_cnt << 2;
 

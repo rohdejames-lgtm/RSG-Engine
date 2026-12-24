@@ -124,6 +124,18 @@ void CRender::render_sun_cascades()
 
 	const auto render_cascade = [this](u32 cascade_ind)
 	{
+#if RENDER == R_R4
+		// Cold textures and videos go through the immediate context, so that cascade waits for the render
+		// thread. sync_sun_cascades() records it into the same command list: the picture is the same.
+		m_sun_record_late[cascade_ind] = false;
+		if (o.mt_render && o.support_rt_arrays &&
+			(!DSGraphPool.get_context(m_sun_contexts[cascade_ind]).can_record_async() ||
+			(m_sun_cascades[cascade_ind].draw_grass && !Details->TexturesReady())))
+		{
+			m_sun_record_late[cascade_ind] = true;
+			return;
+		}
+#endif
 		render_sun_cascade(cascade_ind);
 		if (!o.support_rt_arrays)
 			accumulate_cascade(cascade_ind);
@@ -190,6 +202,15 @@ void CRender::sync_sun_cascades()
 	{
 		render_sun_cascades();
 	}
+
+#if RENDER == R_R4
+	for (u32 cascade_ind = 0; cascade_ind < m_sun_cascades.size(); ++cascade_ind)
+		if (m_sun_record_late[cascade_ind])
+		{
+			m_sun_record_late[cascade_ind] = false;
+			render_sun_cascade(cascade_ind);
+		}
+#endif
 
 	flush_sun_cascades();
 	m_sun_pending = false;
