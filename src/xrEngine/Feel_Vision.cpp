@@ -39,7 +39,7 @@ struct SFeelParam
 IC BOOL feel_vision_test_callback(const collide::ray_defs& rd, CObject* object, LPVOID user_data)
 {
 	/* Return FALSE to see through object. */
-	if (object->SpatialComponent->spatial.type & STYPE_FEELVISIONIGNORE)
+	if (object && (object->SpatialComponent->spatial.type & STYPE_FEELVISIONIGNORE)) // none: a script attachment
 	{
 		return FALSE;
 	}
@@ -180,8 +180,71 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold)
 {
 	RQR.r_clear();
 	xrSRWLockGuard guard(&lock_visible, true);
+
+	// All rays of this pass start at the eye: first the rays, then one search for the moving objects of all of them,
+	// then each ray with its own part of the answers
+	const collide::rq_target target = collide::rq_target(
+		collide::rqtStatic | /**/collide::rqtObject | /**/collide::rqtObstacle);
+	const u32 masks[2] = {CObjectSpace::spatial_types(target), STYPE_VISIBLEFORAI};
+	trace_items.clear();
+	trace_rays.clear();
+	for (feel_visible_Item& Item : feel_visible)
+	{
+		trace_items.push_back(trace_item());
+		trace_item& T = trace_items.back();
+		T.range = 0.f;
+		T.known = false;
+		T.vis = 1.f;
+		T.ray = u32(-1);
+		T.form = (0 != Item.O->CFORM());
+		if (!T.form)
+			continue;
+
+		T.position = Item.O->Position();
+		T.point = Item.O->get_last_local_point_on_mesh(Item.cp_LP, Item.bone_id);
+		T.dir.sub(T.point, P);
+		T.range = T.dir.magnitude();
+		if (fis_zero(T.range) || !(T.range > fuzzy_guaranteed))
+			continue;
+
+		T.dir.div(T.range);
+		// check cache
+		float _u, _v, _range;
+		if (Item.Cache.result && Item.Cache.similar(P, T.dir, T.range))
+		{
+			// similar with previous query
+			T.known = true;
+			T.vis = Item.Cache_vis;
+			// Log("cache 0");
+		}
+		else if (CDB::TestRayTri(P, T.dir, Item.Cache.verts, _u, _v, _range, false) && (_range > 0 && _range < T.range))
+		{
+			T.known = true;
+			T.vis = 0.f;
+			// Log("cache 1");
+		}
+
+		// An object in the way can only set vis to 0: no need to look for one if vis is too low already
+		if (T.known && (T.vis < vis_threshold))
+			continue;
+
+		T.ray = trace_rays.size();
+		spatial_ray ray;
+		ray.start = P;
+		ray.dir = T.dir;
+		ray.range = T.range;
+		ray.wants = T.known ? 2 : 3;
+		ray.skip = Item.O->SpatialComponent.get(); // it does not hide itself, but its materials count if it is an obstacle
+		ray.skip_for = 2;
+		trace_rays.push_back(ray);
+	}
+	if (!trace_rays.empty())
+		g_SpatialSpace->q_rays(trace_objects, masks, &trace_rays.front(), trace_rays.size(),
+		                       m_owner ? m_owner->SpatialComponent.get() : nullptr);
+
+	const trace_item* T = trace_items.empty() ? nullptr : &trace_items.front();
 	xr_vector<feel_visible_Item>::iterator Dst = feel_visible.begin(), E = feel_visible.end();
-	for (; Dst != E; Dst++)
+	for (; Dst != E; Dst++, T++)
 	{
 		// Trace on a copy and store it whole, so a reader never gets a half-updated item
 		feel_visible_Item Item = *Dst;
@@ -199,7 +262,7 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold)
 			}
 		} store = {lock_result, *Dst, Item};
 
-		if (0 == I->O->CFORM())
+		if (!T->form)
 		{
 			I->fuzzy = -1;
 			continue;
@@ -209,14 +272,12 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold)
 		// if (positive(I->fuzzy) && I->O->Position().similar(I->cp_LR_dst,lr_granularity) && P.similar(I->cp_LR_src,lr_granularity))
 		// continue;
 
-		I->cp_LR_dst = I->O->Position();
+		I->cp_LR_dst = T->position;
 		I->cp_LR_src = P;
-		I->cp_LAST = I->O->get_last_local_point_on_mesh(I->cp_LP, I->bone_id);
+		I->cp_LAST = T->point;
 
 		//
-		Fvector D, OP = I->cp_LAST;
-		D.sub(OP, P);
-		float f = D.magnitude();
+		const float f = T->range;
 		if (fis_zero(f))
 		{
 			I->fuzzy = 1.f;
@@ -225,100 +286,73 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold)
 
 		if (f > fuzzy_guaranteed)
 		{
-			D.div(f);
+			const Fvector& D = T->dir;
 			// setup ray defs & feel params
-			collide::ray_defs RD(P, D, f, CDB::OPT_CULL,
-				collide::rq_target(
-					collide::rqtStatic | /**/collide::rqtObject | /**/collide::rqtObstacle));
+			collide::ray_defs RD(P, D, f, CDB::OPT_CULL, target);
 			SFeelParam feel_params(this, &*I, vis_threshold);
-			// check cache
-			if (I->Cache.result && I->Cache.similar(P, D, f))
+			feel_params.vis = T->vis;
+			if (!T->known)
 			{
-				// similar with previous query
-				feel_params.vis = I->Cache_vis;
-				// Log("cache 0");
-			}
-			else
-			{
-				float _u, _v, _range;
-				if (CDB::TestRayTri(P, D, I->Cache.verts, _u, _v, _range, false) && (_range > 0 && _range < f))
+				// cache outdated. real query.
+				VERIFY(!fis_zero(RD.dir.magnitude()));
+
+				auto cb = [](collide::rq_result& result, LPVOID params) -> BOOL
 				{
-					feel_params.vis = 0.f;
-					// Log("cache 1");
+					SFeelParam* fp = (SFeelParam*)params;
+					float vis = fp->parent->feel_vision_mtl_transp(result.O, result.element);
+					fp->vis *= vis;
+					if (nullptr == result.O && fis_zero(vis))
+					{
+						CDB::TRI* T = g_pGameLevel->ObjectSpace.GetStaticTris() + result.element;
+						Fvector* V = g_pGameLevel->ObjectSpace.GetStaticVerts();
+						fp->item->Cache.verts[0].set(V[T->verts[0]]);
+						fp->item->Cache.verts[1].set(V[T->verts[1]]);
+						fp->item->Cache.verts[2].set(V[T->verts[2]]);
+					}
+					return BOOL(fp->vis > fp->vis_threshold);
+				};
+
+#ifdef SPATIAL_CHANGE
+				if (g_pGameLevel->ObjectSpace.RayQuerySight(RQR, RD, cb, &feel_params, feel_vision_test_callback, m_owner, sight_opaque, &trace_objects, T->ray))
+#else
+				if (g_pGameLevel->ObjectSpace.RayQuerySight(RQR, RD, cb, &feel_params, nullptr, m_owner, sight_opaque, &trace_objects, T->ray))
+#endif
+				{
+					I->Cache_vis = feel_params.vis;
+					I->Cache.set(P, D, f, TRUE);
 				}
 				else
 				{
-					// cache outdated. real query.
-					VERIFY(!fis_zero(RD.dir.magnitude()));
-
-					auto cb = [](collide::rq_result& result, LPVOID params) -> BOOL
-					{
-						SFeelParam* fp = (SFeelParam*)params;
-						float vis = fp->parent->feel_vision_mtl_transp(result.O, result.element);
-						fp->vis *= vis;
-						if (nullptr == result.O && fis_zero(vis))
-						{
-							CDB::TRI* T = g_pGameLevel->ObjectSpace.GetStaticTris() + result.element;
-							Fvector* V = g_pGameLevel->ObjectSpace.GetStaticVerts();
-							fp->item->Cache.verts[0].set(V[T->verts[0]]);
-							fp->item->Cache.verts[1].set(V[T->verts[1]]);
-							fp->item->Cache.verts[2].set(V[T->verts[2]]);
-						}
-						return BOOL(fp->vis > fp->vis_threshold);
-					};
-
-#ifdef SPATIAL_CHANGE
-					if (g_pGameLevel->ObjectSpace.RayQuerySight(RQR, RD, cb, &feel_params, feel_vision_test_callback, m_owner, sight_opaque))
-#else
-					if (g_pGameLevel->ObjectSpace.RayQuerySight(RQR, RD, cb, &feel_params, nullptr, m_owner, sight_opaque))
-#endif
-					{
-						I->Cache_vis = feel_params.vis;
-						I->Cache.set(P, D, f, TRUE);
-					}
-					else
-					{
-						// feel_params.vis = 0.f;
-						// I->Cache_vis = feel_params.vis ;
-						I->Cache.set(P, D, f, FALSE);
-					}
-					// Log("query");
+					// feel_params.vis = 0.f;
+					// I->Cache_vis = feel_params.vis ;
+					I->Cache.set(P, D, f, FALSE);
 				}
+				// Log("query");
 			}
 			// Log("Vis",feel_params.vis);
-			// An object in the way can only set vis to 0: no need to look for one if vis is too low already
-			if (g_sight_rays && (feel_params.vis < feel_params.vis_threshold))
-				r_spatial.clear();
-			else
-				g_SpatialSpace->q_ray(r_spatial, 0, STYPE_VISIBLEFORAI, P, D, f);
 
 			RD.flags = CDB::OPT_ONLYFIRST;
 
 			bool collision_found = false;
 
-			for (const ISpatialShared& Ptr : r_spatial)
-			{
-				CObject const* object = Ptr->dcast_CObject();
-
-				if (object == m_owner)
-					continue;
-
-				if (object == I->O)
-					continue;
-
+			// Without the owner and the object itself, see q_rays
+			if ((T->ray != u32(-1)) && !(feel_params.vis < feel_params.vis_threshold))
+				trace_objects.each(T->ray, 1, [&](ISpatial* Ptr)
+				{
 #ifdef SPATIAL_CHANGE
-				if (object->SpatialComponent->spatial.type & STYPE_FEELVISIONIGNORE)
-					/* See through objects that have the flag. */
-					continue;
+					if (Ptr->spatial.type & STYPE_FEELVISIONIGNORE)
+						/* See through objects that have the flag. */
+						return true;
 #endif
-				
-				RQR.r_clear();
-				if (object && object->collidable.model && !object->collidable.model->_RayQuery(RD, RQR))
-					continue;
 
-				collision_found = true;
-				break;
-			}
+					RQR.r_clear();
+					ICollidable* collidable = Ptr->dcast_Collidable();
+					if (collidable && collidable->collidable.model && !collidable->collidable.model->_RayQuery(RD, RQR))
+						return true;
+
+					collision_found = true;
+					return false;
+				});
 
 			if (collision_found)
 				feel_params.vis = 0.f;
@@ -344,4 +378,5 @@ void Vision::o_trace(Fvector& P, float dt, float vis_threshold)
 			clamp(I->fuzzy, -.5f, 1.f);
 		}
 	}
+	trace_objects.clear();
 }
