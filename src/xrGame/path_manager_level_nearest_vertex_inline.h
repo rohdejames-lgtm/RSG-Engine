@@ -52,6 +52,14 @@ IC void CNearestVertexPathManager::setup(
 		_goal_node_index,
 		parameters
 	);
+#ifndef AI_COMPILER
+	// No estimate here: f starts at zero, so the range of the engine and not the one of a path search
+	if (graph->large())
+	{
+		_data_storage->set_min_bucket_value(_dist_type(0));
+		_data_storage->set_max_bucket_value(_dist_type(2000));
+	}
+#endif // AI_COMPILER
 
 	graph->unpack_xz(*graph->vertex(_start_node_index), x0, y0);
 	max_range_sqr = iFloor(_sqr(max_range) / m_sqr_distance_xz + .5f);

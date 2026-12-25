@@ -54,6 +54,25 @@ IC void CLevelPathManager::setup(
 	);
 	m_distance_xz = graph->header().cell_size();
 	m_sqr_distance_xz = _sqr(graph->header().cell_size());
+#ifndef AI_COMPILER
+	if (graph->large())
+	{
+		// The default limit suits levels of about a kilometre. Here a way round a wide obstacle needs more
+		if (max_visited_node_count == 65500)
+			max_visited_node_count = u32(_Graph::large_visited_node_count);
+		// f lies between the straight distance d and about 3d on the way round an obstacle; with the fixed
+		// range every search longer than a kilometre would sort its whole front in the last bucket
+		if (graph->valid_vertex_id(_start_node_index) && graph->valid_vertex_id(_goal_node_index))
+		{
+			int sx, sz, gx, gz;
+			graph->unpack_xz(*graph->vertex(_start_node_index), sx, sz);
+			graph->unpack_xz(*graph->vertex(_goal_node_index), gx, gz);
+			const _dist_type d = m_distance_xz * _dist_type(_abs(gx - sx) + _abs(gz - sz));
+			_data_storage->set_min_bucket_value(d);
+			_data_storage->set_max_bucket_value(3 * d + _dist_type(2000));
+		}
+	}
+#endif // AI_COMPILER
 	//		square_size_y			= _sqr((float)(graph->header().factor_y()/32767.0));
 	//		size_y					= (float)(graph->header().factor_y()/32767.0);
 }

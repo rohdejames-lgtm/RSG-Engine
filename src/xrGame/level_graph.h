@@ -124,6 +124,10 @@ public:
 	IC u32 value(const CVertex* vertex, const_iterator& i) const;
 	IC u32 value(const u32 vertex_id, const_iterator& i) const;
 	IC const CHeader& header() const;
+	// From this size on the path search works with its large-level settings (paged table, node limit,
+	// bucket range). Smaller levels keep the original ones
+	enum { large_vertex_count = 4 * 1024 * 1024, large_visited_node_count = 2 * 1024 * 1024 };
+	IC bool large() const { return (header().vertex_count() >= u32(large_vertex_count)); }
 	ICF bool valid_vertex_id(u32 vertex_id) const;
 	IC const GameGraph::_LEVEL_ID& level_id() const;
 	IC void unpack_xz(const CLevelGraph::CPosition& vertex_position, u32& x, u32& z) const;
