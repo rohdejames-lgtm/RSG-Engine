@@ -198,6 +198,8 @@ public:
 	ISpatial_NODE* children[8];
 	// own items
 	xr_vector<ISpatialShared> items;
+	// place in ISpatial_DB::nodes
+	u32 nodes_idx = u32(-1);
 public:
 	void						_init			(ISpatial_NODE* _parent);
 	void						_remove			(ISpatialShared _S);
@@ -276,6 +278,8 @@ class XRCDB_API ISpatial_DB
 {
 private:
 	xr_vector<ISpatial_NODE*> nodes;
+	// Nodes without a use, with the memory of their lists
+	xr_vector<ISpatial_NODE*> free_nodes;
 	ISpatialShared					rt_insert_object;
 public:
 	xrSRWLock db_lock;
@@ -336,6 +340,9 @@ public:
 	void							q_rays			(spatial_ray_answers& R, const u32 (&masks)[2], const spatial_ray* rays, u32 count, const ISpatial* skip_all);
 	void							q_box			(xr_vector<ISpatialShared>& R, u32 _o, u32 _mask_or, const Fvector& _center, const Fvector& _size);
 	void							q_sphere		(xr_vector<ISpatialShared>& R, u32 _o, u32 _mask_or, const Fvector& _center, const float _radius);
+	// The game objects (dcast_CObject) without _ignore whose sphere touches this one, in the order of q_sphere and
+	// without a reference to any: for callers that no object can be destroyed under, as for q_frustum_objects
+	void							q_sphere_objects	(xr_vector<CObject*>& R, u32 _mask_or, const Fvector& _center, const float _radius, const CObject* _ignore);
 	void							q_frustum		(xr_vector<ISpatialShared>& R, u32 _o, u32 _mask_or, const CFrustum& _frustum);
 	// The game objects (dcast_CObject) among them, in the same order, without a reference to any: for callers that no
 	// object can be destroyed under, like everything the game thread and its tasks do

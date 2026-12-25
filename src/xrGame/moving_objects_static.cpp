@@ -284,7 +284,7 @@ bool moving_objects::known_clear(const Fvector& position, const float& radius, m
 		return (false);
 
 	const float wide_radius = radius + npc_clear_sphere::margin();
-	Level().ObjectSpace.GetNearest(m_spatial_objects, m_nearest_static, position, wide_radius,
+	Level().ObjectSpace.GetNearest(m_nearest_static, position, wide_radius,
 	                               const_cast<CEntityAlive*>(&object->object()));
 	// The ignored object counts here: it may not be ignored any more next time
 	for (const CObject* obstacle : m_nearest_static)
@@ -306,7 +306,6 @@ void moving_objects::fill_nearest_list(const Fvector& position, const float& rad
 		return;
 
 	Level().ObjectSpace.GetNearest(
-		m_spatial_objects,
 		m_nearest_static,
 		position,
 		radius,
