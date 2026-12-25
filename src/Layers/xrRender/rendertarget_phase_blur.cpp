@@ -854,6 +854,8 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
                                 // Update slot
                                 LightSlot[FarSlot] = L;
                                 LightSlot[FarSlot]->sss_id = FarSlot;
+                                // Without it the slot kept the pointer when this light was destroyed
+                                L->sss_on_light_destroy.bind(OnLightDestroy);
                             }
                         }
                     }

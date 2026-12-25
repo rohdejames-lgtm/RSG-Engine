@@ -39,6 +39,10 @@ light::light()
 	m_parent = nullptr;
 	virtual_size = 0.1f;
 	omnipart_num = 0;
+	omipart_parent = nullptr;
+	sss_priority = 0;
+	distance = 0.f;
+	distance_lpos = 0.f;
 	sss_id = -1;
 	sss_refresh = false;
     //sss_remove_latency = 0;
