@@ -246,7 +246,18 @@ bool CPHActivationShape::Activate(const Fvector need_size, u16 steps, float max_
 	dGeomUserDataSetObjectContactCallback(m_geom, GetMaxDepthCallback);
 	//ph_world->Step();
 	ph_world->StepTouch();
-	u16 num_it = 15;
+	// Up to 150 steps of the world for one shape. In a heap of bodies that is a freeze, so the shapes of a frame share a budget.
+	// Every shape gets one whole pass, which is enough to move it out by the depth it starts with. Further passes need time that
+	// is left; without any the best place so far counts, as when the attempts run out, and a pass has fewer and longer steps
+	static thread_local u32 budget_frame = u32(-1);
+	static thread_local float budget_spent = 0.f;
+	if (budget_frame != ph_world->Device().dwFrame)
+	{
+		budget_frame = ph_world->Device().dwFrame;
+		budget_spent = 0.f;
+	}
+	const float budget = ph_console::ph_activate_budget ? float(ph_console::ph_activate_budget) - budget_spent : flt_max;
+	u16 num_it = budget > 0.f ? 15 : 5;
 	float fnum_it = float(num_it);
 	float fnum_steps = float(steps);
 	float fnum_steps_r = 1.f / fnum_steps;
@@ -281,17 +292,6 @@ bool CPHActivationShape::Activate(const Fvector need_size, u16 steps, float max_
 	bool ret = false;
 	V_PH_WORLD_STATE temp_state;
 	ph_world->GetState(temp_state);
-	// Up to 150 steps of the world for one shape. In a heap of bodies that is a freeze, so all shapes of a frame share a budget;
-	// past it the best place so far counts, as it does when the attempts run out. Every shape gets at least a few ms
-	static thread_local u32 budget_frame = u32(-1);
-	static thread_local float budget_spent = 0.f;
-	if (budget_frame != ph_world->Device().dwFrame)
-	{
-		budget_frame = ph_world->Device().dwFrame;
-		budget_spent = 0.f;
-	}
-	const float budget = ph_console::ph_activate_budget ? _max(2.f, float(ph_console::ph_activate_budget) - budget_spent) : flt_max;
-	bool in_budget = true;
 	CTimer spent;
 	spent.Start();
 	for (int m = 0; steps > m; ++m)
@@ -317,15 +317,10 @@ bool CPHActivationShape::Activate(const Fvector need_size, u16 steps, float max_
 					ret = true;
 					break;
 				}
-				if (spent.GetElapsed_ms_f() > budget)
-				{
-					in_budget = false;
-					break;
-				}
 			}
 			attempts--;
 		}
-		while (!ret && attempts > 0 && in_budget);
+		while (!ret && attempts > 0 && spent.GetElapsed_ms_f() < budget);
 #ifdef	DEBUG
 		//		Msg("correction attempts %d",10-attempts);
 #endif
