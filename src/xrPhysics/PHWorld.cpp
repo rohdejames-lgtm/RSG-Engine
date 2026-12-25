@@ -581,8 +581,16 @@ void CPHWorld::FrameStep(dReal step)
 
 	if (ph_console::g_bDebugDumpPhysicsStep && it_number > 20)
 		Msg("!!!TOO MANY PHYSICS STEPS PER FRAME = %d !!!", it_number);
+	// Up to ten steps are due after a slow frame. With a heap of bodies they take longer than the time they stand for, so each
+	// slow frame caused the next one. Past the budget the rest is dropped: the bodies fall slower for a moment, the game goes on
+	CTimer spent;
+	spent.Start();
 	for (UINT i = 0; i < it_number; ++i)
+	{
 		Step();
+		if (ph_console::ph_step_budget && spent.GetElapsed_ms_f() > float(ph_console::ph_step_budget))
+			break;
+	}
 	b_processing = false;
 #ifdef DEBUG
 	debug_output().DBG_DrawStatAfterFrameStep();

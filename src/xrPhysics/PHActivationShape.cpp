@@ -11,6 +11,8 @@
 #include "../xrEngine/gamemtllib.h"
 //#include "Level.h"
 #include "PHWorld.h"
+#include "console_vars.h"
+#include "../xrengine/device.h"
 #include "../3rd party/ode/ode/src/util.h"
 
 #ifdef DEBUG
@@ -279,6 +281,19 @@ bool CPHActivationShape::Activate(const Fvector need_size, u16 steps, float max_
 	bool ret = false;
 	V_PH_WORLD_STATE temp_state;
 	ph_world->GetState(temp_state);
+	// Up to 150 steps of the world for one shape. In a heap of bodies that is a freeze, so all shapes of a frame share a budget;
+	// past it the best place so far counts, as it does when the attempts run out. Every shape gets at least a few ms
+	static thread_local u32 budget_frame = u32(-1);
+	static thread_local float budget_spent = 0.f;
+	if (budget_frame != ph_world->Device().dwFrame)
+	{
+		budget_frame = ph_world->Device().dwFrame;
+		budget_spent = 0.f;
+	}
+	const float budget = ph_console::ph_activate_budget ? _max(4.f, float(ph_console::ph_activate_budget) - budget_spent) : flt_max;
+	bool in_budget = true;
+	CTimer spent;
+	spent.Start();
 	for (int m = 0; steps > m; ++m)
 	{
 		//float param =fnum_steps_r*(1+m);
@@ -302,14 +317,20 @@ bool CPHActivationShape::Activate(const Fvector need_size, u16 steps, float max_
 					ret = true;
 					break;
 				}
+				if (spent.GetElapsed_ms_f() > budget)
+				{
+					in_budget = false;
+					break;
+				}
 			}
 			attempts--;
 		}
-		while (!ret && attempts > 0);
+		while (!ret && attempts > 0 && in_budget);
 #ifdef	DEBUG
 		//		Msg("correction attempts %d",10-attempts);
 #endif
 	}
+	budget_spent += spent.GetElapsed_ms_f();
 	RestoreVelocityState(temp_state);
 	CHECK_POS(Position(), "pos after RestoreVelocityState(temp_state);", true);
 	if (!un_freeze_later)ph_world->UnFreeze();

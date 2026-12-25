@@ -3046,6 +3046,9 @@ void CCC_RegisterCommands()
 	CMD1(CCC_PHIterations, "ph_iterations");
 	// Solve separate groups of physics objects on several cores (0 = one by one, as before)
 	CMD4(CCC_Integer, "ph_mt_islands", &ph_console::ph_mt_islands, 0, 1);
+	// Most ms per frame for the physics steps a slow frame has to catch up on, and for finding room for new characters (0 = no limit, as before)
+	CMD4(CCC_Integer, "ph_step_budget", &ph_console::ph_step_budget, 0, 1000);
+	CMD4(CCC_Integer, "ph_activate_budget", &ph_console::ph_activate_budget, 0, 1000);
 
 #ifdef DEBUG
 	CMD1(CCC_PHGravity, "ph_gravity");

@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <random>
+#include <xmmintrin.h>
 static thread_local auto rng = std::mt19937(std::random_device()());
 
 
@@ -292,6 +293,26 @@ static void CG_LCP (int m, int nb, dRealMutablePtr J, int *jb, dxBody * const *b
 // b, lo and hi are modified on exit
 
 
+// The inner loop of SOR_LCP on four floats at a time. J and iMJ have 12 floats a row, fc has 6 a body; the sums are the
+// ones of the plain code in another order. Never reads or writes past the six floats of a body
+#ifdef dSINGLE
+static inline __m128 sor_two (const dReal *p) { return _mm_loadl_pi(_mm_setzero_ps(), (const __m64*)p); }
+static inline __m128 sor_products (const dReal *fc, const dReal *J)
+{
+	return _mm_add_ps(_mm_mul_ps(_mm_loadu_ps(fc), _mm_loadu_ps(J)), _mm_mul_ps(sor_two(fc+4), sor_two(J+4)));
+}
+static inline dReal sor_sum (__m128 v)
+{
+	v = _mm_add_ps(v, _mm_movehl_ps(v, v));
+	return _mm_cvtss_f32(_mm_add_ss(v, _mm_shuffle_ps(v, v, 1)));
+}
+static inline void sor_add (dReal *fc, __m128 delta, const dReal *iMJ)
+{
+	_mm_storeu_ps(fc, _mm_add_ps(_mm_loadu_ps(fc), _mm_mul_ps(delta, _mm_loadu_ps(iMJ))));
+	_mm_storel_pi((__m64*)(fc+4), _mm_add_ps(sor_two(fc+4), _mm_mul_ps(delta, sor_two(iMJ+4))));
+}
+#endif
+
 struct IndexError {
 	dReal error;		// error to sort on
 	int findex;
@@ -470,6 +491,11 @@ static void SOR_LCP (int m, int nb, dRealMutablePtr J, int *jb, dxBody * const *
 			dReal delta = b[index] - lambda[index]*Ad[index];
 			dRealMutablePtr fc_ptr = fc + 6*b1;
 
+#ifdef dSINGLE
+			__m128 products = sor_products(fc_ptr, J_ptr);
+			if (b2 >= 0) products = _mm_add_ps(products, sor_products(fc + 6*b2, J_ptr + 6));
+			delta -= sor_sum(products);
+#else
 			// @@@ potential optimization: SIMD-ize this and the b2 >= 0 case
 			delta -=fc_ptr[0] * J_ptr[0] + fc_ptr[1] * J_ptr[1] +
 				fc_ptr[2] * J_ptr[2] + fc_ptr[3] * J_ptr[3] +
@@ -482,6 +508,7 @@ static void SOR_LCP (int m, int nb, dRealMutablePtr J, int *jb, dxBody * const *
 					fc_ptr[2] * J_ptr[8] + fc_ptr[3] * J_ptr[9] +
 					fc_ptr[4] * J_ptr[10] + fc_ptr[5] * J_ptr[11];
 			}
+#endif
 
 			// compute lambda and clamp it to [lo,hi].
 			// @@@ potential optimization: does SSE have clamping instructions
@@ -504,6 +531,11 @@ static void SOR_LCP (int m, int nb, dRealMutablePtr J, int *jb, dxBody * const *
 			//delta *= ramp;
 
 			// update fc.
+#ifdef dSINGLE
+			const __m128 step = _mm_set1_ps(delta);
+			sor_add(fc + 6*b1, step, iMJ_ptr);
+			if (b2 >= 0) sor_add(fc + 6*b2, step, iMJ_ptr + 6);
+#else
 			// @@@ potential optimization: SIMD for this and the b2 >= 0 case
 			fc_ptr = fc + 6*b1;
 			fc_ptr[0] += delta * iMJ_ptr[0];
@@ -523,6 +555,7 @@ static void SOR_LCP (int m, int nb, dRealMutablePtr J, int *jb, dxBody * const *
 				fc_ptr[4] += delta * iMJ_ptr[10];
 				fc_ptr[5] += delta * iMJ_ptr[11];
 			}
+#endif
 		}
 	}
 }
