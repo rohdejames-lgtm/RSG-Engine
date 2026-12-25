@@ -67,6 +67,10 @@ struct CVertexManagerFixed
 		_path_id_type m_current_path_id;
 		u32 m_max_node_count;
 		CGraphIndexVertex* m_indexes;
+		// true: m_indexes are pages straight from the system (large graphs), see the constructor
+		bool m_indexes_pages;
+		// from this many vertices on the table is taken as pages; below it nothing changes
+		enum { pages_from_vertex_count = 4 * 1024 * 1024 };
 
 	public:
 		IC CDataStorage(const u32 vertex_count);

@@ -42,14 +42,37 @@ IC CFixedVertexManager::CDataStorage(const u32 vertex_count) :
 	u32 byte_count;
 
 	byte_count = (vertex_count) * sizeof(CGraphIndexVertex);
-	m_indexes = xr_alloc<CGraphIndexVertex>(vertex_count);
-	ZeroMemory(m_indexes, byte_count);
+	m_indexes = 0;
+	m_indexes_pages = false;
+#ifdef _WIN32
+	if (vertex_count >= u32(pages_from_vertex_count))
+	{
+		// A large level (tens of millions of nodes): the table has hundreds of MB, and every search space of
+		// mt_paths has its own. Pages from the system are zero already and take memory only where a search
+		// has touched them; writing zeros over all of them would make every page real at once.
+		m_indexes = (CGraphIndexVertex*)VirtualAlloc(0, size_t(vertex_count) * sizeof(CGraphIndexVertex),
+			MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+		m_indexes_pages = (m_indexes != 0);
+	}
+#endif // _WIN32
+	if (!m_indexes_pages)
+	{
+		m_indexes = xr_alloc<CGraphIndexVertex>(vertex_count);
+		ZeroMemory(m_indexes, byte_count);
+	}
 	memory_usage += byte_count;
 }
 
 TEMPLATE_SPECIALIZATION
 CFixedVertexManager::~CDataStorage()
 {
+#ifdef _WIN32
+	if (m_indexes_pages)
+	{
+		VirtualFree(m_indexes, 0, MEM_RELEASE);
+		return;
+	}
+#endif // _WIN32
 	xr_free(m_indexes);
 }
 
@@ -60,7 +83,8 @@ IC void CFixedVertexManager::init()
 	++m_current_path_id;
 	if (!m_current_path_id)
 	{
-		ZeroMemory(m_indexes, (m_max_node_count)*sizeof(CGraphIndexVertex));
+		// once in 4 billion searches
+		ZeroMemory(m_indexes, size_t(m_max_node_count) * sizeof(CGraphIndexVertex));
 		++m_current_path_id;
 	}
 }
