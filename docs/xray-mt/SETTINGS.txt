@@ -199,6 +199,7 @@ one to find which it was, and tell us.
     ui_script_dialogs_once 0
     fast_frustum 0
     fast_box 0
+    snd_idle_skip 0
     spatial_node_reuse 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
@@ -309,6 +310,11 @@ spatial_node_reuse      default 1          values 0, 1
             dropped part is found at once and kept for the next one. 0 = it is searched for among
             all of them and freed, as before. Same tree.
   When:     0 to compare, or to look for a fault.
+
+snd_idle_skip           default 1          values 0, 1
+  What:     a weapon that makes no sound does not go through the list of all its sounds every frame.
+            Same sounds in the same places. 0 = it does, as before.
+  When:     0 if the sound of a weapon stays behind when the one who carries it moves.
 
 Nothing else of the large level work has a setting: files of more than 2 GB and 4 GB, AI maps
 with up to 67 million nodes and level.geom2 / level.geomx2 files are read when a level has them,
