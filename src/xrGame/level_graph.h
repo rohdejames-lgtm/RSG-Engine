@@ -69,6 +69,9 @@ private:
 
 public:
 	u32 vertex(const Fvector& position) const;
+	// the two ways of vertex(position): the loop over all nodes, and rings of cells around the position
+	u32 vertex_by_loop(const Fvector& position) const;
+	bool vertex_by_rings(const Fvector& position, u32& result) const;
 	typedef u32 const_iterator;
 	typedef u32 const_spawn_iterator;
 	typedef u32 const_death_iterator;

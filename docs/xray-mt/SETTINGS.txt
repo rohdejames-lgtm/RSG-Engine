@@ -282,3 +282,20 @@ r2_mt_calculate 1          what is visible is worked out beside the main thread
 GAMMA's own, unchanged by us
 mt_scheduler 1, lua_parallel_gc 1, scheduler_batch_size 256 (GAMMA's user.ltx: 512),
 mt_schedulerRT 0 and mt_level_call 0 (both marked unstable by their authors: leave at 0)
+
+==========================================================================================
+NEW IN V1.3.0: LARGE LEVELS
+==========================================================================================
+
+ai_vertex_search        default 1          values 0, 1, 2
+  What:     how the nearest AI node is found for a position that lies on none (an object placed
+            beside the walkable ground, for example). 1 = look in rings of cells around the
+            position. 0 = go through all nodes of the level, as before; on a level with 50 million
+            nodes that is 50 times the work of the largest level of the stock game, every time.
+            Same answers. 2 = test mode: both, a difference goes to the log ("! ai_vertex_search"),
+            the old answer is used.
+  When:     0 if NPCs or objects end up on a wrong spot of the AI map.
+
+Nothing else of the large level work has a setting: files of more than 2 GB and 4 GB, AI maps
+with up to 67 million nodes and level.geom2 / level.geomx2 files are read when a level has them,
+and the levels of the stock game load as before.

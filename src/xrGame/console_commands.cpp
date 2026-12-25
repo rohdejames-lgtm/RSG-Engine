@@ -3630,6 +3630,12 @@ void CCC_RegisterCommands()
 	// Monster Stuck Fix
 	// Build the paths of several NPCs at once on up to this many cores (0 = one by one, as before)
 	CMD4(CCC_Integer, "mt_paths", &path_batch::workers, 0, 16);
+	// The nearest AI node of a position that lies on none: 1 = look in rings of cells around it, 0 = go through
+	// all nodes of the level (as before), 2 = both, a difference goes to the log, the old answer is used
+	{
+		extern int g_ai_vertex_search;
+		CMD4(CCC_Integer, "ai_vertex_search", &g_ai_vertex_search, 0, 2);
+	}
 	// Level path searches started per frame; the rest ask again on their next update (0 = no limit, as before)
 	CMD4(CCC_Integer, "ai_level_path_max_per_frame", &path_batch::level_path_max_per_frame, 0, 64);
 	// Searches one stalker path request may run to get around obstacles (0 = no limit, as before)

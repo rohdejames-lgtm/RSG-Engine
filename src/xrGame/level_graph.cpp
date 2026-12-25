@@ -93,7 +93,132 @@ CLevelGraph::~CLevelGraph()
 	FS.r_close(m_reader);
 }
 
+// The nearest node of a position that lies on no node. 1: rings of cells around the position (below),
+// 0: the loop over all nodes, 2: both, a difference is written to the log and the answer of the loop is used.
+// The loop takes time with the size of the level: 50 million nodes are 50 times the largest stock level.
+int g_ai_vertex_search = 1;
+
 u32 CLevelGraph::vertex(const Fvector& position) const
+{
+	if (!g_ai_vertex_search)
+		return (vertex_by_loop(position));
+
+	u32 by_rings = u32(-1);
+	const bool found = vertex_by_rings(position, by_rings);
+	if (g_ai_vertex_search == 2)
+	{
+		const u32 by_loop = vertex_by_loop(position);
+		if (found && (by_rings != by_loop))
+			Msg("! ai_vertex_search: position [%f][%f][%f]: rings %u, loop %u", VPUSH(position), by_rings, by_loop);
+		return (by_loop);
+	}
+
+	return (found ? by_rings : vertex_by_loop(position));
+}
+
+// The nodes are sorted by their packed cell number (x * row length + z), which is what vertex_id() relies on
+// too. So the nodes of a stretch of cells in one column are found by a binary search. Ring k holds the cells
+// k steps from the cell of the position. The square of a node in a ring beyond k begins at least k cells away
+// from the position, so once the best distance is below that, no node not looked at can be nearer or as near.
+// Among equal distances the lowest node number wins, as in the loop, which keeps the first it meets.
+// Gives up (false) when it has done about an eighth of the work of the loop, or on a position without sense.
+bool CLevelGraph::vertex_by_rings(const Fvector& position, u32& result) const
+{
+	const u32 count = header().vertex_count();
+	const float cell = header().cell_size();
+	if (!count || !m_row_length || !(cell > EPS_L))
+		return (false);
+
+	const float fx = (position.x - header().box().min.x) / cell;
+	const float fz = (position.z - header().box().min.z) / cell;
+	if (!(_abs(fx) < 1000000.f) || !(_abs(fz) < 1000000.f)) // not a number fails here too
+		return (false);
+
+	const int cx = iFloor(fx + .5f);
+	const int cz = iFloor(fz + .5f);
+	const CVertex* const B = m_nodes;
+	const CVertex* const E = m_nodes + count;
+	const int max_x = int((E - 1)->position().xz() / m_row_length); // sorted: the last node has the largest x
+	const int max_z = int(m_row_length) - 1;
+
+	// the first ring that reaches the cells of the level, and the one that covers them all
+	int first = 0;
+	if (cx < 0) first = -cx;
+	else if (cx > max_x) first = cx - max_x;
+	if (cz < 0) first = _max(first, -cz);
+	else if (cz > max_z) first = _max(first, cz - max_z);
+	const int last = _max(_max(cx, max_x - cx), _max(cz, max_z - cz));
+
+	const u32 work_limit = count / 8 + 4096;
+	u32 work = 0;
+	float best = flt_max;
+	u32 selected = u32(-1);
+
+	// all nodes of column x with z from z0 to z1
+	auto scan = [&](int x, int z0, int z1)
+	{
+		if ((x < 0) || (x > max_x))
+			return;
+		if (z0 < 0) z0 = 0;
+		if (z1 > max_z) z1 = max_z;
+		if (z0 > z1)
+			return;
+		const u32 xz0 = u32(x) * m_row_length + u32(z0);
+		const u32 xz1 = u32(x) * m_row_length + u32(z1);
+		work += 24;
+		for (const CVertex* I = std::lower_bound(B, E, xz0); (I != E) && (I->position().xz() <= xz1); ++I)
+		{
+			++work;
+			const float dist = distance(position, I);
+			const u32 id = u32(I - B);
+			if ((dist < best) || ((dist == best) && (selected != u32(-1)) && (id < selected)))
+			{
+				best = dist;
+				selected = id;
+			}
+		}
+	};
+
+	for (int k = first; k <= last; ++k)
+	{
+		if (!k)
+			scan(cx, cz, cz);
+		else
+		{
+			scan(cx - k, cz - k, cz + k);
+			scan(cx + k, cz - k, cz + k);
+			const int x1 = _min(cx + k - 1, max_x);
+			for (int x = _max(cx - k + 1, 0); x <= x1; ++x)
+			{
+				scan(x, cz - k, cz - k);
+				scan(x, cz + k, cz + k);
+			}
+		}
+
+		if (work > work_limit)
+			return (false);
+
+		if (selected != u32(-1))
+		{
+			// distance() gives squared metres. 2 cm are kept back for the rounding of node positions.
+			const float safe = float(k) * cell - .02f;
+			if ((safe > 0.f) && (best < safe * safe))
+			{
+				result = selected;
+				return (true);
+			}
+		}
+	}
+
+	if (selected == u32(-1))
+		return (false);
+
+	// every cell of the level was looked at
+	result = selected;
+	return (true);
+}
+
+u32 CLevelGraph::vertex_by_loop(const Fvector& position) const
 {
 	CLevelGraph::CPosition _node_position;
 	vertex_position(_node_position, position);
