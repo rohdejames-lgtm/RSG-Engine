@@ -2902,6 +2902,8 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "fast_frustum", &g_fast_frustum, 0, 1);
 	extern int g_fast_box; // what is in a box (neighbours, touch, hearing, physics), ISpatial_q_box.cpp
 	CMD4(CCC_Integer, "fast_box", &g_fast_box, 0, 1);
+	extern int g_spatial_node_reuse; // nodes of the tree of objects, ISpatial.cpp
+	CMD4(CCC_Integer, "spatial_node_reuse", &g_spatial_node_reuse, 0, 1);
 
 #ifndef MASTER_GOLD
 	// ai

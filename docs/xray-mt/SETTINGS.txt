@@ -199,6 +199,7 @@ one to find which it was, and tell us.
     ui_script_dialogs_once 0
     fast_frustum 0
     fast_box 0
+    spatial_node_reuse 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -301,6 +302,12 @@ fast_box                default 1          values 0, 1
   What:     which objects are near a point (touch, neighbours of an NPC, hearing, physics): the search
             looks only into the parts of the tree it reaches and asks for the objects in good time.
             Same objects in the same order. 0 = the search before.
+  When:     0 to compare, or to look for a fault.
+
+spatial_node_reuse      default 1          values 0, 1
+  What:     objects that move make and drop parts of the search tree while all searches wait. 1 = a
+            dropped part is found at once and kept for the next one. 0 = it is searched for among
+            all of them and freed, as before. Same tree.
   When:     0 to compare, or to look for a fault.
 
 Nothing else of the large level work has a setting: files of more than 2 GB and 4 GB, AI maps

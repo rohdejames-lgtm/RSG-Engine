@@ -193,6 +193,8 @@ public:
 	ISpatial_NODE* children[8];
 	// own items
 	xr_vector<ISpatialShared> items;
+	// place in ISpatial_DB::nodes
+	u32 nodes_idx = u32(-1);
 public:
 	void						_init			(ISpatial_NODE* _parent);
 	void						_remove			(ISpatialShared _S);
@@ -271,6 +273,8 @@ class XRCDB_API ISpatial_DB
 {
 private:
 	xr_vector<ISpatial_NODE*> nodes;
+	// Nodes without a use, with the memory of their lists
+	xr_vector<ISpatial_NODE*> free_nodes;
 	ISpatialShared					rt_insert_object;
 public:
 	xrSRWLock db_lock;
