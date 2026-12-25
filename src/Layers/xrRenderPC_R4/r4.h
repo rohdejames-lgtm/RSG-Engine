@@ -175,6 +175,24 @@ public:
 	typedef svector<D3DVERTEXELEMENT9,MAXD3DDECLLENGTH + 1> VertexDeclarator;
 	xr_vector<VertexDeclarator> nDC, xDC;
 	xr_vector<ID3DVertexBuffer*> nVB, xVB;
+
+	// A vertex buffer of the level files that is too large for one D3D11 buffer (the limit of D3D11 is a quarter
+	// of the video memory, at most 2048 MB) lies in several buffers. Piece p begins at vertex p * piece_verts and
+	// holds 65536 vertices more than piece_verts, so every visual lies whole in the piece its first vertex is in:
+	// its indices are 16 bit and counted from its first vertex. pieces[0] is also the entry in nVB / xVB.
+	struct split_vb
+	{
+		u32 piece_verts;
+		xr_vector<ID3DVertexBuffer*> pieces;
+	};
+	xr_map<u32, split_vb> nVBsplit, xVBsplit;
+	enum
+	{
+		vb_split_from_bytes = 512 * 1024 * 1024, // larger buffers are split; no level of the stock game is near
+		vb_piece_bytes = 256 * 1024 * 1024,
+		vb_piece_overlap = 65536, // vertices
+	};
+	void LoadSplitVB(CStreamReader* fs, u32 id, u32 vCount, u32 vSize, BOOL _alternative);
 	xr_vector<ID3DIndexBuffer*> nIB, xIB;
 	xr_vector<dxRender_Visual*> Visuals;
 	CPSLibrary PSLibrary;
@@ -292,6 +310,8 @@ public:
 	ShaderElement* rimp_select_sh_dynamic(dxRender_Visual* pVisual, float cdist_sq, u32 phase);
 	D3DVERTEXELEMENT9* getVB_Format(int id, BOOL _alt = FALSE);
 	ID3DVertexBuffer* getVB(int id, BOOL _alt = FALSE);
+	// for a split vertex buffer: the piece that holds vertex vBase, and vBase counted from the start of that piece
+	void getVB_piece(u32 id, u32& vBase, ID3DVertexBuffer*& vb, BOOL _alt = FALSE);
 	ID3DIndexBuffer* getIB(int id, BOOL _alt = FALSE);
 	FSlideWindowItem* getSWI(int id);
 	IRender_Portal* getPortal(int id);

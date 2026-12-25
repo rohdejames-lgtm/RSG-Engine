@@ -57,6 +57,9 @@ void FTreeVisual::Load(const char* N, IReader* data, u32 dwFlags)
 		VERIFY(NULL==p_rm_Vertices);
 
 		p_rm_Vertices = RImplementation.getVB(ID);
+#if RENDER == R_R4
+		RImplementation.getVB_piece(ID, vBase, p_rm_Vertices); // only for a vertex buffer that lies in pieces
+#endif
 		p_rm_Vertices->AddRef();
 
 		// indices

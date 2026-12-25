@@ -210,6 +210,13 @@ void CRender::level_Unload()
 	SWIs.clear();
 
 	//*** VB/IB
+	// the further pieces of split vertex buffers; the first piece of each is released as the entry in nVB / xVB
+	for (xr_map<u32, split_vb>::iterator S = nVBsplit.begin(); S != nVBsplit.end(); ++S)
+		for (u32 P = 1; P < S->second.pieces.size(); P++) _RELEASE(S->second.pieces[P]);
+	for (xr_map<u32, split_vb>::iterator S = xVBsplit.begin(); S != xVBsplit.end(); ++S)
+		for (u32 P = 1; P < S->second.pieces.size(); P++) _RELEASE(S->second.pieces[P]);
+	nVBsplit.clear();
+	xVBsplit.clear();
 	for (I = 0; I < nVB.size(); I++) _RELEASE(nVB[I]);
 	for (I = 0; I < xVB.size(); I++) _RELEASE(xVB[I]);
 	nVB.clear();
@@ -284,7 +291,15 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative, BOOL _appen
 			// count, size
 			u32 vCount = fs->r_u32();
 			u32 vSize = D3DXGetDeclVertexSize(dcl, 0);
-			Msg("* [Loading VB] %d verts, %d Kb", vCount, (vCount * vSize) / 1024);
+			const u64 vBytes = u64(vCount) * u64(vSize); // the u32 product wraps from 4 GB on
+			Msg("* [Loading VB] %d verts, %d Kb", vCount, u32(vBytes / 1024));
+
+			if (vBytes > u64(vb_split_from_bytes))
+			{
+				// too large for one D3D11 buffer
+				LoadSplitVB(fs, i, vCount, vSize, _alternative);
+				continue;
+			}
 
 			// Create and fill
 			//BYTE*	pData		= 0;
@@ -297,8 +312,15 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative, BOOL _appen
 			//	Check if buffer is less then 2048 kb
 			BYTE* pData = xr_alloc_raw<BYTE>(vCount * vSize);
 			fs->r(pData, vCount * vSize);
-			dx10BufferUtils::CreateVertexBuffer(&_VB[i], pData, vCount * vSize);
+			const HRESULT vb_result = dx10BufferUtils::CreateVertexBuffer(&_VB[i], pData, vCount * vSize);
 			xr_free(pData);
+			if (FAILED(vb_result))
+			{
+				// it went on with an empty entry and crashed at the first visual that used it
+				Msg("! [Loading VB] vertex buffer %u (%u bytes) was refused by the video driver: 0x%08x", i,
+					vCount * vSize, u32(vb_result));
+				R_ASSERT2(false, "Cannot create a vertex buffer of the level: out of video memory?");
+			}
 
 			//			fs->advance			(vCount*vSize);
 		}
@@ -336,6 +358,44 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative, BOOL _appen
 		}
 		fs->close();
 	}
+}
+
+// One vertex buffer of the file as several D3D11 buffers, see split_vb in r4.h. Read and created piece by
+// piece, so that never more than one piece is in main memory.
+void CRender::LoadSplitVB(CStreamReader* fs, u32 id, u32 vCount, u32 vSize, BOOL _alternative)
+{
+	xr_vector<ID3DVertexBuffer*>& _VB = _alternative ? xVB : nVB;
+	split_vb& S = (_alternative ? xVBsplit : nVBsplit)[id];
+	S.piece_verts = u32(vb_piece_bytes) / vSize;
+	S.pieces.clear();
+
+	const u32 piece_max = S.piece_verts + u32(vb_piece_overlap);
+	BYTE* pData = xr_alloc_raw<BYTE>(piece_max * vSize);
+	for (u32 first = 0; first < vCount; first += S.piece_verts)
+	{
+		const u32 left = vCount - first;
+		const u32 count = (left < piece_max) ? left : piece_max;
+		fs->r(pData, count * vSize);
+
+		ID3DVertexBuffer* vb = 0;
+		const HRESULT result = dx10BufferUtils::CreateVertexBuffer(&vb, pData, count * vSize);
+		if (FAILED(result) || !vb)
+		{
+			Msg("! [Loading VB] piece %u of vertex buffer %u (%u bytes) was refused by the video driver: 0x%08x",
+				u32(S.pieces.size()), id, count * vSize, u32(result));
+			R_ASSERT2(false, "Cannot create a vertex buffer of the level: out of video memory?");
+		}
+		S.pieces.push_back(vb);
+
+		// the next piece begins inside this one: go back over what they share
+		if (left > S.piece_verts)
+			fs->advance64(-s64(u64(count - S.piece_verts) * u64(vSize)));
+	}
+	xr_free(pData);
+
+	_VB[id] = S.pieces[0];
+	Msg("* [Loading VB] vertex buffer %u: %u buffers of up to %u Mb", id, u32(S.pieces.size()),
+		u32((u64(piece_max) * vSize) >> 20));
 }
 
 void CRender::LoadVisuals(IReader* fs)

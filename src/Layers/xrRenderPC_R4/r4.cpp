@@ -872,6 +872,23 @@ ID3DVertexBuffer* CRender::getVB(int id, BOOL _alt)
 	}
 }
 
+void CRender::getVB_piece(u32 id, u32& vBase, ID3DVertexBuffer*& vb, BOOL _alt)
+{
+	xr_map<u32, split_vb>& table = _alt ? xVBsplit : nVBsplit;
+	if (table.empty()) // every level of the stock game
+		return;
+
+	xr_map<u32, split_vb>::iterator I = table.find(id);
+	if (I == table.end())
+		return;
+
+	const split_vb& S = I->second;
+	const u32 piece = vBase / S.piece_verts;
+	R_ASSERT2(piece < S.pieces.size(), "A visual begins behind the end of its vertex buffer");
+	vBase -= piece * S.piece_verts;
+	vb = S.pieces[piece];
+}
+
 ID3DIndexBuffer* CRender::getIB(int id, BOOL _alt)
 {
 	if (_alt)

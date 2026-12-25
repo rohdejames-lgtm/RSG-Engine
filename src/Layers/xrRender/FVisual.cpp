@@ -55,6 +55,9 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 		VERIFY(NULL==p_rm_Vertices);
 
 		p_rm_Vertices = RImplementation.getVB(ID);
+#if RENDER == R_R4
+		RImplementation.getVB_piece(ID, vBase, p_rm_Vertices); // only for a vertex buffer that lies in pieces
+#endif
 		p_rm_Vertices->AddRef();
 		vFormat = RImplementation.getVB_Format(ID);
 		loaded_v = true;
@@ -87,6 +90,9 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 
 			VERIFY(NULL==m_fast->p_rm_Vertices);
 			m_fast->p_rm_Vertices = RImplementation.getVB(ID, true);
+#if RENDER == R_R4
+			RImplementation.getVB_piece(ID, m_fast->vBase, m_fast->p_rm_Vertices, TRUE);
+#endif
 			m_fast->p_rm_Vertices->AddRef();
 			fmt = RImplementation.getVB_Format(ID, true);
 
