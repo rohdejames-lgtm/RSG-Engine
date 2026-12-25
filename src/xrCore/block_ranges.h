@@ -57,3 +57,22 @@ inline u32 xr_first_in_blocks(const u32 count, const u32 block, const Test& test
 	});
 	return first.load(std::memory_order_relaxed);
 }
+
+// change(i) for every i of [0, count); the lowest i it returned false for, count when there is none
+template <typename Change>
+inline u32 xr_change_in_blocks(const u32 count, const u32 block, const Change& change)
+{
+	std::atomic<u32> first(count);
+	xr_for_blocks(count, block, [&](const u32 begin, const u32 end)
+	{
+		u32 refused = count;
+		for (u32 i = begin; i < end; ++i)
+			if (!change(i) && refused == count)
+				refused = i;
+		u32 known = first.load(std::memory_order_relaxed);
+		while (refused < known && !first.compare_exchange_weak(known, refused, std::memory_order_relaxed))
+		{
+		}
+	});
+	return first.load(std::memory_order_relaxed);
+}

@@ -18,12 +18,14 @@
 #	define CFREE(ptr)			g_collision_allocator.free_impl(ptr)
 #	define CMALLOC(size)		g_collision_allocator.malloc_impl(size)
 #	define CALLOC(type,count)	g_collision_allocator.alloc_impl<type>(count)
+#	define CALLOC_RAW(type,count)	g_collision_allocator.alloc_impl<type>(count)
 #else // #ifdef USE_ARENA_ALLOCATOR
 #	define CNEW(type)			new ( xr_alloc<type>(1) ) type
 #	define CDELETE(ptr)			xr_delete(ptr)
 #	define CFREE(ptr)			xr_free(ptr)
 #	define CMALLOC(size)		xr_malloc(size)
 #	define CALLOC(type,count)	xr_alloc<type>(count)
+#	define CALLOC_RAW(type,count)	xr_alloc_raw<type>(count) // not cleared, for arrays that are filled at once
 #endif // #ifdef USE_ARENA_ALLOCATOR
 
 #include <fast_dynamic_cast/fast_dynamic_cast.hpp>

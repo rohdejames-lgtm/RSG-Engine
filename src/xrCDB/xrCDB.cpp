@@ -86,12 +86,12 @@ void MODEL::build_arrays(Fvector* V, int Vcnt, TRI* T, int Tcnt, build_callback*
 	// verts
 	status = S_BUILD;
 	verts_count = Vcnt;
-	verts = CALLOC(Fvector, verts_count);
+	verts = CALLOC_RAW(Fvector, verts_count);
 	CopyMemory(verts, V, verts_count*sizeof(Fvector));
 
 	// tris
 	tris_count = Tcnt;
-	tris = CALLOC(TRI, tris_count);
+	tris = CALLOC_RAW(TRI, tris_count);
 	CopyMemory(tris, T, tris_count*sizeof(TRI));
 
 	// callback
@@ -103,7 +103,7 @@ void MODEL::build_tree()
 	PROF_EVENT(PROF_CAT(Physics));
 
 	// Allocate temporary "OPCODE" tris + convert tris to 'pointer' form
-	u32* temp_tris = CALLOC(u32, tris_count*3);
+	u32* temp_tris = CALLOC_RAW(u32, tris_count*3);
 	if (0 == temp_tris)
 		return;
 	u32* temp_ptr = temp_tris;
