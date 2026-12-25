@@ -70,6 +70,25 @@ void CRender::level_Load(IReader* fs)
 			LoadBuffers(geom,FALSE);
 			LoadSWIs(geom);
 			FS.r_close(geom);
+
+			// A level may bring more geometry in level.geom2, level.geom3 and so on, each built like level.geom
+			// (its own VB, IB and, if it likes, SWI chunks). Their buffers and windows are numbered on behind
+			// those of the file before, which is how the visuals of such a level name them. A level without
+			// these files loads as it always did.
+			for (u32 n = 2; ; ++n)
+			{
+				string64 name;
+				xr_sprintf(name, sizeof(name), "level.geom%u", n);
+				if (!FS.exist("$level$", name))
+					break;
+				CStreamReader* more = FS.rs_open("$level$", name);
+				if (!more)
+					break;
+				Msg("* [Loading geometry] %s", name);
+				LoadBuffers(more, FALSE, TRUE);
+				LoadSWIs(more, TRUE);
+				FS.r_close(more);
+			}
 		}
 
 		//...and alternate/fast geometry
@@ -78,6 +97,21 @@ void CRender::level_Load(IReader* fs)
 			R_ASSERT2(geom, "level.geomX");
 			LoadBuffers(geom,TRUE);
 			FS.r_close(geom);
+
+			// the same for level.geomx2, level.geomx3 ...
+			for (u32 n = 2; ; ++n)
+			{
+				string64 name;
+				xr_sprintf(name, sizeof(name), "level.geomx%u", n);
+				if (!FS.exist("$level$", name))
+					break;
+				CStreamReader* more = FS.rs_open("$level$", name);
+				if (!more)
+					break;
+				Msg("* [Loading geometry] %s", name);
+				LoadBuffers(more, TRUE, TRUE);
+				FS.r_close(more);
+			}
 		}
 
 		// Visuals
@@ -214,7 +248,7 @@ void CRender::level_Unload()
 	b_loaded = FALSE;
 }
 
-void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
+void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative, BOOL _append)
 {
 	R_ASSERT2(base_fs, "Could not load geometry. File not found.");
 	dxRenderDeviceRender::Instance().Resources->Evict();
@@ -230,12 +264,14 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
 		CStreamReader* fs = base_fs->open_chunk(fsL_VB);
 		R_ASSERT2(fs, "Could not load geometry. File 'level.geom?' corrupted.");
 		u32 count = fs->r_u32();
-		_DC.resize(count);
-		_VB.resize(count);
+		const u32 base = _append ? u32(_VB.size()) : 0; // first number of this file's buffers
+		_DC.resize(base + count);
+		_VB.resize(base + count);
 		u32 bufferSize = (MAXD3DDECLLENGTH + 1) * sizeof(D3DVERTEXELEMENT9);
 		D3DVERTEXELEMENT9* dcl = (D3DVERTEXELEMENT9*)_alloca(bufferSize);
-		for (u32 i = 0; i < count; i++)
+		for (u32 n = 0; n < count; n++)
 		{
+			const u32 i = base + n;
 			// decl
 			//			D3DVERTEXELEMENT9*	dcl		= (D3DVERTEXELEMENT9*) fs().pointer();
 			fs->r(dcl, bufferSize);
@@ -273,9 +309,11 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative)
 	{
 		CStreamReader* fs = base_fs->open_chunk(fsL_IB);
 		u32 count = fs->r_u32();
-		_IB.resize(count);
-		for (u32 i = 0; i < count; i++)
+		const u32 base = _append ? u32(_IB.size()) : 0;
+		_IB.resize(base + count);
+		for (u32 n = 0; n < count; n++)
 		{
+			const u32 i = base + n;
 			u32 iCount = fs->r_u32();
 			Msg("* [Loading IB] %d indices, %d Kb", iCount, (iCount * 2) / 1024);
 
@@ -419,7 +457,7 @@ void CRender::LoadSectors(IReader* fs)
 	pOutdoorSector = largest_sector;
 }
 
-void CRender::LoadSWIs(CStreamReader* base_fs)
+void CRender::LoadSWIs(CStreamReader* base_fs, BOOL _append)
 {
 	// allocate memory for portals
 	if (base_fs->find_chunk(fsL_SWIS))
@@ -430,15 +468,19 @@ void CRender::LoadSWIs(CStreamReader* base_fs)
 		xr_vector<FSlideWindowItem>::iterator it = SWIs.begin();
 		xr_vector<FSlideWindowItem>::iterator it_e = SWIs.end();
 
-		for (; it != it_e; ++it)
-			xr_free((*it).sw);
+		if (!_append)
+		{
+			for (; it != it_e; ++it)
+				xr_free((*it).sw);
 
-		SWIs.clear_not_free();
+			SWIs.clear_not_free();
+		}
 
-		SWIs.resize(item_count);
+		const u32 base = u32(SWIs.size()); // 0 unless a further file is added
+		SWIs.resize(base + item_count);
 		for (u32 c = 0; c < item_count; c++)
 		{
-			FSlideWindowItem& swi = SWIs[c];
+			FSlideWindowItem& swi = SWIs[base + c];
 			swi.reserved[0] = fs->r_u32();
 			swi.reserved[1] = fs->r_u32();
 			swi.reserved[2] = fs->r_u32();

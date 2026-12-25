@@ -250,12 +250,13 @@ public:
 
 private:
 	// Loading / Unloading
-	void LoadBuffers(CStreamReader* fs, BOOL _alternative);
+	// _append: the buffers of a further file (level.geom2 ...) go behind those already loaded
+	void LoadBuffers(CStreamReader* fs, BOOL _alternative, BOOL _append = FALSE);
 	void LoadVisuals(IReader* fs);
 	void LoadLights(IReader* fs);
 	void LoadPortals(IReader* fs);
 	void LoadSectors(IReader* fs);
-	void LoadSWIs(CStreamReader* fs);
+	void LoadSWIs(CStreamReader* fs, BOOL _append = FALSE);
 	void Load3DFluid();
 
 public:
