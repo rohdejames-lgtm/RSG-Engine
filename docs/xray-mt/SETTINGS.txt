@@ -186,6 +186,12 @@ one to find which it was, and tell us.
     lua_gc_pace 0
     r2_mt_render 0
     r2_sun_skip_gather 0
+    r2_static_reject_first 0
+    r2_static_stack_masks 0
+    r2_gbuffer_near_first 0
+    r2_ssfx_rain_when_wet 0
+    r2_tree_constant_cache 0
+    r2_lamp_skip_offscreen 0
     r2_mt_wallmarks 0
     r2_mt_calculate_lights 0
     r2_mt_particle_vertices 0
@@ -306,3 +312,27 @@ r2_sun_skip_gather      default 1          values 0, 1
             (ssfx_cascades_delay). 1 = in the frames between, nothing is collected for drawing
             them. 0 = collected and thrown away, as before. Same picture. Not measured yet.
   When:     0 if sun shadows flicker or are missing.
+
+r2_static_reject_first  default 1          values 0, 1
+  What:     level meshes too small to be drawn are dropped before the more expensive tests.
+
+r2_static_stack_masks   default 1          values 0, 1
+  What:     no memory allocation for every level mesh seen through several doors or windows.
+
+r2_gbuffer_near_first   default 1          values 0, 1
+  What:     level meshes of one material are drawn near to far, so that the graphics card can
+            leave out more of what is hidden.
+  When:     0 if two surfaces lying in each other flicker.
+
+r2_ssfx_rain_when_wet   default 1          values 0, 1
+  What:     the helper picture for the rain drops of the SSS shaders is made only when it rains.
+  When:     0 if rain drops look wrong.
+
+r2_tree_constant_cache  default 1          values 0, 1
+  What:     shader constants of trees are searched for once per material, not for every tree.
+
+r2_lamp_skip_offscreen  default 1          values 0, 1
+  What:     lamps that light nothing in view cast no shadows.
+  When:     0 if light is missing at the edge of the picture.
+
+The settings above that name no reason for 0 only save work: same picture. None is measured yet.
