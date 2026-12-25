@@ -113,6 +113,7 @@ void CCoverManager::compute_static_cover()
 	for (u32 i = 0; i < LevelVertexCount; ++i)
 		if (m_temp[i] && critical_cover(i))
 			m_covers->insert(xr_new<CCoverPoint>(ai().level_graph().vertex_position(ai().level_graph().vertex(i)),i));
+	m_temp.clear_and_free();
 
 	VERIFY					(!m_smart_covers_storage);
 	m_smart_covers_storage	= xr_new<smart_cover::storage>();

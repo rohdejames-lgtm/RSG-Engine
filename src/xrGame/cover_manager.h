@@ -41,7 +41,7 @@ public:
 
 protected:
 	CPointQuadTree* m_covers;
-	xr_vector<bool> m_temp;
+	xr_vector<u8> m_temp; // filled by many threads, so no vector<bool>: neighbours there share a word
 	mutable PointVector m_nearest;
 
 private:
