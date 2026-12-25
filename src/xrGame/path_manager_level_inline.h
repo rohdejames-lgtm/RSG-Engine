@@ -60,8 +60,10 @@ IC void CLevelPathManager::setup(
 		// The default limit suits levels of about a kilometre. Here a way round a wide obstacle needs more
 		if (max_visited_node_count == 65500)
 			max_visited_node_count = u32(_Graph::large_visited_node_count);
-		// f lies between the straight distance d and about 3d on the way round an obstacle; with the fixed
-		// range every search longer than a kilometre would sort its whole front in the last bucket
+		// f starts at 2d (d: the straight distance in cells times the cell size), falls to the length of the
+		// path on the way to the goal and rises on a way round an obstacle. The buckets cover d to 3d + 2000;
+		// what lies above shares the last one. With the fixed range of 2000 every search longer than a
+		// kilometre sorted its whole front in the last bucket
 		if (graph->valid_vertex_id(_start_node_index) && graph->valid_vertex_id(_goal_node_index))
 		{
 			int sx, sz, gx, gz;

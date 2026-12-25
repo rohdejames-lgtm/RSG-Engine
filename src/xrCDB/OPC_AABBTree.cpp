@@ -54,6 +54,12 @@ namespace Opcode
 
 using namespace Opcode;
 
+#ifdef _MSC_VER
+#	define OPC_NOINLINE __declspec(noinline)
+#else
+#	define OPC_NOINLINE __attribute__((noinline))
+#endif
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 /**
  *	Constructor.
@@ -129,39 +135,21 @@ udword AABBTreeNode::Split(udword axis, AABBTreeBuilder* builder)
 	return NbPos;
 }
 
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////////////////////////////////
 /**
- *	Subdivides the node.
- *	
- *	          N
- *	        /   \
- *	      /       \
- *	   N/2         N/2
- *	  /   \       /   \
- *	N/4   N/4   N/4   N/4
- *	(etc)
- *
- *	A well-balanced tree should have a O(log n) depth.
- *	A degenerate tree would have a O(n) depth.
- *	Note a perfectly-balanced tree is not well-suited to collision detection anyway.
- *
- *	\param		builder		[in] the tree builder
- *	\return		true if success
+ *	The split of the node, as Subdivide makes it, without the children: the list of indices is reorganized.
+ *	One body for the old builder and for the direct one (OPC_Model.cpp), so that both do the same sums in the
+ *	same order.
+ *	\param		builder			[in] the tree builder
+ *	\param		NbPos			[out] the number of primitives assigned to the first child
+ *	\param		invalid_split	[out] set if the rules found no split and the node is cut in halves
+ *	\return		0: unknown rules, 1: no split and the tree need not be complete, 2: split
  */
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-bool AABBTreeNode::Subdivide(AABBTreeBuilder* builder)
+//////////////////////////////////////////////////////////////////////////////////////////
+OPC_NOINLINE udword AABBTreeNode::Partition(AABBTreeBuilder* builder, udword& NbPos, bool& invalid_split)
 {
-	// Checkings
-	if (!builder) return false;
-
-	// Stop subdividing if we reach a leaf node
-	if (mNbPrimitives == 1) return true;
-
-	// Check the user-defined limit
-	if (mNbPrimitives <= builder->mLimit) return true;
-
 	bool ValidSplit = true; // Optimism...
-	udword NbPos = 0;
+	NbPos = 0;
 	if (builder->mRules & SPLIT_LARGESTAXIS)
 	{
 		// Find the largest axis to split along
@@ -275,7 +263,7 @@ bool AABBTreeNode::Subdivide(AABBTreeBuilder* builder)
 		// Don't even bother splitting (mainly a performance test)
 		NbPos = mNbPrimitives >> 1;
 	}
-	else return false; // Unknown splitting rules
+	else return 0; // Unknown splitting rules
 
 	// Check the subdivision has been successful
 	if (!ValidSplit)
@@ -285,11 +273,68 @@ bool AABBTreeNode::Subdivide(AABBTreeBuilder* builder)
 		// - else stop subdividing
 		if (builder->mRules & SPLIT_COMPLETE)
 		{
-			builder->IncreaseNbInvalidSplits();
+			invalid_split = true;
 			NbPos = mNbPrimitives >> 1;
 		}
-		else return true;
+		else return 1;
 	}
+
+	return 2;
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
+/**
+ *	Box and split of one node of a complete tree over [primitives, primitives + nb_prims), nb_prims > 1, in a node
+ *	that belongs to no tree. What _BuildHierarchy does for a node, without children.
+ *	\return		the number of primitives assigned to the first child
+ */
+//////////////////////////////////////////////////////////////////////////////////////////
+udword AABBTreeNode::BuildOne(AABBTreeBuilder* builder, udword* primitives, udword nb_prims, bool& invalid_split)
+{
+	mNodePrimitives = primitives;
+	mNbPrimitives = nb_prims;
+	builder->ComputeGlobalBox(mNodePrimitives, mNbPrimitives, mBV);
+	udword NbPos = 0;
+	Partition(builder, NbPos, invalid_split);
+	return NbPos;
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+/**
+ *	Subdivides the node.
+ *	
+ *	          N
+ *	        /   \
+ *	      /       \
+ *	   N/2         N/2
+ *	  /   \       /   \
+ *	N/4   N/4   N/4   N/4
+ *	(etc)
+ *
+ *	A well-balanced tree should have a O(log n) depth.
+ *	A degenerate tree would have a O(n) depth.
+ *	Note a perfectly-balanced tree is not well-suited to collision detection anyway.
+ *
+ *	\param		builder		[in] the tree builder
+ *	\return		true if success
+ */
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+bool AABBTreeNode::Subdivide(AABBTreeBuilder* builder)
+{
+	// Checkings
+	if (!builder) return false;
+
+	// Stop subdividing if we reach a leaf node
+	if (mNbPrimitives == 1) return true;
+
+	// Check the user-defined limit
+	if (mNbPrimitives <= builder->mLimit) return true;
+
+	udword NbPos = 0;
+	bool InvalidSplit = false;
+	const udword Way = Partition(builder, NbPos, InvalidSplit);
+	if (InvalidSplit) builder->IncreaseNbInvalidSplits();
+	if (Way != 2) return Way == 1;
 
 	// Now create children and assign their pointers.
 	mP = builder->node_alloc();

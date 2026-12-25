@@ -2900,6 +2900,8 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "sight_rays", &g_sight_rays, 0, 2);
 	extern int g_fast_frustum; // what is in a view (NPC sight, drawing), ISpatial_q_frustum.cpp
 	CMD4(CCC_Integer, "fast_frustum", &g_fast_frustum, 0, 1);
+	extern int g_cdb_direct_build; // collision tree written straight into its nodes, OPC_Model.cpp
+	CMD4(CCC_Integer, "cdb_direct_build", &g_cdb_direct_build, 0, 1);
 
 #ifndef MASTER_GOLD
 	// ai

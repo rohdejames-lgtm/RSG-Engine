@@ -296,6 +296,13 @@ ai_vertex_search        default 1          values 0, 1, 2
             the old answer is used.
   When:     0 if NPCs or objects end up on a wrong spot of the AI map.
 
+cdb_direct_build        default 1          values 0, 1
+  What:     how the collision tree of a level or model is built when it is not read from the
+            tree cache. 1 = straight into its final form, large ones on several threads below
+            normal priority. 0 = the intermediate tree first, on one thread, as before (about
+            112 bytes more per triangle while it is built). The same tree byte for byte.
+  When:     0 only to compare.
+
 Nothing else of the large level work has a setting: files of more than 2 GB and 4 GB, AI maps
 with up to 67 million nodes and level.geom2 / level.geomx2 files are read when a level has them,
 and the levels of the stock game load as before.

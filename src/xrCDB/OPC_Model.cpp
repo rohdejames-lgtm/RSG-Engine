@@ -137,6 +137,170 @@ namespace Opcode
 
 using namespace Opcode;
 
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#include <vector>
+#include <xmmintrin.h>
+
+// 1: the tree without leaves is written straight into its final nodes, large ones on several threads.
+// 0: the generic tree is built first and converted, as before. The nodes are the same byte for byte.
+int g_cdb_direct_build = 1;
+
+namespace
+{
+	// A node of n > 1 triangles takes the nodes [id, id + n - 1): itself, then the n_pos - 1 nodes of the first
+	// child from id + 1, then those of the second from id + n_pos (_BuildNoLeafTree numbers them so). Both
+	// children work on parts of the index list and of the nodes that do not overlap, so they can be made at the
+	// same time; inside a node everything is done by the code of the old builder, in its order.
+	struct direct_build
+	{
+		struct job
+		{
+			udword id;
+			udword* primitives;
+			udword count;
+		};
+
+		enum
+		{
+			threads_from = 256 * 1024, // triangles: below, starting threads costs more than it gives
+			job_from = 16 * 1024, // triangles of a subtree that is worth handing over
+		};
+
+		AABBNoLeafNode* linear;
+		AABBTreeBuilder* builder;
+		std::atomic<udword> invalid_splits;
+		bool shared;
+		std::mutex lock;
+		std::condition_variable wake;
+		std::vector<job> jobs;
+		udword unfinished; // jobs waiting or running
+
+		direct_build(AABBNoLeafNode* _linear, AABBTreeBuilder* _builder) : linear(_linear), builder(_builder),
+			invalid_splits(0), shared(false), unfinished(0)
+		{
+		}
+
+		void push(const job& j)
+		{
+			{
+				std::lock_guard<std::mutex> guard(lock);
+				jobs.push_back(j);
+				++unfinished;
+			}
+			wake.notify_one();
+		}
+
+		// The smaller child is handed over or done first, the larger one goes on in the loop: the depth of the
+		// recursion stays below 32 whatever the splits are
+		void subtree(udword id, udword* primitives, udword count)
+		{
+			for (;;)
+			{
+				AABBTreeNode node;
+				bool invalid = false;
+				const udword pos = node.BuildOne(builder, primitives, count, invalid);
+				if (invalid)
+					invalid_splits.fetch_add(1, std::memory_order_relaxed);
+
+				AABBNoLeafNode& out = linear[id];
+				node.GetAABB()->GetCenter(out.mAABB.mCenter);
+				node.GetAABB()->GetExtents(out.mAABB.mExtents);
+				const udword neg = count - pos;
+				if (pos == 1)
+				{
+					udword PrimitiveIndex = primitives[0];
+					out.mData = (PrimitiveIndex << 1) | 1;
+				}
+				else
+					out.mData = (uintptr_t)&linear[id + 1];
+				if (neg == 1)
+				{
+					udword PrimitiveIndex = primitives[pos];
+					out.mData2 = (PrimitiveIndex << 1) | 1;
+				}
+				else
+					out.mData2 = (uintptr_t)&linear[id + pos];
+
+				const job first = {id + 1, primitives, pos}, second = {id + pos, primitives + pos, neg};
+				const job& lesser = (pos < neg) ? first : second;
+				const job& larger = (pos < neg) ? second : first;
+				if (lesser.count > 1)
+				{
+					if (shared && (lesser.count >= job_from))
+						push(lesser);
+					else
+						subtree(lesser.id, lesser.primitives, lesser.count);
+				}
+				if (larger.count < 2)
+					return;
+				id = larger.id;
+				primitives = larger.primitives;
+				count = larger.count;
+			}
+		}
+
+		void work()
+		{
+			std::unique_lock<std::mutex> guard(lock);
+			for (;;)
+			{
+				if (!jobs.empty())
+				{
+					const job j = jobs.back();
+					jobs.pop_back();
+					guard.unlock();
+					subtree(j.id, j.primitives, j.count);
+					guard.lock();
+					if (0 == --unfinished)
+						wake.notify_all();
+					continue;
+				}
+				if (!unfinished)
+					return;
+				wake.wait(guard);
+			}
+		}
+
+		// Threads of its own, not tasks of the engine: the build runs inside a loading task, and a task that
+		// waits for tasks can stop a pool whose workers all wait. They run below the normal priority, so the
+		// other loading work goes first, and they end with the build.
+		void run(udword* primitives, udword count)
+		{
+			udword helpers = 0;
+			if (count >= threads_from)
+			{
+				helpers = std::thread::hardware_concurrency();
+				helpers = helpers > 32 ? 31 : helpers ? helpers - 1 : 0;
+			}
+			if (!helpers)
+			{
+				subtree(0, primitives, count);
+				return;
+			}
+			shared = true;
+			jobs.reserve(1024);
+			const unsigned int float_mode = _mm_getcsr() & ~0x3fu; // rounding and denormals as here, no old flags
+			std::vector<std::thread> pool;
+			push(job{0, primitives, count});
+			for (udword i = 0; i < helpers; ++i)
+				pool.emplace_back([this, float_mode]
+				{
+#if defined(_WIN32) && defined(THREAD_PRIORITY_BELOW_NORMAL) // not in the test build without windows.h
+					SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#endif
+					_mm_setcsr(float_mode);
+					work();
+				});
+			work();
+			for (std::thread& t : pool)
+				t.join();
+		}
+	};
+}
+
 OPCODECREATE::OPCODECREATE()
 {
 	NbTris = 0;
@@ -218,6 +382,32 @@ bool OPCODE_Model::Build(const OPCODECREATE& create)
 	TB.mVerts = create.Verts;
 	TB.mRules = create.Rules;
 	TB.mNbPrimitives = create.NbTris;
+
+	// The tree of the engine (no leaves, not quantized, complete): straight into the final nodes, without the
+	// generic tree, which takes 2N-1 nodes more and one thread
+	if (g_cdb_direct_build && create.NoLeaf && !create.Quantized && !create.KeepOriginal && (create.NbTris > 1) &&
+		(TB.mLimit < 2))
+	{
+		CDELETE(mSource);
+		const udword NbNodes = create.NbTris - 1;
+		udword* Indices = CALLOC(udword, create.NbTris);
+		CHECKALLOC(Indices);
+		for (udword i = 0; i < create.NbTris; i++) Indices[i] = i;
+		AABBNoLeafNode* Nodes = CALLOC(AABBNoLeafNode, NbNodes);
+		if (!Nodes)
+		{
+			CFREE(Indices);
+			return false;
+		}
+		ZeroMemory(Nodes, NbNodes * sizeof(AABBNoLeafNode));
+		direct_build direct(Nodes, &TB);
+		direct.run(Indices, create.NbTris);
+		TB.SetCount(create.NbTris * 2 - 1);
+		TB.SetNbInvalidSplits(direct.invalid_splits);
+		CFREE(Indices);
+		return Adopt(Nodes, NbNodes);
+	}
+
 	if (!mSource->Build(&TB)) return false;
 
 	// 3) Create an optimized tree according to user-settings

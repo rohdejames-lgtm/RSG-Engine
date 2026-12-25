@@ -53,6 +53,8 @@ public:
 	inline_ const udword* GetPrimitives() const { return mNodePrimitives; }
 	inline_ udword GetNbPrimitives() const { return mNbPrimitives; }
 	void destroy(AABBTreeBuilder* _tree);
+	// One node of a complete tree without the tree: see OPC_AABBTree.cpp
+	udword BuildOne(AABBTreeBuilder* builder, udword* primitives, udword nb_prims, bool& invalid_split);
 
 protected:
 	// Tree-dependent data
@@ -60,6 +62,7 @@ protected:
 	udword mNbPrimitives; //!< Number of primitives for this node
 	// Internal methods
 	udword Split(udword axis, AABBTreeBuilder* builder);
+	udword Partition(AABBTreeBuilder* builder, udword& NbPos, bool& invalid_split);
 	bool Subdivide(AABBTreeBuilder* builder);
 	void _BuildHierarchy(AABBTreeBuilder* builder);
 };
