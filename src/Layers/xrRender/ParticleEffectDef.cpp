@@ -133,6 +133,12 @@ void CPEDef::ExecuteAnimate(Particle* particles, u32 p_cnt, float dt)
 void CPEDef::ExecuteCollision(PAPI::Particle* particles, u32 p_cnt, float dt, CParticleEffect* owner,
                               CollisionCallback cb)
 {
+#ifndef _EDITOR
+	// Frames run while a level loads or after one is gone: a particle that is left over then meets a level without geometry
+	// (null tree in CDB::COLLIDER::ray_query). As for the bones task: no collision until the level is ready
+	if (!g_pGameLevel || !g_pGameLevel->bReady)
+		return;
+#endif
 	pVector pt, n;
 	// Must traverse list in reverse order so Remove will work
 	for (int i = p_cnt - 1; i >= 0; i--)
