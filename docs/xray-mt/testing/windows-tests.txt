@@ -35,5 +35,6 @@ VERSION 1.0.1
 08:31  play levels      CRASH at the 8th level change, while the old level was being removed:
                         CDB::COLLIDER::ray_query < CObjectSpace::_RayPick < PS::CPEDef::ExecuteCollision < particle task.
                         Not repaired yet. The same test passed once with version 1.0 on this PC and 3 times on Linux (final10, final11).
+08:36  play carstress   passed, no crash: 114 exits from a car, 530 killed. But 53.2 fps on average, 706 frames over 100 ms, longest 1799 ms
 
-Not run yet on Windows: 160 and 200 NPCs, emission, anomalies, walking, crowd, bullet marks.
+State of this list: 08:36. Not run yet on Windows: 160 and 200 NPCs, emission, anomalies, walking, crowd, bullet marks.

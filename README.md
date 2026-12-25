@@ -107,6 +107,7 @@ On Windows, version 1.0 passed saving, loading, windows, cars, level changes and
 ## Known faults
 
 - **Crash at a level change** (1.0.1, Windows, once): a particle still asked for a collision while the old level was being removed. Not repaired yet. Save before you change the level.
+- **Freezes in the car test** (1.0.1, Windows): 706 frames over 100 ms in about 4.5 minutes, the longest 1.8 seconds, 53 fps on average. The test itself passed: 114 exits from a car, no crash. The cause is not known yet.
 - **True fullscreen stayed black** on our Windows PC. Borderless works: put `rs_screenmode borderless` into `appdata\user.ltx`. Not explained yet.
 - In one scene the ground is 9 to 21 % brighter than with GAMMA's engine. Not explained.
 - Not tested: sessions of several hours and modpacks other than GAMMA. The tests listed here ran at 1280x720 (the resolution test also at 1024x768), so higher resolutions are open.
