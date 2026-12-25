@@ -43,7 +43,7 @@ using namespace ALife;
 
 extern string_path g_last_saved_game;
 
-int g_mt_save = 0; // console: mt_save
+int g_mt_save = 1; // console: mt_save
 
 namespace
 {
