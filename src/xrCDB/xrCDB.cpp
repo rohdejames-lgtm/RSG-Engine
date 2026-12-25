@@ -7,6 +7,7 @@
 #include "xrCDB.h"
 #include "profiler.h"
 #include "cdb_tree_cache.h"
+#include <io.h>
 
 #ifdef USE_ARENA_ALLOCATOR
 static const u32	s_arena_size = (128+16)*1024*1024;
@@ -86,12 +87,12 @@ void MODEL::build_arrays(Fvector* V, int Vcnt, TRI* T, int Tcnt, build_callback*
 	// verts
 	status = S_BUILD;
 	verts_count = Vcnt;
-	verts = CALLOC(Fvector, verts_count);
+	verts = CALLOC_RAW(Fvector, verts_count);
 	CopyMemory(verts, V, verts_count*sizeof(Fvector));
 
 	// tris
 	tris_count = Tcnt;
-	tris = CALLOC(TRI, tris_count);
+	tris = CALLOC_RAW(TRI, tris_count);
 	CopyMemory(tris, T, tris_count*sizeof(TRI));
 
 	// callback
@@ -103,7 +104,7 @@ void MODEL::build_tree()
 	PROF_EVENT(PROF_CAT(Physics));
 
 	// Allocate temporary "OPCODE" tris + convert tris to 'pointer' form
-	u32* temp_tris = CALLOC(u32, tris_count*3);
+	u32* temp_tris = CALLOC_RAW(u32, tris_count*3);
 	if (0 == temp_tris)
 		return;
 	u32* temp_ptr = temp_tris;
@@ -207,11 +208,12 @@ void MODEL::save_tree(LPCSTR cache_file, u32 source_crc) const
 	if (tree->HasLeafNodes() || tree->IsQuantized() || (tree->GetNbNodes() != u32(tris_count) - 1))
 		return;
 
-	// Written beside the cache and renamed when complete, so a half-written file is never read
+	// Written beside the cache and renamed when it is complete and on the disk, so a half-written file is never read.
+	// Two games at once write two files
 	string_path temp_file;
-	if (xr_strlen(cache_file) + 5 > sizeof(temp_file))
+	if (xr_strlen(cache_file) + 14 > sizeof(temp_file))
 		return;
-	strconcat(sizeof(temp_file), temp_file, cache_file, ".tmp");
+	xr_sprintf(temp_file, "%s.%08x.tmp", cache_file, u32(GetCurrentProcessId()));
 
 	FILE* file = fopen(temp_file, "wb");
 	if (!file)
@@ -220,7 +222,7 @@ void MODEL::save_tree(LPCSTR cache_file, u32 source_crc) const
 	const cdb_tree_cache::header H = cdb_tree_cache::make_header<AABBNoLeafNode>(
 		u32(verts_count), u32(tris_count), source_crc, tree->GetNbNodes());
 	const AABBNoLeafNode* nodes = ((const AABBNoLeafTree*)tree->GetTree())->GetNodes();
-	bool result = cdb_tree_cache::write(file, H, nodes, &tree_cache_crc);
+	bool result = cdb_tree_cache::write(file, H, nodes, &tree_cache_crc) && !fflush(file) && !_commit(_fileno(file));
 	if (fclose(file))
 		result = false;
 

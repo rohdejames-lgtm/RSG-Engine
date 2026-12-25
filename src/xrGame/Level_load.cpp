@@ -8,6 +8,7 @@
 #include "game_cl_base.h"
 #include "../xrEngine/x_ray.h"
 #include "../xrEngine/gamemtllib.h"
+#include "../xrCore/block_ranges.h"
 #include "../xrphysics/PhysicsCommon.h"
 #include "level_sounds.h"
 #include "GamePersistent.h"
@@ -210,19 +211,9 @@ struct translation_pair
 		m_index = index;
 	}
 
-	IC bool operator==(const u16& id) const
-	{
-		return (m_id == id);
-	}
-
 	IC bool operator<(const translation_pair& pair) const
 	{
 		return (m_id < pair.m_id);
-	}
-
-	IC bool operator<(const u16& id) const
-	{
-		return (m_id < id);
 	}
 };
 
@@ -250,46 +241,46 @@ void CLevel::Load_GameSpecific_CFORM(CDB::TRI* tris, u32 count)
 	// Msg("* Material remapping ID: [Max:%d, StaticMax:%d]",max_ID,max_static_ID);
 	VERIFY(max_static_ID<0xFFFF);
 
-	if (static_mtl_count < 128)
-	{
-		CDB::TRI* I = tris;
-		CDB::TRI* E = tris + count;
-		for (; I != E; ++I)
-		{
-			ID_INDEX_PAIRS::iterator i = std::find(translator.begin(), translator.end(), (u16)(*I).material);
-			if (i != translator.end())
-			{
-				(*I).material = (*i).m_index;
-				SGameMtl* mtl = GMLib.GetMaterialByIdx((*i).m_index);
-				(*I).suppress_shadows = mtl->Flags.is(SGameMtl::flSuppressShadows);
-				(*I).suppress_wm = mtl->Flags.is(SGameMtl::flSuppressWallmarks);
-				continue;
-			}
+	// A short list is searched from the front, a long one by halves after sorting: of two materials with one ID the first counts
+	if (static_mtl_count >= 128)
+		std::sort(translator.begin(), translator.end());
 
-			Debug.fatal(DEBUG_INFO, "Game material '%d' not found", (*I).material);
-		}
-		return;
+	// TRI::material has 14 bits, so every ID a triangle can hold has its place here
+	struct SMaterial
+	{
+		u16 index;
+		u8 known;
+		u8 suppress_shadows;
+		u8 suppress_wm;
+	};
+	const u32 id_count = 1 << 14;
+	xr_vector<SMaterial> materials(id_count, SMaterial{0, 0, 0, 0});
+	for (const translation_pair& pair : translator)
+	{
+		if (pair.m_id >= id_count || materials[pair.m_id].known)
+			continue;
+		const SGameMtl* mtl = GMLib.GetMaterialByIdx(pair.m_index);
+		SMaterial& material = materials[pair.m_id];
+		material.index = pair.m_index;
+		material.known = 1;
+		material.suppress_shadows = mtl->Flags.is(SGameMtl::flSuppressShadows) ? 1 : 0;
+		material.suppress_wm = mtl->Flags.is(SGameMtl::flSuppressWallmarks) ? 1 : 0;
 	}
 
-	std::sort(translator.begin(), translator.end());
+	const SMaterial* const table = materials.data();
+	const u32 unknown = xr_change_in_blocks(count, 128 * 1024, [tris, table](const u32 i)
 	{
-		CDB::TRI* I = tris;
-		CDB::TRI* E = tris + count;
-		for (; I != E; ++I)
-		{
-			ID_INDEX_PAIRS::iterator i = std::lower_bound(translator.begin(), translator.end(), (u16)(*I).material);
-			if ((i != translator.end()) && ((*i).m_id == (*I).material))
-			{
-				(*I).material = (*i).m_index;
-				SGameMtl* mtl = GMLib.GetMaterialByIdx((*i).m_index);
-				(*I).suppress_shadows = mtl->Flags.is(SGameMtl::flSuppressShadows);
-				(*I).suppress_wm = mtl->Flags.is(SGameMtl::flSuppressWallmarks);
-				continue;
-			}
-
-			Debug.fatal(DEBUG_INFO, "Game material '%d' not found", (*I).material);
-		}
-	}
+		CDB::TRI& tri = tris[i];
+		const SMaterial& material = table[tri.material];
+		if (!material.known)
+			return false;
+		tri.material = material.index;
+		tri.suppress_shadows = material.suppress_shadows;
+		tri.suppress_wm = material.suppress_wm;
+		return true;
+	});
+	if (unknown != count)
+		Debug.fatal(DEBUG_INFO, "Game material '%d' not found", tris[unknown].material);
 }
 
 void CLevel::BlockCheatLoad()

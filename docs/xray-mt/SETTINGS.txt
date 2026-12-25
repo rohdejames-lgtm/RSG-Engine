@@ -153,9 +153,11 @@ mt_game_thread          default 0          values 0, 1
   What:     1 = the game thread gets a thread of its own and never waits for a free one.
   When:     leave it at 0. No gain measured.
 
-mt_save                 default 0          values 0, 1          LEAVE OFF
-  What:     packing and writing of a save beside the game. The review of the save code decided
-            that it stays off in this version. A save stops the game for about 44 ms.
+mt_save                 default 1          values 0, 1
+  What:     packing and writing of a save (quick save and the save command) beside the game. The
+            files are the same as with 0. "Saved" appears when the file is on the disk; loading,
+            leaving, a level change or another save waits for it.
+  When:     0 to look for a fault in saving.
 
 lua_dead_object_error   default 1          values 0, 1
   What:     a script that uses an NPC or item the game has already removed gets an error and
