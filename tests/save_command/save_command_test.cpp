@@ -13,7 +13,11 @@ typedef const char* LPCSTR; typedef char string_path[260];
 static std::mutex log_lock; static std::vector<std::string> events;
 static void event(const std::string& s) { std::lock_guard<std::mutex> g(log_lock); events.push_back(s); }
 static void Msg(const char* f, ...) { char b[1000]; va_list a; va_start(a, f); std::vsnprintf(b, sizeof b, f, a); va_end(a); if (!std::strstr(b, "Save times")) event(b); }
+#ifdef _WIN32
+#include "windows_native.h"
+#else
 #include "windows_files.h"
+#endif
 #include "save_pair.h"
 #include "save_worker.h"
 
@@ -87,35 +91,56 @@ static size_t files() { disk_files d; size_t n = 0; d.each(folder.c_str(), "*", 
 // A game that saves without a pause is killed at any moment, again and again on the same folder. After each time the next start
 // must find, for every name, two whole files of one save, and none older than the last save that was reported as good
 #include <random>
+#ifndef _WIN32
 #include <signal.h>
 #include <sys/mman.h>
 #include <sys/wait.h>
+#endif
 static int whole_state(const std::string& name) // -1: no such file, -2: not whole
 {
 	const std::string a = content(name + ".scop"); if (a.empty()) return access((folder + name + ".scop").c_str(), F_OK) ? -1 : -2;
 	if (a.size() != 12 + world.size() * sizeof(int)) return -2;
 	int first; std::memcpy(&first, a.data() + 12, 4); first ^= 0x01010101; return holds(name, first, first) ? first : -2;
 }
+static const char* const names[] = { "one", "two two", "three" };
+[[noreturn]] static void play(int round, unsigned seed, std::atomic<int>* good)
+{
+	g_mt_save = round % 4 != 0; std::mt19937 r(seed); auto* game = new CALifeStorageManager; const int start = 1 + round * 10000;
+	for (int& w : world) w = start;
+	script_state = start;
+	for (;;)
+	{
+		const int n = r() % 3, state = world[0]; CALifeStorageManager::save_asked(); game->save(names[n], true, true); go_on();
+		if (r() % 3) { while (s_job) CALifeStorageManager::poll_save(); if (!CALifeStorageManager::last_save_failed()) good[n] = state; } // else the next save comes at once
+	}
+}
+#ifdef _WIN32
+// The game is this program once more, ended by TerminateProcess
+static std::atomic<int>* shared(const char* name) { return static_cast<std::atomic<int>*>(MapViewOfFile(CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 4096, name), FILE_MAP_ALL_ACCESS, 0, 0, 0)); }
+#endif
 static int killed()
 {
-	const char* const names[] = { "one", "two two", "three" };
+#ifdef _WIN32
+	char self[MAX_PATH]; GetModuleFileNameA(nullptr, self, MAX_PATH); const std::string map = "save_command_" + std::to_string(GetCurrentProcessId()); auto* const good = shared(map.c_str());
+#else
 	auto* const good = static_cast<std::atomic<int>*>(mmap(nullptr, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
+#endif
 	std::mt19937 random(5); int came_back = 0, unfinished = 0, wrong = 0; const int rounds = 400;
 	for (int round = 0; round < rounds; ++round)
 	{
-		const unsigned seed = random(); const pid_t game_process = fork();
+		const unsigned seed = random();
+#ifdef _WIN32
+		std::string line = "\"" + std::string(self) + "\" \"" + folder + "\" game " + std::to_string(round) + " " + std::to_string(seed) + " " + map;
+		STARTUPINFOA start = {}; start.cb = sizeof start; PROCESS_INFORMATION game = {}; if (!CreateProcessA(nullptr, &line[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &start, &game)) { std::printf("no process\n"); return 1; }
+		Sleep(10 + random() % 40); TerminateProcess(game.hProcess, 9); WaitForSingleObject(game.hProcess, INFINITE); CloseHandle(game.hThread); CloseHandle(game.hProcess);
+#else
+		const pid_t game_process = fork();
 		if (!game_process)
 		{
-			g_mt_save = round % 4 != 0; std::mt19937 r(seed); auto* game = new CALifeStorageManager; const int start = 1 + round * 10000;
-			for (int& w : world) w = start;
-			script_state = start;
-			for (;;)
-			{
-				const int n = r() % 3, state = world[0]; CALifeStorageManager::save_asked(); game->save(names[n], true, true); go_on();
-				if (r() % 3) { while (s_job) CALifeStorageManager::poll_save(); if (!CALifeStorageManager::last_save_failed()) good[n] = state; } // else the next save comes at once
-			}
+			play(round, seed, good);
 		}
 		usleep(1000 + random() % 20000); kill(game_process, SIGKILL); waitpid(game_process, nullptr, 0);
+#endif
 		disk_files d; d.each(folder.c_str(), "*.old", [&](const char*) { ++unfinished; }); came_back += save_pair<disk_files>::recover(d, folder.c_str());
 		for (int n = 0; n < 3; ++n)
 		{
@@ -133,7 +158,11 @@ static int killed()
 int main(int count, char** argv)
 {
 	std::setvbuf(stdout, nullptr, _IOLBF, 1000); // a sanitizer that ends the test must not take the lines with it
-	folder = argv[1]; if (count > 2) return killed();
+	folder = argv[1];
+#ifdef _WIN32
+	if (count > 5) play(std::atoi(argv[3]), unsigned(std::strtoul(argv[4], nullptr, 10)), shared(argv[5]));
+#endif
+	if (count > 2) return killed();
 	auto* game = new CALifeStorageManager; std::vector<std::string> usual;
 	for (int beside = 0; beside < 2; ++beside)
 	{
