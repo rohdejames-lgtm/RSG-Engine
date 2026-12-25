@@ -221,6 +221,7 @@ float ps_r2_ssaLOD_A = 64.f;
 float ps_r2_ssaLOD_B = 48.f;
 BOOL ps_r2_particle_dt = FALSE;
 int ps_r2_mt_calculate = 1;
+int ps_r2_static_reject_first = 1;
 int ps_r2_mt_calculate_lights = 1;
 int ps_r2_mt_render = 1;
 int ps_r2_mt_render_sun_task = 1;
@@ -1831,6 +1832,7 @@ void xrRender_initconsole()
 
 	CMD3(CCC_Mask, "r2_mt", &ps_r2_ls_flags, R2FLAG_EXP_MT_CALC);
 	CMD4(CCC_Integer, "r2_mt_calculate", &ps_r2_mt_calculate, 0, 1);
+	CMD4(CCC_Integer, "r2_static_reject_first", &ps_r2_static_reject_first, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_calculate_lights", &ps_r2_mt_calculate_lights, 0, 1);
 #if RENDER == R_R4
 	CMD4(CCC_Integer, "r2_mt_render", &ps_r2_mt_render, 0, 1);
