@@ -140,6 +140,7 @@ public:
 		u32 ls_shadowed_rendered;
 		u32 ls_shadowed_pending_skipped;
 		u32 ls_shadowed_invisible_skipped;
+		u32 ls_shadowed_offscreen_skipped;
 		u32 ls_shadowed_peak_in;
 		u32 ls_shadowed_peak_after_vis;
 		u32 ls_unshadowed_point_in;

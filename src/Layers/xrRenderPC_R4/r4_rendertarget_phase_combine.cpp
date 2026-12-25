@@ -426,9 +426,18 @@ void CRenderTarget::phase_combine()
 	{
 		if (RImplementation.o.ssfx_rain)
 		{
+			// Only the drops and splashes read it, and dxRainRender::Render draws none below this density
+			extern int ps_r2_ssfx_rain_when_wet;
+			if (!ps_r2_ssfx_rain_when_wet || g_pGamePersistent->Environment().CurrentEnv->rain_density >= EPS_L)
 			{
 				PIX_EVENT(phase_ssfx_rain);
 				phase_ssfx_rain(); // Render a small color buffer to do the refraction and more
+			}
+			else
+			{
+				// the states the pass leaves behind
+				RCache.set_CullMode(CULL_NONE);
+				RCache.set_Stencil(FALSE);
 			}
 
 			if (!RImplementation.o.dx10_msaa)

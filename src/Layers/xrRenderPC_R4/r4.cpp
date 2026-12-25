@@ -1053,7 +1053,8 @@ void CRender::Statistics(CGameFont* _F)
 	          stats.ls_shadowed_rendered, stats.ls_shadowed_peak_in, stats.ls_shadowed_peak_after_vis);
 	F.OutNext("LP uns p(in:%u,r:%u) s(in:%u,r:%u)", stats.ls_unshadowed_point_in, stats.ls_unshadowed_point_rendered,
 	          stats.ls_unshadowed_spot_in, stats.ls_unshadowed_spot_rendered);
-	F.OutNext("LP sh skip: pend[%u] inv[%u]", stats.ls_shadowed_pending_skipped, stats.ls_shadowed_invisible_skipped);
+	F.OutNext("LP sh skip: pend[%u] inv[%u] off[%u]", stats.ls_shadowed_pending_skipped,
+	          stats.ls_shadowed_invisible_skipped, stats.ls_shadowed_offscreen_skipped);
 	F.OutNext("smap use[%2d], merge[%2d], finalclip[%2d]", stats.s_used, stats.s_merged - stats.s_used,
 	          stats.s_finalclip);
 	F.OutNext("Local queries: issued[%u] polled[%u]", stats.light_queries_issued, stats.light_queries_polled);

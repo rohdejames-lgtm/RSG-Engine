@@ -31,6 +31,8 @@ namespace sun
 		float bias;
 		bool reset_chain;
 		bool draw_grass = false;
+		bool redraw = true; // the shadow map is drawn this frame, decided before the casters are gathered
+		bool gather = true; // the casters are put into the queues, false only without redraw
 		float grass_shadow_fade = 0.f;
 
 		CFrustum cull_frustum;
