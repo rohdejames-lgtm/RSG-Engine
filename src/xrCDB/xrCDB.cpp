@@ -146,7 +146,19 @@ void MODEL::build_tree()
 
 static u32 tree_cache_crc(const void* data, size_t bytes, u32 start)
 {
-	return crc32(data, u32(bytes), start);
+	// in parts: the length argument is 32 bit, and the arrays of a large level may have more than 4 GB.
+	// Up to 3.75 GB this is the one call it always was, so the caches of existing levels stay valid.
+	const u8* part = (const u8*)data;
+	u32 crc = start;
+	do
+	{
+		const size_t count = (bytes > size_t(0xf0000000)) ? size_t(0xf0000000) : bytes;
+		crc = crc32(part, u32(count), crc);
+		part += count;
+		bytes -= count;
+	}
+	while (bytes);
+	return crc;
 }
 
 // Checksum of everything build_tree() reads

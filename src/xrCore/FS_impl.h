@@ -108,22 +108,26 @@ struct IReaderBase_Test
 };
 #pragma warning (disable:4701)
 
+// Positions and sizes are 64 bit, so that a file of more than 2 GB (IReader) or 4 GB (CStreamReader) is
+// searched right, and a chunk may have 4 GB and more (CFS_WideChunkSize). Files from before read as they did.
 template <typename T>
-IC u32 IReaderBase<T>::find_chunk(u32 ID, BOOL* bCompressed)
+IC u64 IReaderBase<T>::find_chunk64(u32 ID, BOOL* bCompressed)
 {
 #ifdef FIND_CHUNK_BENCHMARK_ENABLE
     find_chunk_auto_timer timer;
 #endif // FIND_CHUNK_BENCHMARK_ENABLE
 
-	u32 dwSize, dwType;
+	u64 dwSize;
+	u32 dwType;
 
 	bool success = false;
+	const bool thm = ((ID & 0x7ffffff0) == 0x810); // is it a thm chunk ID?
 
 	if (m_last_pos != 0)
 	{
-		impl().seek(m_last_pos);
+		impl().seek64(m_last_pos);
 		dwType = r_u32();
-		dwSize = r_u32();
+		dwSize = r_chunk_size(!thm);
 
 		if ((dwType & (~CFS_CompressMark)) == ID)
 		{
@@ -137,7 +141,7 @@ IC u32 IReaderBase<T>::find_chunk(u32 ID, BOOL* bCompressed)
 		while (!eof())
 		{
 			dwType = r_u32();
-			dwSize = r_u32();
+			dwSize = r_chunk_size(!thm);
 			if ((dwType & (~CFS_CompressMark)) == ID)
 			{
 				success = true;
@@ -145,11 +149,12 @@ IC u32 IReaderBase<T>::find_chunk(u32 ID, BOOL* bCompressed)
 			}
 			else
 			{
-				if ((ID & 0x7ffffff0) == 0x810) // is it a thm chunk ID?
+				if (thm)
 				{
+					// thm files are small: this stays in 32 bits, as it always was
 					const u32 pos = (u32)impl().tell();
 					const u32 size = (u32)impl().length();
-					u32 length = dwSize;
+					u32 length = (u32)dwSize;
 
 					if (pos + length != size) // not the last chunk in the file?
 					{
@@ -170,14 +175,14 @@ IC u32 IReaderBase<T>::find_chunk(u32 ID, BOOL* bCompressed)
 								// found start of next section
 								length++;
 							}
-							Msg("THM chunk %d fixed, wrong size = %d, correct size = %d", ID, dwSize, length);
+							Msg("THM chunk %d fixed, wrong size = %d, correct size = %d", ID, (u32)dwSize, length);
 						}
 					}
 
 					impl().seek(pos); // go back to beginning of chunk
 					dwSize = length; // use correct(ed) size
 				}
-				impl().advance(dwSize);
+				impl().advance64(s64(dwSize));
 			}
 		}
 
@@ -188,12 +193,12 @@ IC u32 IReaderBase<T>::find_chunk(u32 ID, BOOL* bCompressed)
 		}
 	}
 #ifdef DEBUG
-	VERIFY((u32)impl().tell() + dwSize <= (u32)impl().length());
+	VERIFY(u64(impl().tell64()) + dwSize <= u64(impl().length64()));
 #endif
 	if (bCompressed) *bCompressed = dwType & CFS_CompressMark;
 
-	const u32 dwPos = (u32)impl().tell();
-	if (dwPos + dwSize < (u32)impl().length())
+	const u64 dwPos = u64(impl().tell64());
+	if (dwPos + dwSize < u64(impl().length64()))
 	{
 		m_last_pos = dwPos + dwSize;
 	}
@@ -203,6 +208,15 @@ IC u32 IReaderBase<T>::find_chunk(u32 ID, BOOL* bCompressed)
 	}
 
 	return dwSize;
+}
+
+// The form all callers from before use. A chunk of 4 GB and more reports the largest u32: such callers only
+// test for "found" or read a small part; open_chunk takes the real size.
+template <typename T>
+IC u32 IReaderBase<T>::find_chunk(u32 ID, BOOL* bCompressed)
+{
+	const u64 size = find_chunk64(ID, bCompressed);
+	return ((size > u64(0xffffffff)) ? u32(0xffffffff) : u32(size));
 }
 
 #pragma warning (default:4701)

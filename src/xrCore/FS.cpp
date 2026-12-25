@@ -375,19 +375,20 @@ IReader* IReader::open_chunk(u32 ID)
 {
 	BOOL bCompressed;
 
-	u32 dwSize = find_chunk(ID, &bCompressed);
+	const u64 dwSize = find_chunk64(ID, &bCompressed);
 	if (dwSize != 0)
 	{
 		if (bCompressed)
 		{
+			R_ASSERT2(dwSize <= u64(0xffffffff), "A compressed chunk cannot have 4 GB or more");
 			BYTE* dest;
 			unsigned dest_sz;
-			_decompressLZ(&dest, &dest_sz, pointer(), dwSize);
-			return xr_new<CTempReader>(dest, dest_sz, tell() + dwSize);
+			_decompressLZ(&dest, &dest_sz, pointer(), unsigned(dwSize));
+			return xr_new<CTempReader>(dest, dest_sz, tell64() + s64(dwSize));
 		}
 		else
 		{
-			return xr_new<IReader>(pointer(), dwSize, tell() + dwSize);
+			return xr_new<IReader>(pointer(), s64(dwSize), tell64() + s64(dwSize));
 		}
 	}
 	else return 0;
@@ -418,6 +419,11 @@ u32 IReader::find_chunk(u32 ID, BOOL* bCompressed)
 	return inherited::find_chunk(ID, bCompressed);
 }
 
+u64 IReader::find_chunk64(u32 ID, BOOL* bCompressed)
+{
+	return inherited::find_chunk64(ID, bCompressed);
+}
+
 IReader* IReader::open_chunk_iterator(u32& ID, IReader* _prev)
 {
 	if (0 == _prev)
@@ -428,26 +434,27 @@ IReader* IReader::open_chunk_iterator(u32& ID, IReader* _prev)
 	else
 	{
 		// next
-		seek(_prev->iterpos);
+		seek64(_prev->iterpos);
 		_prev->close();
 	}
 
 	// open
 	if (elapsed() < 8) return NULL;
 	ID = r_u32();
-	u32 _size = r_u32();
+	const u64 _size = r_chunk_size(true);
 	if (ID & CFS_CompressMark)
 	{
 		// compressed
+		R_ASSERT2(_size <= u64(0xffffffff), "A compressed chunk cannot have 4 GB or more");
 		u8* dest;
 		unsigned dest_sz;
-		_decompressLZ(&dest, &dest_sz, pointer(), _size);
-		return xr_new<CTempReader>(dest, dest_sz, tell() + _size);
+		_decompressLZ(&dest, &dest_sz, pointer(), unsigned(_size));
+		return xr_new<CTempReader>(dest, dest_sz, tell64() + s64(_size));
 	}
 	else
 	{
 		// normal
-		return xr_new<IReader>(pointer(), _size, tell() + _size);
+		return xr_new<IReader>(pointer(), s64(_size), tell64() + s64(_size));
 	}
 }
 
@@ -569,7 +576,9 @@ CPackReader::~CPackReader()
 // file stream
 CFileReader::CFileReader(const char* name)
 {
-	data = (char*)FileDownload(name, (u32*)&Size);
+	u32 size = 0; // Size is 64 bit now, the loader fills 32
+	data = (char*)FileDownload(name, &size);
+	Size = size;
 	Pos = 0;
 };
 
@@ -581,7 +590,9 @@ CFileReader::~CFileReader()
 // compressed stream
 CCompressedReader::CCompressedReader(const char* name, const char* sign)
 {
-	data = (char*)FileDecompress(name, sign, (u32*)&Size);
+	u32 size = 0;
+	data = (char*)FileDecompress(name, sign, &size);
+	Size = size;
 	Pos = 0;
 }
 
@@ -596,7 +607,13 @@ CVirtualFileRW::CVirtualFileRW(const char* cFileName)
 	// Open the file
 	hSrcFile = CreateFile(cFileName, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
 	R_ASSERT3(hSrcFile != INVALID_HANDLE_VALUE, cFileName, Debug.error2string(GetLastError()));
-	Size = (int)GetFileSize(hSrcFile, NULL);
+	{
+		// the whole size: a loose file may have more than 2 GB (it was cut to 32 bits)
+		LARGE_INTEGER file_size;
+		file_size.QuadPart = 0;
+		GetFileSizeEx(hSrcFile, &file_size);
+		Size = file_size.QuadPart;
+	}
 	R_ASSERT3(Size, cFileName, Debug.error2string(GetLastError()));
 
 	hSrcMap = CreateFileMapping(hSrcFile, 0, PAGE_READWRITE, 0, 0, 0);
@@ -626,7 +643,13 @@ CVirtualFileReader::CVirtualFileReader(const char* cFileName)
 	// Open the file
 	hSrcFile = CreateFile(cFileName, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, 0, 0);
 	R_ASSERT3(hSrcFile != INVALID_HANDLE_VALUE, cFileName, Debug.error2string(GetLastError()));
-	Size = (int)GetFileSize(hSrcFile, NULL);
+	{
+		// the whole size: a loose file may have more than 2 GB (it was cut to 32 bits)
+		LARGE_INTEGER file_size;
+		file_size.QuadPart = 0;
+		GetFileSizeEx(hSrcFile, &file_size);
+		Size = file_size.QuadPart;
+	}
 	R_ASSERT3(Size, cFileName, Debug.error2string(GetLastError()));
 
 	hSrcMap = CreateFileMapping(hSrcFile, 0, PAGE_READONLY, 0, 0, 0);

@@ -675,7 +675,9 @@ bool CLocatorAPI::Recurse(const char* path)
 			break;
 		}
 		findData.attrib = (fd.dwFileAttributes == FILE_ATTRIBUTE_NORMAL) ? 0 : fd.dwFileAttributes;
-		findData.size = fd.nFileSizeLow;
+		// The index keeps 32 bits. 4 GB and more counts as "the largest", so that such a file is never taken
+		// for a small one and read through the copying reader; the readers ask the file for its real size.
+		findData.size = fd.nFileSizeHigh ? 0xffffffffu : fd.nFileSizeLow;
 		findData.time_write = filetime_to_time_t(fd.ftLastWriteTime);
 		xr_strcpy(findData.name, sizeof(findData.name), fd.cFileName);
 		string1024 fullPath;

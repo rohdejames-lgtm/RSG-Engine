@@ -39,7 +39,7 @@ CLevelGraph::CLevelGraph()
 	m_reader->advance(sizeof(CHeader));
 	const u64 node_bytes = u64(header().vertex_count()) *
 		(header().version() == XRAI_LARGE_VERSION ? sizeof(CVertex) : sizeof(NodeCompressed));
-	R_ASSERT2(node_bytes <= m_reader->elapsed(), "Truncated level.ai node array");
+	R_ASSERT2(s64(node_bytes) <= m_reader->elapsed64(), "Truncated level.ai node array");
 	if (header().version() == XRAI_LARGE_VERSION)
 	{
 		if (header().vertex_count() >= NodeCompressed13::LINK_MASK)

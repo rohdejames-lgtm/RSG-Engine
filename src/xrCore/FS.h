@@ -6,6 +6,8 @@
 #define fsH
 
 #define CFS_CompressMark (1ul << 31ul)
+// In the size field of a chunk header: the real size follows as 64 bits (a chunk of 4 GB and more)
+#define CFS_WideChunkSize 0xfffffffful
 #define CFS_HeaderChunkID (666)
 
 #include <atomic>
@@ -335,6 +337,19 @@ public:
 	IC void rewind() { impl().seek(0); }
 
 	u32 find_chunk(u32 ID, BOOL* bCompressed);
+	// The same with a 64 bit size, for a chunk of 4 GB and more (see CFS_WideChunkSize). Defined in FS_impl.h.
+	u64 find_chunk64(u32 ID, BOOL* bCompressed);
+
+	// The size field of a chunk header. CFS_WideChunkSize in it means: the real size follows as 64 bits.
+	// No file from before could hold that value, a chunk of that size did not fit into any reader.
+	// THM files keep the old reading in every case: their sizes are known to be wrong at times.
+	IC u64 r_chunk_size(bool allow_wide)
+	{
+		const u32 size = r_u32();
+		if (!allow_wide || (size != CFS_WideChunkSize) || (impl().elapsed64() < 8))
+			return (size);
+		return (r_u64());
+	}
 
 	IC BOOL r_chunk(u32 ID, void* dest) // чтение XR Chunk'ов (4b-ID,4b-size,??b-data)
 	{
@@ -360,16 +375,17 @@ public:
 	}
 
 private:
-	u32 m_last_pos;
+	u64 m_last_pos;
 };
 
 class XRCORE_API IReader : public IReaderBase<IReader>
 {
 protected:
 	char* data;
-	int Pos;
-	int Size;
-	int iterpos;
+	// 64 bit: a loose file of a large level may have more than 2 GB
+	s64 Pos;
+	s64 Size;
+	s64 iterpos;
 
 public:
 	IC IReader()
@@ -381,7 +397,7 @@ public:
 	{
 	}
 
-	IC IReader(void* _data, int _size, int _iterpos = 0)
+	IC IReader(void* _data, s64 _size, s64 _iterpos = 0)
 	{
 		data = (char*)_data;
 		Size = _size;
@@ -402,14 +418,40 @@ protected:
 	u32 advance_term_string();
 
 public:
-	IC int elapsed() const { return Size - Pos; };
-	IC int tell() const { return Pos; };
+	// The int forms give the same values as before up to 2 GB. Beyond that they stop at the largest int,
+	// so that old callers see "a lot is left" and never a wrapped number; code that reads large files
+	// uses the forms with 64 below.
+	IC static int to_int(s64 value)
+	{
+		if (value > s64(0x7fffffff))
+			return (int(0x7fffffff));
+		if (value < -s64(0x7fffffff))
+			return (-int(0x7fffffff));
+		return (int(value));
+	}
+
+	IC int elapsed() const { return to_int(Size - Pos); };
+	IC int tell() const { return to_int(Pos); };
 	IC void seek(int ptr)
 	{
 		Pos = ptr;
 		VERIFY((Pos <= Size) && (Pos >= 0));
 	};
-	IC int length() const { return Size; };
+	IC int length() const { return to_int(Size); };
+
+	IC s64 elapsed64() const { return Size - Pos; };
+	IC s64 tell64() const { return Pos; };
+	IC s64 length64() const { return Size; };
+	IC void seek64(s64 ptr)
+	{
+		Pos = ptr;
+		VERIFY((Pos <= Size) && (Pos >= 0));
+	};
+	IC void advance64(s64 cnt)
+	{
+		Pos += cnt;
+		VERIFY((Pos <= Size) && (Pos >= 0));
+	};
 	IC void* pointer() const { return &(data[Pos]); };
 	IC void advance(int cnt)
 	{
@@ -446,6 +488,7 @@ public:
 	IReader* open_chunk_iterator(u32& ID, IReader* previous = NULL); // NULL=first
 
 	u32 find_chunk(u32 ID, BOOL* bCompressed = 0);
+	u64 find_chunk64(u32 ID, BOOL* bCompressed = 0);
 
 private:
 	typedef IReaderBase<IReader> inherited;

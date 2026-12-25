@@ -30,22 +30,33 @@ IC void CStreamReader::unmap()
 	UnmapViewOfFile(m_current_map_view_of_file);
 }
 
-IC void CStreamReader::remap(const u32& new_offset)
+IC void CStreamReader::remap(const u64& new_offset)
 {
 	unmap();
 	map(new_offset);
 }
 
-IC u32 CStreamReader::elapsed() const
+IC u64 CStreamReader::elapsed64() const
 {
-	u32 offset_from_file_start = tell();
+	u64 offset_from_file_start = tell64();
 	VERIFY(m_file_size >= offset_from_file_start);
 	return (m_file_size - offset_from_file_start);
 }
 
-IC const u32& CStreamReader::length() const
+IC u32 CStreamReader::elapsed() const
+{
+	const u64 result = elapsed64();
+	return ((result > u64(0xffffffff)) ? u32(0xffffffff) : u32(result));
+}
+
+IC u64 CStreamReader::length64() const
 {
 	return (m_file_size);
+}
+
+IC u32 CStreamReader::length() const
+{
+	return ((m_file_size > u64(0xffffffff)) ? u32(0xffffffff) : u32(m_file_size));
 }
 
 IC void CStreamReader::seek(const int& offset)
@@ -53,11 +64,21 @@ IC void CStreamReader::seek(const int& offset)
 	advance(offset - tell());
 }
 
-IC u32 CStreamReader::tell() const
+IC u64 CStreamReader::tell64() const
 {
 	VERIFY(m_current_pointer >= m_start_pointer);
 	VERIFY(u32(m_current_pointer - m_start_pointer) <= m_current_window_size);
-	return (m_current_offset_from_start + (m_current_pointer - m_start_pointer));
+	return (m_current_offset_from_start + u64(m_current_pointer - m_start_pointer));
+}
+
+IC u32 CStreamReader::tell() const
+{
+	return (u32(tell64()));
+}
+
+IC void CStreamReader::seek64(const u64& offset)
+{
+	advance64(s64(offset) - s64(tell64()));
 }
 
 IC void CStreamReader::close()

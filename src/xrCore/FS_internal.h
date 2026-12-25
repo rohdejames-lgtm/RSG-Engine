@@ -82,7 +82,7 @@ public:
 class CTempReader : public IReader
 {
 public:
-	CTempReader(void* _data, int _size, int _iterpos) : IReader(_data, _size, _iterpos)
+	CTempReader(void* _data, s64 _size, s64 _iterpos) : IReader(_data, _size, _iterpos)
 	{
 	}
 
@@ -93,7 +93,7 @@ class CPackReader : public IReader
 {
 	void* base_address;
 public:
-	CPackReader(void* _base, void* _data, int _size) : IReader(_data, _size) { base_address = _base; }
+	CPackReader(void* _base, void* _data, s64 _size) : IReader(_data, _size) { base_address = _base; }
 	virtual ~CPackReader();
 };
 
