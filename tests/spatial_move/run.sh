@@ -9,11 +9,12 @@ cut() {
 	mkdir -p "$2"; cp "$here"/*.cpp "$2"
 	$1 src/xrCDB/ISpatial.h | tr -d '\r' > "$2/h"; $1 src/xrCDB/ISpatial.cpp | tr -d '\r' > "$2/c"
 	sed -n '/^\tstruct SpatialData/,/^\t};/p' "$2/h" > "$2/spatial_data.h"
+	grep '^const float c_spatial_bounds' "$2/h" > "$2/spatial_const.h" || true # none before the tree could grow
 	# the queries of the class are only declared
 	sed -n '/^class ISpatial_NODE$/,/^};/p;/^class XRCDB_API ISpatial_DB$/,/^};/p' "$2/h" | grep -v 'q_ray\|q_box\|q_sphere\|q_frustum' > "$2/spatial_classes.h"
 	{ sed -n '/^Fvector c_spatial_offset/,/^};/p' "$2/c"
 	  sed -n '/^BOOL ISpatial::spatial_inside/,/^}/p;/^BOOL verify_sp/,/^}/p;/^void ISpatial::\(Register\|Unregister\|Move\)/,/^}/p' "$2/c"
-	  sed -n '/^void ISpatial_NODE::/,/^}/p;/^ISpatial_DB::/,/^}/p;/^\(void\|ISpatial_NODE\*\) ISpatial_DB::/,/^}/p' "$2/c"; } > "$2/spatial_part.h"
+	  sed -n '/^void ISpatial_NODE::/,/^}/p;/^ISpatial_DB::/,/^}/p;/^\(void\|float\|ISpatial_NODE\*\) ISpatial_DB::/,/^}/p' "$2/c"; } > "$2/spatial_part.h"
 }
 now() { cat "$root/$1"; }
 before() { git -C "$root" show "$old:$1"; }

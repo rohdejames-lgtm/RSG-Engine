@@ -26,6 +26,11 @@ Requirements:
 
 
 const float c_spatial_min = 8.f;
+// Half size of the tree. The walkers keep 7 waiting nodes for every halving down to c_spatial_min in a stack
+// of 96: 8 halvings from the default, 12 from the largest
+const float c_spatial_bounds_default = 1024.f;
+const float c_spatial_bounds_max = 16384.f;
+const float c_spatial_bounds_margin = 64.f;
 
 //////////////////////////////////////////////////////////////////////////
 enum
@@ -303,6 +308,12 @@ public:
 
 	// managing
 	void initialize(Fbox& BB);
+	// Half size of the tree for a level box: c_spatial_bounds_default when the box fits in it, otherwise
+	// doubled until the box and a margin fit, at most c_spatial_bounds_max
+	static float bounds_for(const Fbox& BB);
+private:
+	void resize(float bounds);
+public:
 	//void							destroy			();
 	void							insert			(ISpatialShared S);
 	void							remove			(ISpatialShared S);

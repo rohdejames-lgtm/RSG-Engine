@@ -265,8 +265,43 @@ ISpatial_DB::~ISpatial_DB()
 	}
 }
 
+float ISpatial_DB::bounds_for(const Fbox& BB)
+{
+	// The centre stays 0 and the half size a power of two, so the centres and corners of all nodes stay
+	// whole numbers, as the SSE walkers expect
+	if (!((BB.min.x <= BB.max.x) && (BB.min.y <= BB.max.y) && (BB.min.z <= BB.max.z)))
+		return c_spatial_bounds_default; // no box
+	float reach = _max(_abs(BB.min.x), _abs(BB.max.x));
+	reach = _max(reach, _max(_abs(BB.min.y), _abs(BB.max.y)));
+	reach = _max(reach, _max(_abs(BB.min.z), _abs(BB.max.z)));
+	if (!(reach > c_spatial_bounds_default))
+		return c_spatial_bounds_default;
+	float bounds = c_spatial_bounds_default * 2;
+	while ((bounds < reach + c_spatial_bounds_margin) && (bounds < c_spatial_bounds_max))
+		bounds *= 2;
+	return bounds;
+}
+
+// The trees live as long as the process, the levels differ in size. Objects that are still registered at a
+// level change are taken out and put back under the new size
+void ISpatial_DB::resize(float bounds)
+{
+	xrSRWLockGuard guard(&db_lock, false);
+	xr_vector<ISpatialShared> kept;
+	for (ISpatial_NODE* N : nodes)
+		kept.insert(kept.end(), N->items.begin(), N->items.end());
+	for (ISpatialShared& S : kept)
+		remove(S);
+	m_bounds = bounds;
+	for (ISpatialShared& S : kept)
+		insert(S);
+}
+
 void ISpatial_DB::initialize(Fbox& BB)
 {
+	if (m_root && (bounds_for(BB) != m_bounds))
+		resize(bounds_for(BB));
+
 	if (0 == m_root)
 	{
 		// initialize
@@ -274,7 +309,8 @@ void ISpatial_DB::initialize(Fbox& BB)
 		BB.get_CD(bbc, bbd);
 
 		bbc.set(0, 0, 0); // generic
-		bbd.set(1024, 1024, 1024); // generic
+		const float bounds = bounds_for(BB);
+		bbd.set(bounds, bounds, bounds); // 1024 unless the level is larger
 
 		nodes.reserve(512);
 		m_center.set(bbc);

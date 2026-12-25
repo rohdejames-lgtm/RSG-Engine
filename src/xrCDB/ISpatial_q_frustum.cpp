@@ -10,7 +10,7 @@ int g_fast_frustum = 1;
 // A search looks at some hundred nodes that are nowhere near the cache. So a child is asked for only when its box is known
 // to be reached, and before it is needed; all planes are tested at once. The sums are those of CFrustum::testAABB and
 // testSphere, in the same order and without the early ends, so the answers are the same to the last bit. The corners of the
-// nodes are reached by another way than before: both are exact, the tree is always 2048 m wide around 0 and halves down to
+// nodes are reached by another way than before: both are exact, the tree is 2048 m wide around 0 or a doubling of that, and halves down to
 // c_spatial_min (ISpatial_DB::initialize), so all of them are whole numbers.
 namespace
 {
@@ -132,7 +132,7 @@ ICF void walk(const ISpatial_NODE* root, const Fvector& center, float bounds, u3
 	const frustum_planes planes(F);
 
 	// Nodes that are reached, the next one on top. Every level leaves at most 7 waiting, and there are 8 levels from 1024 m
-	// down to c_spatial_min
+	// down to c_spatial_min, 12 from the largest tree (c_spatial_bounds_max)
 	struct waiting
 	{
 		__m128 place; // centre and radius

@@ -36,8 +36,9 @@ struct Fvector
 	bool operator==(const Fvector& o) const { return x == o.x && y == o.y && z == o.z; }
 };
 struct Fsphere { Fvector P; float R; };
-struct Fbox { void get_CD(Fvector& c, Fvector& d) { c.set(0, 0, 0); d.set(1, 1, 1); } };
+struct Fbox { Fvector min = {0, 0, 0}, max = {0, 0, 0}; void get_CD(Fvector& c, Fvector& d) { c.set(0, 0, 0); d.set(1, 1, 1); } };
 template <typename T> T _max(T a, T b) { return a > b ? a : b; }
+template <typename T> T _abs(T a) { return a < 0 ? -a : a; }
 struct CStatTimer { void Begin() {} void End() {} };
 struct IRender_Sector;
 std::atomic<u32> exclusive{ 0 };
@@ -49,6 +50,7 @@ struct xrSRWLockGuard
 	~xrSRWLockGuard() { if (shared) lock->m.unlock_shared(); else lock->m.unlock(); }
 };
 const float c_spatial_min = 8.f;
+#include "spatial_const.h"
 class ISpatial_NODE; class ISpatial_DB; struct ISpatial;
 typedef ISpatial* ISpatialShared;
 struct ISpatial
@@ -114,6 +116,41 @@ int main()
 		for (auto& o : all) o.Unregister();
 		for (auto& o : single) o.Unregister();
 	}
+#ifndef OLD
+	// A large level: objects 1.5, 2.2 and 2.5 km from the middle get nodes of their own and move without the lock,
+	// also when the level is loaded while they are registered; a small level after it gives the old tree again
+	for (int late = 0; late < 2; ++late)
+	{
+		ISpatial_DB tree; Fbox small, large; large.min.set(-2700, -100, -2700); large.max.set(2700, 300, 2700);
+		tree.initialize(late ? small : large);
+		std::vector<ISpatial> all(objects); std::mt19937 random(7);
+		static const float km[] = { 1500, 2200, 2500 };
+		for (u32 i = 0; i < objects; ++i)
+		{
+			ISpatial& o = all[i];
+			o.spatial.sphere.P.set((i % 2 ? 1 : -1) * km[i % 3] + float(random() % 100), float(random() % 20), km[(i / 3) % 3] - float(random() % 100));
+			o.spatial.sphere.R = 0.5f + (random() % 30) * .1f; o.spatial.space = &tree; o.Register();
+		}
+		u32 outside = 0; for (auto& o : all) outside += !o.spatial_inside();
+		if (late) tree.initialize(large);
+		u32 wrong = tree.m_bounds != 4096.f || (late ? outside != objects : outside != 0);
+		exclusive = 0;
+		for (u32 s = 0; s < steps; ++s) for (u32 i = 0; i < objects; ++i)
+		{
+			const u32 h = (i * 2654435761u) ^ (s * 40503u);
+			all[i].spatial.sphere.P.x += (float((h >> 3) % 200) - 100) * .002f; all[i].spatial.sphere.P.z += (float((h >> 13) % 200) - 100) * .002f;
+			all[i].Move();
+		}
+		const u32 locks = exclusive;
+		for (auto& o : all) wrong += !o.spatial_inside() || o.spatial.node_ptr->items[o.spatial.items_idx] != &o;
+		wrong += found(tree.m_root) != objects || tree.stat_objects != objects || locks > objects * steps / 20;
+		tree.initialize(small);
+		wrong += tree.m_bounds != 1024.f || found(tree.m_root) != objects || tree.stat_objects != objects || u32(tree.m_root->items.size()) != objects;
+		std::printf("large level%s: %u moves, %u exclusive locks, %u wrong\n", late ? ", loaded after the objects" : "", objects * steps, locks, wrong);
+		bad += wrong != 0;
+		for (auto& o : all) o.Unregister();
+	}
+#endif
 	std::printf(bad ? "spatial_move: FAILED\n" : "spatial_move: passed\n");
 	return bad;
 }

@@ -33,12 +33,19 @@ struct scene
 	ISpatial_DB db;
 	std::vector<std::unique_ptr<thing>> all;
 	Fvector middle; float size;
-	scene(rng& r, u32 count, float _size) : size(_size)
+	// at: the middle of a scene on a large level, whose box gives a tree of 4096 m; late: the level is loaded when
+	// the objects are already there, as at a level change
+	scene(rng& r, u32 count, float _size, const Fvector* at = nullptr, bool late = false) : size(_size)
 	{
-		Fbox box; box.set(-1, -1, -1, 1, 1, 1); db.initialize(box);
+		Fbox box; box.set(-1, -1, -1, 1, 1, 1);
+		Fbox large; large.set(-2700, -100, -2700, 2700, 300, 2700);
+		db.initialize(at && !late ? large : box);
 		middle.set(real(r, -900, 900), real(r, -30, 30), real(r, -900, 900));
 		if (r() % 3 == 0) middle.set(0, 0, 0);
+		if (at) middle = *at;
 		while (all.size() < count) add(r);
+		if (at && late) db.initialize(large);
+		CHECK(db.m_bounds == (at ? 4096.f : 1024.f));
 	}
 	~scene() { for (auto& t : all) t->spatial_unregister(); }
 	Fvector place(rng& r) const
@@ -96,7 +103,22 @@ static void some_frustum(CFrustum& F, scene& s, rng& r)
 }
 
 struct totals { u64 searches = 0, found = 0, empty = 0, wrong = 0; };
-static void compare(scene& s, rng& r, totals& sum)
+// Every object of the scene against the planes, as the walker tests one. All objects have called Move
+static bool same_as_list(scene& s, const CFrustum& F, u32 mask, xr_vector<ISpatialShared> found)
+{
+	std::vector<ISpatial*> expected, got;
+	for (auto& t : s.all)
+	{
+		const auto& sp = t->SpatialComponent->spatial; bool in = (sp.type & mask) != 0;
+		for (int i = 0; in && i < F.p_count; ++i) { const Fplane& P = F.planes[i]; in = !((((P.n.x * sp.sphere.P.x + P.n.y * sp.sphere.P.y) + P.n.z * sp.sphere.P.z) + P.d) > sp.sphere.R); }
+		if (in) expected.push_back(t->SpatialComponent.get());
+	}
+	for (auto& S : found) got.push_back(S.get());
+	std::sort(expected.begin(), expected.end()); std::sort(got.begin(), got.end());
+	return expected == got;
+}
+
+static void compare(scene& s, rng& r, totals& sum, bool with_list = false)
 {
 	CFrustum F; some_frustum(F, s, r);
 	const u32 mask = r() % 3 ? u32(STYPE_VISIBLEFORAI) : r() % 2 ? u32(STYPE_RENDERABLE | STYPE_LIGHTSOURCE) : u32(-1);
@@ -109,6 +131,7 @@ static void compare(scene& s, rng& r, totals& sum)
 	for (u32 i = 0; same && i < before.size(); ++i) same = before[i] == now[i];
 	for (auto& S : before) if (CObject* o = S->dcast_CObject()) expected.push_back(o);
 	same &= expected.size() == objects.size() && std::equal(expected.begin(), expected.end(), objects.begin());
+	if (with_list) same &= same_as_list(s, F, mask, now);
 	++sum.searches; sum.found += before.size(); sum.empty += before.empty(); sum.wrong += !same;
 }
 
@@ -171,7 +194,18 @@ int main(int argc, char** argv)
 		for (auto& t : pool) t.join();
 		printf("%llu searches, %u threads, %.1f objects each, %llu empty: %llu differences\n", (unsigned long long)sum.searches, threads, double(sum.found) / sum.searches, (unsigned long long)sum.empty, (unsigned long long)sum.wrong);
 		CHECK(sum.found && sum.empty < sum.searches / 2);
-		return sum.wrong != 0;
+		// Large levels: scenes 1.5, 2.2 and 2.5 km from the middle, also against the plain list of all objects
+		rng r(77); totals far; static const float km[] = {1500, 2200, 2500};
+		for (u32 n = 0; n < 36; ++n)
+		{
+			Fvector at; at.set(n % 2 ? km[n % 3] : -km[n % 3], real(r, -20, 60), (n / 2) % 2 ? km[(n / 3) % 3] : -40.f);
+			scene s(r, 20 + r() % 700, n % 4 ? 50.f : 200.f, &at, n % 5 == 0);
+			for (u32 frame = 0; frame < 6; ++frame, s.change(r)) { for (auto& t : s.all) t->spatial_move(); for (u32 i = 0; i < 100; ++i) compare(s, r, far, true); }
+			if (n % 5 == 0) { Fbox box; box.set(-1, -1, -1, 1, 1, 1); s.db.initialize(box); CHECK(s.db.m_bounds == 1024.f); for (u32 i = 0; i < 50; ++i) compare(s, r, far); }
+		}
+		printf("large level: %llu searches, %.1f objects each, %llu empty: %llu differences\n", (unsigned long long)far.searches, double(far.found) / far.searches, (unsigned long long)far.empty, (unsigned long long)far.wrong);
+		CHECK(far.found && far.empty < far.searches);
+		return sum.wrong != 0 || far.wrong != 0;
 	}
 	rng r(5); scene s(r, 400, 50); std::atomic<bool> end{false}; std::atomic<u64> moved{0}, done{0};
 	for (u32 t = 0; t < threads / 2; ++t) pool.emplace_back([&, t]

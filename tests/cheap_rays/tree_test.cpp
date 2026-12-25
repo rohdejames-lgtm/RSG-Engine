@@ -45,13 +45,19 @@ struct scene
 	}
 	static float some_radius(rng& r) { return r() % 20 ? real(r, .05f, 1.6f) : r() % 3 ? real(r, 0, 40) : 0; }
 
-	scene(rng& r, u32 count, float _size) : size(_size)
+	// at: the middle of a scene on a large level, whose box gives a tree of 4096 m; late: the level is loaded when
+	// the objects are already there, as at a level change
+	scene(rng& r, u32 count, float _size, const Fvector* at = nullptr, bool late = false) : size(_size)
 	{
 		Fbox box; box.set(-1, -1, -1, 1, 1, 1);
-		db.initialize(box);
+		Fbox large; large.set(-2700, -100, -2700, 2700, 300, 2700);
+		db.initialize(at && !late ? large : box);
 		middle.set(real(r, -800, 800), real(r, -30, 30), real(r, -800, 800));
 		if (r() % 3 == 0) middle.set(0, 0, 0); // on the planes of the tree
+		if (at) middle = *at;
 		while (all.size() < count) add(r);
+		if (at && late) db.initialize(large);
+		CHECK(db.m_bounds == (at ? 4096.f : 1024.f));
 	}
 	~scene() { for (auto& t : all) t->spatial_unregister(); }
 	void add(rng& r)
@@ -147,7 +153,24 @@ static void odd_rays(scene& s, rng& r, totals& sum)
 	}
 }
 
-static void compare(scene& s, rng& r, u32 rays, totals& sum)
+// Every object of the scene against the ray, with the full test of the walker. All objects have called Move
+static bool same_as_list(scene& s, const spatial_ray& q, u32 mask, const xr_vector<ISpatialShared>& found)
+{
+	std::vector<ISpatial*> expected, got;
+	for (auto& t : s.all)
+	{
+		const auto& sp = t->SpatialComponent->spatial;
+		if (mask != (sp.type & mask)) continue;
+		int quantity; float afT[2];
+		const Fsphere::ERP_Result result = sp.sphere.intersect(q.start, q.dir, q.range, quantity, afT);
+		if (result == Fsphere::rpOriginInside || ((result == Fsphere::rpOriginOutside) && (afT[0] < q.range))) expected.push_back(t->SpatialComponent.get());
+	}
+	for (auto& S : found) got.push_back(S.get());
+	std::sort(expected.begin(), expected.end()); std::sort(got.begin(), got.end());
+	return expected == got;
+}
+
+static void compare(scene& s, rng& r, u32 rays, totals& sum, bool with_list = false)
 {
 	xr_vector<ISpatialShared> old_list, new_list;
 	spatial_ray_answers answers;
@@ -170,6 +193,7 @@ static void compare(scene& s, rng& r, u32 rays, totals& sum)
 				s.db.q_ray(new_list, 0, mask, q.start, q.dir, q.range);
 				bool same = old_list.size() == new_list.size();
 				for (u32 n = 0; same && n < old_list.size(); ++n) same = old_list[n] == new_list[n];
+				if (with_list) same &= same_as_list(s, q, mask, new_list);
 				sum.wrong += !same;
 
 				std::vector<ISpatial*> expected, got;
@@ -222,7 +246,18 @@ int main(int argc, char** argv)
 			});
 		for (auto& t : pool) t.join();
 		printf("%llu rays in %llu groups, %u threads, %.1f objects a ray: %llu differences\n", (unsigned long long)sum.rays, (unsigned long long)sum.groups, threads, double(sum.found) / sum.rays, (unsigned long long)sum.wrong);
-		return sum.wrong != 0;
+		// Large levels: scenes 1.5, 2.2 and 2.5 km from the middle, also against the plain list of all objects
+		rng r(77); totals far; static const float km[] = {1500, 2200, 2500};
+		for (u32 n = 0; n < 36; ++n)
+		{
+			Fvector at; at.set(n % 2 ? km[n % 3] : -km[n % 3], real(r, -20, 60), (n / 2) % 2 ? km[(n / 3) % 3] : -40.f);
+			scene s(r, 20 + r() % 700, n % 4 ? 50.f : 200.f, &at, n % 5 == 0);
+			for (u32 frame = 0; frame < 6; ++frame, s.change(r)) { for (auto& t : s.all) t->spatial_move(); compare(s, r, far.rays + 1500, far, true); }
+			if (n % 5 == 0) { Fbox box; box.set(-1, -1, -1, 1, 1, 1); s.db.initialize(box); CHECK(s.db.m_bounds == 1024.f); compare(s, r, far.rays + 500, far); }
+		}
+		printf("large level: %llu rays, %.1f objects a ray: %llu differences\n", (unsigned long long)far.rays, double(far.found) / far.rays, (unsigned long long)far.wrong);
+		CHECK(far.found);
+		return sum.wrong != 0 || far.wrong != 0;
 	}
 
 	// One scene, half of the threads search, the other half changes it. Spheres are written under the lock here: the

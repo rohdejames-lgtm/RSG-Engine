@@ -9,7 +9,7 @@ extern Fvector c_spatial_offset[8];
 // The loose boxes of a node's eight children against one ray. A child's centre is half of the node's radius R away from
 // the node's in every direction, and its box reaches R from there: along each axis there are only two pairs of planes,
 // -3/2 R and 1/2 R for the lower children, -1/2 R and 3/2 R for the upper ones. All of these are multiples of 4 m below
-// 4096 m (initialize: centre 0, radius 1024 m), so the sums are exact and the answers those of _box_sse for each child
+// 4096 m (initialize: centre 0, radius 1024 m; whole numbers far below 2^24 for the larger trees too), so the sums are exact and the answers those of _box_sse for each child
 struct children_boxes
 {
 	__m128 pos[3], inv_dir[3];
@@ -81,7 +81,7 @@ void ISpatial_DB::q_ray(xr_vector<ISpatialShared>& R, u32 _o, u32 _mask_and, con
 
 	// Nodes whose box is hit, the next one on top: a node's own objects, then its children in their order, as a
 	// recursion would take them. Every level leaves at most 7 waiting nodes, and there are 8 levels from 1024 m down
-	// to c_spatial_min
+	// to c_spatial_min, 12 from the largest tree (c_spatial_bounds_max)
 	struct waiting
 	{
 		__m128 place; // centre and radius
