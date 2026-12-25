@@ -64,7 +64,12 @@ public:
 
 		VERIFY(ai().level_graph().valid_vertex_id(dest_vertex_id));
 		if (m_dest_vertex_id != dest_vertex_id)
+		{
+			// The long wait belongs to the old destination, a new one waits no longer than on any level
+			if (m_fail_count)
+				m_next_retry_time = _min(m_next_retry_time, Device.dwTimeGlobal + u32(time_to_wait_after_fail_max));
 			m_fail_count = 0;
+		}
 		m_dest_vertex_id = dest_vertex_id;
 
 		m_extrapolate_path = extrapolate_path;
@@ -136,11 +141,11 @@ public:
 				else
 					m_next_retry_time = Device.dwTimeGlobal + Random.randI(time_to_wait_after_fail_min, time_to_wait_after_fail_max);
 				// A failed search on a large level may have gone through the whole node limit, so the wait
-				// doubles with every failure in a row for the same destination, up to about a minute
+				// doubles with every failure in a row for the same destination, up to 8 times (12 to 20 s)
 				if (ai().level_graph().large())
 				{
 					m_next_retry_time += (m_next_retry_time - Device.dwTimeGlobal) * ((1u << m_fail_count) - 1);
-					if (m_fail_count < 5)
+					if (m_fail_count < 3)
 						++m_fail_count;
 				}
 			}

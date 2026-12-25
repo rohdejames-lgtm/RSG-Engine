@@ -39,9 +39,12 @@ CBucketList::~CDataStorage()
 TEMPLATE_SPECIALIZATION
 IC void CBucketList::init()
 {
+	// After a search over many nodes the allocator gives blocks of vertices back, and the heads of the buckets may
+	// point into them. Shorter searches leave the heads: their vertices stay, and an old path id marks them as old
+	const bool blocks_may_go = this->get_visited_node_count() > 64 * 1024;
 	inherited::init();
 	m_min_bucket_id = bucket_count;
-	if (clear_buckets)
+	if (clear_buckets || blocks_may_go)
 		ZeroMemory(m_buckets, bucket_count*sizeof(CGraphVertex*));
 }
 
