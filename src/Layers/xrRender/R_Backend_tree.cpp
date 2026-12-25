@@ -19,6 +19,7 @@ void R_tree::unmap()
 	c_c_scale = 0;
 	c_c_bias = 0;
 	c_c_sun = 0;
+	named_known = false;
 }
 
 void R_tree::set_m_xform_v(Fmatrix& mat)

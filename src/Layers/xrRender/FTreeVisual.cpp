@@ -162,6 +162,8 @@ void FTreeVisual::update_wind()
 	}
 }
 
+extern int ps_r2_tree_constant_cache;
+
 void FTreeVisual::Render(CBackend& cmd_list, float LOD, u32)
 {
 	update_wind();
@@ -177,8 +179,20 @@ void FTreeVisual::Render(CBackend& cmd_list, float LOD, u32)
 	cmd_list.tree.set_wave(tvs.wave); // wave
 	cmd_list.tree.set_wind(tvs.wind); // wind
 
-	cmd_list.set_c(c_prev_wave, prev_tvs.wave);
-	cmd_list.set_c(c_prev_wind, prev_tvs.wind);
+	// These five have no binder. Trees of one material follow each other, so they are searched for once, not for every tree
+	R_tree& tree = cmd_list.tree;
+	if (!tree.named_known || !ps_r2_tree_constant_cache)
+	{
+		tree.c_prev_wave = cmd_list.get_c(c_prev_wave);
+		tree.c_prev_wind = cmd_list.get_c(c_prev_wind);
+		tree.c_benders_setup = cmd_list.get_c(c_c_BendersSetup);
+		tree.c_benders_pos = cmd_list.get_c(c_c_BendersPos);
+		tree.c_benders_prevpos = cmd_list.get_c(c_c_PrevBendersPos);
+		tree.named_known = true;
+	}
+
+	cmd_list.set_c(tree.c_prev_wave, prev_tvs.wave);
+	cmd_list.set_c(tree.c_prev_wind, prev_tvs.wind);
 
 #if RENDER!=R_R1
 	s *= 1.3333f;
@@ -197,7 +211,7 @@ void FTreeVisual::Render(CBackend& cmd_list, float LOD, u32)
 	if (ps_ssfx_grass_interactive.y > 0)
 	{
 		// Inter grass Settings
-		cmd_list.set_c(c_c_BendersSetup, ps_ssfx_int_grass_params_1);
+		cmd_list.set_c(tree.c_benders_setup, ps_ssfx_int_grass_params_1);
 
 		// Grass benders data ( Player + Characters )
 		IGame_Persistent::grass_data& GData = g_pGamePersistent->grass_shader_data;
@@ -213,7 +227,7 @@ void FTreeVisual::Render(CBackend& cmd_list, float LOD, u32)
 		Fvector4* c_grass;
 		{
 			void* GrassData;
-			cmd_list.get_ConstantDirect(c_c_BendersPos, BendersQty * sizeof(Fvector4) * 2, &GrassData, 0, 0);
+			cmd_list.get_ConstantDirect(tree.c_benders_pos, BendersQty * sizeof(Fvector4) * 2, &GrassData, 0, 0);
 
 			c_grass = (Fvector4*)GrassData;
 		}
@@ -234,7 +248,7 @@ void FTreeVisual::Render(CBackend& cmd_list, float LOD, u32)
 		Fvector4* c_prevgrass;
 		{
 			void* prevGrassData;
-			cmd_list.get_ConstantDirect(c_c_PrevBendersPos, BendersQty * sizeof(Fvector4) * 2, &prevGrassData, 0, 0);
+			cmd_list.get_ConstantDirect(tree.c_benders_prevpos, BendersQty * sizeof(Fvector4) * 2, &prevGrassData, 0, 0);
 
 			c_prevgrass = (Fvector4*)prevGrassData;
 		}
