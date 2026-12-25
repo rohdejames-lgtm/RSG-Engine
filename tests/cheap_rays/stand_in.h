@@ -95,7 +95,9 @@ struct xrSRWLock
 	xrSRWLock() // one that waits to write is not overtaken for ever
 	{
 		pthread_rwlockattr_t a; pthread_rwlockattr_init(&a);
+#ifdef __GLIBC__
 		pthread_rwlockattr_setkind_np(&a, PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP);
+#endif
 		pthread_rwlock_init(&m, &a);
 	}
 	~xrSRWLock() { pthread_rwlock_destroy(&m); }

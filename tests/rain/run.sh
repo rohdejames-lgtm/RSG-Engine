@@ -30,7 +30,7 @@ build() # name, file reader
 	for f in xrCDB/profiler xrCDB/intrin xrCDB/d3d9types xrCore/profiler xrCore/_thread_types xrEngine/ICollidable xrEngine/xr_object xrEngine/xrLevel xrEngine/render \
 		xrEngine/PS_Instance xrEngine/gamemtllib xrEngine/x_ray xrEngine/fmesh xrEngine/bone xrEngine/profiler Include/xrRender/Kinematics xrEngine/igame_level xrEngine/igame_persistent xrEngine/environment xrCDB/frustum Include/xrRender/FactoryPtr Include/xrRender/ObjectSpaceRender Include/xrRender/RainRender; do : > "$d/$f.h"; done
 	(cd "$d" && for f in xrCDB/xrCDB xrCDB/xrCDB_ray xrCDB/OPC_AABB xrCDB/OPC_AABBTree xrCDB/OPC_Common xrCDB/OPC_Container xrCDB/OPC_Model xrCDB/OPC_OptimizedTree xrCDB/OPC_Point \
-		xrCDB/OPC_TreeBuilders xrCDB/OPC_Triangle xrCDB/ISpatial xrCDB/ISpatial_q_ray xrCDB/xr_area_raypick xrEngine/xr_collide_form xrEngine/Rain xrEngine/perlin xrEngine/rain_test; do echo $f; done |
+		xrCDB/OPC_TreeBuilders xrCDB/OPC_Triangle xrCDB/ISpatial xrCDB/ISpatial_q_ray xrCDB/ISpatial_q_box xrCDB/xr_area_raypick xrEngine/xr_collide_form xrEngine/Rain xrEngine/perlin xrEngine/rain_test; do echo $f; done |
 		nice -n 19 xargs -P 2 -I@ sh -c "case @ in xrCDB*|*form) [ -f @.o ] && exit 0;; esac; case @ in *in|*n_test) more='-include xrEngine/rain_world.h';; esac; ${CXX:-g++} -std=c++17 ${FLAGS:--O2} -g -msse2 -w -fpermissive -fno-strict-aliasing -pthread \$more -IxrCDB -IxrCore -IInclude/xrRender -c @.cpp -o @.o" &&
 		${CXX:-g++} ${FLAGS:--O2} -pthread xrCDB/*.o xrEngine/*.o -o test)
 }

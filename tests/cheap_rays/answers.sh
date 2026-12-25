@@ -38,7 +38,7 @@ build() # name, file reader, flags
 		Include/xrRender/Kinematics Include/xrRender/FactoryPtr Include/xrRender/ObjectSpaceRender xrGame/Level xrGame/GameObject xrGame/entity_alive xrphysics/MathUtils; do : > "$d/$f.h"; done
 	flags=$3
 	(cd "$d" && for f in xrCDB/xrCDB xrCDB/xrCDB_ray xrCDB/OPC_AABB xrCDB/OPC_AABBTree xrCDB/OPC_Common xrCDB/OPC_Container xrCDB/OPC_Model xrCDB/OPC_OptimizedTree xrCDB/OPC_Point \
-		xrCDB/OPC_TreeBuilders xrCDB/OPC_Triangle xrCDB/ISpatial xrCDB/ISpatial_q_ray xrCDB/xr_area_raypick xrEngine/Feel_Vision xrEngine/xr_collide_form xrGame/ik_foot_collider xrGame/answers_test; do echo $f; done |
+		xrCDB/OPC_TreeBuilders xrCDB/OPC_Triangle xrCDB/ISpatial xrCDB/ISpatial_q_ray xrCDB/ISpatial_q_box xrCDB/xr_area_raypick xrEngine/Feel_Vision xrEngine/xr_collide_form xrGame/ik_foot_collider xrGame/answers_test; do echo $f; done |
 		nice -n 19 xargs -P 2 -I@ sh -c "${CXX:-g++} -std=c++17 $flags -g -msse2 -w -fpermissive -fno-strict-aliasing -pthread -IxrCDB -IxrCore -c @.cpp -o @.o" &&
 		${CXX:-g++} $flags -pthread xrCDB/*.o xrEngine/*.o xrGame/*.o -o test)
 }

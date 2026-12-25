@@ -2900,6 +2900,8 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "sight_rays", &g_sight_rays, 0, 2);
 	extern int g_fast_frustum; // what is in a view (NPC sight, drawing), ISpatial_q_frustum.cpp
 	CMD4(CCC_Integer, "fast_frustum", &g_fast_frustum, 0, 1);
+	extern int g_fast_box; // what is in a box (neighbours, touch, hearing, physics), ISpatial_q_box.cpp
+	CMD4(CCC_Integer, "fast_box", &g_fast_box, 0, 1);
 
 #ifndef MASTER_GOLD
 	// ai

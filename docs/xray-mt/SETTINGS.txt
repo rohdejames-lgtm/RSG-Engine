@@ -198,6 +198,7 @@ one to find which it was, and tell us.
     mt_save 0
     ui_script_dialogs_once 0
     fast_frustum 0
+    fast_box 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -295,6 +296,12 @@ ai_vertex_search        default 1          values 0, 1, 2
             Same answers. 2 = test mode: both, a difference goes to the log ("! ai_vertex_search"),
             the old answer is used.
   When:     0 if NPCs or objects end up on a wrong spot of the AI map.
+
+fast_box                default 1          values 0, 1
+  What:     which objects are near a point (touch, neighbours of an NPC, hearing, physics): the search
+            looks only into the parts of the tree it reaches and asks for the objects in good time.
+            Same objects in the same order. 0 = the search before.
+  When:     0 to compare, or to look for a fault.
 
 Nothing else of the large level work has a setting: files of more than 2 GB and 4 GB, AI maps
 with up to 67 million nodes and level.geom2 / level.geomx2 files are read when a level has them,
