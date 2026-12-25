@@ -5,10 +5,15 @@
 #if RENDER == R_R4
 #include "../../xrEngine/Fmesh.h"
 #include "../xrRenderPC_R4/r4_light_shadows.h"
+#include "du_cone.h"
+#include "du_sphere_part.h"
 #endif
 
 extern int ps_r2_shadow_omnipart_vischeck;
 extern int ps_r2_mt_render_dynamic;
+#if RENDER == R_R4
+extern int ps_r2_lamp_skip_offscreen;
+#endif
 
 static constexpr u32 StaticCacheWarmupFrames = 32;
 
@@ -44,6 +49,57 @@ private:
 	CDSGraphManager& m_context;
 	bool m_enabled;
 };
+
+#if RENDER == R_R4
+// True when no pixel of the picture can come from this light: accum_spot() lights only what its volume mesh covers
+// (draw_volume), and here every vertex of that mesh is beyond one side of the view, or behind the camera
+bool light_volume_offscreen(const light& L, const CFrustum& view)
+{
+	// These reach beyond the volume or are drawn with another projection
+	if (L.flags.bHudMode || ps_r2_ls_flags.test(R2FLAG_GI) ||
+		(L.flags.bVolumetric && ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS)))
+		return false;
+
+	const Fvector* vertices;
+	u32 count;
+	switch (L.flags.type)
+	{
+	case IRender_Light::SPOT:
+		vertices = du_cone_vertices;
+		count = DU_CONE_NUMVERTEX;
+		break;
+	case IRender_Light::OMNIPART:
+		vertices = du_sphere_part_vertices;
+		count = DU_SPHERE_PART_NUMVERTEX;
+		break;
+	default:
+		return false;
+	}
+
+	// Room for jitter and rounding: the sides of the view go through the camera, so it grows with the distance
+	const float margin = 0.1f + 0.01f * (Device.vCameraPosition.distance_to(L.position) + 2.f * L.range);
+	const Fmatrix& M = L.m_xform;
+	const auto all_beyond = [&](const Fvector& n, float d)
+	{
+		// The plane in the space of the mesh
+		const Fvector local = { n.dotproduct(M.i), n.dotproduct(M.j), n.dotproduct(M.k) };
+		const float local_d = n.dotproduct(M.c) + d;
+		for (u32 i = 0; i < count; ++i)
+			if (local.dotproduct(vertices[i]) + local_d <= margin)
+				return false;
+		return true;
+	};
+
+	// ViewBase: left, right, top, bottom, far; outside is positive
+	for (u32 i = 0; i < 4; ++i)
+		if (all_beyond(view.planes[i].n, view.planes[i].d))
+			return true;
+
+	Fvector back;
+	back.invert(Device.vCameraDirection);
+	return all_beyond(back, -back.dotproduct(Device.vCameraPosition));
+}
+#endif
 
 struct ShadowLightBatchEntry
 {
@@ -121,6 +177,15 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				}
 
 				L->optimize_smap_size();
+
+#if RENDER == R_R4
+				// After the visibility test and the size, which both remember earlier frames
+				if (ps_r2_lamp_skip_offscreen && light_volume_offscreen(*L, RImplementation.ViewBase))
+				{
+					RImplementation.stats.ls_shadowed_offscreen_skipped++;
+					return true;
+				}
+#endif
 
 				return false;
 			}), source.end());
