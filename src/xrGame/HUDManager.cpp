@@ -123,7 +123,10 @@ CHUDManager::~CHUDManager()
 	OnDisconnected();
 
 	if (pUIGame)
+	{
+		pUIGame->DeleteKeptWnds();
 		pUIGame->UnLoad();
+	}
 
 	xr_delete(pUIGame);
 	xr_delete(m_pHUDTarget);
@@ -497,6 +500,9 @@ void CHUDManager::OnScreenResolutionChanged()
 	xr_delete(pWpnScopeXml);
 	xr_delete(g_uiSpotXml);
 
+	// "Interaction Dot Marks" of GAMMA goes on using the old window: that was freed memory, and a fault in it ends all scripts
+	// of the player (CScriptBinder::shedule_Update)
+	pUIGame->KeepMainIngameWnd();
 	pUIGame->UnLoad();
 
 	Level().MapManager().ReloadSpots();

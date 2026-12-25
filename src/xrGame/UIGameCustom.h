@@ -96,6 +96,15 @@ public:
 	CUIMainIngameWnd* UIMainIngameWnd;
 	CUIMessagesWindow* m_pMessagesWnd;
 
+	// Before UnLoad() of a running game: scripts keep ActorMenu.get_maingame() for longer than a change of the resolution
+	void KeepMainIngameWnd();
+	void DeleteKeptWnds();
+
+private:
+	xr_vector<CUIMainIngameWnd*> m_kept_wnds; // not drawn, not updated
+
+public:
+
 	CUIGameCustom();
 	virtual ~CUIGameCustom();
 	virtual void SetClGame(game_cl_GameState* gameState);

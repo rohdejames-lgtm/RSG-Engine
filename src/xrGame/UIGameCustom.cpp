@@ -11,6 +11,7 @@
 #include "ui/UIActorMenu.h"
 #include "ui/UIPdaWnd.h"
 #include "ui/UIMainIngameWnd.h"
+#include "ui/UIProgressShape.h"
 #include "ui/UIMessagesWindow.h"
 #include "ui/UIHudStatesWnd.h"
 #include "actor.h"
@@ -49,6 +50,8 @@ CUIGameCustom::CUIGameCustom()
 }
 
 bool g_b_ClearGameCaptions = false;
+
+extern CUIProgressShape* g_MissileForceShape;
 
 CUIGameCustom::~CUIGameCustom()
 {
@@ -273,6 +276,22 @@ void CUIGameCustom::HidePdaMenu()
 void CUIGameCustom::SetClGame(game_cl_GameState* gameState)
 {
 	gameState->SetGameUI(this);
+}
+
+void CUIGameCustom::KeepMainIngameWnd()
+{
+	if (!UIMainIngameWnd)
+		return;
+	xr_delete(g_MissileForceShape); // of the window that is used, the next one makes its own
+	m_kept_wnds.push_back(UIMainIngameWnd);
+	UIMainIngameWnd = nullptr;
+}
+
+void CUIGameCustom::DeleteKeptWnds()
+{
+	for (CUIMainIngameWnd*& wnd : m_kept_wnds)
+		xr_delete(wnd);
+	m_kept_wnds.clear();
 }
 
 void CUIGameCustom::UnLoad()
