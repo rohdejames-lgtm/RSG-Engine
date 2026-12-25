@@ -1,0 +1,716 @@
+-- Part state_manager: the 41 evaluators, set_state and update of state_mgr, for every online NPC on every update.
+--
+-- A read of self.something on a script class is a call into C++ (luabind), and self.object makes a new engine object for the
+-- garbage collector each time. "self.st.target_state" is two such calls and most evaluators read it one to three times to
+-- compare two plain values. Here each state manager has one plain table m with those values:
+--   m.target, m.def			target_state and its entry in state_lib.states
+--   m.an, m.as					the .states tables of its animation and animstate objects (created once, changed in place)
+--   m.combat, m.alife			the flags of the same names
+--   m.npc, m.id, m.mgr, m.planner, m.sm
+-- It hangs in the field gp of the state manager and of each evaluator. target_state is written by state_manager:set_state only
+-- (wrapped here) and read again on every update; combat and alife are written by three evaluators, all replaced here, which keep
+-- the original fields up to date too. Everything the engine knows is still asked every time.
+
+local time_global = gamma_perf_core.now
+local states, combat_ids, no_idle_ids, act, op_end, op_locked
+local WALK, RUN, STAND, CROUCH, STANDING, FREE, DANGER, PANIC
+local LOOK_DIRECTION, LOOK_PATH, SIGHT_ANIMATION, look_states
+
+----------------------------------------------------------------------------------------------------------------------
+-- Evaluators the engine answers without a call into Lua (property_evaluator_npc, npc:set_state_goal and
+-- planner:replace_evaluator of docs/script-help.md; an engine without them keeps the script evaluators).
+-- The 17 of movement, mental and bodystate compare target_movement_type(), target_mental_state(), target_body_state() and
+-- the three fields of the wanted state with constants or with each other. The engine gets the three fields whenever
+-- m.def changes (goal), and that is the only place where m.def is written while an NPC has such evaluators.
+-- An NPC's planner gets them at its first update with this part on, and its script evaluators back when the part is switched
+-- off or its wanted state is no entry of state_lib.states, or one with a field the engine cannot hold.
+----------------------------------------------------------------------------------------------------------------------
+local make_native, value_type -- property_evaluator_npc; type(move.walk)
+local native_list -- { property id, kind, value, script, class, name }
+
+local function holds(v) return v == nil or type(v) == value_type end
+
+local function to_script(m)
+	m.native = nil
+	local planner, sm = m.planner, m.sm
+	for i = 1, #native_list do
+		local e = native_list[i]
+		planner:replace_evaluator(e[1], _G[e[4]][e[5]](e[6], sm))
+	end
+end
+
+-- After every change of m.def
+local function goal(m)
+	local def = m.def
+	if def and holds(def.movement) and holds(def.mental) and holds(def.bodystate) then
+		m.npc:set_state_goal(def.movement, def.mental, def.bodystate)
+	else
+		to_script(m)
+	end
+end
+
+local function to_native(m)
+	local npc, planner = m.npc, m.planner
+	if not (make_native and npc.set_state_goal and planner.replace_evaluator) then return end
+	local def = m.def
+	if not (def and holds(def.movement) and holds(def.mental) and holds(def.bodystate)) then return end
+	npc:set_state_goal(def.movement, def.mental, def.bodystate)
+	for i = 1, #native_list do
+		local e = native_list[i]
+		planner:replace_evaluator(e[1], make_native(e[2], e[3]))
+	end
+	m.native = true
+end
+
+local function sync(m)
+	local sm = m.sm
+	local t = sm.target_state
+	m.target, m.def = t, states[t]
+	m.combat, m.alife = sm.combat, sm.alife
+	if m.native then goal(m) end
+end
+
+local function mirror(sm)
+	local m = sm.gp
+	if not m then
+		local npc = sm.npc
+		m = { sm = sm, npc = npc, id = npc:id(), an = sm.animation.states, as = sm.animstate.states, planner = sm.planner }
+		sm.gp = m
+	end
+	if not m.def then sync(m) end
+	return m
+end
+
+-- First call of an evaluator
+local function of(self)
+	local m = mirror(self.st)
+	self.gp = m
+	gamma_perf_answers.attach(self, m)
+	return m
+end
+
+-- Three evaluators do not keep the state manager; they only need the NPC
+local function npc_of(self)
+	local m = { npc = self.object }
+	self.gp = m
+	gamma_perf_answers.attach(self, m)
+	return m
+end
+
+local function manager(m)
+	local mgr = m.mgr
+	if not mgr then
+		mgr = m.npc:motivation_action_manager()
+		m.mgr = mgr
+	end
+	return mgr
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- state_mgr
+----------------------------------------------------------------------------------------------------------------------
+local function smartcover_ok(m)
+	if m.target ~= "smartcover" then return true end
+	local st = db.storage[m.id]
+	local descr = st and st["smartcover"]
+	local name = descr and m.npc:get_dest_smart_cover_name()
+	if not name then return true end
+	return name == (descr.cover_name or "")
+end
+
+local function movement_ok(m)
+	local want = m.def.movement
+	return want == nil or want == m.npc:target_movement_type() and not m.npc:is_body_turning()
+end
+
+-- The plain comparisons first, the engine's answers last; none of them changes anything
+local function settled(m)
+	local an, as, def = m.an, m.as, m.def
+	local marker = as.anim_marker
+	if marker ~= nil and marker ~= 3 and an.anim_marker ~= nil then return false end
+	return def.animstate == as.current_state and def.animation == an.current_state and movement_ok(m) and smartcover_ok(m)
+end
+
+local function idle_combat(self)
+	local m = self.gp or of(self)
+	if not m.npc:alive() then return true end
+	local mgr = manager(m)
+	if not (mgr and mgr:initialized()) then return false end
+	local cid = mgr:current_action_id()
+	if combat_ids[cid] ~= true and m.combat ~= false then
+		m.combat = false
+		m.sm.combat = false
+	end
+	if m.combat == true then return true end
+	if m.target == "idle" and cid == act.state_mgr + 1 and settled(m) then
+		m.combat = true
+		m.sm.combat = true
+		return true
+	end
+	return false
+end
+
+local function idle_alife(self)
+	local m = self.gp or of(self)
+	if not m.npc:alive() then return true end
+	local mgr = manager(m)
+	if not (mgr and mgr:initialized()) then return false end
+	local cid = mgr:current_action_id()
+	if cid ~= act.alife and m.alife ~= false then
+		m.alife = false
+		m.sm.alife = false
+	end
+	if no_idle_ids[cid] == true then return false end
+	if m.alife == true then return true end
+	if m.target == "idle" and cid == act.state_mgr + 2 and settled(m) then
+		m.alife = true
+		m.sm.alife = true
+		return true
+	end
+	return false
+end
+
+-- The original also looks up no_idle_alife_ids[cid] with a cid that exists nowhere: always nil, but each look-up makes the engine
+-- search for a script file named cid
+local function idle_items(self)
+	local m = self.gp or of(self)
+	if not m.npc:alive() then return true end
+	return m.target == "idle" and settled(m)
+end
+
+local function logic_active(self)
+	local m = self.gp or of(self)
+	local st = db.storage[m.id]
+	return st and st.active_section ~= nil or false
+end
+
+local function eva_end(self)
+	local m = self.gp or of(self)
+	local mgr = manager(m)
+	if not (mgr and mgr:initialized()) then return false end
+	local cid = mgr:current_action_id()
+	if combat_ids[cid] ~= true and m.combat ~= false then
+		m.combat = false
+		m.sm.combat = false
+	end
+	if cid ~= act.alife and m.alife ~= false then
+		m.alife = false
+		m.sm.alife = false
+	end
+	return false
+end
+
+local function locked(self)
+	local npc = (self.gp or of(self)).npc
+	return state_mgr_weapon.weapon_locked(npc) or npc:is_body_turning() or false
+end
+
+local function locked_external(self)
+	local m = self.gp or of(self)
+	return (m.combat or m.alife) and true or false
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- state_mgr_weapon
+----------------------------------------------------------------------------------------------------------------------
+local strappable = {}	-- [section]: system.ltx does not change while the game runs
+local function strappable_weapon(obj)
+	local section = obj:section()
+	local s = strappable[section]
+	if s == nil then
+		s = ini_sys:r_string_ex(section, "strap_bone0") ~= nil
+		strappable[section] = s
+	end
+	return s
+end
+
+-- Original: also asks weapon_strapped; written out, its last two tests are "unstrapped and going to be strapped"
+local function weapon_locked(npc)
+	local bw = npc:active_item()
+	if not bw or not IsWeapon(bw) then return false end
+	local s = bw:get_state()
+	if s == 5 or s == 6 then return true end
+	return npc:weapon_unstrapped() and npc:is_weapon_going_to_be_strapped(bw) or false
+end
+
+local function weapon(self)
+	local m = self.gp or of(self)
+	local want = m.def.weapon
+	if not want then return true end
+	local npc = m.npc
+	local active = npc:active_item()
+	if active == nil and (want == "none" or want == "drop" or want == "strapped") then return true end
+	if not active then return false end
+	if want ~= "strapped" and want ~= "unstrapped" and want ~= "fire" and want ~= "sniper_fire" then return false end
+	local best = npc:best_weapon()
+	if not best or active:id() ~= best:id() then return false end
+	if want == "strapped" then
+		return state_mgr_weapon.strappable_weapon(best) and npc:weapon_strapped() and npc:is_weapon_going_to_be_strapped(best) or false
+	end
+	return not npc:is_weapon_going_to_be_strapped(best) and npc:weapon_unstrapped() or false
+end
+
+local function eva_weapon_locked(self)
+	return state_mgr_weapon.weapon_locked((self.gp or npc_of(self)).npc)
+end
+
+local function weapon_strapped_now(self)
+	local npc = (self.gp or npc_of(self)).npc
+	local best = npc:best_weapon()
+	if not best or not IsWeapon(best) then return true end
+	return (not state_mgr_weapon.strappable_weapon(best) and npc:active_item() == nil)
+		or (npc:is_weapon_going_to_be_strapped(best) and npc:weapon_strapped())
+end
+
+local function weapon_unstrapped_now(self)
+	local npc = (self.gp or npc_of(self)).npc
+	local active = npc:active_item()
+	if not active then return false end
+	local best = npc:best_weapon()
+	if not best then return false end
+	return active:id() == best:id() and (not npc:is_weapon_going_to_be_strapped(best) and npc:weapon_unstrapped())
+end
+
+local function weapon_none_now(self)
+	return (self.gp or npc_of(self)).npc:active_item() == nil
+end
+
+local function weapon_strapped(self) return (self.gp or of(self)).def.weapon == "strapped" end
+local function weapon_none(self) return (self.gp or of(self)).def.weapon == "none" end
+local function weapon_drop(self) return (self.gp or of(self)).def.weapon == "drop" end
+local function weapon_unstrapped(self)
+	local w = (self.gp or of(self)).def.weapon
+	return w == "unstrapped" or w == "fire" or w == "sniper_fire"
+end
+local function weapon_fire(self)
+	local w = (self.gp or of(self)).def.weapon
+	return w == "fire" or w == "sniper_fire"
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- state_mgr_movement, _mental, _bodystate
+----------------------------------------------------------------------------------------------------------------------
+local function movement(self) return movement_ok(self.gp or of(self)) end
+local function movement_walk(self) return (self.gp or of(self)).def.movement == WALK end
+local function movement_run(self) return (self.gp or of(self)).def.movement == RUN end
+local function movement_stand(self) return (self.gp or of(self)).def.movement == STAND end
+local function movement_stand_now(self) return (self.gp or of(self)).npc:target_movement_type() == STAND end
+
+local function mental(self)
+	local m = self.gp or of(self)
+	local want = m.def.mental
+	return want == nil or want == m.npc:target_mental_state()
+end
+local function mental_free(self) return (self.gp or of(self)).def.mental == FREE end
+local function mental_danger(self) return (self.gp or of(self)).def.mental == DANGER end
+local function mental_panic(self) return (self.gp or of(self)).def.mental == PANIC end
+local function mental_free_now(self) return (self.gp or of(self)).npc:target_mental_state() == FREE end
+local function mental_danger_now(self) return (self.gp or of(self)).npc:target_mental_state() == DANGER end
+local function mental_panic_now(self) return (self.gp or of(self)).npc:target_mental_state() == PANIC end
+
+local function bodystate(self)
+	local m = self.gp or of(self)
+	local want = m.def.bodystate
+	return want == nil or want == m.npc:target_body_state()
+end
+local function bodystate_crouch(self) return (self.gp or of(self)).def.bodystate == CROUCH end
+local function bodystate_standing(self) return (self.gp or of(self)).def.bodystate == STANDING end
+local function bodystate_crouch_now(self) return (self.gp or of(self)).npc:target_body_state() == CROUCH end
+local function bodystate_standing_now(self) return (self.gp or of(self)).npc:target_body_state() == STANDING end
+
+----------------------------------------------------------------------------------------------------------------------
+-- state_mgr_animstate, _animation, _smartcover
+----------------------------------------------------------------------------------------------------------------------
+local function animstate(self)
+	local m = self.gp or of(self)
+	return m.def.animstate == m.as.current_state
+end
+local function animstate_play_now(self) return (self.gp or of(self)).as.current_state ~= nil end
+local function animstate_idle_now(self) return (self.gp or of(self)).as.current_state == nil end
+local function animstate_locked(self)
+	local marker = (self.gp or of(self)).as.anim_marker
+	return marker ~= nil and marker ~= 3
+end
+local function animation(self)
+	local m = self.gp or of(self)
+	return m.def.animation == m.an.current_state
+end
+local function animation_play_now(self) return (self.gp or of(self)).an.current_state ~= nil end
+local function animation_none_now(self) return (self.gp or of(self)).an.current_state == nil end
+local function animation_locked(self) return (self.gp or of(self)).an.anim_marker ~= nil end
+
+local function smartcover(self) return smartcover_ok(self.gp or of(self)) end
+local function smartcover_need(self)
+	local m = self.gp or of(self)
+	if m.target ~= "smartcover" then return false end
+	local descr = db.storage[m.id]["smartcover"]
+	return descr ~= nil and descr.cover_name ~= nil
+end
+local function in_smartcover(self) return (self.gp or of(self)).npc:in_smart_cover() or false end
+
+----------------------------------------------------------------------------------------------------------------------
+-- state_mgr_direction: look_dir, look_object, look_position are read from the state manager, act_state_mgr_direction_turn
+-- writes them too
+----------------------------------------------------------------------------------------------------------------------
+local function turned(sm)
+	local cb = sm.callback
+	if cb and cb.turn_end_func then
+		cb.turn_end_func(cb.obj)
+		cb = sm.callback
+		if cb ~= nil then cb.turn_end_func = nil end
+	end
+	return true
+end
+
+local function looks_at_object(m) return look_states[m.target] == true or m.def.animation ~= nil end
+
+local function direction(self)
+	local m = self.gp or of(self)
+	if m.target == "smartcover" then return true end
+	local sm, npc = m.sm, m.npc
+	local look_dir = sm.look_dir
+	if look_dir then
+		if looks_at_object(m) then look_dir.y = 0 end
+		look_dir:normalize()
+		if utils_data.vector_cmp_prec(npc:sight_params().m_vector, look_dir, 0.01) ~= true then return false end
+		return turned(sm)
+	end
+	local sight = npc:sight_params()
+	local look_object = sm.look_object
+	if look_object then
+		local object = sight.m_object
+		if not object or object:id() ~= look_object or sm.point_obj_dir ~= looks_at_object(m) then return false end
+		return turned(sm)
+	end
+	local look_position = sm.look_position
+	if look_position then
+		local kind = sight.m_sight_type
+		if kind == SIGHT_ANIMATION then return turned(sm) end
+		if kind ~= (m.def.direction or LOOK_DIRECTION) then return false end
+		local dir = vec_sub(look_position, npc:position())
+		if looks_at_object(m) then dir.y = 0 end
+		dir:normalize()
+		if utils_data.vector_cmp_prec(sight.m_vector, dir, 0.01) ~= true then return false end
+		return turned(sm)
+	end
+	if sight.m_sight_type ~= (m.def.direction or LOOK_PATH) then return false end
+	if sight.m_object ~= nil then return false end
+	return turned(sm)
+end
+
+local function direction_search(self)
+	local sm = (self.gp or of(self)).sm
+	return not (sm.look_dir or sm.look_position or sm.look_object)
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- state_manager:update
+----------------------------------------------------------------------------------------------------------------------
+local function update(sm)
+	local m = sm.gp or mirror(sm)
+	local t = sm.target_state
+	if t ~= m.target then
+		m.target, m.def = t, states[t]
+		if m.native then goal(m) end
+	end
+	if m.native == nil then
+		m.native = false
+		to_native(m)
+	end
+	local cb = sm.callback
+	if cb and cb.func and m.an.current_state == m.def.animation then
+		local tg = time_global()
+		if not cb.begin then
+			cb.begin = tg
+		elseif tg - cb.begin >= cb.timeout then
+			cb.func(cb.obj)
+			cb = sm.callback -- func may have set another one
+			cb.begin = nil
+			cb.func = nil
+		end
+	end
+	local planner = m.planner
+	planner:update()
+	if not planner:initialized() then return end
+	local last
+	local id = planner:current_action_id()
+	while id and id ~= last and id ~= op_end and id ~= op_locked do
+		planner:update()
+		last = id
+		id = planner:current_action_id()
+	end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- The same answers as rules for the engine (gamma_perf_answers), as far as nothing is written. Each stands beside the function above
+-- it is made from and asks the engine for the same things in the same order.
+----------------------------------------------------------------------------------------------------------------------
+local same_weapon_functions = { "ask", "g._G.IsWeapon ~= g.IsWeapon" }
+local function when(field, value) return { { true, field .. " == " .. value }, otherwise = false } end
+local rules = {
+	[idle_combat] = {
+		{ true, "not @alive" },
+		{ false, "@action == nil" },
+		{ "ask", "g.combat_ids[@action] ~= true", "k.combat ~= false" }, -- the flag is put back
+		{ true, "k.combat == true" },
+		{ "ask", "k.target == 'idle'" },
+		otherwise = false,
+	},
+	[idle_alife] = {
+		{ true, "not @alive" },
+		{ false, "@action == nil" },
+		{ "ask", "@action ~= g.act.alife", "k.alife ~= false" },
+		{ false, "g.no_idle_ids[@action] == true" },
+		{ true, "k.alife == true" },
+		{ "ask", "k.target == 'idle'" },
+		otherwise = false,
+	},
+	[idle_items] = { { true, "not @alive" }, { false, "k.target ~= 'idle'" } },
+	[logic_active] = { { true, "S.active_section ~= nil" }, otherwise = false },
+	[eva_end] = {
+		{ false, "@action == nil" },
+		{ "ask", "g.combat_ids[@action] ~= true", "k.combat ~= false" },
+		{ "ask", "@action ~= g.act.alife", "k.alife ~= false" },
+		otherwise = false,
+	},
+	[locked] = {
+		same_weapon_functions,
+		{ "ask", "g.weapon.weapon_locked ~= g.weapon_locked" },
+		{ true, "not @item", "@turning" },
+		{ false, "not @item" },
+		{ "ask", "g.weapons[@item_class] == nil" },
+		{ true, "not g.weapons[@item_class]", "@turning" },
+		{ false, "not g.weapons[@item_class]" },
+		{ true, "@item_state == 5" },
+		{ true, "@item_state == 6" },
+		{ true, "@unstrapped", "@item_strapping" },
+		{ true, "@turning" },
+		otherwise = false,
+	},
+	[locked_external] = { { true, "k.combat" }, { true, "k.alife" }, otherwise = false },
+	[weapon] = {
+		{ true, "not k.def.weapon" },
+		{ true, "@item == nil", "k.def.weapon == 'none'" },
+		{ true, "@item == nil", "k.def.weapon == 'drop'" },
+		{ true, "@item == nil", "k.def.weapon == 'strapped'" },
+		{ false, "@item == nil" },
+		{ false, "k.def.weapon ~= 'strapped'", "k.def.weapon ~= 'unstrapped'", "k.def.weapon ~= 'fire'", "k.def.weapon ~= 'sniper_fire'" },
+		{ false, "@weapon == nil" },
+		{ false, "@item ~= @weapon" },
+		{ "ask", "k.def.weapon == 'strapped'" }, -- the section decides
+		{ false, "@weapon_strapping" },
+		{ true, "@unstrapped" },
+		otherwise = false,
+	},
+	[eva_weapon_locked] = {
+		same_weapon_functions,
+		{ "ask", "g.weapon.weapon_locked ~= g.weapon_locked" },
+		{ false, "not @item" },
+		{ "ask", "g.weapons[@item_class] == nil" },
+		{ false, "not g.weapons[@item_class]" },
+		{ true, "@item_state == 5" },
+		{ true, "@item_state == 6" },
+		{ true, "@unstrapped", "@item_strapping" },
+		otherwise = false,
+	},
+	[weapon_strapped_now] = {
+		{ true, "not @weapon" },
+		same_weapon_functions,
+		{ "ask", "g.weapons[@weapon_class] == nil" },
+		{ true, "not g.weapons[@weapon_class]" },
+		{ "ask", "@item == nil" }, -- the section decides
+		{ true, "@weapon_strapping", "@strapped" },
+		otherwise = false,
+	},
+	[weapon_unstrapped_now] = {
+		{ false, "not @item" },
+		{ false, "not @weapon" },
+		{ false, "@item ~= @weapon" },
+		{ false, "@weapon_strapping" },
+		{ true, "@unstrapped" },
+		otherwise = false,
+	},
+	[weapon_none_now] = when("@item", "nil"),
+	[weapon_strapped] = when("k.def.weapon", "'strapped'"),
+	[weapon_none] = when("k.def.weapon", "'none'"),
+	[weapon_drop] = when("k.def.weapon", "'drop'"),
+	[weapon_unstrapped] = { { true, "k.def.weapon == 'unstrapped'" }, { true, "k.def.weapon == 'fire'" }, { true, "k.def.weapon == 'sniper_fire'" }, otherwise = false },
+	[weapon_fire] = { { true, "k.def.weapon == 'fire'" }, { true, "k.def.weapon == 'sniper_fire'" }, otherwise = false },
+	[animstate] = when("k.def.animstate", "k.as.current_state"),
+	[animstate_play_now] = { { true, "k.as.current_state ~= nil" }, otherwise = false },
+	[animstate_idle_now] = when("k.as.current_state", "nil"),
+	[animstate_locked] = { { false, "k.as.anim_marker == nil" }, { false, "k.as.anim_marker == 3" }, otherwise = true },
+	[animation] = when("k.def.animation", "k.an.current_state"),
+	[animation_play_now] = { { true, "k.an.current_state ~= nil" }, otherwise = false },
+	[animation_none_now] = when("k.an.current_state", "nil"),
+	[animation_locked] = { { true, "k.an.anim_marker ~= nil" }, otherwise = false },
+	[smartcover] = { { true, "k.target ~= 'smartcover'" } },
+	[smartcover_need] = { { false, "k.target ~= 'smartcover'" } },
+	[in_smartcover] = { { true, "@smart_cover" }, otherwise = false },
+}
+
+----------------------------------------------------------------------------------------------------------------------
+-- { script, class or false, field, replacement }
+local list = {
+	{ "state_mgr", "evaluator_state_mgr_idle", "evaluate", idle_combat },
+	{ "state_mgr", "evaluator_state_mgr_idle_alife", "evaluate", idle_alife },
+	{ "state_mgr", "evaluator_state_mgr_idle_items", "evaluate", idle_items },
+	{ "state_mgr", "evaluator_state_mgr_logic_active", "evaluate", logic_active },
+	{ "state_mgr", "eva_state_mgr_end", "evaluate", eva_end },
+	{ "state_mgr", "eva_state_mgr_locked", "evaluate", locked },
+	{ "state_mgr", "eva_state_mgr_locked_external", "evaluate", locked_external },
+	{ "state_mgr", "state_manager", "update", update },
+	{ "state_mgr_weapon", false, "strappable_weapon", strappable_weapon },
+	{ "state_mgr_weapon", false, "weapon_locked", weapon_locked },
+	{ "state_mgr_weapon", "eva_state_mgr_weapon", "evaluate", weapon },
+	{ "state_mgr_weapon", "eva_state_mgr_weapon_locked", "evaluate", eva_weapon_locked },
+	{ "state_mgr_weapon", "eva_state_mgr_weapon_strapped", "evaluate", weapon_strapped },
+	{ "state_mgr_weapon", "eva_state_mgr_weapon_strapped_now", "evaluate", weapon_strapped_now },
+	{ "state_mgr_weapon", "eva_state_mgr_weapon_unstrapped", "evaluate", weapon_unstrapped },
+	{ "state_mgr_weapon", "eva_state_mgr_weapon_unstrapped_now", "evaluate", weapon_unstrapped_now },
+	{ "state_mgr_weapon", "eva_state_mgr_weapon_none", "evaluate", weapon_none },
+	{ "state_mgr_weapon", "eva_state_mgr_weapon_none_now", "evaluate", weapon_none_now },
+	{ "state_mgr_weapon", "eva_state_mgr_weapon_drop", "evaluate", weapon_drop },
+	{ "state_mgr_weapon", "eva_state_mgr_weapon_fire", "evaluate", weapon_fire },
+	{ "state_mgr_movement", "eva_state_mgr_movement", "evaluate", movement },
+	{ "state_mgr_movement", "eva_state_mgr_movement_walk", "evaluate", movement_walk },
+	{ "state_mgr_movement", "eva_state_mgr_movement_run", "evaluate", movement_run },
+	{ "state_mgr_movement", "eva_state_mgr_movement_stand", "evaluate", movement_stand },
+	{ "state_mgr_movement", "eva_state_mgr_movement_stand_now", "evaluate", movement_stand_now },
+	{ "state_mgr_mental", "eva_state_mgr_mental", "evaluate", mental },
+	{ "state_mgr_mental", "eva_state_mgr_mental_free", "evaluate", mental_free },
+	{ "state_mgr_mental", "eva_state_mgr_mental_free_now", "evaluate", mental_free_now },
+	{ "state_mgr_mental", "eva_state_mgr_mental_danger", "evaluate", mental_danger },
+	{ "state_mgr_mental", "eva_state_mgr_mental_danger_now", "evaluate", mental_danger_now },
+	{ "state_mgr_mental", "eva_state_mgr_mental_panic", "evaluate", mental_panic },
+	{ "state_mgr_mental", "eva_state_mgr_mental_panic_now", "evaluate", mental_panic_now },
+	{ "state_mgr_bodystate", "eva_state_mgr_bodystate", "evaluate", bodystate },
+	{ "state_mgr_bodystate", "eva_state_mgr_bodystate_crouch", "evaluate", bodystate_crouch },
+	{ "state_mgr_bodystate", "eva_state_mgr_bodystate_standing", "evaluate", bodystate_standing },
+	{ "state_mgr_bodystate", "eva_state_mgr_bodystate_crouch_now", "evaluate", bodystate_crouch_now },
+	{ "state_mgr_bodystate", "eva_state_mgr_bodystate_standing_now", "evaluate", bodystate_standing_now },
+	{ "state_mgr_direction", "eva_state_mgr_direction", "evaluate", direction },
+	{ "state_mgr_direction", "eva_state_mgr_direction_search", "evaluate", direction_search },
+	{ "state_mgr_animstate", "eva_state_mgr_animstate", "evaluate", animstate },
+	{ "state_mgr_animstate", "eva_state_mgr_animstate_play_now", "evaluate", animstate_play_now },
+	{ "state_mgr_animstate", "eva_state_mgr_animstate_idle_now", "evaluate", animstate_idle_now },
+	{ "state_mgr_animstate", "eva_state_mgr_animstate_locked", "evaluate", animstate_locked },
+	{ "state_mgr_animation", "eva_state_mgr_animation", "evaluate", animation },
+	{ "state_mgr_animation", "eva_state_mgr_animation_play_now", "evaluate", animation_play_now },
+	{ "state_mgr_animation", "eva_state_mgr_animation_none_now", "evaluate", animation_none_now },
+	{ "state_mgr_animation", "eva_state_mgr_animation_locked", "evaluate", animation_locked },
+	{ "state_mgr_smartcover", "eva_state_mgr_smartcover", "evaluate", smartcover },
+	{ "state_mgr_smartcover", "eva_state_mgr_smartcover_need", "evaluate", smartcover_need },
+	{ "state_mgr_smartcover", "eva_state_mgr_in_smartcover", "evaluate", in_smartcover },
+}
+-- Not replaced, but what the replacements stand for depends on them
+local also = {
+	{ "state_mgr", "state_manager", "__init" },
+	{ "state_mgr", "state_manager", "set_state" },
+	{ "state_mgr_direction", "eva_state_mgr_direction", "callback" },
+	{ "state_mgr_direction", false, "look_object_type" },
+	{ "state_mgr_direction", false, "look_position_type" },
+	{ "state_mgr_goap", false, "goap_graph" },
+	{ "state_mgr_animation", "animation", "__init" },
+}
+
+function install()
+	local core = gamma_perf_core
+	local part = "state_manager"
+	local function get(e)
+		local script = _G[e[1]]
+		local t = script and e[2] and script[e[2]] or script
+		return t, t and t[e[3]], e[1] .. "." .. (e[2] and e[2] .. "." or "") .. e[3]
+	end
+	-- All or nothing: the values are shared
+	for _, l in ipairs({ list, also }) do
+		for _, e in ipairs(l) do
+			local _, f, name = get(e)
+			if not core.version_of(name, f) then
+				core.left_alone(part, "everything", name .. " is an unknown version")
+				return
+			end
+		end
+	end
+
+	states = state_lib.states
+	combat_ids, no_idle_ids, act = state_mgr.combat_action_ids, state_mgr.no_idle_alife_ids, xr_actions_id
+	op_end, op_locked = state_mgr_goap.operators["end"], state_mgr_goap.operators["locked"]
+	WALK, RUN, STAND, CROUCH, STANDING = move.walk, move.run, move.stand, move.crouch, move.standing
+	FREE, DANGER, PANIC = anim.free, anim.danger, anim.panic
+	LOOK_DIRECTION, LOOK_PATH = look.direction, look.path_dir
+	SIGHT_ANIMATION = CSightParams.eSightTypeAnimationDirection
+	look_states = core.upvalue(state_mgr_direction.look_object_type, "look_direction_states")
+	if type(look_states) ~= "table" then
+		core.left_alone(part, "everything", "look_direction_states not found")
+		return
+	end
+
+	local shared = gamma_perf_answers.shared
+	shared.combat_ids, shared.no_idle_ids, shared.act = combat_ids, no_idle_ids, act
+	shared.weapon, shared.weapon_locked = state_mgr_weapon, weapon_locked
+	shared.IsWeapon, shared.weapons = gamma_perf_answers.replacement("object_class", "IsWeapon"), gamma_perf_object.class_answers.IsWeapon
+	for _, e in ipairs(list) do
+		local t, _, name = get(e)
+		core.add_slot(part, t, e[3], e[4], name)
+		if rules[e[4]] then gamma_perf_answers.offer(t, e[4], name, rules[e[4]]) end
+	end
+	local class = state_mgr.state_manager
+	local set_state = class.set_state
+	core.add_slot(part, class, "set_state", function(sm, state_name, callback, timeout, target, extra)
+		set_state(sm, state_name, callback, timeout, target, extra)
+		local m = sm.gp
+		if m then
+			local t = sm.target_state
+			if t ~= m.target then
+				m.target, m.def = t, states[t]
+				if m.native then goal(m) end
+			end
+		end
+	end, "state_mgr.state_manager.set_state")
+	core.hooks[part] = function()
+		for _, st in pairs(db.storage) do
+			local sm = st.state_mgr
+			local m = sm and sm.gp
+			if m then
+				sync(m)
+				if m.native == false then m.native = nil end -- asked again at the next update
+			end
+		end
+	end
+
+	make_native = rawget(_G, "property_evaluator_npc")
+	value_type = type(WALK)
+	local ids = state_mgr_goap.properties
+	native_list = {}
+	local function native(property, kind, value, script, class)
+		if ids[property] == nil then make_native = nil return end
+		native_list[#native_list + 1] = { ids[property], kind, value or 0, script, class, "state_mgr_" .. property }
+	end
+	native("movement", "movement_reached", nil, "state_mgr_movement", "eva_state_mgr_movement")
+	native("movement_walk", "want_movement", WALK, "state_mgr_movement", "eva_state_mgr_movement_walk")
+	native("movement_run", "want_movement", RUN, "state_mgr_movement", "eva_state_mgr_movement_run")
+	native("movement_stand", "want_movement", STAND, "state_mgr_movement", "eva_state_mgr_movement_stand")
+	native("movement_stand_now", "movement", STAND, "state_mgr_movement", "eva_state_mgr_movement_stand_now")
+	native("mental", "mental_reached", nil, "state_mgr_mental", "eva_state_mgr_mental")
+	native("mental_free", "want_mental", FREE, "state_mgr_mental", "eva_state_mgr_mental_free")
+	native("mental_free_now", "mental", FREE, "state_mgr_mental", "eva_state_mgr_mental_free_now")
+	native("mental_danger", "want_mental", DANGER, "state_mgr_mental", "eva_state_mgr_mental_danger")
+	native("mental_danger_now", "mental", DANGER, "state_mgr_mental", "eva_state_mgr_mental_danger_now")
+	native("mental_panic", "want_mental", PANIC, "state_mgr_mental", "eva_state_mgr_mental_panic")
+	native("mental_panic_now", "mental", PANIC, "state_mgr_mental", "eva_state_mgr_mental_panic_now")
+	native("bodystate", "body_reached", nil, "state_mgr_bodystate", "eva_state_mgr_bodystate")
+	native("bodystate_crouch", "want_body", CROUCH, "state_mgr_bodystate", "eva_state_mgr_bodystate_crouch")
+	native("bodystate_standing", "want_body", STANDING, "state_mgr_bodystate", "eva_state_mgr_bodystate_standing")
+	native("bodystate_crouch_now", "body", CROUCH, "state_mgr_bodystate", "eva_state_mgr_bodystate_crouch_now")
+	native("bodystate_standing_now", "body", STANDING, "state_mgr_bodystate", "eva_state_mgr_bodystate_standing_now")
+	-- Switched off: the script evaluators again, which need no goal
+	core.after[part] = function(on)
+		if on then return end
+		for _, st in pairs(db.storage) do
+			local sm = st.state_mgr
+			local m = sm and sm.gp
+			if m and m.native then to_script(m) end
+		end
+	end
+end

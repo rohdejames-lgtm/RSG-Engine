@@ -1,0 +1,80 @@
+-- Part marker_prompts: every dot marker of "Interaction Dot Marks" (ui_hud_dotmarks) has one or two prompts, "press F to ...", and each of
+-- them listens to actor_on_update. Nearly all are switched off, for only what the player looks at has a visible one. For a prompt
+-- that is off the original goes through six methods and asks some 25 fields to do nothing. Here five fields tell whether anything
+-- can happen; if so, or if the prompt is of a special kind (tutorial, hint filter, its own end condition), the original runs.
+-- Nothing is put off: the same prompts are ended in the same frame. What a prompt is made with (its marker, kind and conditions, which no script
+-- changes later) is read again every 16th time.
+
+local rawget, rawequal, setmetatable = rawget, rawequal, setmetatable
+local again = 16
+
+local kept = setmetatable({}, { __mode = "k" })	-- [prompt] = what is remembered of it
+
+-- As InteractPrompt.actor_on_update and what it calls: whatever a prompt that is off could still need
+local function read(c, prompt)
+	c.n = again
+	local args, mark = prompt.args, prompt.mark
+	c.mark = mark
+	c.pri = args and args.pri
+	c.plain = args and mark and not (args.func_destroy or args.tutorial or prompt.campfire_tut or prompt.prompts
+		or prompt.linked_mark or prompt.next_validation_check) and true or false
+end
+
+function forget()
+	kept = setmetatable({}, { __mode = "k" })
+end
+
+local function about(prompt)
+	local c = kept[prompt]
+	if not c then
+		c = {}
+		kept[prompt] = c
+		read(c, prompt)
+	elseif c.n <= 0 then
+		read(c, prompt)
+	end
+	c.n = c.n - 1
+	return c
+end
+
+-- The prompt for the second key of a man: medicine for the wounded, and the ring that fills while the key is held
+local function second_key(c, mark)
+	return not c.pri and mark.is_stalker and (mark.is_wounded or mark.active_swapped)
+end
+
+-- For part marker_rest: this marker's prompt is off and does nothing until its marker is updated, ended or the prompt shown
+function rests(prompt, marker)
+	if not (gamma_perf_core.is_on("marker_prompts") and prompt.disabled) or prompt.destroyed then return false end
+	local c = about(prompt)
+	return c.plain and rawequal(c.mark, marker) and not second_key(c, marker)
+end
+
+function install()
+	local core = gamma_perf_core
+	local part = "marker_prompts"
+	local script, main = rawget(_G, "ui_hud_dotmarks"), rawget(_G, "dotmarks_main")
+	local P = script and script.InteractPrompt
+	if not (P and main) then return end -- not installed
+	for _, name in ipairs({ "actor_on_update", "UpdateMark", "MarkConditionsValid", "GetMark", "UpdateFilteredHints", "CheckForStuckTutorial",
+		"CheckCampfireStates", "UpdateLongPress", "RegisterScriptCallbacks", "ShowPrompt" }) do
+		if not core.version_of("InteractPrompt." .. name, P[name]) then
+			core.left_alone(part, "InteractPrompt." .. name)
+			return
+		end
+	end
+	if not core.version_of("ui_hud_dotmarks.update_mark_condition", script.update_mark_condition) then
+		core.left_alone(part, "ui_hud_dotmarks.update_mark_condition")
+		return
+	end
+
+	local update = P.actor_on_update
+	core.add_slot(part, P, "actor_on_update", function(self)
+		if not self.disabled or self.destroyed then return update(self) end
+		local c = about(self)
+		local mark = c.mark
+		if not c.plain or mark.destroying or second_key(c, mark) then return update(self) end
+		local cfg = rawget(script, "cfg") or rawget(main, "cfg")
+		if not cfg or cfg.killswitch_all then return update(self) end
+	end, "InteractPrompt.actor_on_update")
+	core.hooks[part] = forget
+end

@@ -1,0 +1,284 @@
+######## final10-sc
+== 2026-12-24 21:42:28 final10-sc-full exchange dead
+== part exchange
+-- final10-sc-full make from sc_base
+-- plan make, step 1, level l01_escape
+OK save 'sc_c' mark 1: it says it is there
+OK files of 'sc_c': mark 1, wanted 1, both there: True, left over: nothing
+OK make: ended by itself after 91 s
+-- final10-sc-full exchange_first from sc_c
+-- plan exchange_first, step 1, level l01_escape
+OK save 'sc_x' mark 2: it says it is there
+OK files of 'sc_x': mark 2, wanted 2, both there: True, left over: nothing
+OK exchange_first: ended by itself after 44 s
+-- gamma-sc-full exchange from sc_x
+-- plan exchange, step 1, level l01_escape
+OK 'sc_x' loaded: the scripts' part has mark 2 (the last that was reported, reported 2), the engine's clock is 128 s after it
+OK save 'sc_x' mark 3: it says it is there
+OK files of 'sc_x': mark 3, wanted 3, both there: True, left over: nothing
+OK exchange: ended by itself after 56 s
+-- final10-sc-full exchange from sc_x
+-- plan exchange, step 1, level l01_escape
+OK 'sc_x' loaded: the scripts' part has mark 3 (the last that was reported, reported 3), the engine's clock is 80 s after it
+OK save 'sc_x' mark 4: it says it is there
+OK files of 'sc_x': mark 4, wanted 4, both there: True, left over: nothing
+OK exchange: ended by itself after 44 s
+OK after part exchange nothing is left over in savedgames 
+== part dead
+-- final10-sc-full dead from sc_c
+-- plan dead, step 1, level l01_escape
+OK save 'sc_d' mark 5: it says it is there
+OK files of 'sc_d': mark 5, wanted 5, both there: True, left over: nothing
+OK removed object used outside of a save: an error
+OK save 'sc_d' mark 6: it says it is there
+OK files of 'sc_d': mark 6, wanted 6, both there: True, left over: nothing
+OK text on the screen: 'Saved, but a script did not finish its part, see the log: sc_d', wanted 'did not finish its part'
+picture bench/savecheck-dead.png
+OK listeners at mark 6: before it 6, with the removed object 6, after it 6
+OK save 'sc_d2' mark 7: it says it is there
+OK files of 'sc_d2': mark 7, wanted 7, both there: True, left over: nothing
+OK listeners at mark 7: before it 7, with the removed object 7, after it 7
+OK save 'sc_d2' mark 8: it says it is there
+OK files of 'sc_d2': mark 8, wanted 8, both there: True, left over: nothing
+OK listeners at mark 8: before it 8, with the removed object 8, after it 8
+OK the engine has call_apart
+OK save 'sc_d2' mark 9: it says it failed
+OK files of 'sc_d2' after the failed save: as before, mark 8, left over: nothing
+OK text on the screen: '! NOT saved, see the log: sc_d2', wanted 'NOT saved'
+picture bench/savecheck-dead_failed.png
+OK listeners at mark 9: before it 9, with the removed object 9, after it 8
+OK save 'sc_d3' mark 10: it says it failed
+OK files of 'sc_d3' after the failed save: as before (there were none), mark None, left over: nothing
+   the text of the level change was there for 3.0 s
+OK level is l01_escape, wanted l01_escape
+OK text on the screen: '! NOT saved, so the level is not changed, see the log: Player - autosave', wanted 'the level is not changed'
+-- plan dead, step 30, level l02_garbage
+OK level is l02_garbage, wanted l02_garbage
+OK 'player - autosave' loaded: the scripts' part has mark 11 (the last that was reported, reported 11), the engine's clock is 64 s after it
+OK the listeners before and after it saved 11 and 11, wanted 11
+OK files of 'player - autosave': mark 11, wanted 11, both there: True, left over: nothing
+OK save 'sc_d2' mark 12: it says it is there
+OK files of 'sc_d2': mark 12, wanted 12, both there: True, left over: nothing
+-- plan dead, step 37, level l01_escape
+OK 'sc_d' loaded: the scripts' part has mark 6 (the last that was reported, reported 6), the engine's clock is 64 s after it
+   log: ! [script] ...est-final10-sc-full\gamedata\scripts\zz_savecheck.script:149: game_object:id: the script kept an object that the game has removed
+   log: ! [script] save_state: the listener ...est-final10-sc-full\gamedata\scripts\zz_savecheck.script:149 stopped at a removed object (see above). What it saves may be older than the rest
+   log: ! [script] save_state: the listener ...est-final10-sc-full\gamedata\scripts\zz_savecheck.script:149 stopped at a removed object (see above). What it saves may be older than the rest
+   log: ! [script] save_state: the listener ...est-final10-sc-full\gamedata\scripts\zz_savecheck.script:149 stopped at a removed object (see above). What it saves may be older than the rest
+   log: ! Game sc_d2.scop is NOT saved, file 'x:/ai-development/xray-mt/game/test-final10-sc-full\appdata\savedgames\sc_d2.scop': a script failed before the scripts' part of it was written, see the error abov
+   log: ! Game sc_d3.scop is NOT saved, file 'x:/ai-development/xray-mt/game/test-final10-sc-full\appdata\savedgames\sc_d3.scop': a script failed before the scripts' part of it was written, see the error abov
+   log: ! Game Player - autosave.scop is NOT saved, file 'x:/ai-development/xray-mt/game/test-final10-sc-full\appdata\savedgames\player - autosave.scop': a script failed before the scripts' part of it was wri
+   log: ! [script] save_state: the listener ...est-final10-sc-full\gamedata\scripts\zz_savecheck.script:149 stopped at a removed object (see above). What it saves may be older than the rest
+OK dead: ended by itself after 90 s
+OK the log names the listener, and the reason of the save that failed
+OK after part dead nothing is left over in savedgames 
+== 47 OK, 0 BAD
+######## final10-sc2
+== 2026-12-24 21:42:28 final10-sc2-full saves
+== part saves
+-- final10-sc2-full saves from sc_base
+-- plan saves, step 1, level l01_escape
+OK save 'sc_a' mark 1: it says it is there
+OK files of 'sc_a': mark 1, wanted 1, both there: True, left over: nothing
+OK save 'sc_a' mark 2: it says it is there
+OK files of 'sc_a': mark 2, wanted 2, both there: True, left over: nothing
+OK save 'SC_A' mark 3: it says it is there
+OK files of 'sc_a': mark 3, wanted 3, both there: True, left over: nothing
+OK two saves in one frame
+OK files of 'sc_a': mark 4, wanted 4, both there: True, left over: nothing
+OK files of 'sc_b': mark 4, wanted 4, both there: True, left over: nothing
+-- plan saves, step 13, level l01_escape
+OK 'sc_a' loaded: the scripts' part has mark 5 (the last that was reported, reported 5), the engine's clock is 80 s after it
+OK files of 'sc_a': mark 5, wanted 5, both there: True, left over: nothing
+OK save 'name with spaces' mark 6: it says it is there
+OK files of 'name with spaces': mark 6, wanted 6, both there: True, left over: nothing
+-- final10-sc2-full saves_after from sc_c
+-- plan saves_after, step 1, level l01_escape
+OK 'sc_c' loaded: the scripts' part has mark 7 (the last that was reported, reported 7), the engine's clock is 96 s after it
+OK files of 'sc_c': mark 7, wanted 7, both there: True, left over: nothing
+-- plan saves_after, step 4, level l01_escape
+OK 'sc_b' loaded: the scripts' part has mark 4 (the last that was reported, reported 4), the engine's clock is 48 s after it
+OK saves_after: ended by itself after 54 s
+OK after part saves nothing is left over in savedgames 
+== 18 OK, 0 BAD
+== 2026-12-24 22:38:04 final10-sc2-full crash kill
+== part crash
+-- final10-sc2-full crash from sc_c
+-- plan crash, step 1, level l01_escape
+   log: FATAL ERROR
+   log: stack trace:
+OK crash saves: ['fatal_ctd_save_0'], both files: True
+-- final10-sc2-full crash_after from sc_crash
+-- plan crash_after, step 1, level l01_escape
+OK 'sc_crash' loaded: the scripts' part has mark 8 (the last that was reported, reported 8), the engine's clock is 96 s after it
+OK crash_after: ended by itself after 45 s
+OK after part crash nothing is left over in savedgames 
+== part kill
+-- final10-sc2-full kill from sc_k
+-- plan kill, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 7 (the last that was reported, reported 7), the engine's clock is 112 s after it
+OK files of 'sc_k': mark 7, wanted 7, both there: True, left over: nothing
+OK save 'sc_k' mark 9: it says it is there
+OK files of 'sc_k': mark 9, wanted 9, both there: True, left over: nothing
+OK killed at "aside", 0.049 s after the plan was ready; on the disk now: mark None, ['sc_k.scoc.76c2e5d03a4500e9.old']
+-- final10-sc2-full kill from sc_k
+-- plan kill, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 9 (the last that was reported, reported 9), the engine's clock is 96 s after it
+OK files of 'sc_k': mark 9, wanted 9, both there: True, left over: nothing
+OK save 'sc_k' mark 11: it says it is there
+OK files of 'sc_k': mark 11, wanted 11, both there: True, left over: nothing
+   log: ! The game ended while it was saving over 'x:/ai-development/xray-mt/game/test-final10-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
+OK killed at "scripts", 0.031 s after the plan was ready; on the disk now: mark 12, ['sc_k.scoc.f466c7d01974fb72.old']
+-- final10-sc2-full kill from sc_k
+-- plan kill, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 11 (the last that was reported, reported 11), the engine's clock is 96 s after it
+OK files of 'sc_k': mark 11, wanted 11, both there: True, left over: nothing
+OK save 'sc_k' mark 13: it says it is there
+OK files of 'sc_k': mark 13, wanted 13, both there: True, left over: nothing
+   log: ! The game ended while it was saving over 'x:/ai-development/xray-mt/game/test-final10-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
+OK killed at "tmp", 0.059 s after the plan was ready; on the disk now: mark 14, ['sc_k.scoc.fe61ee0404a67435.old', 'sc_k.scop.tmp']
+-- final10-sc2-full kill from sc_k
+-- plan kill, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 13 (the last that was reported, reported 13), the engine's clock is 96 s after it
+OK files of 'sc_k': mark 13, wanted 13, both there: True, left over: ['sc_k.scop.tmp']
+OK save 'sc_k' mark 15: it says it is there
+OK files of 'sc_k': mark 15, wanted 15, both there: True, left over: nothing
+   log: ! The game ended while it was saving over 'x:/ai-development/xray-mt/game/test-final10-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
+OK killed at "moved", 0.070 s after the plan was ready; on the disk now: mark 16, ['sc_k.scoc.9c4c3dde5e72c971.old']
+-- final10-sc2-full kill from sc_k
+-- plan kill, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 16 (the one on its way, reported 15), the engine's clock is 96 s after it
+OK files of 'sc_k': mark 16, wanted 16, both there: True, left over: ['sc_k.scoc.9c4c3dde5e72c971.old']
+OK save 'sc_k' mark 17: it says it is there
+OK files of 'sc_k': mark 17, wanted 17, both there: True, left over: nothing
+OK killed at "random", 0.802 s after the plan was ready; on the disk now: mark 18, nothing left over
+-- final10-sc2-full kill from sc_k
+-- plan kill, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 18 (the one on its way, reported 17), the engine's clock is 96 s after it
+OK files of 'sc_k': mark 18, wanted 18, both there: True, left over: nothing
+OK save 'sc_k' mark 19: it says it is there
+OK files of 'sc_k': mark 19, wanted 19, both there: True, left over: nothing
+OK killed at "random", 0.779 s after the plan was ready; on the disk now: mark 20, nothing left over
+-- final10-sc2-full kill_after from sc_k
+-- plan kill_after, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 20 (the one on its way, reported 19), the engine's clock is 96 s after it
+OK files of 'sc_k': mark 20, wanted 20, both there: True, left over: nothing
+OK save 'sc_k' mark 21: it says it is there
+OK files of 'sc_k': mark 21, wanted 21, both there: True, left over: nothing
+OK kill_after: ended by itself after 48 s
+OK after part kill nothing is left over in savedgames 
+== 40 OK, 0 BAD
+######## final11-sc
+== 2026-12-25 00:15:21 final11-sc-full exchange saves
+== part exchange
+-- final11-sc-full make from sc_base
+-- plan make, step 1, level l01_escape
+OK save 'sc_c' mark 1: it says it is there
+OK files of 'sc_c': mark 1, wanted 1, both there: True, left over: nothing
+OK make: ended by itself after 91 s
+-- final11-sc-full exchange_first from sc_c
+-- plan exchange_first, step 1, level l01_escape
+OK save 'sc_x' mark 2: it says it is there
+OK files of 'sc_x': mark 2, wanted 2, both there: True, left over: nothing
+OK exchange_first: ended by itself after 44 s
+-- gamma-sc-full exchange from sc_x
+-- plan exchange, step 1, level l01_escape
+OK 'sc_x' loaded: the scripts' part has mark 2 (the last that was reported, reported 2), the engine's clock is 128 s after it
+OK save 'sc_x' mark 3: it says it is there
+OK files of 'sc_x': mark 3, wanted 3, both there: True, left over: nothing
+OK exchange: ended by itself after 55 s
+-- final11-sc-full exchange from sc_x
+-- plan exchange, step 1, level l01_escape
+OK 'sc_x' loaded: the scripts' part has mark 3 (the last that was reported, reported 3), the engine's clock is 80 s after it
+OK save 'sc_x' mark 4: it says it is there
+OK files of 'sc_x': mark 4, wanted 4, both there: True, left over: nothing
+OK exchange: ended by itself after 44 s
+OK after part exchange nothing is left over in savedgames 
+== part saves
+-- final11-sc-full saves from sc_base
+-- plan saves, step 1, level l01_escape
+OK save 'sc_a' mark 5: it says it is there
+OK files of 'sc_a': mark 5, wanted 5, both there: True, left over: nothing
+OK save 'sc_a' mark 6: it says it is there
+OK files of 'sc_a': mark 6, wanted 6, both there: True, left over: nothing
+OK save 'SC_A' mark 7: it says it is there
+OK files of 'sc_a': mark 7, wanted 7, both there: True, left over: nothing
+OK two saves in one frame
+OK files of 'sc_a': mark 8, wanted 8, both there: True, left over: nothing
+OK files of 'sc_b': mark 8, wanted 8, both there: True, left over: nothing
+-- plan saves, step 13, level l01_escape
+OK 'sc_a' loaded: the scripts' part has mark 9 (the last that was reported, reported 9), the engine's clock is 48 s after it
+OK files of 'sc_a': mark 9, wanted 9, both there: True, left over: nothing
+OK save 'name with spaces' mark 10: it says it is there
+OK files of 'name with spaces': mark 10, wanted 10, both there: True, left over: nothing
+-- final11-sc-full saves_after from sc_c
+-- plan saves_after, step 1, level l01_escape
+OK 'sc_c' loaded: the scripts' part has mark 11 (the last that was reported, reported 11), the engine's clock is 80 s after it
+OK files of 'sc_c': mark 11, wanted 11, both there: True, left over: nothing
+-- plan saves_after, step 4, level l01_escape
+OK 'sc_b' loaded: the scripts' part has mark 8 (the last that was reported, reported 8), the engine's clock is 64 s after it
+OK saves_after: ended by itself after 49 s
+OK after part saves nothing is left over in savedgames 
+== 33 OK, 0 BAD
+######## final11-sc2
+== 2026-12-25 00:13:27 final11-sc2-full kill
+== part kill
+-- final11-sc2-full make from sc_base
+-- plan make, step 1, level l01_escape
+OK save 'sc_c' mark 1: it says it is there
+OK files of 'sc_c': mark 1, wanted 1, both there: True, left over: nothing
+OK make: ended by itself after 108 s
+-- final11-sc2-full kill from sc_k
+-- plan kill, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 1 (the last that was reported, reported 1), the engine's clock is 96 s after it
+OK files of 'sc_k': mark 1, wanted 1, both there: True, left over: nothing
+OK save 'sc_k' mark 2: it says it is there
+OK files of 'sc_k': mark 2, wanted 2, both there: True, left over: nothing
+OK killed at "aside", 0.036 s after the plan was ready; on the disk now: mark None, ['sc_k.scoc.08c17054b8bb5084.old']
+-- final11-sc2-full kill from sc_k
+-- plan kill, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 2 (the last that was reported, reported 2), the engine's clock is 80 s after it
+OK files of 'sc_k': mark 2, wanted 2, both there: True, left over: nothing
+OK save 'sc_k' mark 4: it says it is there
+OK files of 'sc_k': mark 4, wanted 4, both there: True, left over: nothing
+   log: ! The game ended while it was saving over 'x:/ai-development/xray-mt/game/test-final11-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
+OK killed at "scripts", 0.044 s after the plan was ready; on the disk now: mark 5, ['sc_k.scoc.bdaa8f520c7e21fd.old']
+-- final11-sc2-full kill from sc_k
+-- plan kill, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 4 (the last that was reported, reported 4), the engine's clock is 96 s after it
+OK files of 'sc_k': mark 4, wanted 4, both there: True, left over: nothing
+OK save 'sc_k' mark 6: it says it is there
+OK files of 'sc_k': mark 6, wanted 6, both there: True, left over: nothing
+   log: ! The game ended while it was saving over 'x:/ai-development/xray-mt/game/test-final11-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
+OK killed at "tmp", 0.072 s after the plan was ready; on the disk now: mark 7, ['sc_k.scoc.425d6ec2e6acdda0.old', 'sc_k.scop.tmp']
+-- final11-sc2-full kill from sc_k
+-- plan kill, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 6 (the last that was reported, reported 6), the engine's clock is 96 s after it
+OK files of 'sc_k': mark 6, wanted 6, both there: True, left over: ['sc_k.scop.tmp']
+OK save 'sc_k' mark 8: it says it is there
+OK files of 'sc_k': mark 8, wanted 8, both there: True, left over: nothing
+   log: ! The game ended while it was saving over 'x:/ai-development/xray-mt/game/test-final11-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
+OK killed at "moved", 0.073 s after the plan was ready; on the disk now: mark 9, ['sc_k.scoc.7f5bee38f5bbaecb.old']
+-- final11-sc2-full kill from sc_k
+-- plan kill, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 9 (the one on its way, reported 8), the engine's clock is 80 s after it
+OK files of 'sc_k': mark 9, wanted 9, both there: True, left over: ['sc_k.scoc.7f5bee38f5bbaecb.old']
+OK save 'sc_k' mark 10: it says it is there
+OK files of 'sc_k': mark 10, wanted 10, both there: True, left over: nothing
+OK killed at "random", 0.932 s after the plan was ready; on the disk now: mark 11, nothing left over
+-- final11-sc2-full kill from sc_k
+-- plan kill, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 11 (the one on its way, reported 10), the engine's clock is 80 s after it
+OK files of 'sc_k': mark 11, wanted 11, both there: True, left over: nothing
+OK save 'sc_k' mark 12: it says it is there
+OK files of 'sc_k': mark 12, wanted 12, both there: True, left over: nothing
+OK killed at "random", 0.348 s after the plan was ready; on the disk now: mark 13, nothing left over
+-- final11-sc2-full kill_after from sc_k
+-- plan kill_after, step 1, level l01_escape
+OK 'sc_k' loaded: the scripts' part has mark 13 (the one on its way, reported 12), the engine's clock is 96 s after it
+OK files of 'sc_k': mark 13, wanted 13, both there: True, left over: nothing
+OK save 'sc_k' mark 14: it says it is there
+OK files of 'sc_k': mark 14, wanted 14, both there: True, left over: nothing
+OK kill_after: ended by itself after 48 s
+OK after part kill nothing is left over in savedgames 
+== 39 OK, 0 BAD

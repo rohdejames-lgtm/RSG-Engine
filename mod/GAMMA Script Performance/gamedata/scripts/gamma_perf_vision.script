@@ -1,0 +1,189 @@
+-- Part visibility: visual_memory_manager.get_visible_value, asked by the engine for every NPC and every object in its view.
+--
+-- Same formula, same order of the arithmetic, so the same number to the last bit. Once per frame instead of once per pair:
+-- nine settings, hour, weather colours, campfire and underground light, the player's weight, stance and torch.
+-- A setting, torch or stance changed in the middle of a frame counts from the next frame on.
+-- vision_memory, marked and the other variables of the original file are joined with this function, so the rest of that file
+-- (shots, outfits, hits) keeps working on the same data. With the setting stealth/debugx on, the original runs.
+--
+-- An engine with visible_value_rules (console: ai_visible_native, 0 as delivered) works the same formula out without a call, from the
+-- same variables, as long as the original or the function below is in place. It gets the frame's numbers from frame_values.
+
+local time_global, exp = gamma_perf_core.now, math.exp
+
+local core, row
+local frame_time = -1
+local debugx, night, michiko, lights, light_inc, underground, k_memory, k_distance, k_velocity, k_weight, k_luminocity
+local wei, crouch, player_id, player_torch
+
+local function read_frame(tg)
+	frame_time = tg
+	local get = stealth_mcm.get_config
+	debugx = get("debugx")
+	michiko = get("michiko_patch")
+	local hrs = level.get_time_hours() + level.get_time_minutes() / 60
+	night = hrs > 21 or hrs < (michiko and 5 or 4)
+	lights = visual_memory_manager.lights_lum()
+	light_inc = camp_lum.luminocity_inc
+	underground = level_weathers.bLevelUnderground
+	k_memory, k_distance, k_velocity = get("memory"), get("distance"), get("velocity")
+	k_weight, k_luminocity = get("weight"), get("luminocity")
+	local actor = db.actor
+	player_id = actor:id()
+	player_torch = nil
+	wei = exp(actor:get_total_weight() / 100)
+	crouch = 1
+	if IsMoveState("mcCrouch") then
+		crouch = get(IsMoveState("mcAccel") and "low_crouch" or "crouch") or 1
+	end
+end
+
+-- The player's headlamp or hand torch is on; asked at most once per frame, and only when somebody looks at the player
+local function player_torch_on()
+	if player_torch == nil then
+		local actor = db.actor
+		local torch, flash = actor:item_in_slot(10), actor:item_in_slot(9)
+		player_torch = ((torch and torch:torch_enabled())
+			or (flash and flash:section() == "device_flashlight" and actor:active_detector())) and true or false
+	end
+	return player_torch
+end
+
+local function make(original, divisor, night_factor)
+	local vision_memory, marked, actor_marked, pewpewmult, get_camo_k, jacketmult, is_r1
+
+	local new = function(npc, who, time_delta, time_quant, luminocity, velocity_factor, velocity, distance, object_distance, always_visible_distance)
+		local tg = time_global()
+		if tg ~= frame_time then read_frame(tg) end
+		if debugx or not npc then
+			return original(npc, who, time_delta, time_quant, luminocity, velocity_factor, velocity, distance, object_distance, always_visible_distance)
+		end
+		distance = distance <= 0 and 0.00001 or distance
+
+		local id, who_id = npc:id(), who:id()
+		local rn, rw = row(npc, id, tg), row(who, who_id, tg)
+
+		-- light
+		if is_r1 then
+			luminocity = luminocity <= 0 and 0.0001 or luminocity
+		else
+			local who_lum = who:get_luminocity()
+			luminocity = (who_lum + who_lum^0.5 + lights) / divisor
+			if night then
+				luminocity = michiko and clamp(((luminocity * 7)^3), 0.01, 0.99) or clamp((luminocity * night_factor)^1.6, 0.01, 0.99)
+			end
+		end
+		luminocity = luminocity + light_inc
+		if underground then
+			luminocity = luminocity + 0.35
+		end
+		if not is_r1 then
+			local lit = luminocity
+			if who_id == player_id and player_torch_on() then
+				lit = luminocity + 20 / object_distance
+			end
+			-- the observer's own torch counts in this range only, so it is looked for in this range only
+			if object_distance <= 25 and distance > 90 and rn.stalker then
+				local torch = npc:object("device_torch")
+				if torch and torch:attachable_item_enabled() then
+					lit = luminocity + 10 / object_distance
+				end
+			end
+			luminocity = lit
+		end
+
+		-- camouflage and weight
+		local camo = 1
+		if get_camo_k > 0 and velocity == 0 and object_distance >= 30 then
+			camo = clamp(get_camo_k / 20 * (1 - object_distance * 0.01), 0.02, 1.0)
+		end
+		local odw = 1.1 - 0.02 * object_distance
+		local obj_dist_w = odw > 0.01 and odw or 0.01
+
+		-- observer
+		local danger, scheme, memory = 1, 1, 0
+		if npc:alive() then
+			if rn.stalker then
+				danger = time_quant * 2
+			elseif rn.monster then
+				danger = 0.003 / time_quant
+			end
+			local st = db.storage[id]
+			if st and (st.active_scheme == "guard" or st.active_scheme == "sniper") then
+				scheme = 0.5
+			end
+
+			if (rw.stalker or rw.monster) and who:alive() then
+				local seen = vision_memory[id]
+				seen = seen and seen[who_id]
+				if npc:see(who) then
+					if not seen then
+						vision_memory[id] = { [who_id] = true }
+					end
+				elseif seen then
+					local mem_time = (tg - npc:memory_time(who)) * 0.001
+					local mem_time_factor = 7.5 * (1 / mem_time)^2
+					memory = k_memory * mem_time_factor * npc:visibility_threshold()
+				end
+				actor_marked = marked[id] and 50000 or 0
+			end
+		end
+		memory = (memory > 0.01) and memory or 0
+
+		local eq_dist = ((distance - object_distance / 1.15) / distance) * k_distance
+		local lum_dist = (distance - object_distance / 1.35) / distance
+		local Velocity = (1 + velocity_factor * velocity) * k_velocity
+		local wnj = wei * jacketmult * obj_dist_w * k_weight
+		local weight = wnj > 1 and wnj or 1
+		local Luminocity = (33 * luminocity * lum_dist + pewpewmult) * k_luminocity
+		return Luminocity * Velocity * eq_dist * weight * crouch * danger * camo * scheme + memory + actor_marked
+	end
+
+	if core.share(new, original, "vision_memory", "marked", "actor_marked", "pewpewmult", "get_camo_k", "jacketmult", "is_r1") then
+		return new
+	end
+end
+
+-- For the engine, once per frame, in the order of visible_rules_core.h. Nothing: it shall call the script in this frame
+local function frame_values()
+	if not db.actor then return end
+	local tg = time_global()
+	if tg ~= frame_time then read_frame(tg) end
+	if debugx then return end
+	return michiko and 1 or 0, night and 1 or 0, lights, light_inc, underground and 1 or 0, k_memory, k_distance, k_velocity, k_weight, k_luminocity,
+		wei, crouch, player_id, player_torch_on() and 1 or 0
+end
+
+-- 1 stalker, 2 monster, 0 neither
+local function class_of(c)
+	return IsStalker(nil, c) and 1 or IsMonster(nil, c) and 2 or 0
+end
+
+-- The two numbers in which the known versions differ
+local constants = {
+	atmospherics = { 2.35, 4 },
+	stealth_crash_fix = { 3.02, 2 },
+}
+
+function install()
+	core = gamma_perf_core
+	row = core.row
+	local original = visual_memory_manager.get_visible_value
+	local version = core.version_of("visual_memory_manager.get_visible_value", original)
+	local c = version and constants[version]
+	if not c then
+		core.left_alone("visibility", "visual_memory_manager.get_visible_value")
+		return
+	end
+	local new = make(original, c[1], c[2])
+	if new then
+		core.add_slot("visibility", visual_memory_manager, "get_visible_value", new)
+		local rules = rawget(_G, "visible_value_rules")
+		if rules then
+			rules({ script = visual_memory_manager, name = "get_visible_value", replacement = new, original = original, db = db,
+				frame = frame_values, class = class_of, divisor = c[1], night_factor = c[2] })
+		end
+	else
+		core.left_alone("visibility", "visual_memory_manager.get_visible_value", "its variables cannot be shared")
+	end
+end

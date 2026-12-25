@@ -1,0 +1,1069 @@
+-- Parts enemy_check and enemy_listeners: everything behind "is this my enemy".
+--
+-- Asked by the engine for every NPC and every enemy it remembers. There are two versions, because two mods bring their own:
+-- "45- Stealth Overhaul - xcvb" and the companions mod "Idiots" (scripts/illish/patches/xr_combat_ignore.lua), which overwrites
+-- the former when both are installed. The rules, their order and their results are the mod's; what changed is how often the engine is asked:
+--   * once per frame:             hour, rain, level name, emission running
+--   * once per frame and object:  community, squad, companion flag, shelter job
+--   * once per call:              the distance (the original measures it up to six times)
+--   * live, as before:            alive, critically wounded, seen, memory time, relation, stealth flags, the player's community,
+--                                 every callback and every write
+-- Idiots' version also copies its settings on every call, nine condition lists with all their nested tables, and works all nine out. Here
+-- the lists are compiled once and only those are worked out whose value decides something.
+-- "Once per frame" means: a community, squad, companion or job change in the middle of a frame counts from the next frame.
+
+local time_global, next, abs, min, max, rawequal = gamma_perf_core.now, next, math.abs, math.min, math.max, rawequal
+
+local core, F, row, community, has_server_object, is_companion, new_frame, surge
+local fix_surge_job_rule
+local relation_enemy, actor_id
+local original_is_enemy
+local is_friend, has_story -- is_companion_by_id and has_story of the core
+
+-- The pair is_enemy is asking its listeners about: they need not work it out again
+local cur_obj, cur_enemy, cur_ro, cur_re
+local function rows_of(obj, enemy)
+	if rawequal(obj, cur_obj) and rawequal(enemy, cur_enemy) then return cur_ro, cur_re end
+	local tg = time_global()
+	if F.t ~= tg then new_frame(tg) end
+	return row(obj, obj:id(), tg), row(enemy, enemy:id(), tg)
+end
+local function ask_listeners(obj, enemy, flags, ro, re)
+	cur_obj, cur_enemy, cur_ro, cur_re = obj, enemy, ro, re
+	SendScriptCallback("on_enemy_eval", obj, enemy, flags)
+	cur_obj, cur_enemy = nil, nil -- no engine object is kept
+end
+
+-- zone_frame's promise to the engine (enemy_answers_quiet) ends for this frame: what follows may change something about
+-- others. A condition list may do anything ("{+info} true, =func%")
+local function not_quiet()
+	local quiet = rawget(_G, "enemy_answers_quiet")
+	if quiet then quiet(false) end
+end
+
+-- The position of the shelter the NPC is assigned to, or false
+local function shelter_position(obj, id)
+	local smart = xr_gulag.get_npc_smart(obj)
+	local info = smart and smart.npc_info and smart.npc_info[id]
+	local job = info and info.job
+	local task = job and job.job_type_id == 2 and job.alife_task
+	return task and vector():set(task:position()) or false
+end
+
+local function squad_has_story(r, id)
+	return has_server_object(r, id) and r.group and alife():object(r.group) and get_object_story_id(r.group)
+end
+
+-- This function's variables rnd, rnd2, dist_rnd (how long and how far an unseen enemy is remembered, drawn at load) and
+-- ignored_zone are joined with the original's.
+local function make_is_enemy()
+	local rnd, rnd2, dist_rnd, ignored_zone, vars
+
+	return function(obj, enemy, no_memory)
+		if (vars and vars.ignored_zone or ignored_zone)[1] then -- always empty in the known version
+			return original_is_enemy(obj, enemy, no_memory)
+		end
+
+		local tg = time_global()
+		if F.t ~= tg then new_frame(tg) end
+		if F.precache and device().precache_frame > 1 then
+			return false
+		end
+
+		local id, ene_id = obj:id(), enemy:id()
+		local ro, re = row(obj, id, tg), row(enemy, ene_id, tg)
+		if ro.crow or re.crow then return false end
+		if not obj:alive() then return false end
+		if not enemy:alive() then return false end
+		if obj:critically_wounded() then return true end
+
+		local flags = { override = false, result = false }
+		ask_listeners(obj, enemy, flags, ro, re)
+		if flags.override then return flags.result end
+
+		local st = db.storage[id]
+		local is_actor = ene_id == actor_id
+
+		if is_actor and rawget(_G, "DEV_DEBUG") and xrs_debug_tools and xrs_debug_tools.debug_invis then
+			return false
+		end
+
+		local pos1, pos2 = obj:position(), enemy:position()
+		local dist = pos1:distance_to_sqr(pos2)
+
+		if is_actor and xr_bribe then
+			if xr_bribe.at_peace(community(ro, obj), character_community(enemy), dist) then
+				return false
+			end
+		end
+
+		-- Long unseen or unheard enemies
+		if ro.stalker and no_memory ~= true then
+			local unseen = tg - obj:memory_time(enemy)
+			if unseen < 0 then
+				if (ene_id == 0 and unseen < rnd * (-1)) or unseen < rnd2 * (-1) then
+					return false
+				end
+			elseif (is_actor and unseen > rnd) or unseen > rnd2 or (dist > dist_rnd and not enemy:see(obj)) then
+				return false
+			end
+		end
+
+		-- Hit by the player (load_var never returns false with this default, so the original's rule never fires; kept)
+		if is_actor and load_var(obj, "xr_combat_ignore_enabled", true) == false then
+			st.enemy_id = ene_id
+			return true
+		end
+
+		if is_companion(ro, obj) or is_companion(re, enemy) then
+			if dist < 900 and (obj:has_info("npcx_beh_substate_stealth") or enemy:has_info("npcx_beh_substate_stealth")) then
+				local fighting = xr_combat_ignore.fighting_with_actor_npcs
+				if not (fighting[id] or fighting[ene_id]) then
+					return false
+				end
+			end
+		else
+			-- Shelter job: enemies more than 25 m from the shelter are ignored. The original means "during an emission",
+			-- but tests the function surge_started without calling it, which is always true.
+			if not fix_surge_job_rule or surge() then
+				local shelter = ro.job
+				if shelter == nil then
+					shelter = shelter_position(obj, id)
+					ro.job = shelter
+				end
+				-- (The original's 100 m for the player has no effect: its next line applies 25 m to everybody)
+				if shelter and pos2:distance_to_sqr(shelter) > 625 then
+					return false
+				end
+			end
+
+			local ene_comm
+			if is_actor then
+				ene_comm = character_community(enemy)
+			else
+				ene_comm = community(re, enemy)
+			end
+			local is_monster = ene_comm == "zombied" or re.monster
+
+			if not is_actor then
+				if axr_task_manager.hostages_by_id[ene_id] then
+					return true
+				end
+				if ro.stalker and not is_monster then
+					if not has_server_object(ro, id) then
+						return false
+					end
+					local safe = xr_combat_ignore.safe_zone_npcs
+					if next(safe) ~= nil then
+						local cid = ro.group or id
+						if safe[cid] then
+							st.heli_enemy_flag = nil
+							if tg < safe[cid] + 8000 then
+								return false
+							end
+							not_quiet()
+							safe[cid] = nil
+						end
+						local squad = get_object_squad(enemy)
+						if safe[squad and squad.id or ene_id] then
+							return false
+						end
+					end
+				end
+			end
+
+			-- Distance rules
+			if dist >= 3600 and ene_comm == "stalker" and F.level == "l01_escape" and community(ro, obj) == "army" then
+				return false
+			end
+			if is_actor then
+				if dist > 10000 and (F.night or F.rain >= 0.4) then
+					return false
+				end
+			elseif is_monster then
+				if dist > 4900 then
+					return false
+				end
+				-- 30 m of height need 900 of squared distance, so the heights are only read from there on
+				if dist > 899 and abs(pos1.y - pos2.y) > 30 then
+					return false
+				end
+			else
+				if dist > 10000 then
+					return false
+				end
+				if dist > 5625 and (F.rain > 0 or F.night) then
+					return false
+				end
+				if dist > 3600 then
+					if F.rain >= 0.5 or get_object_story_id(id) or get_object_story_id(ene_id) or surge() then
+						return false
+					end
+					if squad_has_story(ro, id) or squad_has_story(re, ene_id) then
+						return false
+					end
+				end
+			end
+		end
+
+		if obj:relation(enemy) >= relation_enemy then
+			st.enemy_id = ene_id
+		end
+
+		-- the last two are for the replacement below; the original does not look at them
+		if xr_combat_ignore.ignore_enemy_by_overrides(obj, enemy, nil, ro, re) then
+			return false
+		end
+		return true
+	end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Idiots' version
+----------------------------------------------------------------------------------------------------------------------
+-- The conditions of its settings (xr_conditions), asked with the rows of NPC and enemy. All of them only read.
+local cur_relation -- of a player that is asked about, as it was before xr_bribe
+local tests = {
+	npc_companion = function(ro) return is_friend(ro) end,
+	is_enemy_fighting_actor = function(_, re) return xr_combat_ignore.fighting_with_actor_npcs[re.id] and true or false end, -- it is alive
+	is_enemy_actor_or_companion = function(ro, re, npc, enemy)
+		if re.monster then return false end
+		if re.id == actor_id then return cur_relation >= relation_enemy end
+		return is_friend(re) and npc:relation(enemy) >= relation_enemy
+	end,
+	enemy_monster = function(_, re, _, enemy) return re.monster or community(re, enemy) == "zombied" end,
+	story_related = function(ro, re) return re.id ~= actor_id and (has_story(ro) or has_story(re)) end,
+	cordon_army_vs_stalker = function(ro, re, npc, enemy)
+		if F.level ~= "l01_escape" or re.id == actor_id or is_friend(ro) or is_friend(re) then return false end
+		local a, b = community(ro, npc), community(re, enemy)
+		return a == "army" and b == "stalker" or a == "stalker" and b == "army"
+	end,
+}
+local known_as = { npc_companion = "idiots.npc_companion", enemy_monster = "idiots.enemy_monster", story_related = "idiots.story_related",
+	cordon_army_vs_stalker = "idiots.cordon_army_vs_stalker", is_enemy_fighting_actor = "xr_conditions.is_enemy_fighting_actor",
+	is_enemy_actor_or_companion = "xr_conditions.is_enemy_actor_or_companion" }
+
+-- An answer is kept for the rest of the call: asked[test] is the number of the call it is from
+local asked, answers, call = {}, {}, 0
+
+-- A condition list as { n = entries, { value = number or nil, n = conditions, { test, wanted answer }, ... }, ... }, or nil when it has anything
+-- but known conditions without parameters
+local function compile_list(list)
+	if type(list) ~= "table" then return end
+	local out = { n = #list }
+	for i = 1, #list do
+		local e = list[i]
+		if e[3] and #e[3] > 0 then return end
+		local c = { value = e[1] ~= "nil" and tonumber(e[1]) or nil, n = e[2] and #e[2] or 0 }
+		for j = 1, c.n do
+			local cond = e[2][j]
+			local name = cond[1]
+			if cond[2] ~= 3 and cond[2] ~= 4 or cond[3] ~= nil or not tests[name]
+				or not core.version_of(known_as[name], xr_conditions[name], true) then return end
+			c[j] = { tests[name], cond[2] == 3 }
+		end
+		out[i] = c
+	end
+	return out
+end
+
+local function value(list, ro, re, npc, enemy)
+	for i = 1, list.n do
+		local e = list[i]
+		local met = true
+		for j = 1, e.n do
+			local c = e[j]
+			local test = c[1]
+			if asked[test] ~= call then
+				asked[test] = call
+				answers[test] = test(ro, re, npc, enemy) and true or false
+			end
+			if answers[test] ~= c[2] then
+				met = false
+				break
+			end
+		end
+		if met then return e.value end
+	end
+end
+
+-- Every value a number from low to high and, unless "optional", one entry that always holds
+local function numbers(list, low, high, optional)
+	if not list then return false end
+	local always = false
+	for i = 1, list.n do
+		local v = list[i].value
+		if v == nil and not optional or v and not (v >= low and v <= high) then return false end
+		always = always or list[i].n == 0
+	end
+	return always or optional
+end
+
+local function compile(config)
+	local c = {}
+	for _, k in ipairs({ "enemyRange", "enemyRangeMin", "enemyRangeSurge", "maxElevation", "memoryTime", "memoryDistance", "nightMultiplier",
+		"rainMultiplier", "surgeMultiplier" }) do
+		c[k] = compile_list(config[k])
+		if not c[k] then return nil, k end
+	end
+	local huge = math.huge
+	for _, k in ipairs({ "enemyRange", "enemyRangeMin", "enemyRangeSurge", "maxElevation" }) do
+		if not numbers(c[k], 0, huge, true) then return nil, k end
+	end
+	for _, k in ipairs({ "memoryTime", "memoryDistance" }) do if not numbers(c[k], 0, huge) then return nil, k end end
+	for _, k in ipairs({ "nightMultiplier", "rainMultiplier", "surgeMultiplier" }) do if not numbers(c[k], 0, 1) then return nil, k end end
+	for _, k in ipairs({ "nightMinHour", "nightMaxHour", "rainMinFactor", "rainMaxFactor", "safezoneExpires" }) do
+		c[k] = config[k]
+		if type(c[k]) ~= "number" then return nil, k end
+	end
+	if not (c.nightMinHour < c.nightMaxHour and c.rainMinFactor < c.rainMaxFactor) then return nil, "hours or factors" end
+	return c
+end
+
+-- Its getNightMultiplier and getRainMultiplier; one result per multiplier and frame. multiplier is known to be from 0 to 1.
+local night_of, rain_of, weather_time = {}, {}, -1
+local function new_weather()
+	weather_time = F.t
+	for k in pairs(night_of) do night_of[k] = nil end
+	for k in pairs(rain_of) do rain_of[k] = nil end
+end
+local function night(c, multiplier)
+	local v = night_of[multiplier]
+	if v == nil then
+		local hr1, hr2 = c.nightMinHour, c.nightMaxHour
+		local diff1, diff2 = abs(hr1 - 12), abs(hr2 - 12)
+		v = abs(F.hours + (F.minutes / 60) - 12)
+		v = min(max(v, diff1), diff2)
+		v = 1 - (v - diff1) / (hr2 - hr1) * (1 - multiplier)
+		v = min(1, max(1 - multiplier, v))
+		night_of[multiplier] = v
+	end
+	return v
+end
+local function rainy(c, multiplier)
+	local v = rain_of[multiplier]
+	if v == nil then
+		local rain, low, high = F.rain, c.rainMinFactor, c.rainMaxFactor
+		if rain < 0 then
+			v = 1
+		else
+			v = 1 - (rain / (high - low) - low) * (1 - multiplier)
+			v = max(min(v, 1), 1 - multiplier)
+			v = min(1, max(1 - multiplier, v))
+		end
+		rain_of[multiplier] = v
+	end
+	return v
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Part enemy_zones: the engine answers for this function where the answer follows from the distance
+----------------------------------------------------------------------------------------------------------------------
+-- For two stalkers who are no companions, hostages, phantoms or guards, without combat_ignore lines in their logic,
+-- outside the Bar, an emission and the safe zones, the rules of the companions mod's is_enemy come down to
+--     dist <= T   "enemy",   and enemy_callback writes the enemy's id to db.storage[id].enemy_id
+--     dist > Fd   "no enemy", and enemy_callback writes nil there
+-- with T and Fd from its settings, and anything in between (weather, sight) needs the function. After each answer about
+-- such a pair the engine is told T and Fd (npc:enemy_answer_holds). It then answers by itself, with the same write, until
+-- the add-on says that something changed: for everybody (enemy_answers_changed()) or for one object
+-- (obj:enemy_answers_changed()). The add-on looks once per frame, when the engine is about to take the first answer of
+-- that frame from a zone (zone_frame): at everything the rules read for the objects that are in zones. So a change
+-- counts from the next frame's first question, as for the rest of this file.
+local zones_on = false			-- the engine has the functions, everything this relies on is a known version, the part is on
+local zone_slots				-- of enemy_check: both have to be in place
+local zone_time = -1			-- F.t of the last look
+local zone_world = {}			-- what was true for everybody at the last look
+local zone_ok = false			-- zones may be claimed in this frame
+local watched = {}				-- [id] = what was true for this object at the last look
+local watched_ids, watched_n = {}, 0	-- the ids in watched, as a list
+local server_facts = {}			-- of the frame, five for each of the list: enemy_answers_facts of newer engines
+local noted = {}				-- [id] = the storage table the engine was told about
+local guards_listen, phantom_squads	-- set by install_listeners
+local known_enemy_callback		-- xr_combat_ignore's, a known version
+local zone_config				-- the compiled settings of the function that claims
+-- Console variable ai_counters 1: why pairs got no zones, one line to the log every 10 s. The engine writes its own line.
+local counting = false
+local refused, claimed, count_from = {}, 0, 0
+local function refuse(why)
+	if counting then refused[why] = (refused[why] or 0) + 1 end
+end
+local function count_frame(tg)
+	local on = rawget(_G, "enemy_answers_counting")
+	on = on and on() or false
+	if on ~= counting then
+		counting, refused, claimed, count_from = on, {}, 0, tg
+	elseif on and tg - count_from >= 10000 then
+		local list = {}
+		for why, n in pairs(refused) do list[#list + 1] = why .. " " .. n end
+		table.sort(list)
+		core.say("zones: claimed %s; no zones: %s", claimed, #list > 0 and table.concat(list, "; ") or "-")
+		refused, claimed, count_from = {}, 0, tg
+	end
+end
+-- of the listeners below
+local guard_post, guard_time, read_guard_posts, phantom, phantom_time, read_phantoms
+
+-- Everything the rules read about one object, as numbered facts
+local fact = {}
+local FACTS = 13
+local function read_facts(obj, id, st, r)
+	local f = fact
+	local ov = st.overrides
+	local group = has_server_object(r, id) and r.group or false
+	f[1] = st
+	f[2] = ov and ov.combat_ignore or false
+	f[3] = ov and ov.enemy_ignore or false
+	f[4] = ov and ov.no_combat_job or false
+	f[5] = group
+	f[6] = is_friend(r)
+	f[7] = community(r, obj)
+	f[8] = has_story(r)
+	f[9] = axr_task_manager.hostages_by_id[id] or false
+	f[10] = xr_combat_ignore.fighting_with_actor_npcs[id] or false
+	f[11] = guards_listen and group and guard_post[group] and true or false
+	f[12] = phantom[id] or false
+	f[13] = r.stalker and not r.monster and not r.crow and not r.doc_dog and true or false
+	return f
+end
+-- A pair with this object can have zones, as far as it goes for both sides: a stalker, no companion, guard or phantom
+local function plain(f)
+	return f[13] and not (f[6] or f[11] or f[12])
+end
+
+-- Why nobody can have zones in this frame, or nil
+local zone_why
+local function no_zones_now()
+	if not zones_on then return "part off" end
+	if not (core.is_active(zone_slots[1]) and core.is_active(zone_slots[2])) then return "is_enemy replaced or wrapped" end
+	if xr_combat_ignore.action_process_enemy.enemy_callback ~= known_enemy_callback then return "enemy_callback replaced or wrapped" end
+	if not gamma_perf_callbacks.only_replaced("on_enemy_eval") then
+		return counting and "listener " .. gamma_perf_callbacks.not_replaced("on_enemy_eval") or "listener"
+	end
+	if F.precache then return "loading" end
+	if F.level == "l05_bar" then return "Bar" end
+	if surge() then return "emission" end
+	local safe = xr_combat_ignore.safe_zone_npcs
+	if type(safe) ~= "table" or next(safe) ~= nil then return "safe zone" end
+	if zone_config == nil then return "settings" end
+end
+
+-- What row, has_server_object, is_companion_by_id, community and has_story would ask the engine about this object. What
+-- somebody has asked in this frame before stays
+local function fill(r, at)
+	local facts = server_facts
+	if r.se == nil then
+		r.se, r.group = facts[at], facts[at + 1] or nil
+		r.squad = facts[at + 2]
+	end
+	if r.friend == nil then r.friend = facts[at + 3] end
+	if r.comm == nil and r.stalker and facts[at + 4] then r.comm = facts[at + 4] end
+end
+
+local function zone_frame()
+	local tg = time_global()
+	if F.t ~= tg then new_frame(tg) end
+	if zone_time == tg then return end
+	zone_time = tg
+
+	count_frame(tg)
+	zone_why = no_zones_now()
+	local ok = zone_why == nil
+	local w, changed = zone_world, false
+	if w[1] ~= ok then w[1] = ok changed = true end
+	if w[2] ~= F.level then w[2] = F.level changed = true end
+	if w[3] ~= zone_config then w[3] = zone_config changed = true end
+	zone_ok = ok
+	if changed then enemy_answers_changed() end
+	-- Every callback and listener is a known one then, and none of them changes anything about others without the engine
+	-- noticing (the end of a peace does: relations), except where not_quiet is called. Lets the engine keep what it has
+	-- judged beforehand (mt_hearing 2)
+	local quiet = rawget(_G, "enemy_answers_quiet")
+	if quiet then quiet(ok) end
+
+	if guards_listen and guard_time ~= tg then read_guard_posts(tg) end
+	local squads = phantom_squads and phantom_squads()
+	if squads and next(squads) ~= nil then
+		if phantom_time ~= tg then read_phantoms(tg, squads) end
+	elseif next(phantom) ~= nil then
+		for id in pairs(phantom) do phantom[id] = nil end
+	end
+
+	local storage = db.storage
+	local ids = watched_ids
+	local ask = rawget(_G, "enemy_answers_facts")
+	local filled = ask and watched_n > 0 and ask(ids, watched_n, server_facts)
+	local kept = 0
+	for i = 1, watched_n do
+		local id = ids[i]
+		local was = watched[id]
+		local st = storage[id]
+		local obj = st and st.object
+		if not obj then
+			watched[id] = nil
+		else
+			kept = kept + 1
+			ids[kept] = id
+			local r = row(obj, id, tg)
+			if filled then fill(r, i * 5 - 4) end
+			local f = read_facts(obj, id, st, r)
+			local differs = false
+			for i = 1, FACTS do
+				if was[i] ~= f[i] then was[i] = f[i] differs = true end
+			end
+			if differs then obj:enemy_answers_changed() end
+		end
+	end
+	for i = kept + 1, watched_n do ids[i] = nil end
+	watched_n = kept
+	-- the engine writes enemy_id to the table it was told; another table in its place ends that
+	for id, st in pairs(noted) do
+		local now = storage[id]
+		if now ~= st then
+			noted[id] = nil
+			if now and now.object then enemy_answer_note(now.object, false) end
+		end
+	end
+end
+
+-- The facts of this moment; the object is looked at every frame from now on
+local function watch(obj, id, st, r)
+	local f = read_facts(obj, id, st, r)
+	local was = watched[id]
+	if not was then
+		was = {}
+		watched[id] = was
+		watched_n = watched_n + 1
+		watched_ids[watched_n] = id
+		for i = 1, FACTS do was[i] = f[i] end
+	else
+		-- changed since the last look: what the engine holds about this object is from before
+		local differs = false
+		for i = 1, FACTS do
+			if was[i] ~= f[i] then was[i] = f[i] differs = true end
+		end
+		if differs then obj:enemy_answers_changed() end
+	end
+	return f
+end
+
+-- After an answer of the function below about npc and enemy: tell the engine the zones, if the pair has them
+local function claim_zones(npc, enemy, c, result)
+	if zone_time ~= F.t then zone_frame() end
+	local id, ene_id = npc:id(), enemy:id()
+	-- enemy_callback will now change who fights the player, and others' rules look there
+	if ene_id == actor_id and not result == not not xr_combat_ignore.fighting_with_actor_npcs[id] then not_quiet() end
+	if not zone_ok or c ~= zone_config then return refuse(zone_why or "settings") end
+	if ene_id == actor_id or id == actor_id then return refuse("player") end
+	local storage = db.storage
+	local st, ene_st = storage[id], storage[ene_id]
+	if not (st and ene_st and noted[id] == st) then return refuse("no callback table") end
+	local tg = F.t
+	local ro, re = row(npc, id, tg), row(enemy, ene_id, tg)
+	-- both plain stalkers, the enemy no hostage, no combat_ignore lines
+	local f = watch(npc, id, st, ro)
+	if not plain(f) or f[2] or f[4] then return refuse(plain(f) and "combat_ignore lines" or "mutant, companion, guard, phantom") end
+	f = watch(enemy, ene_id, ene_st, re)
+	if not plain(f) or f[3] or f[9] then return refuse(plain(f) and "enemy_ignore lines, hostage" or "mutant, companion, guard, phantom") end
+
+	call = call + 1
+	local T = value(c.memoryDistance, ro, re, npc, enemy)
+	local height = value(c.maxElevation, ro, re, npc, enemy)
+	if height and height * 0.999 < T then T = height * 0.999 end
+	local Fd = math.huge
+	local range = value(c.enemyRange, ro, re, npc, enemy)
+	if range then
+		local least = value(c.enemyRangeMin, ro, re, npc, enemy)
+		if least then
+			if least < T then T = least end
+			Fd = max(range, least)
+		else
+			if range < T then T = range end
+			Fd = range
+		end
+	end
+	if not (T <= Fd) then return refuse("no distance") end
+	-- false when a script asked and not the engine: that is no answer of the callback
+	if npc:enemy_answer_holds(enemy, T, Fd) then claimed = claimed + 1 else refuse("asked by a script") end
+end
+
+local function make_idiots_is_enemy(PATCH)
+	local compiled, source
+	local answer
+	local measures -- the engine has object:distance_to(object)
+
+	local function is_enemy(npc, enemy, noMemory)
+		local config, ignored = PATCH.CONFIG, xr_combat_ignore.ignored_zone
+		if config ~= source then
+			compiled, source = compile(config), config
+			zone_config = compiled or nil
+		end
+		-- the zone list is always empty in the known version
+		if not compiled or not ignored or ignored[1] ~= nil then
+			zone_config = nil
+			return original_is_enemy(npc, enemy, noMemory)
+		end
+		zone_config = compiled
+		local result = answer(npc, enemy, noMemory, compiled)
+		if zones_on and not noMemory then claim_zones(npc, enemy, compiled, result) end
+		return result
+	end
+
+	answer = function(npc, enemy, noMemory, c)
+
+		local tg = time_global()
+		if F.t ~= tg then new_frame(tg) end
+		if F.precache and device().precache_frame > 1 then
+			return false
+		end
+		if not npc:alive() or not enemy:alive() then
+			return false
+		end
+		local id, ene_id = npc:id(), enemy:id()
+		local ro, re = row(npc, id, tg), row(enemy, ene_id, tg)
+		if ro.crow or re.crow then return false end
+		local is_actor = ene_id == actor_id
+		if is_actor and rawget(_G, "DEV_DEBUG") and xrs_debug_tools.debug_invis then
+			return false
+		end
+
+		local flags = { override = false, result = false }
+		ask_listeners(npc, enemy, flags, ro, re)
+		if flags.override then return flags.result end
+
+		-- Newer engines measure without two vectors as garbage. The positions themselves are rarely needed
+		local dist
+		if measures == nil then measures = enemy.distance_to ~= nil end
+		if measures then
+			dist = enemy:distance_to(npc)
+		else
+			dist = enemy:position():distance_to(npc:position())
+		end
+		call = call + 1
+
+		if is_actor then
+			re.comm = character_community(enemy) -- the player's is asked anew every time
+			cur_relation = npc:relation(enemy)
+			if xr_bribe.at_peace(community(ro, npc), re.comm, dist * dist) then
+				return false
+			end
+		end
+
+		-- Long unseen or unheard enemies
+		if ro.stalker and not noMemory then
+			if is_actor and tg > npc:memory_time(enemy) + value(c.memoryTime, ro, re, npc, enemy) then
+				return false
+			end
+			if dist > value(c.memoryDistance, ro, re, npc, enemy) and not enemy:see(npc) then
+				return false
+			end
+		end
+
+		-- (load_var never returns false without a default, so this rule never fires; kept)
+		if is_actor and load_var(npc, "xr_combat_ignore_enabled") == false then
+			db.storage[id].enemy_id = ene_id
+			return true
+		end
+
+		if axr_task_manager.hostages_by_id[ene_id] then
+			return false
+		end
+
+		-- Shelter job during an emission
+		if surge() then
+			local range = value(c.enemyRangeSurge, ro, re, npc, enemy)
+			if range then
+				local shelter = ro.job
+				if shelter == nil then
+					shelter = shelter_position(npc, id)
+					ro.job = shelter
+				end
+				if shelter and enemy:position():distance_to(shelter) > range then
+					return false
+				end
+			end
+		end
+
+		-- Safe zones
+		if not is_actor and ro.stalker then
+			local safe = xr_combat_ignore.safe_zone_npcs
+			if next(safe) ~= nil and community(re, enemy) ~= "zombied" then
+				local sid = has_server_object(ro, id) and ro.group or id
+				local since = safe[sid]
+				if since then
+					db.storage[id].heli_enemy_flag = nil
+					if tg - since < c.safezoneExpires then
+						return false
+					end
+					not_quiet()
+					safe[sid] = nil
+				end
+				local squad = get_object_squad(enemy)
+				if safe[squad and squad.id or ene_id] then
+					return false
+				end
+			end
+		end
+
+		-- Under ground against above ground. The heights are only read when the distance allows such a difference
+		local height = value(c.maxElevation, ro, re, npc, enemy)
+		if height and dist > height * 0.999 and abs(npc:position().y - enemy:position().y) > height and not npc:see(enemy) and not enemy:see(npc) then
+			return false
+		end
+
+		-- Distance. The multipliers are from 0 to 1, so they are needed only between the smallest and the full range
+		local range = value(c.enemyRange, ro, re, npc, enemy)
+		if range then
+			local least = value(c.enemyRangeMin, ro, re, npc, enemy)
+			if not least then
+				if dist > range then return false end
+			elseif dist > least then
+				if dist > range then return false end
+				if weather_time ~= F.t then new_weather() end
+				range = range * night(c, value(c.nightMultiplier, ro, re, npc, enemy)) * rainy(c, value(c.rainMultiplier, ro, re, npc, enemy))
+					* (surge() and value(c.surgeMultiplier, ro, re, npc, enemy) or 1)
+				if dist > range then return false end
+			end
+		end
+
+		if npc:relation(enemy) >= relation_enemy then
+			db.storage[id].enemy_id = ene_id
+		end
+
+		if xr_combat_ignore.ignore_enemy_by_overrides(npc, enemy, nil, ro, re) then
+			return false
+		end
+		return true
+	end
+
+	return is_enemy
+end
+
+local function ignore_enemy_by_overrides(obj, enemy, no_check_job, ro, re)
+	if not enemy then
+		return true
+	end
+	if not re then
+		local tg = time_global()
+		ro, re = row(obj, obj:id(), tg), row(enemy, enemy:id(), tg)
+	end
+	local id, ene_id = ro.id, re.id
+	if re.doc_dog and ro.stalker then
+		return true
+	end
+
+	local storage = db.storage
+	local st = storage[id] and storage[id].overrides
+	if not st then
+		return false
+	end
+	not_quiet()
+	local pick = xr_logic.pick_section_from_condlist
+	if st.combat_ignore and pick(enemy, obj, st.combat_ignore.condlist) == "true" then
+		return true
+	end
+	local ene_st = storage[ene_id] and storage[ene_id].overrides
+	if ene_st and ene_st.enemy_ignore and pick(enemy, obj, ene_st.enemy_ignore.condlist) == "true" then
+		return true
+	end
+	if no_check_job ~= true and st.no_combat_job and pick(enemy, obj, st.no_combat_job.condlist) == "true" then
+		return true
+	end
+	return false
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- is_enemy as a question whose answer nobody needs (xrs_facer): true when it would leave nothing behind. Of the known versions
+-- all that stays is the enemy's id in st.enemy_id; so true when that is there already, the listeners are known, no safe zone is
+-- running out, neither side has condition lists of its own, and none of the two is the player or a companion (Idiots' listener).
+-- st: db.storage of npc, a living stalker
+----------------------------------------------------------------------------------------------------------------------
+local quiet	-- [function] = true: both functions of enemy_check, originals and replacements
+function asking_leaves_nothing(npc, st, enemy)
+	local combat, id = xr_combat_ignore, enemy:id()
+	if st.enemy_id ~= id or id == AC_ID or next(combat.safe_zone_npcs) ~= nil then return false end
+	if not quiet then
+		quiet = {}
+		local check = gamma_perf_core.installed.enemy_check
+		for _, s in ipairs(check and check.slots or {}) do quiet[s.old], quiet[s.new] = true, true end
+	end
+	if not quiet[combat.is_enemy] or not quiet[combat.ignore_enemy_by_overrides] then return false end
+	local zones = rawget(combat, "ignored_zone") -- empty in the known versions
+	if zones and next(zones) ~= nil then return false end
+	local mine, his = st.overrides, db.storage[id]
+	his = his and his.overrides
+	if mine and (mine.combat_ignore or mine.no_combat_job or his and his.enemy_ignore) then return false end
+	return gamma_perf_callbacks.only_replaced("on_enemy_eval") and not npc:has_info("npcx_is_companion") and not enemy:has_info("npcx_is_companion")
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Listeners of on_enemy_eval
+----------------------------------------------------------------------------------------------------------------------
+
+-- guards_spawner. The original walks all members of all guard squads on the map for every NPC pair and compares each
+-- with the pair; inside that, all of them again. Only the guard posts of the two NPCs themselves can decide anything,
+-- and those follow from their squad ids.
+local guards_t					-- the original's table of guard posts
+guard_post = {}					-- [squad id] = { names of the guard posts it stands at }
+guard_time = -1
+
+read_guard_posts = function(tg)
+	guard_time = tg
+	for squad in pairs(guard_post) do
+		guard_post[squad] = nil
+	end
+	for smart, squads in pairs(guards_spawner.guarded_smarts) do
+		for i = 1, #squads do
+			local list = guard_post[squads[i]]
+			if list then
+				list[#list + 1] = smart
+			else
+				guard_post[squads[i]] = { smart }
+			end
+		end
+	end
+end
+
+local function guards_on_enemy_eval(obj, enemy, flags)
+	local ro, re = rows_of(obj, enemy)
+	if guard_time ~= ro.t then read_guard_posts(ro.t) end
+	if next(guard_post) == nil then return end
+
+	local mine = has_server_object(ro, ro.id) and ro.group and guard_post[ro.group]
+	local his = has_server_object(re, re.id) and re.group and guard_post[re.group]
+	if not (mine or his) then return end
+
+	local function peaceful(posts, other_community)
+		for i = 1, #posts do
+			local post = guards_t[posts[i]]
+			local faction = post and post.smart_faction
+			if faction and game_relations.is_factions_enemies(faction, other_community) == false then
+				return true
+			end
+		end
+	end
+	local function same_post()
+		for i = 1, #mine do
+			local post = guards_t[mine[i]]
+			if post and post.smart_faction then
+				for j = 1, #his do
+					if mine[i] == his[j] then return true end
+				end
+			end
+		end
+	end
+	if (mine and his and same_post())
+		or (mine and peaceful(mine, character_community(enemy)))
+		or (his and peaceful(his, character_community(obj)))
+	then
+		flags.override = true
+		flags.result = false
+	end
+end
+
+-- xcv_phantoms. The original asks for the squad of every phantom on the map and all its members, for every NPC pair. Only a phantom itself
+-- can matter; which objects are phantoms is worked out once per frame.
+phantom = {}			-- [object id] = true
+phantom_time = -1
+
+read_phantoms = function(tg, squads)
+	phantom_time = tg
+	for id in pairs(phantom) do phantom[id] = nil end
+	for squad_id in pairs(squads) do
+		local squad = alife_object(squad_id)
+		if squad and squad.squad_members then
+			for member in squad:squad_members() do phantom[member.id] = true end
+		end
+	end
+end
+
+local function install_listeners()
+	local part = "enemy_listeners"
+	local find = gamma_perf_callbacks.find_listener
+
+	local guards = find("on_enemy_eval", "guards_spawner.on_enemy_eval")
+	guards_t = guards and core.upvalue(guards, "guards_t")
+	if guards_t then
+		guards_listen = true
+		core.add_listener(part, guards, guards_on_enemy_eval, "guards_spawner")
+	else
+		core.left_alone(part, "guards_spawner")
+	end
+
+	-- Works in the Bar only; asked the engine for the level's name for every pair
+	local peace = find("on_enemy_eval", "gameplay_peace_zone.on_enemy_eval")
+	if peace then
+		core.add_listener(part, peace, function(npc, ene, flags)
+			rows_of(npc, ene) -- brings F up to date
+			if F.level == "l05_bar" then
+				peace(npc, ene, flags)
+			end
+		end, "gameplay_peace_zone")
+	else
+		core.left_alone(part, "gameplay_peace_zone")
+	end
+
+	-- Only a stalker and a mutant together can matter
+	local sin = find("on_enemy_eval", "grok_sin_allied_to_mutants.on_enemy_eval")
+	if sin then
+		core.add_listener(part, sin, function(npc, ene, flags)
+			if npc and ene then
+				local a, b = rows_of(npc, ene)
+				if (a.stalker and b.monster) or (a.monster and b.stalker) then
+					sin(npc, ene, flags)
+				end
+			end
+		end, "grok_sin_allied_to_mutants")
+	else
+		core.left_alone(part, "grok_sin_allied_to_mutants")
+	end
+
+	-- "He is With Me", or what Idiots puts in its place: does nothing unless one of the two is a companion
+	local escort = find("on_enemy_eval", "he_is_with_me.on_enemy_eval")
+	if not escort then
+		escort = find("on_enemy_eval", "idiots.onEvalEnemy")
+		local npc_functions = escort and core.upvalue(escort, "NPC")
+		if escort and not (npc_functions and core.version_of("idiots.isCompanion", npc_functions.isCompanion)) then escort = nil end
+	end
+	if escort then
+		core.add_listener(part, escort, function(npc, ene, flags)
+			local a, b = rows_of(npc, ene)
+			if is_friend(a) or is_friend(b) then -- the same list of infos as has_info of the object
+				escort(npc, ene, flags)
+			end
+		end, "he_is_with_me")
+	else
+		core.left_alone(part, "he_is_with_me")
+	end
+
+	-- The player's death by psy damage: nobody attacks the player during that scene. Only questions about the player matter
+	local psy = find("on_enemy_eval", "arszi_psy.on_enemy_eval")
+	if psy then
+		core.add_listener(part, psy, function(npc, ene, flags)
+			local _, b = rows_of(npc, ene)
+			if b.id == actor_id then
+				psy(npc, ene, flags)
+			end
+		end, "arszi_psy")
+	else
+		core.left_alone(part, "arszi_psy")
+	end
+
+	local ghosts = find("on_enemy_eval", "xcv_phantoms.on_enemy_eval")
+	if ghosts then
+		local spawned_phantoms, vars
+		local new = function(npc, ene, flags)
+			local squads = vars and vars.spawned_phantoms or spawned_phantoms
+			if npc == nil then return squads end -- zone_frame asks: only this function has the original's variable
+			if next(squads) == nil then return end
+			local a, b = rows_of(npc, ene)
+			if phantom_time ~= a.t then read_phantoms(a.t, squads) end
+			if phantom[a.id] or phantom[b.id] then
+				ghosts(npc, ene, flags)
+			end
+		end
+		if core.share(new, ghosts, "spawned_phantoms") then
+			phantom_squads = new
+			core.add_listener(part, ghosts, new, "xcv_phantoms")
+		else
+			core.left_alone(part, "xcv_phantoms", "spawned_phantoms not found")
+		end
+	else
+		core.left_alone(part, "xcv_phantoms")
+	end
+end
+
+local function install_idiots()
+	local PATCH = core.upvalue(original_is_enemy, "PATCH")
+	if type(PATCH) ~= "table" then return "its table PATCH was not found" end
+	for _, name in ipairs({ "getCombatIgnoreConfig", "getNightMultiplier", "getRainMultiplier", "getSurgeMultiplier" }) do
+		if not core.version_of("idiots." .. name, PATCH[name]) then return name .. " is an unknown version" end
+	end
+	local ok, why = compile(PATCH.CONFIG)
+	if not ok then return "xr_combat_ignore.ltx has unknown conditions or values: " .. tostring(why) end
+	core.add_slot("enemy_check", xr_combat_ignore, "is_enemy", make_idiots_is_enemy(PATCH))
+end
+
+-- The engine's part: docs/hearing.md of the engine. Without it, or with other versions of the functions around
+-- is_enemy, nothing is claimed and the engine asks as always.
+local function install_zones()
+	local part = "enemy_zones"
+	local check = core.installed.enemy_check
+	if not (rawget(_G, "enemy_answer_note") and rawget(_G, "enemy_answers_frame") and rawget(_G, "enemy_answers_changed")) then
+		return -- an older engine
+	end
+	if not (check and #check.slots == 2 and check.slots[1].new and core.version_of("idiots.is_enemy", original_is_enemy, true)) then
+		return core.left_alone(part, "xr_combat_ignore.is_enemy", "only for the companions mod's version")
+	end
+	local class = xr_combat_ignore.action_process_enemy
+	local callback = class and class.enemy_callback
+	if not core.version_of("xr_combat_ignore.action_process_enemy.enemy_callback", callback) then
+		return core.left_alone(part, "action_process_enemy.enemy_callback")
+	end
+	local reset = xr_combat_ignore.reset_generic_scheme
+	if not core.version_of("xr_combat_ignore.reset_generic_scheme", reset) then
+		return core.left_alone(part, "xr_combat_ignore.reset_generic_scheme")
+	end
+	zone_slots, known_enemy_callback = check.slots, callback
+	-- the function that gives the callback to the engine: afterwards the engine learns where that callback writes
+	core.add_slot(part, xr_combat_ignore, "reset_generic_scheme", function(npc, scheme, section, stype, st)
+		reset(npc, scheme, section, stype, st)
+		local id = npc:id()
+		local storage, own = st.combat_ignore, db.storage[id]
+		noted[id] = nil -- the engine forgets the table with every new callback
+		if zones_on and own and own == st and npc.enemy_answer_holds ~= nil and storage and storage.action
+			and storage.action.enemy_callback == known_enemy_callback then
+			noted[id] = own
+			enemy_answer_note(npc, own)
+		end
+	end)
+	core.after[part] = function(on)
+		zones_on = on
+		zone_time = -1
+		enemy_answers_changed()
+		for id in pairs(watched) do watched[id] = nil end
+		for i = 1, watched_n do watched_ids[i] = nil end
+		watched_n = 0
+		if on then
+			enemy_answers_frame(zone_frame)
+		else
+			enemy_answers_frame()
+			for id, st in pairs(noted) do
+				noted[id] = nil
+				if db.storage[id] == st and st.object then enemy_answer_note(st.object, false) end
+			end
+		end
+	end
+end
+
+function install()
+	core = gamma_perf_core
+	F, row, community, has_server_object = core.F, core.row, core.community, core.has_server_object
+	is_companion, new_frame, surge = core.is_companion, core.new_frame, core.surge
+	is_friend, has_story = core.is_companion_by_id, core.has_story
+	fix_surge_job_rule = gamma_perf_config.fix_surge_job_rule
+	relation_enemy, actor_id = game_object.enemy, AC_ID
+
+	original_is_enemy = xr_combat_ignore.is_enemy
+	local why
+	if core.version_of("idiots.is_enemy", original_is_enemy, true) then
+		why = install_idiots()
+	elseif core.version_of("xr_combat_ignore.is_enemy", original_is_enemy) then
+		local new = make_is_enemy()
+		if core.share(new, original_is_enemy, "rnd", "rnd2", "dist_rnd", "ignored_zone") then
+			core.add_slot("enemy_check", xr_combat_ignore, "is_enemy", new)
+		else
+			why = "its variables cannot be shared"
+		end
+	else
+		why = "unknown version"
+	end
+	if why then core.left_alone("enemy_check", "xr_combat_ignore.is_enemy", why) end
+	if core.version_of("xr_combat_ignore.ignore_enemy_by_overrides", xr_combat_ignore.ignore_enemy_by_overrides) then
+		core.add_slot("enemy_check", xr_combat_ignore, "ignore_enemy_by_overrides", ignore_enemy_by_overrides)
+	else
+		core.left_alone("enemy_check", "xr_combat_ignore.ignore_enemy_by_overrides")
+	end
+
+	install_listeners()
+	install_zones()
+end

@@ -1,0 +1,215 @@
+-- Part callback_lists: SendScriptCallback and axr_main.make_callback.
+--
+-- Original (G.A.M.M.A.'s axr_main): every send collects the listeners, builds a heap and three closures and sorts by
+-- calling a Lua compare function. Here the sorted list is kept until somebody registers or unregisters.
+-- Same order, same arguments; a listener that is removed while the callback runs is skipped, one that is added runs
+-- from the next send on, as in the original. One difference: when the listeners still waiting for their turn in the same send are
+-- removed or renumbered by a running one, the original's heap can lose the order of the rest of that send. Here the
+-- order stays. A text search found no script that does this directly.
+-- SendScriptCallback also calls a function of the callback's name in axr_main. When there is none, the original's look-up
+-- goes on to _G and from there into the engine, which looks for a script file of that name, on every send.
+-- rawget asks the same two tables without that search.
+
+local rawget, type, pairs, sort = rawget, type, pairs, table.sort
+
+local intercepts	-- axr_main's table: [callback name][function or object] = position
+local dirty			-- newer axr_main only: positions have to be worked out again first
+local reorder		-- newer axr_main only: does that
+local original		-- axr_main.make_callback
+local swapped
+local lists = {}
+
+-- [callback name][object] = true: the object's method of this name would do nothing now and is not called. Whoever puts an object
+-- in here takes it out again in time (part marker_rest).
+idle = { actor_on_update = setmetatable({}, { __mode = "k" }) }
+local idle = idle
+
+function forget_lists()
+	gamma_perf_answers.shared.quiet_danger = false
+	for name in pairs(lists) do
+		lists[name] = nil
+	end
+end
+
+local function listeners_changed(name)
+	if name == "npc_on_eval_danger" then gamma_perf_answers.shared.quiet_danger = false end
+	gamma_perf_filter.listeners_changed(name)
+end
+
+local function build(name)
+	local cb = intercepts[name]
+	if not cb then
+		return -- unknown name
+	end
+	if dirty and dirty[name] then
+		-- As the original does before a send. Not left to a send of the original: that one knows nothing of replaced listeners, and
+		-- somebody registers for save_state between any two saves, so they were never used there
+		if not reorder then return end
+		local ok, why = reorder(name)
+		if not ok then
+			dirty[name] = nil
+			printf("![axr_main make_callback] failed to reorder callback %s: %s", name, why)
+			callstack()
+		end
+	end
+	local list, n = {}, 0
+	for key in pairs(cb) do
+		n = n + 1
+		list[n] = key
+	end
+	sort(list, function(a, b) return cb[a] < cb[b] end)
+	local call = {}
+	for i = 1, n do
+		local key = list[i]
+		if type(key) == "function" then
+			call[i] = swapped[key] or key
+		else
+			call[i] = false -- object with a method of the callback's name
+		end
+	end
+	list.n, list.cb, list.call = n, cb, call
+	lists[name] = list
+	return list
+end
+
+-- save_state: what the listeners put into the table goes to the disk after the last of them. One that still used an object the
+-- game has removed ended the whole callback, and the save had no scripts' part. With the engine's call_apart that error ends
+-- only itself, every other is as before. The same is in the engine's axr_main
+local function call_each_apart(call_apart, list, name, ...)
+	local cb, call = list.cb, list.call
+	for i = 1, list.n do
+		local key = list[i]
+		if cb[key] ~= nil then
+			local f, ok = call[i], true
+			if f then
+				ok = call_apart(f, ...)
+			else
+				f = key[name]
+				ok = not f or call_apart(f, key, ...)
+			end
+			if not ok then
+				local at = debug and debug.getinfo and debug.getinfo(f, "S")
+				printf("! [script] %s: the listener %s:%s stopped at a removed object (see above). What it saves may be older than the rest",
+					name, at and at.short_src or "?", at and at.linedefined or "?")
+			end
+		end
+	end
+end
+
+local function make_callback(name, ...)
+	local list = lists[name] or build(name)
+	if not list then
+		return original(name, ...)
+	end
+	local call_apart = name == "save_state" and rawget(_G, "call_apart")
+	if call_apart then
+		return call_each_apart(call_apart, list, name, ...)
+	end
+	local cb, call, rests = list.cb, list.call, idle[name]
+	for i = 1, list.n do
+		local key = list[i]
+		if cb[key] ~= nil then
+			local f = call[i]
+			if f then
+				f(...)
+			elseif not (rests and rests[key]) then
+				local method = key[name]
+				if method then
+					method(key, ...)
+				end
+			end
+		end
+	end
+end
+
+local function send(name, ...)
+	local list = lists[name]
+	if not list or list.n > 0 then
+		axr_main.make_callback(name, ...)
+	end
+	local own = rawget(axr_main, name) or rawget(_G, name)
+	if own then
+		own(...)
+	end
+end
+
+function install()
+	local core = gamma_perf_core
+	original = axr_main.make_callback
+	if not core.version_of("make_callback", original) or not core.version_of("SendScriptCallback", _G.SendScriptCallback) then
+		core.left_alone("callback_lists", "make_callback, SendScriptCallback")
+		return false
+	end
+	intercepts = core.upvalue(original, "intercepts")
+	dirty = core.upvalue(original, "callback_dirty")
+	reorder = dirty and core.upvalue(original, "callback_reorder")
+	if type(intercepts) ~= "table" then
+		core.left_alone("callback_lists", "make_callback", "listener table not found")
+		return false
+	end
+	swapped = core.swapped
+
+	-- Forget the list both before and after: callback_set can stop with an error half way
+	local set, unset = axr_main.callback_set, axr_main.callback_unset
+	core.add_slot("callback_lists", axr_main, "callback_set", function(name, ...)
+		if name ~= nil then lists[name] = nil end
+		set(name, ...)
+		if name ~= nil then lists[name] = nil end
+		listeners_changed(name)
+	end)
+	core.add_slot("callback_lists", axr_main, "callback_unset", function(name, ...)
+		if name ~= nil then lists[name] = nil end
+		unset(name, ...)
+		if name ~= nil then lists[name] = nil end
+		listeners_changed(name)
+	end)
+	core.add_slot("callback_lists", axr_main, "make_callback", make_callback)
+	core.add_slot("callback_lists", _G, "SendScriptCallback", send)
+	return true
+end
+
+-- true when nobody receives this event, apart from the functions f and g (may be nil). Asked anew every time.
+function nobody_but(event, f, g)
+	local cb = intercepts and intercepts[event]
+	if not cb then return false end
+	for key in pairs(cb) do
+		if key ~= f and key ~= g then return false end
+	end
+	return not (rawget(axr_main, event) or rawget(_G, event))
+end
+
+-- true when every receiver of this event is a function this add-on has replaced (and the replacement is in use)
+function only_replaced(event)
+	local cb = intercepts and intercepts[event]
+	if not cb or not gamma_perf_core.is_on("callback_lists") then return false end
+	local swapped = gamma_perf_core.swapped
+	for key in pairs(cb) do
+		if not swapped[key] then return false end
+	end
+	return not (rawget(axr_main, event) or rawget(_G, event))
+end
+
+-- For the log: a receiver that keeps only_replaced from being true
+function not_replaced(event)
+	if not gamma_perf_core.is_on("callback_lists") then return "callback_lists off" end
+	for key in pairs(intercepts and intercepts[event] or {}) do
+		if not gamma_perf_core.swapped[key] then
+			local i = type(key) == "function" and debug and debug.getinfo and debug.getinfo(key, "S")
+			return i and tostring(i.short_src):match("[^/\\]*$") .. ":" .. tostring(i.linedefined) or tostring(key)
+		end
+	end
+	return "axr_main or _G has a function of this name"
+end
+
+-- The registered listener of an event that is a known version of "what"
+function find_listener(event, what)
+	local cb = intercepts and intercepts[event]
+	for key in pairs(cb or {}) do
+		if type(key) == "function" then
+			local version = gamma_perf_core.version_of(what, key, true)
+			if version then
+				return key, version
+			end
+		end
+	end
+end

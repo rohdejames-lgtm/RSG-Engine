@@ -1,0 +1,107 @@
+X-RAY MT, version 1.0.1: TEST RESULTS
+Engine 6e689514, script add-on fa94dee
+
+HOW WE TESTED
+One PC: Ryzen 9 5900X (12 cores, 24 threads), RTX 4070 Super, Linux with Proton, window of
+1280x720. A second PC with Windows: see WINDOWS below.
+Full GAMMA 0.9.5.1 with all its mods, level Cordon.
+A fight: friendly and hostile stalkers are placed around the player and fight for 30 seconds;
+the player cannot die. "160 NPCs" = 160 stalkers near the player, all awake.
+Every fight goes differently: the same program with the same settings gave results 7 to 19 fps
+apart. So each line gives every single run, not only the average.
+"Priority AI" (setting ai_priority) lets less important NPCs think later when a frame takes too
+long. We count the seconds it was active; the aim is that it is not needed.
+
+THE TARGETS
+  160 NPCs: 70 fps on average.        200 NPCs: a stable 40 fps.
+
+RESULT OF THIS VERSION (default settings, mod on)
+This version is build final12. It differs from version 1.0 (build final11) only in the name it
+shows, and final11 from final10 only in what happens when the resolution is changed in a running
+game. The numbers below are those of final10 and final11.
+  160 NPCs:  final10  105.7  118.2   99.0          average 107.6 fps
+             final11  111.3
+             slowest 1 % of frames: 12 to 14 ms (71 to 83 fps). Priority AI: never active.
+  200 NPCs:  final10   56.5   58.0   61.0          average 58.5 fps
+             final11  58.2
+             slowest 1 % of frames: 24 to 26 ms (38 to 42 fps), longest single frame 37 ms.
+             Priority AI: active 59 of 120 seconds.
+  Target at 160 reached: yes.
+  Target at 200: the average is far above 40 in every run, but "stable" is just missed: in one of
+  these four runs the slowest 1 % of frames fell to 38 fps, and priority AI had to help. The same
+  in five runs of an earlier build (final5: 61.5 53.9 59.6 62.9 63.2, average 60.2; slowest 1 %
+  22 to 26 ms, 38 fps in the two worst runs).
+
+BEFORE AND AFTER (average fps in the fight; every run listed)
+                    GAMMA's own engine        this engine + mod
+   52 NPCs          11.0  12.3  13.8          310.2  309.4  302.0                        (final8)
+  100 NPCs           6.8   6.9                252.1  185.5  216.9                        (final8)
+  140 NPCs          not run                   124.9  138.4  142.9                        (final8)
+  160 NPCs           4.4  (a second run       104.5  101.8  85.6  92.2  105.8  94.9      (final5)
+                     crashed)                 105.7  118.2  99.0                         (final10)
+  200 NPCs           3.1   2.6   2.1           57.2                                      (final8)
+                                               56.5   58.0  61.0                         (final10)
+Read this with care:
+- GAMMA's own engine was run only 2 or 3 times per size, on Linux. On Windows it may do better.
+- 52, 100 and 140 NPCs were measured on final8 and not again: what was repaired since then does
+  not touch the work done in a fight.
+
+PLAYING, SAVING, LOADING
+  Play tests, a program plays with real key presses: walking in all weathers, fights, a crowd of
+  160 NPCs, emission, anomalies, cars, 8 level changes, saving and loading, loading after death,
+  inventory, trade and PDA windows, bullet marks, changes of graphics, sound and resolution.
+    final10: 16 runs, 13 passed, 3 failed: 1 through a mistake of the test and 1 because the
+             player got stuck beside a car (both passed when repeated, counted above), and
+             1 found a real fault (resolution, see below), repaired in final11.
+    final11: 12 of 12 runs passed, among them 24 changes of the resolution and 122 exits
+             from a car while bodies fall.
+    final12: only a short check, stopped early without a fault: 5 level changes and about two
+             minutes of walking; name seen on both screens. Full test: on Windows, to follow.
+  Save tests (saving, loading, level change, a save that fails on purpose, the program killed in
+  the middle of saving, a crash save):
+    final10: 105 checks, all good.     final11: 72 checks, all good
+    final12: not run yet.
+  A save of this engine loaded in GAMMA's own engine, saved there and loaded here again: works.
+  One save stops the game for 37 to 67 ms, median 44 ms (60 saves, final10 and final11).
+  Changing graphics settings with a restart of the graphics takes 33 to 42 seconds in full GAMMA,
+  with GAMMA's own engine 33 to 36 seconds.
+  A long single session (2 hours):  not done.
+  Small program tests: 76 of 76 passed on final10 and on final11, 76 of 77 on
+  final12. One of them needs more than its
+  limit of 3 minutes; it was run again with more time.
+
+WINDOWS (version 1.0, build final11, 25 December 2026, not finished)
+  One PC: Ryzen 9 5950X, RTX 3080 Ti, game on a slow hard disk, with GAMMA's ReShade files.
+  Play tests passed: fight, saving and loading, loading after death, windows, getting out of cars,
+    8 level changes, 12 changes of the resolution. No crash.
+  Play test "system" (graphics, sound, focus): did not count. The test itself switched a setting
+    at the wrong moment and the game stayed paused.
+  Save tests passed: saves, exchange with GAMMA's engine, killed while saving, crash save, removed
+    objects, level change, renaming. Saving into a blocked folder: did not count, the test had not
+    really blocked it.
+  Short fight with 50 NPCs: 277 fps (106 fps in a run while other programs used 5 to 7 threads).
+  Not done yet: 160 and 200 NPCs, emission, anomalies, walking, crowd.
+  True fullscreen stayed black on that PC, borderless works. Not explained.
+
+FAULTS OF GAMMA'S OWN ENGINE THAT THE TESTS FOUND AND THIS VERSION REPAIRS
+- Resolution changed in a running game: a marker mod of GAMMA went on using the deleted display.
+  With bad luck all scripts of the player stopped until the next load, without a message.
+- Lamps: with more than eight lamps near the player the engine could read a deleted lamp (crash).
+- Typing the console command "load" while GAME OVER is shown crashed the game.
+
+WHAT DID NOT HELP OR WENT WRONG
+- Several changes brought no gain in the game and are switched off: see SETTINGS.txt, part 3.
+- Saving beside the game (mt_save) stays off: a review found a fault in it; it is repaired but
+  not tested enough.
+- Until 24 December, 16:00, our build tool mixed old and new machine code in the test programs.
+  This version is built clean. Results from before stay valid for the programs that ran, but
+  they are not a clean proof for single changes.
+- Getting out of a car crashed our build final8 in 2 of 2 hard tests. It came with the drawing
+  on several cores. Repaired: 351 exits on final10 and final11 without a crash. GAMMA's own
+  engine did not get the hard test; 3 ordinary exits went well there.
+- In one scene the ground was 9 to 21 % brighter than with GAMMA's engine, sky and far trees the
+  same. Not explained; it may be the clouds of that moment.
+- In an emission a few NPCs stay in their crouching animation. GAMMA's engine does the same.
+- Not tested at all: resolutions above 1920x1080, sessions of several hours.
+
+The full report with every test and every number is docs/REPORT.md of the project.

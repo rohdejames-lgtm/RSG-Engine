@@ -1,0 +1,79 @@
+-- Part marker_names: ui_hud_dotmarks and dotmarks_main take over the names of other scripts (import_metatable). Each use of a global
+-- name, time_global for example, went through two to ten Lua functions, and for the names of utils_catspaw_common into the engine, which looked for
+-- a script file of that name. Now one function asks the same tables in the same order.
+
+local rawget, type, getmetatable, rawequal = rawget, type, getmetatable, rawequal
+
+-- The function import_metatable has put into t's metatable, and what it looks into: its source, then what was there before
+local function import_of(core, index)
+	local version = type(index) == "function" and core.version_of("import_metatable.index", index, true)
+	local pass = version and core.upvalue(index, "pass")
+	if not pass or not core.version_of("import_metatable.pass", pass, true) then return end
+	return core.upvalue(pass, "source"), core.upvalue(index, "old")
+end
+
+function install()
+	local core = gamma_perf_core
+	local part, G = "marker_names", _G
+	local main, text, common = rawget(G, "dotmarks_main"), rawget(G, "utils_catspaw_text"), rawget(G, "utils_catspaw_common")
+	if not (main and text and common) then return end
+
+	-- dotmarks_main: utils_catspaw_text with _G behind it, then utils_catspaw_common with _G behind it, then _G
+	local meta = getmetatable(main)
+	local source, old = import_of(core, meta and meta.__index)
+	local source2, old2 = import_of(core, old)
+	local function ends_in_G(t) local m = getmetatable(t) return m and rawequal(rawget(m, "__index"), G) end
+	if not (rawequal(source, text) and rawequal(source2, common) and rawequal(old2, G) and ends_in_G(text) and ends_in_G(common)) then
+		core.left_alone(part, "dotmarks_main", "takes its names from somewhere else")
+		return
+	end
+
+	-- Names _G has no value and no script file for. The engine does not look for such a file twice either (m_no_files).
+	-- A value put into _G later is found, rawget comes first.
+	local absent = {}
+	local function global(k)
+		local v = rawget(G, k)
+		if v == nil and not absent[k] then
+			v = G[k]
+			if v == nil and type(k) == "string" then absent[k] = true end
+		end
+		return v
+	end
+	local function main_index(_, k)
+		local v = rawget(text, k)
+		if v == nil then v = global(k) end
+		if v then return v end
+		v = rawget(common, k)
+		if v == nil then v = global(k) end
+		if v then return v end
+		return global(k)
+	end
+	core.add_slot(part, meta, "__index", main_index, "dotmarks_main")
+
+	-- These two: dotmarks_main with all that is behind it, then _G
+	for _, name in ipairs({ "ui_hud_dotmarks", "dotmarks_hint_filters" }) do
+		local script = rawget(G, name)
+		local m = script and getmetatable(script)
+		local from, last = import_of(core, m and m.__index)
+		if rawequal(from, main) and rawequal(last, G) then
+			core.add_slot(part, m, "__index", function(_, k)
+				local v = rawget(main, k)
+				if v then return v end
+				if v == nil then
+					v = rawget(text, k)
+					if v == nil then v = rawget(G, k) end
+					if v then return v end
+					if v == nil and absent[k] then
+						v = rawget(common, k)
+						if v then return v end
+					end
+					v = main_index(main, k)
+					if v then return v end
+				end
+				return global(k)
+			end, name)
+		elseif script then
+			core.left_alone(part, name, "takes its names from somewhere else")
+		end
+	end
+end

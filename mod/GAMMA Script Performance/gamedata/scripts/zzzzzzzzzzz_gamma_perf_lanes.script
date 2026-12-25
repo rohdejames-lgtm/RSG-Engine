@@ -1,0 +1,289 @@
+-- Script lanes: the game's side. Needs an engine with lua_lanes (console: lua_lanes 1); without one this file does nothing.
+--
+-- A lane is a script state of the engine's own in which a copy of a hot function answers the engine on whichever thread asks
+-- (gamedata/scripts_lanes/*.lua). It cannot see the game's scripts, so this file tells it once a frame what the function
+-- would have read from them, and puts into their tables what the function would have written.
+--
+-- Kind "visible": visual_memory_manager.get_visible_value. The lane answers only while that function is the add-on's replacement or
+-- the version it was copied from. Another version, or another mod's wrapper around it, and the engine calls the script as before.
+--
+-- Older than "now" by at most one frame, as with part visibility, plus: whether an NPC is marked (hit by the player), its scheme
+-- (guard, sniper), shots and outfit of the player. Class and section of an object are read again every static_refresh_ms.
+--
+-- The name sorts behind zzzzzzzzzz_gamma_perf.script, so the parts are installed when this on_game_start runs.
+
+enabled = true
+
+local exp, next, type, rawequal = math.exp, next, type, rawequal
+local getupvalue, setupvalue = debug and debug.getupvalue, debug and debug.setupvalue
+
+local core, lanes
+local KIND
+local original, replacement			-- get_visible_value as the mod wrote it, and the add-on's
+local divisor, night_factor
+local index = {}					-- [name] = number of original's variable; a name without one is a field of its script (unlocalizer)
+local env
+local static_ms = 5000
+
+-- The two numbers in which the known versions differ (as in gamma_perf_vision)
+local constants = {
+	atmospherics = { 2.35, 4 },
+	stealth_crash_fix = { 3.02, 2 },
+}
+local names = { "vision_memory", "marked", "actor_marked", "pewpewmult", "get_camo_k", "jacketmult", "is_r1" }
+
+local function var(name)
+	local i = index[name]
+	if i then
+		local _, v = getupvalue(original, i)
+		return v
+	end
+	return env[name]
+end
+
+local function set_var(name, v)
+	local i = index[name]
+	if i then setupvalue(original, i, v) else env[name] = v end
+end
+
+-- Objects the lanes asked about, and what they were last told
+local tracked, count, place = {}, 0, {}	-- list of ids, its length, [id] = position in the list
+local born = {}							-- [id] = time its class was read
+local told_guard, told_mark, told_seen = {}, {}, {}
+local told_actor_marked
+local serial = 0
+local epoch							-- lua_lanes.epoch() when everything above was told
+
+local function untrack(id)
+	local at = place[id]
+	if not at then return end
+	local last = tracked[count]
+	tracked[at], place[last] = last, at
+	tracked[count], place[id] = nil, nil
+	count = count - 1
+	born[id], told_guard[id], told_mark[id], told_seen[id] = nil, nil, nil, nil
+	lanes.forget(id)
+	lanes.no_reg(1, id)
+end
+
+-- 1 stalker, 2 monster, 0 neither; nil when the object is not there
+local function publish_class(id, tg)
+	local obj = id == AC_ID and db.actor or level.object_by_id(id)
+	if not obj then return end
+	local cls = obj:clsid()
+	lanes.fact(id, 0, IsStalker(obj, cls) and 1 or (IsMonster(obj, cls) and 2 or 0))
+	born[id] = tg
+	return true
+end
+
+local function track(id, tg)
+	if not publish_class(id, tg) then
+		untrack(id)
+		return
+	end
+	if not place[id] then
+		-- a level's objects are all tracked in its first frames: spread their first refresh, not all in one frame
+		born[id] = tg - id * 617 % static_ms
+		count = count + 1
+		tracked[count], place[id] = id, count
+	end
+	-- the engine has nothing about this object: everything is told again
+	told_guard[id], told_mark[id], told_seen[id] = nil, nil, nil
+end
+
+-- Told every frame: the engine forgets it when lua_lanes is switched
+local function switch(value)
+	lanes.kind_on(KIND, value)
+end
+
+local function is_number(...)
+	for i = 1, select("#", ...) do
+		if type((select(i, ...))) ~= "number" then return false end
+	end
+	return true
+end
+
+-- Once a frame, before any NPC thinks
+local function sync()
+	if not KIND then
+		local kind = lanes.kind("visible")
+		if kind < 0 then return end
+		KIND = kind
+	end
+	-- The engine has forgotten everything (another level, lanes loaded again): nothing is told any more
+	local e = lanes.epoch()
+	if e ~= epoch then
+		epoch = e
+		tracked, place, born, count = {}, {}, {}, 0
+		told_guard, told_mark, told_seen, told_actor_marked = {}, {}, {}, nil
+	end
+	local now = visual_memory_manager.get_visible_value
+	local actor = db.actor
+	local get = stealth_mcm.get_config
+	if not enabled or not actor or not (rawequal(now, replacement) or rawequal(now, original)) or get("debugx") then
+		return switch(false)
+	end
+
+	-- The frame, as gamma_perf_vision reads it
+	local michiko = get("michiko_patch")
+	local hrs = level.get_time_hours() + level.get_time_minutes() / 60
+	local night = hrs > 21 or hrs < (michiko and 5 or 4)
+	local lights = visual_memory_manager.lights_lum()
+	local light_inc = camp_lum.luminocity_inc
+	local k_memory, k_distance, k_velocity, k_weight, k_luminocity = get("memory"), get("distance"), get("velocity"), get("weight"), get("luminocity")
+	local wei = exp(actor:get_total_weight() / 100)
+	local crouch = 1
+	if IsMoveState("mcCrouch") then
+		crouch = get(IsMoveState("mcAccel") and "low_crouch" or "crouch") or 1
+	end
+	local torch, flash = actor:item_in_slot(10), actor:item_in_slot(9)
+	local player_torch = (torch and torch:torch_enabled()) or (flash and flash:section() == "device_flashlight" and actor:active_detector())
+	local pewpewmult, get_camo_k, jacketmult, actor_marked = var("pewpewmult"), var("get_camo_k"), var("jacketmult"), var("actor_marked")
+	local vision_memory, marked = var("vision_memory"), var("marked")
+	if not is_number(lights, light_inc, k_memory, k_distance, k_velocity, k_weight, k_luminocity, wei, crouch, pewpewmult, get_camo_k, jacketmult,
+		actor_marked) or type(vision_memory) ~= "table" or type(marked) ~= "table" then
+		return switch(false)
+	end
+
+	local tg = time_global()
+	local id = lanes.wanted()
+	while id >= 0 do
+		track(id, tg)
+		id = lanes.wanted()
+	end
+
+	local frame = lanes.frame
+	serial = serial + 1
+	frame(0, serial)
+	frame(1, michiko and 1 or 0)
+	frame(2, night and 1 or 0)
+	frame(3, lights)
+	frame(4, light_inc)
+	frame(5, level_weathers.bLevelUnderground and 1 or 0)
+	frame(6, k_memory)
+	frame(7, k_distance)
+	frame(8, k_velocity)
+	frame(9, k_weight)
+	frame(10, k_luminocity)
+	frame(11, wei)
+	frame(12, crouch)
+	frame(13, actor:id())
+	frame(14, player_torch and 1 or 0)
+	frame(15, var("is_r1") and 1 or 0)
+	frame(16, pewpewmult)
+	frame(17, get_camo_k)
+	frame(18, jacketmult)
+	frame(19, divisor)
+	frame(20, night_factor)
+
+	-- What the scripts' tables hold now. Only changes are told; no engine object is asked.
+	lanes.begin_sync()
+	local storage = db.storage
+	local fact, reg, no_reg = lanes.fact, lanes.reg, lanes.no_reg
+	local i = 1
+	while i <= count do
+		id = tracked[i]
+		if tg - born[id] > static_ms or tg < born[id] then
+			-- guards against an id that went to another object without a net_destroy callback
+			if not publish_class(id, tg) then
+				untrack(id)
+				id = nil
+			end
+		end
+		if id then
+			local st = storage[id]
+			local guard = st and (st.active_scheme == "guard" or st.active_scheme == "sniper") and 1 or 0
+			if guard ~= told_guard[id] then
+				told_guard[id] = guard
+				fact(id, 1, guard)
+			end
+			local mark = marked[id] and 1 or 0
+			if mark ~= told_mark[id] then
+				told_mark[id] = mark
+				fact(id, 2, mark)
+			end
+			-- vision_memory[id] is { [the object seen last] = true }; anything else is -1, "ask the original"
+			local seen = false
+			local t = vision_memory[id]
+			if t then
+				local k, v = next(t)
+				if k ~= nil then
+					seen = (v == true and type(k) == "number" and k >= 0 and next(t, k) == nil) and k or -1
+				end
+			end
+			if seen ~= told_seen[id] then
+				told_seen[id] = seen
+				if seen then reg(1, id, seen) else no_reg(1, id) end
+			end
+			i = i + 1
+		end
+	end
+	if actor_marked ~= told_actor_marked then
+		told_actor_marked = actor_marked
+		reg(2, 0, actor_marked)
+	end
+	switch(true)
+end
+
+-- What a lane answer wrote, before any script runs again
+-- told_only (lua_lanes 2): the script has written it itself; if the lane was wrong, the next sync sees that
+-- the table holds something else than what the lanes believe, and tells it.
+local function on_write(register, key, has, value, told_only)
+	if register == 1 then
+		if has then
+			if not told_only then var("vision_memory")[key] = { [value] = true } end
+			told_seen[key] = value
+		end
+	elseif register == 2 and key == 0 then
+		if not told_only then set_var("actor_marked", value) end
+		told_actor_marked = value
+	end
+end
+
+local function on_net_destroy(obj)
+	untrack(obj:id())
+end
+
+function on_game_start()
+	lanes = rawget(_G, "lua_lanes")
+	if not lanes or not enabled then return end
+	core = gamma_perf_core
+	if not (getupvalue and setupvalue) then
+		core.say("lanes: no debug library, the engine asks the scripts as before")
+		return
+	end
+
+	local now = visual_memory_manager.get_visible_value
+	original, replacement = now, nil
+	local part = core.installed.visibility
+	for _, s in ipairs(part and part.slots or {}) do
+		if s.t == visual_memory_manager and s.key == "get_visible_value" then
+			original, replacement = s.old, s.new
+		end
+	end
+	local version = core.version_of("visual_memory_manager.get_visible_value", original, true)
+	local c = version and constants[version]
+	if not c or not (rawequal(now, original) or rawequal(now, replacement)) then
+		core.say("lanes: visual_memory_manager.get_visible_value is an unknown version or wrapped; the engine asks the script as before")
+		return
+	end
+	divisor, night_factor = c[1], c[2]
+	env = getfenv(original)
+	for _, name in ipairs(names) do
+		index[name] = core.upvalue_index(original, name)
+		if not index[name] and rawget(env, name) == nil then
+			core.say("lanes: variable %s of visual_memory_manager not found; the engine asks the script as before", name)
+			return
+		end
+	end
+	static_ms = gamma_perf_config.static_refresh_ms
+
+	lanes.on_sync(sync)
+	lanes.on_write(on_write)
+	RegisterScriptCallback("npc_on_net_destroy", on_net_destroy)
+	RegisterScriptCallback("monster_on_net_destroy", on_net_destroy)
+	if CGameObject_NetDestroy then
+		RegisterScriptCallback("game_object_on_net_destroy", on_net_destroy)
+	end
+	core.say("lanes: visible (%s) may be answered by the engine's script lanes", version)
+end

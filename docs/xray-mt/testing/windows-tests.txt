@@ -1,0 +1,39 @@
+Tests on the Windows PC, 25 December 2026, local time. One line per finished test, in order. Copied from the test queue, shortened.
+Engine ff29582b = version 1.0 (final11), e7a57931 = version 1.0.1 (final12). The test tool compares the program's MD5 before each start.
+The game copy lay on a slow hard disk, and other programs used up to about 7 processor threads during the first runs.
+
+VERSION 1.0
+06:37  smoke            fight not valid (NPCs not loaded yet), the rest good
+06:41  smoke            good. Fight with 49 NPCs: 105.8 fps, slowest 1 % 15 ms (other programs busy)
+06:47  play fight       finished, 0 faults, 2 warnings (a snork's body did not open). 122.9 fps on average, 16 frames over 100 ms, longest 2087 ms
+06:56  play saves       no result: the test's mouse click missed a button, then stopped
+07:01  smoke            good. Fight with 50 NPCs: 276.8 fps, slowest 1 % 5 ms
+07:14  play saves       not valid: 9 FAIL lines (tool: the game window was not in front; other files were copied on the same disk)
+07:19  play saves       passed
+07:26  save saves       3 good, 1 bad: the test tool wrote the wrong line ends
+07:28  save saves       18 good, 0 bad
+07:32  play deadload    passed, 17 checks
+07:36  play windows     passed
+07:38  save exchange    12 good, 0 bad (a save goes to GAMMA's engine and back)
+07:41  save kill        36 good, 0 bad (the game is killed while it saves)
+07:42  save crash       4 good, 0 bad
+07:44  save dead        32 good, 0 bad
+07:45  save protect     16 good, 3 bad: the test did not really block the folder
+07:46  save change      12 good, 0 bad
+07:47  save rename      9 good, 0 bad
+07:51  play carstress   passed (many exits from a car during a fight)
+07:57  play levels      passed, 8 level changes
+08:03  play system      8 FAIL: a mistake of the test (it changed a setting while the game was in the background; the game stayed paused)
+08:06  play resolution  passed, 25 checks, 12 changes of the resolution
+08:08  save protect     18 good, 1 bad: same mistake of the test
+
+VERSION 1.0.1
+08:14  smoke            good. Fight with 48 NPCs: 248.2 fps, slowest 1 % 6 ms
+08:20  play system      passed (corrected test)
+08:21  save protect     19 good, 0 bad (corrected test)
+08:26  play saves       passed
+08:31  play levels      CRASH at the 8th level change, while the old level was being removed:
+                        CDB::COLLIDER::ray_query < CObjectSpace::_RayPick < PS::CPEDef::ExecuteCollision < particle task.
+                        Not repaired yet. The same test passed once with version 1.0 on this PC and 3 times on Linux (final10, final11).
+
+Not run yet on Windows: 160 and 200 NPCs, emission, anomalies, walking, crowd, bullet marks.

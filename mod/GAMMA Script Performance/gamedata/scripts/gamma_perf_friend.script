@@ -1,0 +1,108 @@
+-- Part friendly_fire: rx_ff's evaluator "do not shoot, a friend is in the way".
+--
+-- The original asks the engine about every online stalker (class, alive, relation, seen, two bones, six vector steps),
+-- for every firing NPC. A friend can only be in the way when the spine bone is within 2.1 m of the shooter's hand, or
+-- less than 1 m (per axis) off the line to the enemy. Everybody's position is therefore read once per frame as plain numbers
+-- and friends that are too far from the line, with a margin of ff_slack, are ruled out by arithmetic. For the others the original's
+-- test runs unchanged, on live data and in the same order, so the first friend found is the same one.
+
+local time_global, abs, sqrt = gamma_perf_core.now, math.abs, math.sqrt
+
+local row, slack, actor_id
+local close = 2.1	-- closer than this: in the way, whatever the direction. The companions mod "Idiots" has 0.8
+local strictly		-- Idiots: closer than 0.8, not 0.8 itself
+local px, py, pz, pt = {}, {}, {}, {}
+local in_line		-- the engine's npc_friend_in_line does all of this in one call (docs/script-help.md of the engine)
+local nobody = {}
+
+local function in_the_way(npc, friend, pos, be_dist_dir)
+	if not (friend:alive() and npc:relation(friend) < 2 and npc:see(friend)) then
+		return false
+	end
+	local friend_pos = utils_obj.safe_bone_pos(friend, "bip01_spine")
+	local friend_dist = pos:distance_to(friend_pos)
+	if friend_dist < close or friend_dist == close and not strictly then
+		return true
+	end
+	local vec_who = vec_sub(friend_pos, pos):normalize():set_length(friend_dist)
+	local vec_be = vector():set(be_dist_dir):set_length(friend_dist)
+	return vec_who:similar(vec_be, 0) == 1 or vec_who:similar(vec_be, 1) == 1
+end
+
+local function check_all_in_los(self)
+	local npc, st, storage = self.object, self.st, db.storage
+	local be = npc:best_enemy()
+	if in_line and be then
+		local id = in_line(npc, be, db.actor, db.OnlineStalkers or nobody, storage, close, strictly or false, slack)
+		if id == -1 then return false end
+		if id >= 0 then
+			st.friend_id = id
+			return true
+		end
+		-- -2: a bone of that name is missing, the scripts know others
+	end
+	local be_pos = utils_obj.safe_bone_pos(be, "bip01_spine")
+	local pos = utils_obj.safe_bone_pos(npc, "bip01_r_finger02")
+	local dir = vec_sub(be_pos, pos):normalize()
+
+	local actor = db.actor
+	if actor and in_the_way(npc, actor, pos, dir) then
+		st.friend_id = actor_id
+		return true
+	end
+
+	local online = db.OnlineStalkers
+	if not online then return end
+	local size = #online
+	if size == 0 then return end
+
+	local tg = time_global()
+	local own = npc:id()
+	local x, y, z = pos.x, pos.y, pos.z
+	local dx, dy, dz = dir.x, dir.y, dir.z
+	local near, off = close + slack, 1 + 2 * slack
+
+	for i = 1, size do
+		local id = online[i]
+		local s = id and id ~= own and storage[id]
+		local friend = s and s.object
+		if friend then
+			if pt[id] ~= tg then
+				local p = friend:position()
+				px[id], py[id], pz[id], pt[id] = p.x, p.y + 0.9, p.z, tg
+			end
+			local fx, fy, fz = px[id] - x, py[id] - y, pz[id] - z
+			local d = sqrt(fx * fx + fy * fy + fz * fz)
+			if d <= near or (abs(fx - dx * d) <= off and abs(fy - dy * d) <= off and abs(fz - dz * d) <= off) then
+				if row(friend, id, tg).stalker and in_the_way(npc, friend, pos, dir) then
+					st.friend_id = id
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+function install()
+	local core = gamma_perf_core
+	row, slack, actor_id = core.row, gamma_perf_config.ff_slack, AC_ID
+	in_line = gamma_perf_config.ff_engine and rawget(_G, "npc_friend_in_line")
+	local class = rx_ff.evaluator_dont_shoot
+	if not core.version_of("rx_ff.check_all_in_los", class.check_all_in_los) then
+		core.left_alone("friendly_fire", "rx_ff.check_all_in_los")
+		return
+	end
+	if core.version_of("idiots.check_in_los", class.check_in_los, true) then
+		close, strictly = 0.8, true
+	elseif not core.version_of("rx_ff.check_in_los", class.check_in_los) then
+		core.left_alone("friendly_fire", "rx_ff.check_all_in_los", "unknown version of check_in_los")
+		return
+	end
+	local bone = utils_obj.safe_bone_pos
+	if not core.version_of("idiots.safe_bone_pos", bone, true) and not core.version_of("utils_obj.safe_bone_pos", bone) then
+		core.left_alone("friendly_fire", "rx_ff.check_all_in_los", "unknown version of utils_obj.safe_bone_pos")
+		return
+	end
+	core.add_slot("friendly_fire", class, "check_all_in_los", check_all_in_los)
+end

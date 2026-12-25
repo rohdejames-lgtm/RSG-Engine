@@ -1,0 +1,55 @@
+-- Answers without a call: evaluators whose answer often follows from plain table fields and a few facts of the engine tell the engine so,
+-- as rules (docs/script-help.md of the engine, "Answers without a call"). Its planner then asks the rules first and calls the Lua
+-- function only where they say "ask". Needs an engine with evaluator_answers; there the console variable ai_evaluator_rules (0 as delivered)
+-- switches them. Without either nothing here does anything.
+--
+-- A rule set belongs to one function of one class: the replacement in gamma_perf_state or gamma_perf_evaluators it stands for. When that is
+-- not the class's evaluate (part switched off, another mod's function in front) the engine calls what is there.
+-- A rule may only answer where the function would have changed nothing. In a condition k is the evaluator's table in gp,
+-- S is db.storage[k.id], g is the table shared below, @x a fact of the engine about the NPC. The first row whose conditions all hold
+-- gives the answer; a field of something that is no table is always "ask".
+
+local make, link			-- the engine's functions
+local by_function = {}		-- [replacement] = { { class, name, rules, number of the rules or false } }
+
+-- What rules compare with. The functions are those the rules were written for; a rule set that stands for a call of one of them
+-- asks when another one has taken its place
+shared = {}
+active = false -- the engine takes rules
+
+function setup()
+	make, link = rawget(_G, "evaluator_answers"), rawget(_G, "evaluator_answer_by")
+	active = make ~= nil and link ~= nil
+	shared._G, shared.db = _G, db
+	shared.quiet_danger = false
+end
+
+-- For install(): a slot of a part gets rules
+function offer(class, new, name, rules)
+	if not active then return end
+	local list = by_function[new] or {}
+	by_function[new] = list
+	list[#list + 1] = { class = class, name = name, rules = rules }
+end
+
+-- From an evaluator's first call, when its table k has been made
+function attach(self, k)
+	if not active then return end
+	local list = by_function[self.evaluate]
+	for i = 1, list and #list or 0 do
+		local e = list[i]
+		if e.number == nil then
+			e.number = make(e.name, e.rules, e.class, shared, db) or false
+		end
+		if e.number and link(self, e.number, k) then return end
+	end
+end
+
+-- The function a part has put into _G or a script, for shared; false when it was left alone, which equals nothing
+function replacement(part, name)
+	local p = gamma_perf_core.installed[part]
+	for _, s in ipairs(p and p.slots or {}) do
+		if s.name == name then return s.new end
+	end
+	return false
+end

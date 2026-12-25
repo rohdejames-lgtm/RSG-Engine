@@ -1,0 +1,73 @@
+-- Part object_class: the small questions every NPC script asks all the time. Each answer is the original's.
+
+class_answers = {} -- [name] = { [class id] = answer }, as far as asked
+
+local function set_of(...)
+	local t = {}
+	for i = 1, select("#", ...) do
+		local c = select(i, ...)
+		if c ~= nil then t[c] = true end
+	end
+	return t
+end
+
+function install()
+	local core = gamma_perf_core
+	local part = "object_class"
+	local function known(name)
+		if core.version_of(name, _G[name]) then return true end
+		core.left_alone(part, name)
+	end
+
+	-- Original: up to four look-ups in the engine's clsid class per call
+	local stalkers = set_of(clsid.script_stalker, clsid.script_actor, clsid.stalker, clsid.actor)
+	if known("IsStalker") then
+		core.add_slot(part, _G, "IsStalker", function(o, c)
+			if not c then c = o and o:clsid() end
+			return c and stalkers[c] or false
+		end)
+	end
+
+	if known("character_community") then
+		core.add_slot(part, _G, "character_community", function(obj)
+			if not obj then return end
+			if IsStalker(obj) then
+				return obj:character_community()
+			end
+			return "monster"
+		end)
+	end
+
+	-- The original asks an older function and builds a new table on every "no". The answer depends on the class id alone,
+	-- so each class is asked once.
+	for _, name in ipairs({ "IsWeapon", "IsLauncher" }) do
+		if known(name) then
+			local original, answers = _G[name], {}
+			class_answers[name] = answers
+			core.add_slot(part, _G, name, function(o, c)
+				if not c then c = o and o:clsid() end
+				if not c then return original(o, c) end
+				local a = answers[c]
+				if a == nil then
+					a = original(nil, c)
+					answers[c] = a
+				end
+				return a
+			end)
+		end
+	end
+
+	-- Every way through the original ends in false unless the NPC's wounded_state is set, and that is a plain table
+	-- look-up; the original asks the engine six questions first. It runs in some 15 evaluators per NPC.
+	if known("IsWounded") then
+		local original = _G.IsWounded
+		core.add_slot(part, _G, "IsWounded", function(o)
+			local st = db.storage[o:id()]
+			if st then
+				local state = st.pstor and st.pstor.wounded_state
+				if not state or state == "nil" then return false end
+			end
+			return original(o)
+		end)
+	end
+end

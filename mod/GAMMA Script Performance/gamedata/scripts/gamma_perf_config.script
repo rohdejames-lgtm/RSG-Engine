@@ -1,0 +1,127 @@
+-- G.A.M.M.A. script performance add-on: all settings.
+-- true = the cheaper replacement is used, false = the original function stays in place.
+-- Every part can also be switched while the game runs: gamma_perf_core.enable("enemy_check", false)
+
+parts = {
+	-- Callback lists are sorted when somebody registers, not on every send; a callback nobody listens to costs
+	-- one table lookup. The three listener parts below (enemy_listeners, npc_update, bullet_info) need this one.
+	callback_lists  = true,
+
+	-- _G.IsStalker, IsWeapon, IsLauncher, character_community, IsWounded: same answers, fewer engine calls.
+	object_class    = true,
+
+	-- xr_combat_ignore.is_enemy and ignore_enemy_by_overrides (Stealth Overhaul's version).
+	enemy_check     = true,
+
+	-- With a new engine: after an answer about two NPCs the add-on tells the engine up to which distance the answer
+	-- will be "enemy" and beyond which "no enemy", and the engine gives those answers itself until something the
+	-- rules look at has changed. Only the companions mod's is_enemy; needs enemy_check, enemy_listeners, callback_lists.
+	enemy_zones     = true,
+
+	-- on_enemy_eval listeners of guards_spawner, gameplay_peace_zone and grok_sin_allied_to_mutants.
+	enemy_listeners = true,
+
+	-- visual_memory_manager.get_visible_value (Atmospherics' and Stealth Crash Fix's version).
+	visibility      = true,
+
+	-- rx_ff: "is a friend in my line of fire" rules out far away friends by arithmetic first.
+	friendly_fire   = true,
+
+	-- state_mgr: the 42 evaluators, set_state and update of every NPC's body, weapon and animation planner.
+	state_manager   = true,
+
+	-- The scheme evaluators: wounded, danger, meet, corpses, items, panic, facer, friendly fire, walker, remark ...
+	evaluators      = true,
+
+	-- xr_hear.hear_callback: kind of sound worked out once per sound type, no callback that its only listener throws away.
+	-- Needs callback_lists' version of axr_main to be known, not the part to be on.
+	-- With an engine that has npc:set_script_sound_filter: sounds that nobody would use are not given to the scripts at all. That does
+	-- need callback_lists to be on.
+	hear            = true,
+
+	-- With an engine that has npc:skip_zero_hits: heard shots, hits of 0, are not given to the hit callbacks, which return at once.
+	zero_hits       = true,
+
+	-- npc_on_update listeners that usually find nothing to do, "may be talked to", and the "invulnerable" line per NPC update.
+	npc_update      = true,
+
+	-- xr_logic.pick_section_from_condlist: a list whose first entry has no conditions is answered at once.
+	condlists       = true,
+
+	-- momo_multihit_fix: buck_shot is read from the ini once per ammo section, not twice per impact.
+	bullet_info     = true,
+
+	-- ini_file's r_string_ex, r_float_ex, r_bool_ex and ini_file_ex.r_value: one question to the engine per setting, not two.
+	-- Needs an engine with ini:r_string_or_nil.
+	ini_text        = true,
+
+	-- ui_options.get: the same option is read once per frame.
+	options_cache   = true,
+
+	-- ui_mcm.get: the same.
+	mcm_cache       = true,
+
+	-- Scripts that use an NPC or item after the game has removed it: timed events and effects, the rebounder's hit listener,
+	-- "NPC with a launcher", Haruka's scavenger skill. Makes nothing cheaper; the first two need an engine with lua_dead_object_error.
+	dead_objects    = true,
+
+	-- Soulslike's hardcore saves: a save that failed no longer deletes the older ones. The same as before when the save is good.
+	-- Needs an engine with alife():last_save_failed() and callback_lists.
+	failed_saves    = true,
+
+	-- The options that Survival Mode Remade and MCM's "store in save" put into every save: found among all options by halving the
+	-- sorted list, not by taking each of some 3000 names apart. Same contents. Needs callback_lists.
+	saved_options   = true,
+
+	-- STATE_Write of 22 classes of items and anomalies, which only calls the engine's: the engine's function itself.
+	plain_saves     = true,
+
+	-- HUD markers (Catspaw's utilities, "Interaction Dot Marks"): updated once a frame, not twice; with an engine that has
+	-- game.hud_marker_point it says whether a marker is on the screen.
+	-- On as delivered.
+	hud_markers     = true,
+
+	-- The same scripts: a name of another script or of the engine is found with one function call, not two to ten.
+	-- On as delivered.
+	marker_names    = true,
+
+	-- The prompts of the same markers ("press F to ..."): one that is switched off, nearly all are, costs a few look-ups per frame.
+	-- On as delivered.
+	marker_prompts  = true,
+
+	-- The same markers when their object is out of reach, where they show nothing: updated every 16th time instead of every time, and
+	-- meanwhile neither they nor their prompts are asked each frame. With an engine that has game.hud_marker_sleep_far; needs hud_markers
+	-- and callback_lists, saves most together with marker_prompts. On as delivered.
+	marker_rest     = true,
+
+	-- The same markers: one that has ended is taken off the lists of the callbacks. The original leaves every marker of the session there, so each
+	-- frame costs more the longer the game runs. Same results, needs no other part. On as delivered.
+	ended_markers   = true,
+}
+
+-- BEHAVIOUR CHANGE, default off. xr_combat_ignore tests "xr_conditions.surge_started" without calling it, so the rule
+-- "during an emission, NPCs with a shelter job ignore enemies more than 25 m from the shelter" is active all the time.
+-- true = the rule is active only during emissions and psi storms, as its comment says. Needs enemy_check.
+fix_surge_job_rule = false
+
+-- BEHAVIOUR CHANGE, default off. xrs_facer (punch an enemy closer than 2 m) asks is_enemy about the best enemy in every thought and
+-- answers "no" anyway when that enemy is further away. What is_enemy leaves behind is db.storage[id].enemy_id = that enemy.
+-- true = it is asked only about an enemy closer than 2 m; enemy_id then stays the one the engine asked about last. Needs evaluators.
+facer_near_only = false
+
+-- Class and section of an object are read again after this many milliseconds. They cannot change while an object is
+-- online; this only guards against an id that is given to another object without a net_destroy callback.
+static_refresh_ms = 5000
+
+-- friendly_fire: how far (metres) a friend's spine bone may be from the point 0.9 m above the friend's position.
+-- Larger = fewer friends ruled out early, never a wrong answer. 100 rules out nobody.
+ff_slack = 1.5
+
+-- friendly_fire: with an engine that has npc_friend_in_line the engine looks for the friend, the same test on the same data.
+ff_engine = true
+
+-- hud_markers: false = the script works out itself whether a marker is on the screen, also with an engine that can do it.
+marker_engine = true
+
+-- Writes calls, milliseconds and engine frames of the big entry points to the log every 10 seconds. Costs a little.
+measure = false

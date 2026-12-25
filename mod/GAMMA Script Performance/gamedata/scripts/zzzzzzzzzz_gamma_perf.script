@@ -1,0 +1,61 @@
+-- Installs the gamma_perf_* parts. The name puts this on_game_start behind those of all other scripts (axr_main calls them in
+-- alphabetical order, after loading all scripts), so it sees the functions as the other mods left them.
+-- Settings: gamma_perf_config.script
+
+local function check_after_start()
+	UnregisterScriptCallback("actor_on_first_update", check_after_start)
+	local core = gamma_perf_core
+	for part, p in pairs(core.installed) do
+		for _, s in ipairs(p.slots) do
+			if p.on and not core.is_active(s) then
+				core.say("%s: %s was replaced or wrapped by another script after the start", part, s.name)
+			end
+		end
+	end
+end
+
+function on_game_start()
+	local core, parts = gamma_perf_core, gamma_perf_config.parts
+	core.setup()
+	gamma_perf_answers.setup()
+	local callbacks = gamma_perf_callbacks.install()
+	gamma_perf_object.install()
+	gamma_perf_enemy.install()
+	gamma_perf_vision.install()
+	gamma_perf_friend.install()
+	gamma_perf_state.install()
+	gamma_perf_evaluators.install()
+	gamma_perf_hear.install()
+	gamma_perf_filter.install()
+	gamma_perf_misc.install()
+	gamma_perf_dead.install()
+	gamma_perf_markers.install()
+	gamma_perf_names.install()
+	gamma_perf_prompts.install()
+
+	local on, off, left = {}, {}, {}
+	for part, p in pairs(core.installed) do
+		local wanted = parts[part]
+		if wanted and #p.listeners > 0 and not (callbacks and parts.callback_lists) then
+			core.say("%s: its listeners need callback_lists", part)
+		end
+		if wanted then core.enable(part, true) end
+	end
+	for part in pairs(core.installed) do
+		local n = core.count_active(part)
+		if n > 0 then on[#on + 1] = part .. " " .. n else off[#off + 1] = part end
+	end
+	for part, names in pairs(core.left) do
+		if parts[part] then left[#left + 1] = part .. " (" .. table.concat(names, ", ") .. ")" end
+	end
+	-- "on" counts the functions that are really replaced; what a wanted part could not replace is under "left alone"
+	for what, list in pairs({ on = on, off = off, ["left alone"] = left }) do
+		table.sort(list)
+		core.say("%s: %s", what, #list > 0 and table.concat(list, "; ") or "-")
+	end
+
+	if gamma_perf_config.measure then
+		gamma_perf_measure.install()
+	end
+	RegisterScriptCallback("actor_on_first_update", check_after_start)
+end

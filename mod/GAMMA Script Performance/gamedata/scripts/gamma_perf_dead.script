@@ -1,0 +1,303 @@
+-- Part dead_objects: scripts that keep an NPC or an item and use it later, when the game has removed it.
+-- An engine with "lua_dead_object_error" makes that an ordinary error, whose text is known here; what the script was called from ends
+-- there, which may be much more than the one thing that failed. Older engines read freed memory; there only the functions that are
+-- given an id here are better off.
+
+local xpcall, unpack, find, type = xpcall, unpack, string.find, type
+
+local dead_text = "the script kept an object that the game has removed" -- luabind/src/error.cpp
+
+-- Any other error is as fatal as before; its place would be lost by catching it, so it goes into the text
+local function handler(text)
+	if type(text) == "string" and find(text, dead_text, 1, true) then return text end
+	return debug and debug.traceback(tostring(text), 2) or text
+end
+
+local told = {}
+local function is_dead(text)
+	if type(text) ~= "string" or not find(text, dead_text, 1, true) or find(text, "stack traceback:", 1, true) then return false end
+	if not told[text] then
+		told[text] = true
+		gamma_perf_core.say("%s (left out from now on)", text)
+	end
+	return true
+end
+
+-- f, until it uses an object that is gone; from then on nothing
+local function until_dead(f)
+	local over
+	return f and function(...)
+		if over then return end
+		local ok, result = xpcall(f, handler, ...)
+		if ok then return result end
+		if not is_dead(result) then error(result, 0) end
+		over = true
+	end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Timed events. All of them run from one call per frame, which the engine removes when it fails (_G: level.add_call), or which
+-- takes the listeners behind it down with it each frame (demonized_time_events: actor_on_update). A failed event is taken for finished.
+----------------------------------------------------------------------------------------------------------------------
+local function run(f, p)
+	local ok, result
+	if p then ok, result = xpcall(f, handler, unpack(p)) else ok, result = xpcall(f, handler) end
+	if ok then return result end
+	if not is_dead(result) then error(result, 0) end
+	return true
+end
+
+-- _g_patches: the events lie in a heap
+local function process_heap(original, core)
+	local ev_queue, ev_heap, ev_reinsert
+	local new = function(force)
+		-- While sleep is active, postpone all events so they wont fire all at once when flag is down
+		if has_alife_info("sleep_active") then
+			for _, actions in pairs(ev_queue) do
+				for _, node in pairs(actions) do
+					node.timer = node.timer + device().time_delta
+				end
+			end
+			return false
+		end
+
+		local tg = time_global()
+		while ev_heap:size() > 0 do
+			local node = ev_heap:peek()
+			-- Strictly greater, or events that make new ones with no delay would never end
+			if not force and tg <= node.timer then
+				break
+			end
+
+			local timer = node.timer
+			if run(node.f, node.p) == true then
+				ev_heap:remove(node)
+				ev_heap:remove(ev_queue[node.ev_id][node.act_id])
+				ev_queue[node.ev_id][node.act_id] = nil
+			elseif ev_queue[node.ev_id][node.act_id] == node and node.timer > timer then
+				-- It has set its timer again and is in its place already
+			else
+				ev_heap:remove(node)
+				ev_reinsert[#ev_reinsert + 1] = node
+			end
+		end
+
+		for i = #ev_reinsert, 1, -1 do
+			local node = ev_reinsert[i]
+			if ev_queue[node.ev_id][node.act_id] == node then
+				ev_heap:push(node)
+			end
+			ev_reinsert[i] = nil
+		end
+		return false
+	end
+	return core.share(new, original, "ev_queue", "ev_heap", "ev_reinsert") and new
+end
+
+-- demonized_time_events: the events lie in a sorted list
+local function process_list(original, core)
+	local ev_queue, computed_ev_queue, to_remove, refresh_ev_queue, remove_ev_queue, tg
+	local new = function(force)
+		tg = time_global()
+
+		local force_refresh
+		for i = 1, #computed_ev_queue do
+			local t = computed_ev_queue[i]
+			if not t then
+				-- An event took others away: next time, as in the original
+				force_refresh = true
+				break
+			end
+			if tg < t.timer then
+				break
+			end
+
+			if run(t.f, t.p) == true then
+				local t1 = ev_queue[t.ev_id]
+				t1[t.act_id] = nil
+				t1.__size = t1.__size - 1
+				if t1.__size == 0 then
+					ev_queue[t.ev_id] = nil
+				end
+				to_remove[#to_remove + 1] = { ev_id = t.ev_id, act_id = t.act_id }
+			end
+		end
+
+		if force_refresh then
+			refresh_ev_queue()
+			empty_table(to_remove)
+		elseif to_remove[1] then
+			for i = 1, #to_remove do
+				remove_ev_queue(to_remove[i].ev_id, to_remove[i].act_id)
+			end
+			empty_table(to_remove)
+		end
+		return false
+	end
+	return core.share(new, original, "ev_queue", "computed_ev_queue", "to_remove", "refresh_ev_queue", "remove_ev_queue", "tg") and new
+end
+
+local function install_events(core, part)
+	for _, w in ipairs({ { "_g_patches", _G, process_heap }, { "demonized_time_events", rawget(_G, "demonized_time_events"), process_list } }) do
+		local what, t = w[1] .. ".ProcessEventQueue", w[2]
+		local original = t and rawget(t, "ProcessEventQueue")
+		local new = original and core.version_of(what, original) and w[3](original, core)
+		if new then
+			core.add_slot(part, t, "ProcessEventQueue", new, what)
+		elseif t then
+			core.left_alone(part, what)
+		end
+	end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Timed effects of the artefacts and the dynamic anomalies: "thistle" hurts the NPC that was hit for seven more seconds. One failed
+-- effect ends the pass over all of them, every time.
+----------------------------------------------------------------------------------------------------------------------
+local function install_effects(core, part)
+	for _, name in ipairs({ "perk_based_artefacts", "drx_da_main" }) do
+		local t, what = rawget(_G, name), name .. ".add_simple_timed_effect"
+		local original = t and rawget(t, "add_simple_timed_effect")
+		if original and core.version_of(what, original) then
+			local new = function(timer, effect, on_end, key, mode)
+				return original(timer, until_dead(effect), until_dead(on_end), key, mode)
+			end
+			core.add_slot(part, t, "add_simple_timed_effect", new, what)
+			local tweaks = rawget(_G, "momopate_pba_tweaks")
+			if tweaks and rawget(tweaks, "s_event") == original then
+				core.add_slot(part, tweaks, "s_event", new, "momopate_pba_tweaks.s_event")
+			end
+		elseif t then
+			core.left_alone(part, what)
+		end
+	end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- drx_da_main: an NPC near a rebounder anomaly is hurt less, by a hit listener that lives 0.7 seconds longer than the NPC may.
+-- It compared names, asking both NPCs; the id says the same.
+----------------------------------------------------------------------------------------------------------------------
+local function install_rebounder(core, part)
+	local what = "drx_da_main.zone_mine_sphere"
+	local da = rawget(_G, "drx_da_main")
+	if not da then return end
+	local list = rawget(da, "npc_on_near_anomalies_functions")
+	local original = list and list.zone_mine_sphere
+	local play_sound_on_actor
+	local new = function(anomaly, npc, actor)
+		local id = npc:id()
+		local key = "zone_mine_sphere_" .. npc:name()
+		if not da.callbacks[key] then
+			local anomaly_id = anomaly.object:id()
+			da.register_callback(IsStalker(npc) and "npc_on_before_hit" or "monster_on_before_hit", function(npc_hit, s_hit, bone_id, flags)
+				if s_hit.type == hit.fire_wound and npc_hit:id() == id then
+					s_hit.power = s_hit.power * random_float(0, 0.5)
+					local source = level.object_by_id(anomaly_id)
+					if source then
+						play_sound_on_actor("eugenium_anomaly\\sphere\\sphere_blowout", 1, random_float(0.95, 1.05), source)
+					end
+					local gibs = particles_object("artefact\\artefact_gravi")
+					if gibs and not gibs:playing() then
+						gibs:play_at_pos(npc_hit:position())
+					end
+				end
+			end, nil, key)
+		end
+
+		da.add_simple_timed_effect(0.7, nil, function()
+			da.unregister_callback(key)
+		end, key, 1)
+	end
+	if original and core.version_of(what, original) and core.share(new, original, "play_sound_on_actor") then
+		core.add_slot(part, list, "zone_mine_sphere", new, what)
+	else
+		core.left_alone(part, what)
+	end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- close_combat_weapons_launchers: looks for a launcher one frame after an NPC appeared
+----------------------------------------------------------------------------------------------------------------------
+local function install_launchers(core, part)
+	if not rawget(_G, "close_combat_weapons_launchers") then return end
+	local what = "close_combat_weapons_launchers.npc_on_net_spawn"
+	local original = gamma_perf_callbacks.find_listener("npc_on_net_spawn", what)
+	local npc_with_launcher, nextTick
+	local new = function(npc)
+		if not (npc and IsStalker(npc) and npc.alive and npc:alive()) then return end
+		local id = npc:id()
+		local function check_launcher(obj)
+			if IsLauncher(obj) and not npc_with_launcher[id] then
+				table.insert(npc_with_launcher, id, true)
+			end
+			return false
+		end
+		nextTick(function()
+			local npc = level.object_by_id(id)
+			if npc and IsStalker(npc) then
+				npc:inventory_for_each(check_launcher)
+			end
+			return true
+		end)
+	end
+	if original and core.share(new, original, "npc_with_launcher", "nextTick") then
+		core.add_listener(part, original, new, what)
+	else
+		core.left_alone(part, what)
+	end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- liz_fdda_redone_body_search with Haruka's skills: keeps the last NPC that died until the player opens an inventory. When that body
+-- is gone, the search failed there each time.
+----------------------------------------------------------------------------------------------------------------------
+local function install_scavenger(core, part)
+	local search = rawget(_G, "liz_fdda_redone_body_search")
+	local effect = search and rawget(search, "haruka_scavanger_effect")
+	if not effect then return end -- without the skills
+	local create = death_manager.create_release_item
+	local what = { "liz_fdda_redone_body_search.create_release_item", "liz_fdda_redone_body_search.haruka_scavanger_effect" }
+
+	local is_haruka_scav_skill_add, haruka_scav_skill_npc
+	local body_id, body_name
+	local new_create = function(npc)
+		search.originalCRI(npc)
+		local id, name = npc:id(), npc:name()
+		CreateTimeEvent("haruka_scavenger", "haruka_scavanger", 0.1, function()
+			lam2.log("[BODY SEARCH] haruka patch timed event called")
+			is_haruka_scav_skill_add = true
+			haruka_scav_skill_npc = npc
+			body_id, body_name = id, name
+			return true
+		end)
+	end
+	local new_effect = function()
+		if not is_haruka_scav_skill_add then return end
+		if not haruka_scav_skill_npc then return end
+		lam2.log("[BODY SEARCH] event on inventory open called")
+		lam2.log("[BODY SEARCH] skill add variable: %s | npc variable: %s", is_haruka_scav_skill_add, haruka_scav_skill_npc and "true" or "nil")
+		local npc = body_id and level.object_by_id(body_id)
+		if npc and npc:name() == body_name then
+			haru_skills.scavanger_effect(npc)
+		end
+		is_haruka_scav_skill_add = false
+		haruka_scav_skill_npc = nil
+	end
+	if core.version_of(what[1], create) and core.version_of(what[2], effect)
+		and core.share(new_create, create, "is_haruka_scav_skill_add", "haruka_scav_skill_npc")
+		and core.share(new_effect, effect, "is_haruka_scav_skill_add", "haruka_scav_skill_npc") then
+		core.add_slot(part, death_manager, "create_release_item", new_create, what[1])
+		core.add_slot(part, search, "haruka_scavanger_effect", new_effect, what[2])
+	else
+		core.left_alone(part, "liz_fdda_redone_body_search")
+	end
+end
+
+function install()
+	local core, part = gamma_perf_core, "dead_objects"
+	install_events(core, part)
+	install_effects(core, part)
+	install_rebounder(core, part)
+	install_launchers(core, part)
+	install_scavenger(core, part)
+end

@@ -1,0 +1,491 @@
+-- Parts npc_update, condlists, bullet_info, ini_text, options_cache, mcm_cache, failed_saves, saved_options, plain_saves.
+
+local next, rawequal, type, select = next, rawequal, type, select
+
+----------------------------------------------------------------------------------------------------------------------
+-- npc_update
+----------------------------------------------------------------------------------------------------------------------
+local function install_npc_update(core)
+	local part = "npc_update"
+	local find = gamma_perf_callbacks.find_listener
+
+	-- With no silent kill to remember there is nothing to look at. Original: option, alive, "sees the player" first.
+	local silent = find("npc_on_update", "gameplay_silent_kills.npc_on_update")
+	local M -- joined with the original's: loading a save replaces the table
+	local quiet = function(npc)
+		if next(M.victims) ~= nil then
+			silent(npc)
+		end
+	end
+	if silent and core.share(quiet, silent, "M") then
+		core.add_listener(part, silent, quiet, "gameplay_silent_kills")
+	else
+		core.left_alone(part, "gameplay_silent_kills")
+	end
+
+	-- An NPC that does not see the player and has no memory of the player: nothing to do. Original: looks up the squad first.
+	-- "Companions dont blow Disguises" puts a function of its own in front; the same holds for it.
+	local disguise = find("npc_on_update", "gameplay_disguise.npc_on_update")
+	local wrapper = find("npc_on_update", "disguise_companions.npc_on_update")
+	if wrapper and rawget(gameplay_disguise, "npcs_memory") then
+		core.add_listener(part, wrapper, function(npc)
+			local actor = db.actor
+			if actor and not gameplay_disguise.npcs_memory[npc:id()] and not npc:see(actor) then
+				return
+			end
+			wrapper(npc)
+		end, "gameplay_disguise")
+	elseif disguise then
+		local npcs_memory, vars
+		local new = function(npc)
+			local actor = db.actor
+			local memory = vars and vars.npcs_memory or npcs_memory
+			if actor and not memory[npc:id()] and not npc:see(actor) then
+				return
+			end
+			disguise(npc)
+		end
+		if core.share(new, disguise, "npcs_memory") then
+			core.add_listener(part, disguise, new, "gameplay_disguise")
+		else
+			core.left_alone(part, "gameplay_disguise", "npcs_memory not found")
+		end
+	else
+		core.left_alone(part, "gameplay_disguise")
+	end
+
+	-- No mine is planted: nothing to do. Original: position, two game times and "alive" first.
+	local mines = find("npc_on_update", "txr_mines.generic_on_update")
+	if mines then
+		core.add_listener(part, mines, function(npc)
+			if next(txr_mines._mines) ~= nil then mines(npc) end
+		end, "txr_mines")
+	else
+		core.left_alone(part, "txr_mines")
+	end
+
+	-- Only traders have a trade profile; that is a table look-up. Original: two positions and their distance first.
+	local trader = find("npc_on_update", "aaaa_script_fixes_mp.npc_on_update_force_trader_update")
+	if trader then
+		core.add_listener(part, trader, function(npc)
+			local profile = trade_manager.get_trade_profile(npc:id())
+			if profile and profile.cfg_ltx then trader(npc) end
+		end, "aaaa_script_fixes_mp")
+	else
+		core.left_alone(part, "aaaa_script_fixes_mp")
+	end
+
+	-- Talking is allowed in both of the original's last two cases, so the section need not be asked.
+	-- perk_based_artefacts wraps the original and holds it as a local variable.
+	local at, key = xr_meet, "process_npc_usability"
+	if core.version_of("perk_based_artefacts.process_npc_usability", xr_meet[key], true) then
+		at = core.holder(xr_meet[key], key)
+	end
+	local usability = at[key]
+	if core.version_of("xr_meet.process_npc_usability", usability) then
+		core.add_slot(part, at, key, function(npc)
+			if IsWounded(npc) or character_community(npc) == "zombied" then return usability(npc) end
+			npc:enable_talk()
+		end, "xr_meet.process_npc_usability")
+	else
+		core.left_alone(part, "xr_meet.process_npc_usability")
+	end
+
+	-- "invulnerable" is looked up in the NPC's logic file on every update. The file does not change; the answer is kept until
+	-- the NPC gets another file or section. The conditions in the line are still checked every time.
+	if core.version_of("stalker_generic.is_need_invulnerability", stalker_generic.is_need_invulnerability) then
+		local kept = {}
+		core.add_slot(part, stalker_generic, "is_need_invulnerability", function(npc)
+			local id = npc:id()
+			for _, npc_id in pairs(axr_task_manager.bounties_by_id) do
+				if npc_id == id then return false end
+			end
+			local st = db.storage[id]
+			local ini = st and st.ini
+			if not ini then return false end
+			local logic, active = st.section_logic, st.active_section
+			local k = kept[id]
+			if not (k and rawequal(k.ini, ini) and k.logic == logic and k.active == active) then
+				k = { ini = ini, logic = logic, active = active }
+				k.list = ini:r_string_to_condlist(logic, "invulnerable") or active and ini:r_string_to_condlist(active, "invulnerable")
+				kept[id] = k
+			end
+			if not k.list then return false end
+			return xr_logic.pick_section_from_condlist(db.actor, npc, k.list) == "true"
+		end)
+		RegisterScriptCallback("npc_on_net_destroy", function(npc)
+			kept[npc:id()] = nil
+		end)
+	else
+		core.left_alone(part, "stalker_generic.is_need_invulnerability")
+	end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- condlists: "true", "false", "nil", "walker@1" without {conditions} and %effects%
+----------------------------------------------------------------------------------------------------------------------
+local function install_condlists(core)
+	local original = xr_logic.pick_section_from_condlist
+	if not core.version_of("xr_logic.pick_section_from_condlist", original) then
+		core.left_alone("condlists", "xr_logic.pick_section_from_condlist")
+		return
+	end
+	core.add_slot("condlists", xr_logic, "pick_section_from_condlist", function(obj, npc, condlist)
+		local first = condlist and condlist[1]
+		if first and first[2] == nil and first[3] == nil then
+			return first[1] or ""
+		end
+		return original(obj, npc, condlist)
+	end)
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- bullet_info: system.ltx does not change while the game runs
+----------------------------------------------------------------------------------------------------------------------
+local function install_bullet_info(core)
+	local original = gamma_perf_callbacks.find_listener("bullet_on_impact", "momo_multihit_fix.bullet_on_impact")
+	if not original then
+		core.left_alone("bullet_info", "momo_multihit_fix")
+		return
+	end
+	local hit_id, golden
+	local buck = {}
+	local new = function(bullet)
+		hit_id = bullet.bullet_id
+		local section = bullet.section
+		if section then
+			local v = buck[section]
+			if v == nil then
+				v = ini_sys:r_float_ex(section, "buck_shot") or 0
+				buck[section] = v
+			end
+			golden = v
+		end
+	end
+	if core.share(new, original, "hit_id", "golden") then
+		core.add_listener("bullet_info", original, new, "momo_multihit_fix")
+	end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- ini_text: _g_patches asks the engine line_exist and then r_string, two searches and two calls for every setting. An engine with
+-- ini:r_string_or_nil answers both at once: the text, or nil if there is no such line or nothing behind the "="
+----------------------------------------------------------------------------------------------------------------------
+local function install_ini_text(core)
+	local part = "ini_text"
+	local ini, ini_ex = rawget(_G, "ini_file"), rawget(_G, "ini_file_ex")
+	if not (ini_sys and ini_sys.r_string_or_nil) then return end
+	local function slot(class, class_name, key, new)
+		local name = class_name .. "." .. key
+		if (type(class) == "table" or type(class) == "userdata") and core.version_of(name, class[key]) then
+			core.add_slot(part, class, key, new, name)
+		else
+			core.left_alone(part, name)
+		end
+	end
+
+	slot(ini, "ini_file", "r_string_ex", function(ini, s, k, def)
+		return ini:r_string_or_nil(s, k) or def
+	end)
+	slot(ini, "ini_file", "r_float_ex", function(ini, s, k, def)
+		local v = ini:r_string_or_nil(s, k)
+		if v == nil then return def end
+		return tonumber(v) or def
+	end)
+	slot(ini, "ini_file", "r_bool_ex", function(ini, s, k, def)
+		local v = ini:r_string_or_nil(s, k)
+		if v == nil then return def end
+		return v == "true" or v == "1" or v == "yes" or v == "on"
+	end)
+	slot(ini_ex, "ini_file_ex", "r_value", function(self, s, k, typ, def)
+		if not self.cleaned_cache then
+			self.cleaned_cache = true
+			empty_table(self.cache)
+		end
+		local v = self.ini:r_string_or_nil(s, k)
+		if v == nil then
+			-- a line without a value is "false" where a truth value is asked, whatever the default
+			if typ == 1 and self.ini:line_exist(s, k) then return false end
+			return def
+		end
+		if typ == 1 then
+			return v == "true" or v == "1" or v == "yes" or v == "on"
+		elseif typ == 2 then
+			return tonumber(v) or def
+		end
+		return v
+	end)
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- options_cache, mcm_cache: numbers, strings and booleans are kept for the rest of the engine frame (the frame counter also
+-- runs while the game is paused in a menu). Forgotten at once when anything is written to axr_main.config: ui_options and ui_mcm,
+-- their menus included, store every option there.
+----------------------------------------------------------------------------------------------------------------------
+local stamps = {}
+local function forget_options()
+	for _, stamp in pairs(stamps) do
+		for id in pairs(stamp) do stamp[id] = nil end
+	end
+end
+-- Set on the object, not on its class: _g_patches exchanges the class ini_file_ex. Not switched with the parts: it only
+-- passes the call on.
+local function watch_writes()
+	local config = axr_main.config
+	local w_value = config.w_value
+	config.w_value = function(self, ...)
+		w_value(self, ...)
+		forget_options()
+	end
+end
+
+local function install_option_cache(core, part, script)
+	local original_get = script.get
+	if not original_get then return end
+	local value, stamp = {}, {}
+	local dev = device() -- the engine's one device; every call of device() makes a new script object
+	stamps[part] = stamp
+	core.add_slot(part, script, "get", function(id, ...)
+		if select("#", ...) > 0 or type(id) ~= "string" then
+			return original_get(id, ...)
+		end
+		local frame = dev.frame
+		if stamp[id] == frame then
+			return value[id]
+		end
+		local v = original_get(id)
+		local t = type(v)
+		if t == "number" or t == "boolean" or t == "string" then
+			value[id], stamp[id] = v, frame
+		end
+		return v
+	end)
+	RegisterScriptCallback("on_option_change", forget_options)
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- failed_saves: with Soulslike's hardcore saves the listener deletes every other save of the character after a "save" command. It is
+-- called also when that save failed or was refused, and then the last good one was gone. An engine with alife():last_save_failed()
+-- knows; the question waits for a save that is still being written, so it is asked only where saves would be deleted.
+----------------------------------------------------------------------------------------------------------------------
+local function install_failed_saves(core)
+	local part = "failed_saves"
+	if not rawget(_G, "soulslike") then return end
+	local original = gamma_perf_callbacks.find_listener("on_console_execute", "soulslike.on_console_execute")
+	if not original then
+		core.left_alone(part, "soulslike.on_console_execute")
+		return
+	end
+	core.add_listener(part, original, function(name, ...)
+		if name == "save" and soulslike_mcm.is_hardcore_save_enabled() then
+			local sim = alife()
+			if sim and sim.last_save_failed and sim:last_save_failed() then
+				core.say("the save failed, so Soulslike deletes no older ones")
+				return
+			end
+		end
+		original(name, ...)
+	end, "soulslike")
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- saved_options: the options that some mods keep in each save (smr_config, dph_mcm_save_storage). The originals fetch all lines of
+-- the section "mcm", some 3000, and split every name at "/" for each module, to find those whose first part is "SMR" or the
+-- registered path. The engine keeps the lines of a section sorted by name, so these lie side by side: they are found by halving,
+-- and only they are split. Same options stored, same options set by a load; the order in which they are handled can differ.
+----------------------------------------------------------------------------------------------------------------------
+-- The names of all options that can have this first part, and the number of all options
+local function options_from(first)
+	local ini = axr_main.config.ini
+	local n = ini:section_exist("mcm") and ini:line_count("mcm") or 0
+	local names = {}
+	if n == 0 then return names, 0 end
+	local function name(i)
+		local _, id = ini:r_line("mcm", i, "", "")
+		return id
+	end
+	local from, to = 0, n
+	-- str_explode cuts blanks off, so a name with some in front would belong elsewhere; the smallest name tells whether there are any
+	local all = (name(0):byte() or 0) <= 32
+	while not all and from < to do
+		local middle = math.floor((from + to) / 2)
+		if name(middle) < first then from = middle + 1 else to = middle end
+	end
+	for i = from, n - 1 do
+		local id = name(i)
+		if not all and id:sub(1, #first) ~= first then break end
+		names[#names + 1] = id
+	end
+	return names, n
+end
+
+local function install_saved_options(core)
+	local part = "saved_options"
+	local find = gamma_perf_callbacks.find_listener
+	local function both(script, make)
+		if not rawget(_G, script) then return end
+		for _, event in ipairs({ "save_state", "load_state" }) do
+			local original = find(event, script .. "." .. event)
+			local new = original and make(event, original)
+			if new then
+				core.add_listener(part, original, new, script)
+			else
+				core.left_alone(part, script .. "." .. event)
+			end
+		end
+	end
+
+	both("smr_config", function(event, original)
+		local collection, modules
+		-- [module] = its options, and the number of all options
+		local function sorted_out()
+			local names, count = options_from(collection)
+			local of = {}
+			for _, p in ipairs(names) do
+				local pp = str_explode(p, "/")
+				if pp[1] == collection and pp[2] and pp[3] then
+					local list = of[pp[2]] or {}
+					of[pp[2]] = list
+					list[#list + 1] = p
+				end
+			end
+			return of, count
+		end
+		local new
+		if event == "save_state" then
+			new = function(data)
+				local of, count = sorted_out()
+				if count == 0 then return end
+				for _, m in ipairs(modules) do
+					if not data[m] then data[m] = {} end
+					for _, p in ipairs(of[m] or {}) do
+						data[m][p] = ui_mcm.get(p)
+					end
+				end
+			end
+		else
+			new = function(data)
+				if smr_amain_mcm.get_config("smr_persist_override") then return end
+				local of = sorted_out()
+				for _, m in ipairs(modules) do
+					if data[m] then
+						for _, p in ipairs(of[m] or {}) do
+							ui_mcm.set(p, (data[m][p] or false))
+						end
+					end
+				end
+			end
+		end
+		collection, modules = core.upvalue(original, "collection"), core.upvalue(original, "modules")
+		return type(collection) == "string" and type(modules) == "table" and new
+	end)
+
+	both("dph_mcm_save_storage", function(event, original)
+		local modules = core.upvalue(original, "modules")
+		if type(modules) ~= "table" then return end
+		-- use(module, option) for each option that a registered path fits: only the first part of both is compared
+		local function each(data, make, use)
+			if #modules == 0 then return end
+			local done = {}
+			for _, m in ipairs(modules) do
+				if not (make and done[m]) then -- in a load the last of several that fit wins
+					done[m] = true
+					local first = str_explode(tostring(m), "/")[1]
+					local names, count = options_from(first)
+					if make and count > 0 and not data[m] then data[m] = {} end
+					if data[m] then
+						for _, p in ipairs(names) do
+							if str_explode(p, "/")[1] == first then use(m, p) end
+						end
+					end
+				end
+			end
+		end
+		if event == "save_state" then
+			return function(data)
+				each(data, true, function(m, p) data[m][p] = ui_mcm.get(p) end)
+			end
+		end
+		return function(data)
+			each(data, false, function(m, p) ui_mcm.set(p, (data[m][p] or false)) end)
+		end
+	end)
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- plain_saves: most classes of items and anomalies have a STATE_Write that only calls the one of the engine's class they come from.
+-- The engine's function is put in its place: the same bytes, without a Lua function for each of 11,000 objects at every save.
+-- An engine that asks first whether a script has replaced a function then does not go through Lua for them at all.
+----------------------------------------------------------------------------------------------------------------------
+local forwards = {
+	se_item = {
+		se_outfit = "cse_alife_item_custom_outfit",
+		se_helmet = "cse_alife_item_helmet",
+		se_weapon = "cse_alife_item_weapon",
+		se_weapon_shotgun = "cse_alife_item_weapon_shotgun",
+		se_weapon_automatic_shotgun = "cse_alife_item_weapon_auto_shotgun",
+		se_weapon_magazined = "cse_alife_item_weapon_magazined",
+		se_weapon_magazined_w_gl = "cse_alife_item_weapon_magazined_w_gl",
+		se_item = "cse_alife_item",
+		se_item_torch = "cse_alife_item_torch",
+		se_lamp = "cse_alife_object_hanging_lamp",
+		se_ammo = "cse_alife_item_ammo",
+		se_eatable = "cse_alife_item",
+		se_invbox = "cse_alife_inventory_box",
+		se_explosive = "cse_alife_item_explosive",
+		se_pda = "cse_alife_item_pda",
+		se_detector = "cse_alife_item_detector",
+		se_mgun = "cse_alife_mounted_weapon",
+	},
+	se_zones = {
+		se_zone_anom = "cse_anomalous_zone",
+		se_zone_torrid = "cse_torrid_zone",
+		se_zone_visual = "cse_zone_visual",
+	},
+	se_artefact = {
+		se_artefact = "cse_alife_item_artefact",
+	},
+	se_car = {
+		se_car = "cse_alife_car",
+	},
+}
+
+local function install_plain_saves(core)
+	local part = "plain_saves"
+	for script, classes in pairs(forwards) do
+		script = rawget(_G, script)
+		for name, base in pairs(script and classes or {}) do
+			local class = rawget(script, name)
+			local engine = _G[base]
+			local what = name .. ".STATE_Write"
+			if class and engine and engine.STATE_Write and core.version_of(what, class.STATE_Write) then
+				core.add_slot(part, class, "STATE_Write", engine.STATE_Write, what)
+			else
+				core.left_alone(part, what)
+			end
+		end
+	end
+end
+
+function install()
+	local core = gamma_perf_core
+	install_npc_update(core)
+	install_condlists(core)
+	install_bullet_info(core)
+	install_ini_text(core)
+	install_failed_saves(core)
+	install_saved_options(core)
+	install_plain_saves(core)
+	if core.version_of("ui_options.get", ui_options.get) then
+		install_option_cache(core, "options_cache", ui_options)
+	else
+		core.left_alone("options_cache", "ui_options.get")
+	end
+	local mcm = rawget(_G, "ui_mcm")
+	if mcm and core.version_of("ui_mcm.get", mcm.get) then
+		install_option_cache(core, "mcm_cache", mcm)
+	else
+		core.left_alone("mcm_cache", "ui_mcm.get")
+	end
+	watch_writes()
+end

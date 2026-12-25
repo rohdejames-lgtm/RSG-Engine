@@ -1,0 +1,461 @@
+################ carstress-1224-220544
+== final10-play-full carstress  4fe9c93c addon=81572c5c  carstress-1224-220544
+end: FINISHED carstress fails 0 warns 0
+  FRAMES level l01_escape: 11626 frames, mean 48.6 fps, over 100 ms: 814, worst: 1010 ms (in and out), 918 ms (in and out), 709 ms (in and out), 708 ms (in and out), 660 ms (in and out), 634 ms (in and out), 616 ms (in and out), 612 ms (in and out)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 1; player: hits 839, saved 0, body parts healed 0, lowest 0.84; shots 0, deaths 446, by the player 0
+  ANIMATIONS begun 28, ended 10 (over 60 m away 2), slowest 6 s, never ended 0, end not told 0; nil 9, idle 1
+  OK lines: 1, pictures: 0
+  memory MB (private): after a quarter 2527, at the end 3020, most 3063; files 684 -> 673, wineserver 940 -> 928, threads 108 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.1 9 461 9 318 25154 0, last 200.3 173 1078 392 316 26603 0, largest Lua 220.4
+  error lines: 114 kinds, 0 of them not on GAMMA's own engine (10 runs)
+PASS
+
+################ crowd-1224-222159
+== final10-play-full crowd  4fe9c93c addon=81572c5c  crowd-1224-222159
+end: FINISHED crowd fails 0 warns 0
+  FRAMES level l01_escape: 5165 frames, mean 243.4 fps, over 100 ms: 1, worst: 484 ms (wait 8), 58 ms (wait 2)
+  NOTE [fight with newcomers, 5 minutes] stuck: sim_default_stalker_429079 at 38 5 416, 39 m away, scheme nil, section nil, movement 0, wounded false
+  FRAMES level l01_escape: 15470 frames, mean 51.6 fps, over 100 ms: 27, worst: 382 ms (fight with newcomers, 5 minutes), 220 ms (fight with newcomers, 5 minutes), 200 ms (fight with newcomers, 5 minutes), 183 ms (fight with newcomers, 5 minutes), 143 ms (fight with newcomers, 5 minutes), 143 ms (fight with newcomers, 5 minutes), 
+  NPCS stuck 1 (moved again 1), frozen 0, spread arms 0, stood over 90 s and went on 65; player: hits 1243, saved 4, body parts healed 1, lowest 0.35; shots 210, deaths 649, by the player 30
+  ANIMATIONS begun 7071, ended 6853 (over 60 m away 248), slowest 179 s, never ended 0, end not told 0; wounded_heavy_1 2684, wounded_heavy_3 1979, wounded_heavy_2 1889, nil 191, caution 37, hide 21, idle 16, binocular 14, light_campfire 8, cr_medical_2 5, bloodsucker_search 5, idle_chasovoy 3, warding 1
+  OK lines: 2, pictures: 2
+  memory MB (private): after a quarter 3005, at the end 3599, most 3625; files 939 -> 728, wineserver 1131 -> 978, threads 110 -> 112
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.3 11 483 11 318 25292 0, last 204.4 159 1222 772 316 28866 0, largest Lua 229.9
+  error lines: 118 kinds, 0 of them not on GAMMA's own engine (10 runs)
+PASS
+
+################ levels-1224-215259
+== final10-play-full levels  4fe9c93c addon=81572c5c  levels-1224-215259
+end: FINISHED levels fails 0 warns 0
+  FRAMES level l02_garbage: 4436 frames, mean 243.5 fps, over 100 ms: 0, worst: 
+  FRAMES level l03_agroprom: 5548 frames, mean 304.6 fps, over 100 ms: 0, worst: 
+  FRAMES level l03u_agr_underground: 5811 frames, mean 310.5 fps, over 100 ms: 0, worst: 
+  FRAMES level l04_darkvalley: 8817 frames, mean 243.4 fps, over 100 ms: 0, worst: 
+  FRAMES level l05_bar: 4313 frames, mean 236.8 fps, over 100 ms: 0, worst: 
+  FRAMES level l08_yantar: 6265 frames, mean 344.1 fps, over 100 ms: 0, worst: 
+  FRAMES level l02_garbage: 10336 frames, mean 285.4 fps, over 100 ms: 0, worst: 
+  FRAMES level l01_escape: 4370 frames, mean 239.9 fps, over 100 ms: 0, worst: 
+  FRAMES level l01_escape: 0 frames, mean 0.0 fps, over 100 ms: 0, worst: 
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 148, saved 0, body parts healed 0, lowest 0.40; shots 0, deaths 0, by the player 0
+  ANIMATIONS begun 13, ended 10 (over 60 m away 9), slowest 8 s, never ended 0, end not told 0; idle 7, bloodsucker_search 3
+  OK lines: 10, pictures: 8
+  memory MB (private): after a quarter 2417, at the end 2780, most 2780; files 675 -> 675, wineserver 932 -> 930, threads 108 -> 108
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.3 12 471 12 322 25113 0, last 61.8 13 456 13 328 25193 0, largest Lua 97.5
+  error lines: 130 kinds, 11 of them not on GAMMA's own engine (10 runs)
+       6x line 17496: !MCM given bad path:varefined/varefined_generated_chance/cough#
+       1x line 30365: ! Can't find texture 'water\l#u_agr_underground_flowmap'
+       1x line 30380: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\monsters_proximity.ogg
+       1x line 30381: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\underneath_the_power_plant.ogg
+       1x line 30382: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\mean_spirited_playground.ogg
+       1x line 30383: ! Can't find sound 'music\level\gamma\sanctussynth_underground'
+       1x line 37158: ~ SafeSpawn: # hostile(s) siloed for #s.
+       1x line 37228: ~ SafeSpawn: Hostiles have arrived.
+       1x line 43961: ! Can't find texture 'terrain\terrain_bar_puddles_mask'
+       1x line 44009: ! Can't find texture 'water\l#_bar_flowmap'
+       1x line 51314: ~WARNING : Failed to load '', falling back to 'dynamics\equipment_cache\equipment_box_#_case.ogf'
+PASS
+
+################ levels-1224-224825
+== final10-play-full levels  4fe9c93c addon=81572c5c  levels-1224-224825
+end: FINISHED levels fails 0 warns 0
+  FRAMES level l02_garbage: 5766 frames, mean 316.6 fps, over 100 ms: 0, worst: 
+  FRAMES level l03_agroprom: 4844 frames, mean 266.0 fps, over 100 ms: 0, worst: 
+  FRAMES level l03u_agr_underground: 5446 frames, mean 291.0 fps, over 100 ms: 0, worst: 
+  FRAMES level l04_darkvalley: 9604 frames, mean 265.2 fps, over 100 ms: 0, worst: 89 ms (fight on l04_darkvalley)
+  FRAMES level l05_bar: 3871 frames, mean 212.5 fps, over 100 ms: 0, worst: 
+  FRAMES level l08_yantar: 6064 frames, mean 332.9 fps, over 100 ms: 0, worst: 
+  FRAMES level l02_garbage: 9278 frames, mean 256.2 fps, over 100 ms: 0, worst: 
+  FRAMES level l01_escape: 3813 frames, mean 209.3 fps, over 100 ms: 0, worst: 
+  FRAMES level l01_escape: 0 frames, mean 0.0 fps, over 100 ms: 0, worst: 
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 0, saved 1, body parts healed 0, lowest 0.35; shots 0, deaths 0, by the player 0
+  ANIMATIONS begun 17, ended 12 (over 60 m away 12), slowest 8 s, never ended 0, end not told 0; idle 10, hide 2
+  OK lines: 10, pictures: 8
+  memory MB (private): after a quarter 2696, at the end 2842, most 2946; files 673 -> 679, wineserver 931 -> 936, threads 108 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.6 13 480 13 319 25260 0, last 94.3 14 461 14 324 25340 0, largest Lua 99.9
+  error lines: 128 kinds, 10 of them not on GAMMA's own engine (10 runs)
+       1x line 30512: ! Can't find texture 'water\l#u_agr_underground_flowmap'
+       1x line 30527: ! Can't find sound 'music\level\gamma\sanctussynth_underground'
+       1x line 30528: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\underneath_the_power_plant.ogg
+       1x line 30529: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\monsters_proximity.ogg
+       1x line 30530: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\mean_spirited_playground.ogg
+       1x line 37314: ~ SafeSpawn: # hostile(s) siloed for #s.
+       1x line 37394: ~ SafeSpawn: Hostiles have arrived.
+       1x line 44169: ! Can't find texture 'terrain\terrain_bar_puddles_mask'
+       1x line 44217: ! Can't find texture 'water\l#_bar_flowmap'
+       1x line 51538: ~WARNING : Failed to load '', falling back to 'dynamics\equipment_cache\equipment_box_#_case.ogf'
+PASS
+
+################ marks-1224-224022
+== final10-play-full marks  4fe9c93c addon=81572c5c  marks-1224-224022
+end: FINISHED marks fails 0 warns 0
+  FRAMES level l01_escape: 26716 frames, mean 314.5 fps, over 100 ms: 1, worst: 161 ms (after key l), 95 ms (the light settles), 74 ms (after key l), 72 ms (after key l)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 139, saved 1, body parts healed 0, lowest 0.35; shots 44, deaths 6, by the player 2
+  ANIMATIONS begun 27, ended 24 (over 60 m away 24), slowest 14 s, never ended 0, end not told 0; idle 18, warding 4, nil 2
+  OK lines: 2, pictures: 19
+  memory MB (private): after a quarter 2346, at the end 2467, most 2480; files 684 -> 681, wineserver 953 -> 937, threads 107 -> 108
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.3 10 467 10 322 25302 0, last 84.5 17 450 19 463 26443 0, largest Lua 99.7
+  error lines: 118 kinds, 0 of them not on GAMMA's own engine (10 runs)
+PASS
+
+################ resolution-1224-230938
+== final10-play-full resolution  4fe9c93c addon=81572c5c  resolution-1224-230938
+end: TIMEOUT in the old display 2
+  FAIL [the old display 2] the old display is gone, its name is now 'map'
+  OK lines: 3, pictures: 1
+  memory MB (private): after a quarter 2493, at the end 2530, most 2531; files 679 -> 681, wineserver 935 -> 937, threads 108 -> 108
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.4 11 474 11 321 25287 0, last 51.1 6 446 6 325 25352 0, largest Lua 91.9
+  error lines: 121 kinds, 1 of them not on GAMMA's own engine (10 runs)
+       1x line 11867: ! [PHCommander level.add_call] fatal error in callback, removing
+FAIL
+
+################ saves-1224-221313
+== final10-play-full saves  4fe9c93c addon=81572c5c  saves-1224-221313
+end: FINISHED saves fails 0 warns 0
+  FRAMES level l02_garbage: 3268 frames, mean 355.0 fps, over 100 ms: 0, worst: 
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 0, saved 0, body parts healed 0, lowest 1.00; shots 0, deaths 0, by the player 0
+  ANIMATIONS begun 3, ended 2 (over 60 m away 2), slowest 8 s, never ended 0, end not told 0; idle 2
+  OK lines: 5, pictures: 6
+  memory MB (private): after a quarter 2622, at the end 2751, most 2752; files 683 -> 679, wineserver 938 -> 933, threads 108 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.0 7 469 7 320 25195 0, last 62.2 9 636 9 322 25257 0, largest Lua 101.6
+  error lines: 119 kinds, 0 of them not on GAMMA's own engine (10 runs)
+PASS
+
+################ walk-1224-223045
+== final10-play-full walk  4fe9c93c addon=81572c5c  walk-1224-223045
+end: FINISHED walk fails 1 warns 1, dead
+  WARN [NPC in a script animation] nobody sits, eats or sleeps here
+  FAIL [walk at noon 25 s] the player died although protected
+  OK lines: 2, pictures: 6
+  memory MB (private): after a quarter 2376, at the end 2481, most 2503; files 676 -> 676, wineserver 935 -> 932, threads 107 -> 108
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.1 9 470 9 323 25276 0, last 68.7 17 447 17 444 25963 0, largest Lua 98.2
+  error lines: 117 kinds, 0 of them not on GAMMA's own engine (10 runs)
+FAIL
+
+################ walk-1224-225519
+== final10-play-full walk  4fe9c93c addon=81572c5c  walk-1224-225519
+end: FINISHED walk fails 0 warns 2
+  WARN [NPC in a script animation] nobody sits, eats or sleeps here
+  WARN [NPC in a script animation] nobody sits, eats or sleeps here
+  WARN [NPC in a script animation] nobody sits, eats or sleeps here
+  FRAMES level y04_pole: 76293 frames, mean 290.5 fps, over 100 ms: 2, worst: 245 ms (walk running 20 s), 144 ms (NPC in a script animation), 59 ms (NPC in a script animation)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 543, saved 1, body parts healed 0, lowest 0.32; shots 0, deaths 0, by the player 0
+  ANIMATIONS begun 0, ended 0 (over 60 m away 0), slowest 0 s, never ended 0, end not told 0; 
+  OK lines: 4, pictures: 8
+  memory MB (private): after a quarter 2447, at the end 2475, most 2499; files 679 -> 667, wineserver 934 -> 922, threads 109 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.6 15 486 15 321 25352 0, last 58.8 0 244 0 518 26664 0, largest Lua 99.2
+  error lines: 117 kinds, 2 of them not on GAMMA's own engine (10 runs)
+       1x line 17712: ! Can't find texture 'terrain\terrain_pole_puddles_mask'
+       1x line 17756: ! Can't find texture 'water\y#_pole_flowmap'
+PASS
+
+################ carstress-1224-222219
+== final10-lane2-play-full carstress  4fe9c93c addon=81572c5c  carstress-1224-222219
+end: FINISHED carstress fails 0 warns 0
+  FRAMES level l01_escape: 2425 frames, mean 10.2 fps, over 100 ms: 663, worst: 2048 ms (in and out), 1659 ms (in and out), 1642 ms (in and out), 1547 ms (in and out), 1531 ms (in and out), 1423 ms (in and out), 1196 ms (in and out), 1192 ms (in and out)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 1; player: hits 483, saved 0, body parts healed 0, lowest 0.89; shots 0, deaths 469, by the player 0
+  ANIMATIONS begun 6, ended 7 (over 60 m away 1), slowest 4 s, never ended 0, end not told 0; nil 6, idle 1
+  OK lines: 1, pictures: 0
+  memory MB (private): after a quarter 2452, at the end 2694, most 2705; files 669 -> 675, wineserver 937 -> 942, threads 108 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 52.0 14 469 14 321 25245 0, last 162.0 33 923 297 319 26313 0, largest Lua 193.3
+  error lines: 115 kinds, 0 of them not on GAMMA's own engine (10 runs)
+PASS
+
+################ deadload-1224-221420
+== final10-lane2-play-full deadload  4fe9c93c addon=81572c5c  deadload-1224-221420
+end: FINISHED deadload fails 0 warns 0
+  FRAMES level l01_escape: 118 frames, mean 49.9 fps, over 100 ms: 0, worst: 
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 0, saved 0, body parts healed 0, lowest 1.00; shots 0, deaths 0, by the player 0
+  ANIMATIONS begun 2, ended 1 (over 60 m away 1), slowest 8 s, never ended 0, end not told 0; idle 1
+  OK lines: 17, pictures: 18
+  memory MB (private): after a quarter 2358, at the end 2453, most 2546; files 659 -> 658, wineserver 929 -> 928, threads 108 -> 108
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 52.0 12 474 12 321 25271 0, last 51.4 10 474 10 320 25081 0, largest Lua 65.9
+  error lines: 116 kinds, 0 of them not on GAMMA's own engine (10 runs)
+PASS
+
+################ emission-1224-223852
+== final10-lane2-play-full emission  4fe9c93c addon=81572c5c  emission-1224-223852
+end: FINISHED emission fails 0 warns 2
+  WARN [NPC in a script animation] nobody sits, eats or sleeps here
+  NOTE [NPC in a script animation] lost: sim_default_bandit_226786 at -3 2 62, 311 m away, scheme beh, section beh@day_2, movement 2, wounded false
+  NOTE [NPC in a script animation] lost: sim_default_bandit_226786, animation cr_idle_9_2, state hide, marker 3, in the queue 0, for 20 s, 311 m away, ends before 14
+  WARN [NPC in a script animation] nobody sits, eats or sleeps here
+  FRAMES level l01_escape: 16935 frames, mean 48.2 fps, over 100 ms: 1, worst: 105 ms (NPC in a script animation), 80 ms (wait 2), 77 ms (picture taken), 76 ms (walk under the emission 25 s), 75 ms (walk under the emission 25 s), 75 ms (emission ends), 69 ms (walk under the emission 25 s), 65 ms (walk under the emission 25 s)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 24; player: hits 24, saved 1, body parts healed 0, lowest 0.35; shots 0, deaths 6, by the player 0
+  ANIMATIONS begun 438, ended 402 (over 60 m away 338), slowest 42 s, never ended 0, end not told 1; hide 341, wounded_heavy_2 44, idle 11, nil 5, warding 1
+  OK lines: 3, pictures: 7
+  memory MB (private): after a quarter 2392, at the end 2431, most 2431; files 673 -> 662, wineserver 941 -> 929, threads 108 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.8 10 468 10 319 25117 0, last 70.4 17 457 18 314 25207 0, largest Lua 103.2
+  error lines: 119 kinds, 0 of them not on GAMMA's own engine (10 runs)
+PASS
+
+################ fight-1224-224925
+== final10-lane2-play-full fight  4fe9c93c addon=81572c5c  fight-1224-224925
+end: FINISHED fight fails 0 warns 3
+  WARN [take everything] key F did not open the body of sim_default_bandit_228976
+  WARN [take everything] key F did not open the body of sim_default_bandit_228976
+  WARN [take everything] key F did not open the body of sim_default_bandit_228976
+  FRAMES level l01_escape: 13568 frames, mean 46.3 fps, over 100 ms: 2, worst: 305 ms (wait 3), 102 ms (fight mutants), 89 ms (wait 3), 79 ms (wait 3), 75 ms (picture taken), 73 ms (wait 2), 64 ms (fight giant and bloodsucker), 59 ms (fight giant and bloodsucker)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 5; player: hits 306, saved 7, body parts healed 2, lowest 0.35; shots 77, deaths 41, by the player 15
+  ANIMATIONS begun 195, ended 177 (over 60 m away 95), slowest 18 s, never ended 0, end not told 0; wounded_heavy_2 41, wounded_heavy_1 31, idle 30, hide 18, raciya 15, wounded_heavy_3 11, caution 9, idle_chasovoy 8, nil 7, bloodsucker_search 6, light_campfire 1
+  OK lines: 6, pictures: 7
+  memory MB (private): after a quarter 2474, at the end 2509, most 2509; files 664 -> 668, wineserver 931 -> 934, threads 108 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 52.0 11 461 11 319 25243 0, last 82.0 16 485 41 316 25440 0, largest Lua 103.8
+  error lines: 121 kinds, 2 of them not on GAMMA's own engine (10 runs)
+       3x line 12388: ! Physics callbacks sound player play_object error
+       2x line 11903: ! ERROR on rejecting: entity not found. parent_id = [#], entity_id = [#], frame = [#].
+PASS
+
+################ system-1224-230041
+== final10-lane2-play-full system  4fe9c93c addon=81572c5c  system-1224-230041
+end: FINISHED system fails 0 warns 0
+  DEADOBJECT  1 : [Lua] ...-lane2-play-full\gamedata\scripts\ui_hud_dotmarks.script(5627) : f
+  FRAMES level l01_escape: 5213 frames, mean 47.0 fps, over 100 ms: 4, worst: 312 ms (wait 3), 272 ms (fight after snd_restart), 270 ms (wait 2), 243 ms (fight before the sound changes), 88 ms (walk after low 5 s), 77 ms (picture taken), 72 ms (wait 2), 70 ms (picture taken)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 45, saved 3, body parts healed 1, lowest 0.35; shots 60, deaths 11, by the player 0
+  ANIMATIONS begun 169, ended 159 (over 60 m away 69), slowest 137 s, never ended 0, end not told 0; wounded_heavy_1 58, wounded_heavy_3 31, idle 21, caution 12, hide 9, wounded_heavy_2 9, idle_chasovoy 7, cr_medical_2 5, bloodsucker_search 4, nil 3
+  OK lines: 1, pictures: 9
+  memory MB (private): after a quarter 2422, at the end 2582, most 2582; files 666 -> 677, wineserver 940 -> 948, threads 108 -> 108
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.8 9 476 9 320 25247 0, last 72.9 19 469 25 316 25363 0, largest Lua 103.7
+  error lines: 124 kinds, 6 of them not on GAMMA's own engine (10 runs)
+       2x line 12429: ! [script] # times: gamedata/scripts\drx_da_main.script:#: game_object:position: the script kept an object that the game has removed
+       1x line 11763: ! [CScriptBinder] fault in shedule_Update of [actor], its script object is removed
+       1x line 12425: ! [script] gamedata/scripts\drx_da_main.script:#: game_object:position: the script kept an object that the game has removed
+       1x line 12426: ~ # : [C] [C](#) :
+       1x line 12427: ~ # : [C ] position
+       1x line 12428: ~ # : [Lua] gamedata/scripts\drx_da_main.script(#) :
+FAIL
+
+################ windows-1224-225606
+== final10-lane2-play-full windows  4fe9c93c addon=81572c5c  windows-1224-225606
+end: FINISHED windows fails 0 warns 0
+  FRAMES level l01_escape: 5565 frames, mean 44.5 fps, over 100 ms: 3, worst: 352 ms (wait 6), 191 ms (awake again), 151 ms (wait 2.5), 83 ms (picture taken), 82 ms (picture taken), 82 ms (picture taken), 80 ms (picture taken), 77 ms (picture taken)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 42, saved 0, body parts healed 0, lowest 0.45; shots 30, deaths 18, by the player 4
+  ANIMATIONS begun 147, ended 139 (over 60 m away 54), slowest 16 s, never ended 0, end not told 0; idle 36, wounded_heavy_2 29, wounded_heavy_3 27, wounded_heavy_1 14, wounded_zombie 7, animpoint_sit 6, light_campfire 6, cr_medical_2 5, warding 4, hide 3, nil 2
+  OK lines: 2, pictures: 12
+  memory MB (private): after a quarter 2353, at the end 2523, most 2526; files 678 -> 675, wineserver 949 -> 941, threads 108 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 52.2 12 478 12 320 25196 0, last 62.6 21 477 36 321 25663 0, largest Lua 103.8
+  error lines: 124 kinds, 4 of them not on GAMMA's own engine (10 runs)
+       1x line 11790: ! Trader has no supplies for this supply level [m_trader] - [supplies_#]
+       1x line 11791: ! Trader has no supplies [esc_m_trader] - [supplies_#]
+       1x line 11792: ! Can't find texture 'new_shovel\shovel_metal'
+       1x line 11793: ! Can't find texture 'new_shovel\shovel_wood'
+PASS
+
+################ zone-1224-220413
+== final10-lane2-play-full zone  4fe9c93c addon=81572c5c  zone-1224-220413
+end: FINISHED zone fails 1 warns 0
+  FAIL [walk after the car 8 s] the keys moved the player only 6 m in 8 s
+  FRAMES level l03u_agr_underground: 465 frames, mean 47.7 fps, over 100 ms: 0, worst: 
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 0, saved 0, body parts healed 0, lowest 0.91; shots 0, deaths 0, by the player 0
+  ANIMATIONS begun 0, ended 0 (over 60 m away 0), slowest 0 s, never ended 0, end not told 0; 
+  OK lines: 4, pictures: 11
+  memory MB (private): after a quarter 2080, at the end 2453, most 2557; files 640 -> 665, wineserver 909 -> 932, threads 105 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.6 15 481 15 319 25249 0, last 69.8 0 281 0 322 25204 0, largest Lua 97.1
+  error lines: 125 kinds, 5 of them not on GAMMA's own engine (10 runs)
+       1x line 18013: ! Can't find texture 'water\l#u_agr_underground_flowmap'
+       1x line 18028: ! Can't find sound 'music\level\gamma\sanctussynth_underground'
+       1x line 18029: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\mean_spirited_playground.ogg
+       1x line 18030: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\monsters_proximity.ogg
+       1x line 18031: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\underneath_the_power_plant.ogg
+FAIL
+
+################ zone-1224-230813
+== final10-lane2-play-full zone  4fe9c93c addon=81572c5c  zone-1224-230813
+end: FINISHED zone fails 0 warns 0
+  FRAMES level l03u_agr_underground: 436 frames, mean 44.9 fps, over 100 ms: 0, worst: 86 ms (picture taken), 85 ms (picture taken), 84 ms (picture taken), 45 ms (holding w), 44 ms (holding w), 43 ms (holding w), 43 ms (holding w), 42 ms (holding w)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 1, saved 0, body parts healed 0, lowest 0.47; shots 0, deaths 0, by the player 0
+  ANIMATIONS begun 0, ended 0 (over 60 m away 0), slowest 0 s, never ended 0, end not told 0; 
+  OK lines: 4, pictures: 11
+  memory MB (private): after a quarter 2357, at the end 2410, most 2443; files 655 -> 671, wineserver 931 -> 939, threads 105 -> 108
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 52.2 13 462 13 318 25207 0, last 69.9 0 282 0 321 25189 0, largest Lua 98.5
+  error lines: 123 kinds, 5 of them not on GAMMA's own engine (10 runs)
+       1x line 17676: ! Can't find texture 'water\l#u_agr_underground_flowmap'
+       1x line 17691: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\underneath_the_power_plant.ogg
+       1x line 17692: ! Can't find sound 'music\level\gamma\sanctussynth_underground'
+       1x line 17693: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\mean_spirited_playground.ogg
+       1x line 17694: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\monsters_proximity.ogg
+PASS
+
+################ crowd-1225-000154
+== final11-play-full crowd  9cf31cf1 addon=81572c5c  crowd-1225-000154
+end: FINISHED crowd fails 0 warns 0
+  FRAMES level l01_escape: 5275 frames, mean 248.5 fps, over 100 ms: 1, worst: 530 ms (wait 8), 62 ms (wait 8), 56 ms (wait 2), 46 ms (wait 8)
+  NOTE [fight with newcomers, 5 minutes] stuck: sim_default_stalker_329245 at 37 5 417, 44 m away, scheme nil, section nil, movement 0, wounded false
+  NOTE [fight with newcomers, 5 minutes] stuck: sim_default_bandit_235623 at 80 2 362, 27 m away, scheme nil, section nil, movement 0, wounded false
+  NOTE [fight with newcomers, 5 minutes] stuck: sim_default_bandit_130515 at 36 -1 312, 67 m away, scheme nil, section nil, movement 0, wounded false
+  NOTE [fight with newcomers, 5 minutes] stuck: sim_default_stalker_232263 at 98 2 431, 70 m away, scheme nil, section nil, movement 0, wounded false
+  NOTE [fight with newcomers, 5 minutes] stuck: sim_default_bandit_450236 at 18 4 375, 37 m away, scheme nil, section nil, movement 0, wounded false
+  NOTE [fight with newcomers, 5 minutes] stuck: sim_default_bandit_453567 at 43 5 406, 34 m away, scheme nil, section nil, movement 0, wounded false
+  FRAMES level l01_escape: 12259 frames, mean 40.9 fps, over 100 ms: 102, worst: 400 ms (fight with newcomers, 5 minutes), 267 ms (fight with newcomers, 5 minutes), 214 ms (fight with newcomers, 5 minutes), 184 ms (fight with newcomers, 5 minutes), 181 ms (fight with newcomers, 5 minutes), 180 ms (fight with newcomers, 5 minutes),
+  NPCS stuck 6 (moved again 6), frozen 0, spread arms 0, stood over 90 s and went on 58; player: hits 908, saved 0, body parts healed 0, lowest 0.44; shots 210, deaths 588, by the player 27
+  ANIMATIONS begun 6411, ended 6247 (over 60 m away 342), slowest 218 s, never ended 0, end not told 0; wounded_heavy_1 2348, wounded_heavy_2 1961, wounded_heavy_3 1669, nil 210, wounded_zombie 18, cr_medical_2 15, hide 6, caution 6, bloodsucker_search 5, idle 5, light_campfire 4
+  OK lines: 2, pictures: 2
+  memory MB (private): after a quarter 2944, at the end 3518, most 3541; files 837 -> 725, wineserver 1058 -> 976, threads 112 -> 112
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.4 13 468 13 318 25224 0, last 243.3 163 1148 719 312 28529 0, largest Lua 243.3
+  error lines: 120 kinds, 2 of them not on GAMMA's own engine (11 runs)
+       1x line 11469: ! Can't find texture 'wpn\wpn_dt_mdr_unique_black\dt_mdr_rvg_grip#'
+       1x line 12095: ! CProblemSolver [#]: missing or null evaluator for property id #
+PASS
+
+################ levels-1224-235056
+== final11-play-full levels  9cf31cf1 addon=81572c5c  levels-1224-235056
+end: FINISHED levels fails 0 warns 0
+  FRAMES level l02_garbage: 4531 frames, mean 248.7 fps, over 100 ms: 0, worst: 
+  FRAMES level l03_agroprom: 5070 frames, mean 278.4 fps, over 100 ms: 0, worst: 
+  FRAMES level l03u_agr_underground: 5697 frames, mean 304.4 fps, over 100 ms: 0, worst: 
+  FRAMES level l04_darkvalley: 9347 frames, mean 258.1 fps, over 100 ms: 0, worst: 95 ms (fight on l04_darkvalley)
+  FRAMES level l05_bar: 4371 frames, mean 240.0 fps, over 100 ms: 0, worst: 
+  FRAMES level l08_yantar: 5279 frames, mean 289.9 fps, over 100 ms: 0, worst: 
+  FRAMES level l02_garbage: 8951 frames, mean 247.2 fps, over 100 ms: 0, worst: 
+  FRAMES level l01_escape: 4300 frames, mean 236.1 fps, over 100 ms: 0, worst: 
+  FRAMES level l01_escape: 0 frames, mean 0.0 fps, over 100 ms: 0, worst: 
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 0, saved 1, body parts healed 0, lowest 0.32; shots 0, deaths 0, by the player 0
+  ANIMATIONS begun 20, ended 16 (over 60 m away 16), slowest 6 s, never ended 0, end not told 0; idle 16
+  OK lines: 10, pictures: 8
+  memory MB (private): after a quarter 2593, at the end 2679, most 2736; files 685 -> 674, wineserver 938 -> 928, threads 108 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.1 9 464 9 320 25161 0, last 59.0 11 443 11 324 25211 0, largest Lua 100.9
+  error lines: 130 kinds, 11 of them not on GAMMA's own engine (11 runs)
+       7x line 29971: !MCM given bad path:varefined/varefined_generated_chance/cough#
+       1x line 29828: ! Can't find texture 'water\l#u_agr_underground_flowmap'
+       1x line 29843: ! Can't find sound 'music\level\gamma\sanctussynth_underground'
+       1x line 29844: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\monsters_proximity.ogg
+       1x line 29845: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\mean_spirited_playground.ogg
+       1x line 29846: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\underneath_the_power_plant.ogg
+       1x line 36349: ~ SafeSpawn: # hostile(s) siloed for #s.
+       1x line 36434: ~ SafeSpawn: Hostiles have arrived.
+       1x line 43017: ! Can't find texture 'terrain\terrain_bar_puddles_mask'
+       1x line 43065: ! Can't find texture 'water\l#_bar_flowmap'
+       1x line 50295: ~WARNING : Failed to load '', falling back to 'dynamics\equipment_cache\equipment_box_#_case.ogf'
+PASS
+
+################ resolution-1224-233649
+== final11-play-full resolution  9cf31cf1 addon=81572c5c  resolution-1224-233649
+end: FINISHED resolution fails 0 warns 0
+  FRAMES level l01_escape: 16432 frames, mean 299.9 fps, over 100 ms: 1, worst: 226 ms (wait 2)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 21, saved 0, body parts healed 0, lowest 0.52; shots 0, deaths 0, by the player 0
+  ANIMATIONS begun 4, ended 3 (over 60 m away 3), slowest 6 s, never ended 0, end not told 0; idle 3
+  OK lines: 25, pictures: 2
+  memory MB (private): after a quarter 2275, at the end 2597, most 2602; files 663 -> 674, wineserver 921 -> 932, threads 105 -> 107
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.1 8 476 8 319 25309 0, last 56.6 3 447 3 319 25336 0, largest Lua 92.7
+  error lines: 119 kinds, 0 of them not on GAMMA's own engine (11 runs)
+PASS
+
+################ saves-1224-235644
+== final11-play-full saves  9cf31cf1 addon=81572c5c  saves-1224-235644
+end: FINISHED saves fails 0 warns 0
+  FRAMES level l02_garbage: 3340 frames, mean 362.6 fps, over 100 ms: 0, worst: 
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 0, saved 0, body parts healed 0, lowest 1.00; shots 0, deaths 1, by the player 0
+  ANIMATIONS begun 3, ended 2 (over 60 m away 2), slowest 8 s, never ended 0, end not told 0; idle 2
+  OK lines: 5, pictures: 6
+  memory MB (private): after a quarter 2528, at the end 2589, most 2601; files 693 -> 680, wineserver 948 -> 934, threads 109 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.8 14 491 14 323 25211 0, last 66.6 8 635 8 322 25190 0, largest Lua 104.0
+  error lines: 121 kinds, 0 of them not on GAMMA's own engine (11 runs)
+PASS
+
+################ system-1224-234312
+== final11-play-full system  9cf31cf1 addon=81572c5c  system-1224-234312
+end: FINISHED system fails 0 warns 0
+  FRAMES level l01_escape: 31539 frames, mean 322.3 fps, over 100 ms: 4, worst: 280 ms (wait 2), 277 ms (fight after snd_restart), 164 ms (wait 3), 157 ms (fight before the sound changes), 61 ms (wait 2)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 1197, saved 2, body parts healed 0, lowest 0.35; shots 60, deaths 9, by the player 3
+  ANIMATIONS begun 99, ended 92 (over 60 m away 4), slowest 14 s, never ended 0, end not told 0; wounded_heavy_3 35, idle 22, caution 17, wounded_heavy_1 11, hide 3, wounded_heavy_2 2, idle_chasovoy 2
+  OK lines: 1, pictures: 9
+  memory MB (private): after a quarter 2446, at the end 2652, most 2652; files 676 -> 696, wineserver 931 -> 948, threads 108 -> 111
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.4 13 464 13 318 25167 0, last 80.0 22 455 31 317 25297 0, largest Lua 103.6
+  error lines: 121 kinds, 1 of them not on GAMMA's own engine (11 runs)
+       1x line 11674: !MCM given bad path:varefined/varefined_generated_chance/cough#
+PASS
+
+################ walk-1225-000813
+== final11-play-full walk  9cf31cf1 addon=81572c5c  walk-1225-000813
+end: FINISHED walk fails 0 warns 1
+  WARN [NPC in a script animation] nobody sits, eats or sleeps here
+  NOTE [camp near] camp near: sim_default_freedom_024512 now 4 m away, state animpoint_sit, animations ended here 47, over 60 m away 23
+  NOTE [camp far] camp far: sim_default_freedom_024512 now 24 m away, state animpoint_sit, animations ended here 169, over 60 m away 132
+  FRAMES level l01_escape: 83274 frames, mean 236.9 fps, over 100 ms: 4, worst: 206 ms (camp far), 198 ms (NPC in a script animation), 152 ms (wait 3), 117 ms (wait 4), 87 ms (walk at dusk 12 s), 82 ms (walk at night with the torch 25 s), 78 ms (picture taken)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 4; player: hits 674, saved 2, body parts healed 0, lowest 0.35; shots 0, deaths 8, by the player 0
+  ANIMATIONS begun 313, ended 293 (over 60 m away 232), slowest 52 s, never ended 0, end not told 0; idle 96, animpoint_sit 37, light_campfire 35, sleeping 32, wounded_heavy_1 31, smoking_stand 17, animpoint_sit_ass 11, warding 10, hide 8, binocular 5, idle_chasovoy 3, talk_default 3, bloodsucker_search 2, eat_vodka 2
+  OK lines: 2, pictures: 14
+  memory MB (private): after a quarter 2390, at the end 2577, most 2582; files 678 -> 675, wineserver 934 -> 929, threads 108 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.5 12 475 12 317 25275 0, last 61.7 42 507 45 493 26722 0, largest Lua 108.1
+  error lines: 116 kinds, 1 of them not on GAMMA's own engine (11 runs)
+       2x line 12072: !MCM given bad path:varefined/varefined_generated_chance/cough#
+PASS
+
+################ carstress-1224-235718
+== final11-lane2-play-full carstress  9cf31cf1 addon=81572c5c  carstress-1224-235718
+end: FINISHED carstress fails 0 warns 0
+  FRAMES level l01_escape: 4318 frames, mean 18.2 fps, over 100 ms: 609, worst: 1698 ms (in and out), 960 ms (in and out), 940 ms (in and out), 909 ms (in and out), 900 ms (in and out), 870 ms (in and out), 791 ms (in and out), 770 ms (in and out)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 2; player: hits 33, saved 0, body parts healed 0, lowest 0.67; shots 0, deaths 594, by the player 0
+  ANIMATIONS begun 14, ended 11 (over 60 m away 0), slowest 13 s, never ended 0, end not told 0; wounded_heavy_2 10, nil 1
+  OK lines: 1, pictures: 0
+  memory MB (private): after a quarter 2445, at the end 2797, most 2817; files 672 -> 671, wineserver 940 -> 938, threads 108 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 52.4 10 479 10 319 25246 0, last 220.0 27 1077 378 317 26627 0, largest Lua 220.0
+  error lines: 114 kinds, 0 of them not on GAMMA's own engine (11 runs)
+PASS
+
+################ deadload-1225-000224
+== final11-lane2-play-full deadload  9cf31cf1 addon=81572c5c  deadload-1225-000224
+end: FINISHED deadload fails 0 warns 0
+  FRAMES level l01_escape: 109 frames, mean 46.3 fps, over 100 ms: 0, worst: 
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 0, saved 0, body parts healed 0, lowest 1.00; shots 0, deaths 0, by the player 0
+  ANIMATIONS begun 2, ended 1 (over 60 m away 1), slowest 6 s, never ended 0, end not told 0; idle 1
+  OK lines: 17, pictures: 18
+  memory MB (private): after a quarter 2463, at the end 2483, most 2548; files 665 -> 663, wineserver 934 -> 931, threads 109 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.6 12 470 12 317 25199 0, last 50.7 10 469 10 316 25041 0, largest Lua 64.8
+  error lines: 115 kinds, 0 of them not on GAMMA's own engine (11 runs)
+PASS
+
+################ fight-1225-000723
+== final11-lane2-play-full fight  9cf31cf1 addon=81572c5c  fight-1225-000723
+end: FINISHED fight fails 0 warns 2
+  WARN [take everything] key F did not open the body of snork_normal33036
+  WARN [take everything] key F did not open the body of snork_normal33036
+  FRAMES level l01_escape: 13665 frames, mean 45.3 fps, over 100 ms: 1, worst: 346 ms (wait 3), 87 ms (picture taken), 85 ms (picture taken), 84 ms (picture taken), 82 ms (wait 3), 65 ms (fight bandits), 63 ms (fight mutants), 61 ms (fight bandits)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 312, saved 4, body parts healed 1, lowest 0.35; shots 137, deaths 46, by the player 15
+  ANIMATIONS begun 208, ended 211 (over 60 m away 0), slowest 12 s, never ended 0, end not told 0; wounded_heavy_3 140, wounded_heavy_1 22, wounded_heavy_2 18, cr_medical_2 15, nil 14, hide 2
+  OK lines: 7, pictures: 7
+  memory MB (private): after a quarter 2473, at the end 2505, most 2505; files 673 -> 676, wineserver 944 -> 945, threads 108 -> 110
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.2 7 469 7 319 25221 0, last 67.7 2 487 31 315 25426 0, largest Lua 106.2
+  error lines: 119 kinds, 0 of them not on GAMMA's own engine (11 runs)
+PASS
+
+################ resolution-1224-233413
+== final11-lane2-play-full resolution  9cf31cf1 addon=81572c5c  resolution-1224-233413
+end: FINISHED resolution fails 0 warns 0
+  FRAMES level l01_escape: 2977 frames, mean 48.3 fps, over 100 ms: 1, worst: 291 ms (wait 2), 96 ms (restart), 82 ms (picture taken), 49 ms (after key i), 49 ms (walk at the end 6 s), 47 ms (restart), 45 ms (walk at the end 6 s), 44 ms (restart)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 112, saved 2, body parts healed 0, lowest 0.35; shots 0, deaths 1, by the player 0
+  ANIMATIONS begun 5, ended 4 (over 60 m away 4), slowest 6 s, never ended 0, end not told 0; idle 4
+  OK lines: 25, pictures: 2
+  memory MB (private): after a quarter 2389, at the end 2556, most 2580; files 671 -> 671, wineserver 940 -> 938, threads 108 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 51.2 9 462 9 318 25226 0, last 65.9 6 438 6 320 25275 0, largest Lua 77.7
+  error lines: 119 kinds, 0 of them not on GAMMA's own engine (11 runs)
+PASS
+
+################ system-1224-235055
+== final11-lane2-play-full system  9cf31cf1 addon=81572c5c  system-1224-235055
+end: FINISHED system fails 0 warns 0
+  FRAMES level l01_escape: 4417 frames, mean 44.0 fps, over 100 ms: 3, worst: 338 ms (wait 3), 332 ms (fight after snd_restart), 322 ms (wait 2), 93 ms (restart), 90 ms (picture taken), 88 ms (picture taken), 87 ms (walk at the end 6 s), 79 ms (picture taken)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 2; player: hits 153, saved 0, body parts healed 0, lowest 0.40; shots 51, deaths 16, by the player 5
+  ANIMATIONS begun 94, ended 85 (over 60 m away 8), slowest 11 s, never ended 0, end not told 0; wounded_heavy_1 25, hide 18, wounded_heavy_3 15, caution 12, idle 9, nil 4, idle_chasovoy 2
+  OK lines: 1, pictures: 9
+  memory MB (private): after a quarter 2464, at the end 2642, most 2642; files 665 -> 673, wineserver 933 -> 940, threads 109 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 52.4 14 492 14 319 25268 0, last 62.4 23 480 33 316 25399 0, largest Lua 96.2
+  error lines: 118 kinds, 0 of them not on GAMMA's own engine (11 runs)
+PASS
+
+################ zone-1224-234311
+== final11-lane2-play-full zone  9cf31cf1 addon=81572c5c  zone-1224-234311
+end: FINISHED zone fails 0 warns 0
+  FRAMES level l03u_agr_underground: 470 frames, mean 48.6 fps, over 100 ms: 0, worst: 61 ms (picture taken), 42 ms (holding w)
+  NPCS stuck 0 (moved again 0), frozen 0, spread arms 0, stood over 90 s and went on 0; player: hits 0, saved 0, body parts healed 0, lowest 0.42; shots 0, deaths 0, by the player 0
+  ANIMATIONS begun 0, ended 0 (over 60 m away 0), slowest 0 s, never ended 0, end not told 0; 
+  OK lines: 4, pictures: 11
+  memory MB (private): after a quarter 2370, at the end 2337, most 2452; files 669 -> 670, wineserver 941 -> 936, threads 109 -> 109
+  lists: Lua MB / NPCs / storage / stalkers / squads / server objects / corpses: first 52.4 16 464 16 315 25275 0, last 69.5 0 281 0 319 25225 0, largest Lua 98.5
+  error lines: 124 kinds, 5 of them not on GAMMA's own engine (11 runs)
+       1x line 17810: ! Can't find texture 'water\l#u_agr_underground_flowmap'
+       1x line 17825: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\underneath_the_power_plant.ogg
+       1x line 17826: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\monsters_proximity.ogg
+       1x line 17827: ! Can't find sound 'music\level\gamma\sanctussynth_underground'
+       1x line 17828: ! Warning: Invalid source rate: gamedata/sounds\music\level\gamma\mean_spirited_playground.ogg
+PASS
+

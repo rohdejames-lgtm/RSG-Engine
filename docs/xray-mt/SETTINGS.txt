@@ -1,0 +1,284 @@
+X-RAY MT, version 1.0.1: SETTINGS
+
+You need none of these to play: the engine starts with the values under "default".
+This file is for when you want to try something, or when you look for the cause of a fault.
+
+HOW TO CHANGE A SETTING
+Open the console in the game (the key left of 1) and type the name and the value, for example
+    ai_priority_target_ms 25
+The name alone shows the value now in use. All of these work at once unless a line says otherwise.
+The game writes every setting into Anomaly\appdata\user.ltx when it closes. So a value you tried
+STAYS until you type the default again, or delete its line from user.ltx while the game is closed.
+The same holds for a later version of this engine: a new default does not replace a line that is
+already in your user.ltx.
+GAMMA's own user.ltx sets none of the settings below except scheduler_batch_size (512).
+
+Words: "main thread" = the thread that draws the picture. "Game thread" = the one thread that runs
+NPCs and scripts. "Extra threads" = all other cores.
+Eight settings were switched on together for this version because they ran together in our
+best fights: ai_visible_native, ai_planner_answers, mt_hearing_ahead, sight_rays,
+mt_bones_no_wait, r2_mt_wallmarks, r2_mt_calculate_lights, r2_mt_particle_vertices.
+Measured together, 160 NPCs, switched off and on in turns inside the same fight (3 fights, 30
+pairs): a frame took 12.80 ms (78.1 fps) with them off and 10.52 ms (95.1 fps) with them on,
+2.29 ms less (+-0.28). That is for all eight at once; the share of each single one is not known.
+Numbers are from our tests in full GAMMA on one PC (12 cores, 24 threads, Linux);
+"runs" says how many.
+
+
+==========================================================================================
+1. FOR PLAYERS
+==========================================================================================
+
+-max-threads N          (not a console setting: a start option of the game program)
+  What:     how many threads the engine may use, the main thread counted in.
+  Default:  not set = every thread of the processor. The NPC work itself uses 2 to 8 of them.
+  Values:   2 up to one less than your processor has; a larger number is ignored.
+  When:     only if other programs need cores while you play (recording, streaming).
+  Where:    Mod Organizer, "Edit executables", field "Arguments" of Anomaly (DX11-AVX).
+
+ai_priority             default 1          values 0, 1
+  What:     insurance for fights that are too big. When a frame takes longer than the target
+            below, the NPCs that matter most at that moment think first and the others think a
+            little later (nobody waits longer than 0.9 s). Without overload it changes nothing.
+  When:     set 0 to see the game without it, or if NPCs far away react too late for your taste.
+
+ai_priority_target_ms   default 0 = automatic = 20 ms (50 fps)     values 0, or 10 to 40
+  What:     the frame time above which ai_priority starts to act. Smaller = it holds a higher
+            frame rate and NPCs think less often; larger = the opposite.
+  Measured: 200 NPCs, 2 runs each: target 14 ms 37.8 and 36.8 fps; 20 ms 37.5 and 36.0;
+            33 ms 30.4 and 29.4. NPC thoughts per NPC and second were about the same (2.8 to 3.4).
+  When:     try 14 if you want more fps in very large fights, 33 if you prefer NPCs that think
+            as often as they can.
+
+mt_npc_act              default 1          values 0, 1
+  What:     moving, aiming and shooting of all NPCs on 2 to 8 threads instead of one NPC after
+            the other on the game thread.
+  Measured: together with mt_hearing 1, 200 NPCs, 3 pairs of runs: 16.1, 16.7, 15.8 fps without,
+            20.7, 21.8, 19.4 fps with. 100 NPCs, 3 pairs: 56.4, 82.0, 85.6 without, 77.0, 108.1,
+            97.8 with. 52 NPCs: no difference.
+  When:     0 only to look for a fault.
+
+mt_npc_act_threads      default 8          values 1 to 16
+  What:     how many threads mt_npc_act uses at most.
+  When:     leave it. 16 brought nothing in our 3 runs with 200 NPCs.
+
+mt_hearing              default 2          values 0, 1, 2, 3
+  What:     who hears which sound, on 2 to 8 threads. 0 = one sound after the other on the game
+            thread, as in GAMMA's engine. 1 = "who hears it" on extra threads. 2 = also what each
+            NPC makes of the sound. 3 = like 2, and sounds that make no difference to an NPC are
+            not passed to it at all.
+  When:     0 to look for a fault. 3 is not the default: in fights it left out 11 to
+            18 % of the sounds and no gain in frame rate was shown.
+
+mt_hearing_ahead        default 1          values 0, 1
+  What:     the first step of hearing starts earlier, beside the start of the frame.
+            Needs mt_hearing and snd_mt_update on.
+  When:     0 to look for a fault. Its first version had a fault and did almost nothing; that
+            was repaired. Not measured alone since.
+
+snd_mt_update           default 1          values 0, 1
+  What:     starting and updating of sounds on extra threads, not on the game thread.
+  Measured: fight of 40 against 12 NPCs, 3 runs each: 37.0, 64.2, 40.9 fps with 0;
+            79.3, 94.6, 88.9 fps with 1.
+  When:     0 if sounds are missing, cut off or late.
+
+lua_lanes               default 1          values 0, 1, 2
+  What:     script lanes: the question "how well can this NPC see that one" is answered by a copy
+            of the script on whichever thread asks, not only on the game thread. Works only
+            together with the mod "GAMMA Script Performance"; without the mod it does nothing.
+            2 = test mode: the old way answers and the lanes are only compared with it.
+  Measured: its own part of the game thread was 1.5 ms per frame shorter in 7 of 7 runs with
+            200 NPCs; the whole game thread was shorter in 5 of 7.
+  When:     0 if NPCs notice you clearly too early or too late.
+
+lua_gc_pace             default 2          values 0, 1, 2
+  What:     tidying up of script memory. 0 = as in GAMMA's engine, in the middle of the scripts.
+            1 = after the scripts of each frame. 2 = also on an extra thread while the game
+            thread waits for the hearing threads.
+  Measured: 200 NPCs, 3 runs: longest frame and slowest 1 % of frames better in 3 of 3,
+            average fps higher in 2 of 3.
+  When:     0 if you see new regular hitches, or to look for a fault.
+
+r2_mt_render            default 1          values 0, 1
+  What:     multi-core rendering: the lists of what to draw are built on extra threads.
+            Its parts can be switched alone: r2_mt_render_sun_task, r2_mt_render_details (grass),
+            r2_mt_render_lights, r2_mt_render_static (all default 1), r2_mt_calculate (default 1).
+  Measured: fight of 40 against 12 with grass, 3 runs each: 138.9, 137.8, 114.0 fps with 0;
+            145.9, 139.0, 184.9 fps with 1.
+  When:     0 if the picture flickers, parts of it are missing, or the game crashes in drawing.
+
+r2_mt_wallmarks         default 1          values 0, 1
+  What:     bullet and blood marks on bodies are prepared on an extra thread.
+  Measured: 200 NPCs, 3 runs: the marks cost the main thread 1.5 to 2.7 ms per frame with 0.
+  When:     0 if marks look wrong or are missing.
+
+r2_mt_calculate_lights  default 1          values 0, 1
+r2_mt_particle_vertices default 1          values 0, 1
+  What:     lights, and the shapes of smoke, fire and sparks, are prepared on extra threads.
+  When:     0 if lights or effects flicker. No gain measured for each alone.
+
+mt_bones_no_wait        default 1          values 0, 1
+mt_calc_bones           default 1          values 0, 1, 2
+  What:     the poses of bodies (bones). mt_bones_no_wait 1 = every body in view is a job of
+            its own on the extra threads (when 8 or more are in view), and threads that need
+            the same body share the work and do not wait for each other. With it on,
+            mt_calc_bones 1 and 2 do the same; mt_calc_bones 0 = poses on the main thread.
+  When:     mt_bones_no_wait 0 if bodies stand in wrong poses, stretch or flicker.
+
+sight_rays              default 1          values 0, 1, 2
+  What:     lines of sight and fire stop at the first solid surface and do not collect
+            everything behind it. Same answers. 2 = test mode, differences go to the log.
+  When:     0 if NPCs see or shoot through walls.
+
+ai_visible_native       default 1          values 0, 1, 2
+  What:     "how well can this NPC see that one" is worked out by the engine with the same
+            formula as the script. Needs the mod. 2 = test mode.
+  Measured: 160 NPCs, mean of 3 runs: that part of an NPC's thought took 87 microseconds, not 119.
+            In a test of 1,442,402 answers 13 differed; all 13 are explained (the light on the
+            target was renewed between the two readings).
+  When:     0 if NPCs notice you differently.
+
+ai_planner_answers      default 1          values 0, 1, 2
+  What:     when an NPC makes a new plan, the scripts are not asked a second time for answers
+            they gave a moment before. 2 = test mode.
+  When:     0 to look for a fault. Test mode showed 0 different answers; no gain was visible
+            for it alone.
+
+mt_net_update           default 0          values 0, 1 to 64
+  What:     the state of all nearby objects is written to the game's records on this many
+            threads (0 = on one, as before; 64 = all).
+  When:     leave it at 0. No gain measured.
+
+mt_game_thread          default 0          values 0, 1
+  What:     1 = the game thread gets a thread of its own and never waits for a free one.
+  When:     leave it at 0. No gain measured.
+
+mt_save                 default 0          values 0, 1          LEAVE OFF
+  What:     packing and writing of a save beside the game. The review of the save code decided
+            that it stays off in this version. A save stops the game for about 44 ms.
+
+lua_dead_object_error   default 1          values 0, 1
+  What:     a script that uses an NPC or item the game has already removed gets an error and
+            only that one script call ends. 0 = as in GAMMA's engine: the game saves, shows a
+            window and pauses. The mod relies on 1.
+  When:     leave it at 1.
+
+
+==========================================================================================
+2. TO SWITCH THE NEW BEHAVIOUR OFF (for finding a fault)
+==========================================================================================
+
+Step 1, the mod alone. Untick "GAMMA Script Performance" in Mod Organizer and start again.
+  WARNING: engine and mod belong together. Without the mod, a script of another mod that keeps a
+  removed object can make saving fail (the game says so). Use this step only for a short test.
+  Finer: every part of the mod has a line in its file gamedata\scripts\gamma_perf_config.script
+  (true = on, false = off), or in the running game:  gamma_perf_core.enable("enemy_check", false)
+
+Step 2, the engine's switches. Type these lines (or put them into user.ltx); each sets one new
+behaviour back to how GAMMA's engine does it. If the fault is gone, switch them on again one by
+one to find which it was, and tell us.
+    ai_priority 0
+    mt_npc_act 0
+    mt_hearing 0
+    mt_hearing_ahead 0
+    snd_mt_update 0
+    lua_lanes 0
+    lua_gc_pace 0
+    r2_mt_render 0
+    r2_mt_wallmarks 0
+    r2_mt_calculate_lights 0
+    r2_mt_particle_vertices 0
+    mt_wallmarks 0
+    mt_bones_no_wait 0
+    sight_rays 0
+    ai_visible_native 0
+    ai_planner_answers 0
+    mt_net_update 0
+    mt_game_thread 0
+    mt_save 0
+    ui_script_dialogs_once 0
+    fast_frustum 0
+  and start the game with  -max-threads 2  to see whether the number of threads matters.
+  Do not set lua_dead_object_error 0 while the mod is on.
+
+Step 3. Some changes have no switch because they give the same results as before (cheaper
+lines of sight, repairs to the script interpreter, repairs to saving, larger map limits).
+To rule those out, go back to GAMMA's engine as README.txt describes.
+
+
+==========================================================================================
+3. FOR TESTING (leave these alone when you play; the default is the first number)
+==========================================================================================
+
+Measuring and comparing
+ai_counters 0              counts and times the script calls of NPC thinking, to the log every 10 s
+ai_compare 0               old way decides, new answers are only compared; differences to a file
+ai_compare_log_max 50      how many differences are written
+ai_priority_stats          prints how often and how long ai_priority acted
+ai_priority_log 0          the same to the log every 10 s
+mt_frame_log 0             writes the times of the parts of each frame
+prof_sample 0              sampling profiler, samples per second; prof_sample_all, prof_sample_dump
+lua_trace_stats            numbers of lua_trace_engine_calls; lua_trace_selftest checks it
+lua_workers_dump           numbers of the script lanes and workers
+ai_snapshot_dump           writes the list of living objects used by ai_snapshot
+
+Built, but off because no gain was shown or it changes behaviour
+lua_trace_engine_calls 0   compiled scripts call 42 engine functions directly (2 = compare);
+                           no gain in frame time shown (median 16.19 against 16.34 ms)
+lua_object_cache 0         scripts get the same object every time; can change how mods behave
+lua_gc_budget_us 0         older way to limit script memory tidying; unused while lua_gc_pace is on
+lua_use_functor_cache 0    remembers script functions the engine calls by name
+lua_workers 0              older form of the script lanes, with threads of their own (1 to 8, auto)
+lua_workers_actor 0, lua_workers_jit 1, lua_workers_max_age_enemy 200,
+lua_workers_max_age_script 50, lua_workers_mem_mb 3      details of lua_workers
+ai_evaluator_rules 0       NPC decision checks answered by rules of the mod (2 = compare); no gain
+ai_best_weapon_frame_cache 0   an NPC's best weapon is worked out once a frame (2 = compare)
+ai_think_ahead 0           sight of all NPCs before their updates (same switch: ai_sense_batch);
+                           was slower in 2 of 2 runs
+ai_priority_think_share 1  share of the target frame that thinking always gets (try 0.3)
+ai_priority_skip_optional 1    under the heaviest overload the least important NPCs skip extras
+ai_squad_updates_per_frame 0   at most so many groups work out "who fights whom" per frame (0 = all)
+ai_unseen_update_ms 0      NPCs out of sight update movement only every so many ms; changes behaviour
+ai_unseen_update_dist 10   ... if farther away than this many metres
+ai_obstacle_clear_time 0   a walking NPC with a free way does not look again for this many ms
+ai_obstacle_path_rounds 0  limit of searches around obstacles per path (0 = no limit)
+ai_level_path_max_per_frame 0  limit of route searches started per frame (0 = no limit)
+ai_snapshot 0, ai_snapshot_relation 0   "who is whose enemy" from a list made once per frame
+g_heard_enemy_answer_ms 0  keeps the "enemy?" answer for heard sounds this long; changes behaviour
+g_enemy_manager_useful_cache_enemy_time 0   the same for known enemies
+g_enemy_manager_useful_cache_time 200       GAMMA's own setting of that kind, unchanged
+g_visible_value_cache_time 0   keeps the "how well seen" answer this many ms
+mt_fire_rays 0, mt_npc_gather 0    two parts of mt_npc_act alone (mt_npc_act 1 includes both)
+mt_paths 0                 routes of several NPCs at once on this many threads
+mt_bullets_rays 0          first line of every bullet on extra threads
+mt_bullets_render_copy 0   tracers drawn from a copy made at the start of the frame
+bullet_update_lookup_once 0    the bullet script is looked up once per pass
+mt_particles_split 0       particle effects updated on several threads
+ph_mt_islands 0            separate groups of physics objects on several threads
+mt_ccd 0                   1 = main and game thread on different halves of a two-part
+                           processor (Ryzen 9), 2 = on the same half
+r2_mt_render_dynamic 0     how moving objects are handed to the graphics card (0 to 3)
+r2_detail_shared 0         one grass buffer for the main view and the sun shadows
+r4_tex_stream 0            textures loaded in full only when needed (next level load);
+                           r4_tex_stream_keep 60 = seconds an unused one stays
+r4_sky_on_demand 0         sky pictures loaded when the weather needs them
+rain_wrap 0                1 = rain drops far from the player are moved over less often
+r__framelimit_sleep 0      with r__framelimit: the wait is slept, not spun (saves power)
+snd_decode_budget 0        ms per update for unpacking starting sounds (0 = all at the start)
+snd_occlusion_budget 0     limit of "is the sound behind a wall" checks per update
+spawn_antifreeze_budget_ms 0   ms per frame for starting postponed new objects (0 = all at once)
+al_smart_cost_limit 0      limit for the far-away simulation per update (0 = no limit)
+scheduler_budget_mode 0    fixed time budget for NPC updates (older than ai_priority);
+                           with scheduler_budget_ms 6, scheduler_heavy_us 1750, scheduler_max_heavy 3
+scheduler_target_min 3, scheduler_target_max 66    limits of GAMMA's own budget, in ms
+
+On by default, same results as before (0 = old way)
+mt_wallmarks 1             marks of bullets on bodies worked out on several threads, after all hits
+ui_script_dialogs_once 1   script windows (markers) updated once a frame, not twice
+                           (both together: 0.43 ms less at the start of a frame, 3 of 3 runs)
+fast_frustum 1             faster test of what is inside a field of view
+r2_mt_calculate 1          what is visible is worked out beside the main thread
+
+GAMMA's own, unchanged by us
+mt_scheduler 1, lua_parallel_gc 1, scheduler_batch_size 256 (GAMMA's user.ltx: 512),
+mt_schedulerRT 0 and mt_level_call 0 (both marked unstable by their authors: leave at 0)

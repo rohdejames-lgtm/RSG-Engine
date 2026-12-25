@@ -1,0 +1,338 @@
+-- Shared by all gamma_perf_* scripts: recognising functions, swapping them, facts that hold for one frame.
+-- Installed from zzzzzzzzzz_gamma_perf.script, which runs after every other script's on_game_start.
+
+local dump, byte = string.dump, string.byte
+local getupvalue, upvaluejoin = debug and debug.getupvalue, debug and debug.upvaluejoin
+
+function say(fmt, ...)
+	printf("[gamma_perf] " .. fmt, ...)
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Recognising functions. A replacement is a copy of one known version of a function. If another mod ships another
+-- version, or has wrapped it, the fingerprint of the byte code differs and the original is left alone.
+----------------------------------------------------------------------------------------------------------------------
+function fingerprint(f)
+	if type(f) ~= "function" then return end
+	local ok, s = pcall(dump, f, true)
+	if not ok then return end -- a C function
+	local h = #s
+	for i = 1, #s do
+		h = (h * 31 + byte(s, i)) % 2147483629
+	end
+	return h
+end
+
+-- The name of the known version, or nil. The log line lets a new version be added to gamma_perf_known.
+function version_of(what, f, quiet)
+	local known = gamma_perf_known.functions[what]
+	local fp = known and fingerprint(f)
+	local version = fp and known[fp]
+	if not version and not quiet then
+		say("%s has the unknown fingerprint %s", what, tostring(fp))
+	end
+	return version
+end
+
+function upvalue_index(f, name)
+	if not getupvalue or type(f) ~= "function" then return end
+	for i = 1, 250 do
+		local n = getupvalue(f, i)
+		if n == nil then return end
+		if n == name then return i end
+	end
+end
+
+function upvalue(f, name)
+	local i = upvalue_index(f, name)
+	if i then
+		local _, v = getupvalue(f, i)
+		return v, true
+	end
+end
+
+-- Makes new's local variables of these names the same variables as orig's, so both see and change one state.
+-- The engine's "unlocalizer" (gamedata/configs/unlocalizers) turns some local variables into fields of their script's table, which
+-- other mods then read and replace. For such a name new must have a local "vars": it gets the script's table, and
+-- new reads vars.<name> each time.
+function share(new, orig, ...)
+	if not upvaluejoin then return false end
+	local env
+	for i = 1, select("#", ...) do
+		local name = select(i, ...)
+		local a, b = upvalue_index(new, name), upvalue_index(orig, name)
+		if not a then return false end
+		if b then
+			upvaluejoin(new, a, orig, b)
+		else
+			env = type(orig) == "function" and getfenv(orig)
+			if not env or rawget(env, name) == nil then return false end
+		end
+	end
+	if env then
+		local v = upvalue_index(new, "vars")
+		if not v then return false end
+		debug.setupvalue(new, v, env) -- the script's table stays referred to by _G, see holder
+	end
+	return true
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Swapping. A part is a list of slots (a field of a script or class) and listeners (a registered callback function).
+----------------------------------------------------------------------------------------------------------------------
+installed = {}	-- [part] = { on = bool, slots = { {t, key, old, new, name} }, listeners = { {old, new} } }
+wrappers = {}	-- { t, key, inner }: the setting "measure" sits around these; a part is switched inside of it
+swapped = {}	-- [listener as registered] = function called in its place; read by gamma_perf_callbacks
+left = {}		-- [part] = { names of functions that stay the originals although the part is wanted }
+hooks = {}		-- [part] = function called before the part is switched on: brings values kept beside the originals up to date
+after = {}		-- [part] = function(on) called after the part was switched on or off
+
+local function part_of(part)
+	local p = installed[part]
+	if not p then
+		p = { on = false, slots = {}, listeners = {} }
+		installed[part] = p
+	end
+	return p
+end
+
+-- A part that replaces no function; count() says how many functions of the game it stands for
+function add_part(part, count)
+	part_of(part).count = count
+end
+
+function left_alone(part, what, why)
+	local l = left[part] or {}
+	left[part] = l
+	l[#l + 1] = what
+	say("%s: %s left alone: %s", part, what, why or "not found or unknown version")
+end
+
+function add_slot(part, t, key, new, name)
+	local p = part_of(part)
+	p.slots[#p.slots + 1] = { t = t, key = key, old = t[key], new = new, name = name or key }
+end
+
+function add_listener(part, old, new, name)
+	local p = part_of(part)
+	p.listeners[#p.listeners + 1] = { old = old, new = new, name = name }
+end
+
+-- For a function that another script holds as a local variable (upvalue "name" of f): a table for add_slot.
+-- Only for add_slot: LuaJIT 2.0.4's setupvalue misses a garbage collector barrier, so the value must be referred to from somewhere
+-- else as well. The slot keeps both the old and the new function.
+function holder(f, name)
+	return setmetatable({}, {
+		__index = function() return (upvalue(f, name)) end,
+		__newindex = function(_, _, v) debug.setupvalue(f, upvalue_index(f, name), v) end,
+	})
+end
+
+local function current(s)
+	for i = 1, #wrappers do
+		local w = wrappers[i]
+		if w.t == s.t and w.key == s.key then return w.inner, w end
+	end
+	return s.t[s.key]
+end
+
+local function put(s, f)
+	local _, w = current(s)
+	if w then w.inner = f else s.t[s.key] = f end
+end
+
+function is_active(s)
+	return current(s) == s.new
+end
+
+-- How many functions of this part are really replaced at the moment
+function count_active(part)
+	local p, n = installed[part], 0
+	if p.count and p.on then n = p.count() end
+	for _, s in ipairs(p.slots) do if is_active(s) then n = n + 1 end end
+	for _, l in ipairs(p.listeners) do if swapped[l.old] == l.new and is_on("callback_lists") then n = n + 1 end end
+	return n
+end
+
+function is_on(part)
+	return installed[part] ~= nil and installed[part].on
+end
+
+function enable(part, on)
+	local p = installed[part]
+	if not p then
+		say("part %s is not installed", part)
+		return false
+	end
+	on = on and true or false
+	if p.on == on then return true end
+	p.on = on
+	if on and hooks[part] then hooks[part]() end
+	for i = 1, #p.slots do
+		local s = p.slots[i]
+		if on then
+			put(s, s.new)
+		elseif current(s) == s.new then
+			put(s, s.old)
+		else
+			say("%s: %s was wrapped by another script later and stays on", part, s.name)
+		end
+	end
+	for i = 1, #p.listeners do
+		local l = p.listeners[i]
+		swapped[l.old] = on and l.new or nil
+	end
+	-- Lists built before the switch hold the old functions, or miss registrations made while callback_lists was off
+	if #p.listeners > 0 or part == "callback_lists" then
+		gamma_perf_callbacks.forget_lists()
+	end
+	if after[part] then after[part](on) end
+	return true
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Facts of the frame: weather, time, level. Read once when the first question of a frame is asked.
+----------------------------------------------------------------------------------------------------------------------
+-- _G.time_global asks for the device first, a new script object each time. There is one device; it is kept.
+local dev
+function now()
+	return dev:time_global()
+end
+
+F = { t = -1 }
+local F = F
+
+function new_frame(tg)
+	F.t = tg
+	F.precache = device().precache_frame > 1
+	local hours = level.get_time_hours()
+	F.hours, F.minutes = hours, level.get_time_minutes()
+	F.night = hours < 4 or hours > 19
+	F.rain = level.rain_factor()
+	F.level = level.name()
+	F.surge = nil -- on demand: surge()
+end
+
+function surge()
+	local s = F.surge
+	if s == nil then
+		s = xr_conditions.surge_started() and true or false
+		F.surge = s
+	end
+	return s
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Facts about one object. r.stalker, r.monster, r.crow, r.doc_dog hold as long as the object is online; the others
+-- are read at most once per frame and per object, by the functions below. No engine object is kept.
+----------------------------------------------------------------------------------------------------------------------
+local R = {}
+local static_ms = 5000
+local clsid_crow
+
+function row(obj, id, tg)
+	local r = R[id]
+	if r and r.t == tg then
+		return r
+	end
+	if not r or tg - r.born > static_ms or tg < r.born then
+		local cls = obj:clsid()
+		local sec = obj:section()
+		r = {
+			id = id,
+			born = tg,
+			stalker = _G.IsStalker(obj, cls),
+			monster = _G.IsMonster(obj, cls),
+			crow = cls == clsid_crow,
+			doc_dog = sec == "mar_smart_terrain_doc_dog" or sec == "mar_smart_terrain_base_dog_doctor",
+		}
+		R[id] = r
+	end
+	r.t = tg
+	r.comm = nil		-- community
+	r.se = nil			-- true/false: has a server object
+	r.group = nil		-- squad id or nil; valid when r.se ~= nil
+	r.squad = nil		-- true/false: r.group has a server object; nil: ask
+	r.companion = nil	-- true/false
+	r.friend = nil		-- true/false: has the companion info according to the server side
+	r.story = nil		-- true/false: the object or its squad has a story id
+	r.job = nil			-- false or the position of the NPC's shelter job
+	return r
+end
+
+function community(r, obj)
+	local c = r.comm
+	if c == nil then
+		c = _G.character_community(obj)
+		r.comm = c
+	end
+	return c
+end
+
+-- alife() is a new script object with every call
+local sim, sim_t
+local function simulator(t)
+	if sim_t ~= t then sim, sim_t = alife(), t end
+	return sim
+end
+
+-- true when the object has a server object; r.group is its squad's id afterwards
+function has_server_object(r, id)
+	local se = r.se
+	if se == nil then
+		local o = simulator(r.t):object(id)
+		se = o and true or false
+		r.se = se
+		local g = o and o.group_id
+		r.group = g ~= 65535 and g or nil
+	end
+	return se
+end
+
+function is_companion(r, obj)
+	local c = r.companion
+	if c == nil then
+		c = obj:has_info("npcx_is_companion") and true or false
+		r.companion = c
+	end
+	return c
+end
+
+-- The two below as xr_conditions asks: by id, so also for objects without an inventory
+function is_companion_by_id(r)
+	local c = r.friend
+	if c == nil then
+		c = simulator(r.t):has_info(r.id, "npcx_is_companion") and true or false
+		r.friend = c
+	end
+	return c
+end
+
+function has_story(r)
+	local s = r.story
+	if s == nil then
+		local id = r.id
+		s = get_object_story_id(id) and true or false
+		if not s and has_server_object(r, id) and r.group and (r.squad or r.squad == nil and alife():object(r.group)) then
+			s = get_object_story_id(r.group) and true or false
+		end
+		r.story = s
+	end
+	return s
+end
+
+function forget(obj)
+	R[obj:id()] = nil
+end
+
+function setup()
+	dev = device()
+	sim, sim_t = nil, nil
+	static_ms = gamma_perf_config.static_refresh_ms
+	clsid_crow = clsid.crow
+	RegisterScriptCallback("npc_on_net_destroy", forget)
+	RegisterScriptCallback("monster_on_net_destroy", forget)
+	if CGameObject_NetDestroy then
+		RegisterScriptCallback("game_object_on_net_destroy", forget)
+	end
+end

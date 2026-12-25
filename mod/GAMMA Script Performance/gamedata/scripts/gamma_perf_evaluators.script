@@ -1,0 +1,767 @@
+-- Part evaluators: the scheme evaluators every NPC's planner asks (wounded, danger, meet, corpses, items, panic, friendly fire ...).
+--
+-- What they have in common, and what is saved: self.object makes a new engine object on every read, self.st and self.a are calls
+-- into C++, db.storage[npc:id()] asks the engine for an id that never changes. Here an evaluator keeps one plain table k in its
+-- field gp: k.npc, k.id and k.a (its storage table, set once in __init). Then the conditions that are plain table look-ups come before
+-- those that ask the engine. That changes no answer, because all of these conditions only read and all of them end in the
+-- same "false"; nothing is moved across a call that can change something (condition lists, target searches).
+-- Searches for targets (find_valid_target and the like) are the original functions.
+-- Every evaluator is checked and replaced on its own; an unknown version is left alone.
+
+local time_global = gamma_perf_core.now
+local tostring, type, next = tostring, type, next
+local GRENADE, CORPSE, ATTACKED, ENEMY	-- constants of the engine, read once at the start
+
+local function ctx_a(self)
+	local npc = self.object
+	local k = { npc = npc, id = npc:id(), a = self.a }
+	self.gp = k
+	gamma_perf_answers.attach(self, k)
+	return k
+end
+
+local function ctx_st(self)
+	local npc = self.object
+	local k = { npc = npc, id = npc:id(), a = self.st }
+	self.gp = k
+	gamma_perf_answers.attach(self, k)
+	return k
+end
+
+-- IsWounded of _G for an NPC whose id and storage are known: false unless wounded_state is set, as in part object_class
+local function wounded(npc, st)
+	if st then
+		local state = st.pstor and st.pstor.wounded_state
+		if not state or state == "nil" then return false end
+	end
+	return IsWounded(npc)
+end
+
+-- isCompanion of the companions mod "Idiots" for a living object. That mod puts functions of its own in front of several evaluators;
+-- the replacements named idiots_... are its function and the original in one.
+local function companion_now(npc, id)
+	return not axr_task_manager.hostages_by_id[id] and npc:has_info("npcx_is_companion") and npc:alive() and true or false
+end
+
+local function camper_or_helping(st)
+	return st.active_scheme == "camper" or st.help_wounded and st.help_wounded.selected_id ~= nil
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- "Is my scheme's section the active one": walker, remark, companion, sleeper, animpoint, camp fire, cover, smart cover
+----------------------------------------------------------------------------------------------------------------------
+local function is_active(self)
+	local k = self.gp or ctx_st(self)
+	local section, st = k.a.section, db.storage[k.id]
+	if section == nil or not st then
+		return xr_logic.is_active(k.npc, k.a) -- writes the error message
+	end
+	return section == st.active_section
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- xr_wounded, with wounded_getup (G.A.M.M.A. AI Rework) around it
+----------------------------------------------------------------------------------------------------------------------
+local function wound(self)
+	local k = self.gp or ctx_a(self)
+	local npc, a = k.npc, k.a
+	if k.stalker == nil then k.stalker = IsStalker(npc) end
+	if not (k.stalker and npc:alive()) or npc:critically_wounded() or npc:in_smart_cover() then return false end
+	if a.wounded_set ~= true then return false end
+	a.wound_manager:update()
+	local st = db.storage[k.id]
+	local vars = st and st.pstor
+	local state = vars and vars.wounded_state
+	if st and (not state or state == "nil") then return false end
+	if npc:best_enemy() and load_var(npc, "wounded_fight") == "true" then return false end
+	return tostring(load_var(npc, "wounded_state")) ~= "nil"
+end
+
+local function can_fight(self)
+	local k = self.gp or ctx_a(self)
+	if k.npc:critically_wounded() == true then return true end
+	return load_var(k.npc, "wounded_fight") ~= "false"
+end
+
+local function key_from_distance(t, hp)
+	local key
+	for n, v in pairs(t) do
+		if v.dist >= hp then key = n else return key end
+	end
+	return key
+end
+
+local function pick(npc, condlist)
+	return condlist and xr_logic.pick_section_from_condlist(db.actor, npc, condlist) or nil
+end
+
+-- w: state, sound, fight, victim as last written to the wound manager, by this function only
+local switched = 0 -- how often the part was switched on: the original may have written while it was off
+local function wound_ctx(self)
+	local npc = self.npc
+	local w = { switched = switched, npc = npc, id = npc:id(), a = self.a, state = self.state, sound = self.sound, fight = self.fight, victim = self.victim }
+	self.gp = w
+	return w
+end
+local function put(self, w, state, sound)
+	if state ~= w.state then w.state = state self.state = state end
+	if sound ~= w.sound then w.sound = sound self.sound = sound end
+end
+local wound_update_original
+local function wound_update(self)
+	local w = self.gp
+	if not w or w.switched ~= switched then w = wound_ctx(self) end
+	local npc, a = w.npc, w.a
+	local st = db.storage[w.id]
+	if not st then
+		self.gp = nil
+		return wound_update_original(self)
+	end
+	-- The original leaves both numbers in the script's global variables
+	local health, mind = 100 * npc.health, 100 * npc.psy_health
+	xr_wounded.hp, xr_wounded.psy = health, mind
+
+	-- state is written before the next condition list runs, because a condition may ask is_wounded
+	local key = key_from_distance(a.psy_state, mind)
+	local row = key ~= nil and a.psy_state[key]
+	if row then
+		local r1 = pick(npc, row.state)
+		put(self, w, tostring(r1), tostring(pick(npc, row.sound)))
+	else
+		put(self, w, "nil", "nil")
+	end
+	local fight, victim
+	if w.state == "nil" and w.sound == "nil" then
+		key = key_from_distance(a.hp_state, health)
+		if key ~= nil then
+			row = (npc:see(db.actor) and a.hp_state_see or a.hp_state)[key]
+			local r1 = pick(npc, row.state)
+			put(self, w, tostring(r1), tostring(pick(npc, row.sound)))
+		end
+		key = key_from_distance(a.hp_fight, health)
+		row = key ~= nil and a.hp_fight[key]
+		fight = row and row.state and tostring(pick(npc, row.state)) or "true"
+		if fight ~= w.fight then w.fight = fight self.fight = fight end
+		key = key_from_distance(a.hp_victim, health)
+		row = key ~= nil and a.hp_victim[key]
+		victim = row and row.state and tostring(pick(npc, row.state)) or "nil"
+	else
+		fight, victim = "false", "nil"
+		if fight ~= w.fight then w.fight = fight self.fight = fight end
+		self.cover = "false"
+	end
+	if victim ~= w.victim then w.victim = victim self.victim = victim end
+	local vars = st.pstor
+	if not vars then
+		vars = {}
+		st.pstor = vars
+	end
+	vars.wounded_state, vars.wounded_sound, vars.wounded_fight, vars.wounded_victim = w.state, w.sound, fight, victim
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- xr_danger
+----------------------------------------------------------------------------------------------------------------------
+-- The original builds a table and sends npc_on_eval_danger on every call; nobody listens to it but Idiots, for companions only
+local danger_state
+do
+	local bd_types, is_danger, vars
+	danger_state = function(npc, a)
+		local bd_types, is_danger = bd_types, is_danger
+		if vars then bd_types, is_danger = vars.bd_types, vars.is_danger end
+		local danger = npc:best_danger()
+		if not danger then return false end
+		local tg = time_global()
+		local bd_type = danger:type()
+		if a.inertion and a.type == bd_type and tg < a.danger_time + a.inertion then return true end
+		a.inertion = nil
+		local kind = bd_types[bd_type]
+		local who = danger:object()
+		local src = who and who:id() == db.actor:id() and xr_danger.DangerInertionActor[kind] or xr_danger.DangerInertion[kind]
+		local inertion = tonumber(xr_logic.pick_section_from_condlist(db.actor, npc, xr_logic.parse_condlist(npc, kind, "danger_inertion_time", src))) or 0
+		local time = xr_danger.get_danger_time(danger, npc)
+		if type(time) ~= "number" or tg >= time + inertion or not is_danger(npc, danger) then return false end
+		a.danger_time, a.inertion, a.type = time, inertion, bd_type
+		return true
+	end
+end
+local danger
+local danger_listener
+do
+	local eval_danger
+	danger = function(self)
+		local k = self.gp or ctx_a(self)
+		local d
+		local quiet = gamma_perf_callbacks.nobody_but("npc_on_eval_danger", danger_listener)
+		-- For the rules, until the listeners change; without part callback_lists nobody would notice that
+		gamma_perf_answers.shared.quiet_danger = quiet and gamma_perf_core.is_on("callback_lists")
+		if quiet and not (danger_listener and companion_now(k.npc, k.id)) then
+			d = danger_state(k.npc, k.a)
+		else
+			d = eval_danger(self) or false
+		end
+		local st = db.storage[k.id]
+		if st.danger_flag ~= d then
+			st.danger_flag = d
+			gamma_perf_filter.danger_changed(st) -- the sound filter depends on it
+		end
+		return d
+	end
+end
+
+local check_danger
+do
+	local check_script_danger
+	check_danger = function(self)
+		local k = self.gp or ctx_a(self)
+		local npc, id = k.npc, k.id
+		local st = db.storage[id]
+		if k.a.disable or not st.danger_flag then return false end
+		if not IsStalker(npc) or not npc:alive() or npc:best_enemy() or wounded(npc, st) then return false end
+		if character_community(npc) == "zombied" then return false end
+		local bd = npc:best_danger()
+		if not bd then return false end
+		if check_script_danger(id) then return true end
+		local bd_type = bd:type()
+		if bd_type == CORPSE then return not npc:has_info("npcx_is_companion") end
+		return bd_type == ATTACKED or bd_type == GRENADE
+	end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- xr_meet's evaluator_contact
+----------------------------------------------------------------------------------------------------------------------
+local contact
+do
+	local good_acts
+	contact = function(self)
+		local k = self.gp or ctx_a(self)
+		local npc, id, a = k.npc, k.id, k.a
+		if not npc:alive() or a.meet_set ~= true then return false end
+		local actor = db.actor
+		if not actor or not actor:alive() then return false end
+		local meet = a.meet_manager
+		meet:update()
+		if db.storage[id].victim_surrender == AC_ID then return true end
+		if npc:best_enemy() ~= nil or xr_wounded.is_wounded(npc) then return false end
+		local state = state_mgr.get_state(npc)
+		if state == "search_corpse" or state == "pickup_crouch" then return false end
+		if (not get_object_story_id(id) or npc:has_info("npcx_is_companion")) and not npc:is_talking() then
+			if a.gtfo == true then return true end
+			if actor:position():distance_to_sqr(npc:position()) < 1.5 and not good_acts[utils_obj.get_current_action_id(npc)] then
+				local tg = time_global()
+				a.dtimer = a.dtimer or tg + 4000
+				if tg > a.dtimer then
+					a.dtimer = nil
+					a.gtfo = true
+					return true
+				end
+			end
+		end
+		local squad = get_object_squad(npc)
+		local leader = squad and squad:commander_id()
+		local commander = squad and leader ~= id and level.object_by_id(leader)
+		if commander and state_mgr.get_state(commander) == "threat_na"
+			and utils_obj.get_current_action_id(commander) == xr_actions_id.stohe_meet_base + 1
+		then
+			if npc:see(actor) or actor:position():distance_to_sqr(npc:position()) <= 225 then
+				a.commander_threat = true
+				return true
+			end
+		else
+			a.commander_threat = nil
+		end
+		return meet.current_distance ~= nil
+	end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- xr_abuse
+----------------------------------------------------------------------------------------------------------------------
+local function abuse(self)
+	local k = self.gp or ctx_a(self)
+	return k.npc:alive() and k.a.abuse_manager:update() or false
+end
+
+local function abuse_update(self)
+	local tg = time_global()
+	local last, was, limit = self.last_update, self.abuse_value, self.abuse_threshold
+	local v = was
+	if v > 0 then v = v - (tg - (last or tg)) * 0.00005 else v = 0 end
+	if v > limit * 1.1 then v = limit * 1.1 end
+	if v ~= was then self.abuse_value = v end
+	if v < limit * 2 / 3 and self.hit_done then self.hit_done = false end
+	if tg ~= last then self.last_update = tg end
+	return v >= limit
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- xr_corpse_detection, xr_gather_items, xr_help_wounded, axr_turn_on_campfire
+----------------------------------------------------------------------------------------------------------------------
+local function corpse(self)
+	local k = self.gp or ctx_a(self)
+	local npc, a = k.npc, k.a
+	local st = db.storage[k.id]
+	if st and (st.danger_flag == true or camper_or_helping(st) or st.gather_items and st.gather_items.selected_id ~= nil) then return false end
+	if wounded(npc, st) or not npc:alive() or npc:best_enemy() then return false end
+	if xr_conditions.surge_started() == true or utils_item.is_overweight(npc) then return false end
+	a.analse_mode = xr_logic.pick_section_from_condlist(db.actor, npc, a.mutant_corpse_analysis)
+	a.enabled = xr_logic.pick_section_from_condlist(db.actor, npc, a.corpse_detection_enabled)
+	if a.analse_mode == "false" and a.enabled == "false" then return false end
+	return self:find_valid_target() and true or false
+end
+
+local function gather(self)
+	local k = self.gp or ctx_st(self)
+	local npc = k.npc
+	local st = db.storage[k.id]
+	if st and (st.danger_flag == true or camper_or_helping(st)) then return false end
+	if wounded(npc, st) or npc:alive() ~= true then return false end
+	if npc:best_enemy() and IsWeapon(npc:active_item()) then return false end
+	if xr_conditions.surge_started() or xr_logic.pick_section_from_condlist(db.actor, npc, k.a.gather_items_enabled) == "false" then return false end
+	if utils_item.is_overweight(npc) then return false end
+	return self:find_valid_item() and true or false
+end
+
+-- Idiots: the option "NPCs do not loot"
+local function no_looting(k)
+	return ui_mcm.get("idiots/options/noNpcLooting") and not companion_now(k.npc, k.id)
+end
+local function idiots_corpse(self)
+	if no_looting(self.gp or ctx_a(self)) then return false end
+	return corpse(self)
+end
+local function idiots_gather(self)
+	if no_looting(self.gp or ctx_st(self)) then return false end
+	return gather(self)
+end
+
+local help
+do
+	local HelpInCombat, HelpInCombatVisuals, has_enemy
+	help = function(self)
+		local k = self.gp or ctx_a(self)
+		local npc = k.npc
+		local st = db.storage[k.id]
+		if k.a.help_wounded_enabled ~= true or st and st.danger_flag == true or wounded(npc, st) or not npc:alive() then return false end
+		if not (HelpInCombat or HelpInCombatVisuals[npc:get_visual_name()]) and has_enemy(npc) then return false end
+		return self:find_valid_target() and true or false
+	end
+end
+
+local function idiots_help(self)
+	local k = self.gp or ctx_a(self)
+	local npc, a = k.npc, k.a
+	if companion_now(npc, k.id) then
+		if not a.help_wounded_cond then
+			a.help_wounded_cond = xr_logic.parse_condlist(npc, "beh", "help_wounded_enabled", tostring(a.help_wounded_enabled))
+		end
+		a.help_wounded_enabled = xr_logic.pick_section_from_condlist(db.actor, npc, a.help_wounded_cond) == "true"
+	end
+	return help(self)
+end
+
+local function campfire(self)
+	local k = self.gp or ctx_st(self)
+	local npc = k.npc
+	local st = db.storage[k.id]
+	if st and (st.danger_flag == true or st.active_scheme == "camper") then return false end
+	if wounded(npc, st) or npc:alive() ~= true or npc:best_enemy() or xr_conditions.surge_started() then return false end
+	return self:find_valid_target() and true or false
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- axr_npc_vs_box, axr_npc_vs_heli, axr_radio_in_heli, axr_stalker_panic
+----------------------------------------------------------------------------------------------------------------------
+local box
+do
+	local is_box
+	local who, found -- of the call that is running; the original makes a new function for every call
+	local function touch(id)
+		if found then return end
+		local st = id and db.storage[id]
+		local obj = st and st.object
+		if obj and is_box[obj:get_visual_name()] and obj:position():distance_to_sqr(who:position()) < 2 then found = true end
+	end
+	box = function(self)
+		local k = self.gp or ctx_st(self)
+		local npc = k.npc
+		if wounded(npc, db.storage[k.id]) or not npc:alive() or not npc:active_item() then return false end
+		who, found = npc, false
+		npc:iterate_feel_touch(touch)
+		return found
+	end
+	box_touch = touch -- for install()
+end
+
+-- Without a helicopter on the level both answers are false
+local heli_original, radio_original
+local function heli(self)
+	if gamma_perf_answers.active and not self.gp then ctx_st(self) end
+	if next(db.heli) == nil then return false end
+	return heli_original(self)
+end
+local function radio(self)
+	if gamma_perf_answers.active and not self.gp then ctx_st(self) end
+	if next(db.heli) == nil then return false end
+	return radio_original(self)
+end
+
+local panic
+do
+	local find_valid_target
+	panic = function(self)
+		local k = self.gp or ctx_st(self)
+		local npc = k.npc
+		local st = db.storage[k.id]
+		if st and camper_or_helping(st) or wounded(npc, st) or not npc:alive() then return false end
+		if st.danger_flag then
+			local bd = npc:best_danger()
+			if bd and bd:type() == GRENADE then return false end
+		end
+		return find_valid_target(npc, k.a) and true or false
+	end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- rx_ff (check_all_in_los is part friendly_fire), post_combat_idle, xr_combat, xr_combat_zombied
+----------------------------------------------------------------------------------------------------------------------
+local dont_shoot
+do
+	local validate
+	dont_shoot = function(self)
+		local k = self.gp or ctx_st(self)
+		local npc, a = k.npc, k.a
+		if not npc:alive() then return false end
+		local st = db.storage[k.id]
+		local be = npc:best_enemy()
+		if not (be and be:alive() and npc:see(be)) or st.panicked then
+			st.rx_dont_shoot = false
+			return false
+		end
+		if a.__hold_until and validate(npc, a.vertex_id) and time_global() < a.__hold_until then
+			st.rx_dont_shoot = true
+			return true
+		end
+		if self:check_all_in_los() then
+			a.__hold_until = time_global() + 2500
+			st.rx_dont_shoot = true
+			return true
+		end
+		a.friend_id = nil
+		if a.vertex_id then
+			db.used_level_vertex_ids[a.vertex_id] = nil
+			a.vertex_id = nil
+		end
+		st.rx_dont_shoot = false
+		return false
+	end
+end
+
+local function idiots_dont_shoot(self)
+	local k = self.gp or ctx_st(self)
+	local a, tg = k.a, time_global()
+	local wait = a.__wait_until
+	if not (wait and wait <= tg) then a.vertex_id = k.npc:level_vertex_id() end
+	local hold = a.__hold_until
+	if hold and hold > tg + 500 then a.__hold_until = tg + 500 end
+	local answer = dont_shoot(self)
+	local combat = db.storage[k.id].script_combat_type
+	if combat == "assault" or combat == "guard" or combat == "snipe" or combat == "support" then return false end
+	if not answer then
+		a.__wait_until = nil
+	elseif not wait then
+		a.__wait_until = tg + 1500
+	end
+	return answer
+end
+
+local function combat_enemy(self)
+	local k = self.gp or ctx_st(self)
+	local npc, a = k.npc, k.a
+	local st = db.storage[k.id]
+	if wounded(npc, st) or not npc:alive() then return false end
+	if npc:best_enemy() then
+		if a.timer then a.timer = nil end
+		return true
+	end
+	local tg = time_global()
+	if a.timer == nil then
+		if xr_conditions.surge_started() ~= true and st.active_scheme ~= "camper" then
+			local overrides = st.overrides
+			local min = overrides and overrides.min_post_combat_time * 1000 or 20000
+			local max = overrides and overrides.max_post_combat_time * 1000 or 25000
+			a.timer = tg + math.random(min, max)
+		else
+			a.timer = 0
+		end
+	end
+	if not a.timer or st.danger_flag == true then return false end
+	if tg < a.timer then
+		local mgr = npc:motivation_action_manager()
+		if mgr and mgr:initialized() then
+			local planner = cast_planner(mgr:action(stalker_ids.action_combat_planner))
+			if planner and planner:initialized() then
+				local cid = planner:current_action_id()
+				if cid == nil or cid == stalker_ids.action_sudden_attack then
+					a.timer = 0
+					return false
+				end
+			end
+		end
+		return true
+	end
+	local animation = a.animation
+	if not animation then return false end
+	animation:set_state(nil)
+	return animation.states.anim_marker ~= nil
+end
+
+local function script_combat(self)
+	local k = self.gp or ctx_st(self)
+	local a = k.a
+	return a.enabled and a.script_combat_type ~= nil and db.actor and k.npc:alive() and k.npc:best_enemy() and true or false
+end
+
+-- Idiots works out the combat type first, on every question
+local set_combat_type
+local function idiots_script_combat(self)
+	local k = self.gp or ctx_st(self)
+	local a, actor = k.a, db.actor
+	local set = xr_combat.set_combat_type
+	set(k.npc, actor, a)
+	if set ~= set_combat_type and set ~= gamma_perf_filter.set_combat_type then return script_combat(self) end
+	-- the known version has just stored the best enemy
+	return a.enabled and a.script_combat_type ~= nil and actor and db.storage[k.id].enemy and k.npc:alive() and true or false
+end
+
+local function zombied(self)
+	local k = self.gp or ctx_st(self)
+	return k.npc:alive() and character_community(k.npc) == "zombied"
+end
+
+local idiots_npc
+local function idiots_zombied(self)
+	if ui_mcm.get("idiots/options/zombiedCombat") then
+		local k = self.gp or ctx_st(self)
+		if companion_now(k.npc, k.id) and idiots_npc.getState(k.npc, "combat", "zombied") then return true end
+	end
+	return zombied(self)
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- xrs_facer. Without a remembered target there is something to do only for an enemy, and only once per check period.
+----------------------------------------------------------------------------------------------------------------------
+-- For an enemy that is 2 m away or more the original asks is_enemy and answers false whatever that says; it need not be asked when that
+-- would leave nothing behind (gamma_perf_enemy), and never with the setting facer_near_only.
+local facer_original, steal_up_original
+local function facer(self)
+	local k = self.gp or ctx_st(self)
+	local st = db.storage[k.id]
+	local vars = st and st.pstor
+	if vars and vars.facer_target == nil then
+		local be = k.npc:best_enemy()
+		if not be or k.a.check_time >= time_global() or k.npc:position():distance_to_sqr(be:position()) >= 3.8
+			and (gamma_perf_answers.shared.facer_near_only or gamma_perf_enemy.asking_leaves_nothing(k.npc, st, be))
+		then
+			return false
+		end
+	end
+	return facer_original(self)
+end
+local function steal_up(self)
+	local k = self.gp or ctx_st(self)
+	local st = db.storage[k.id]
+	if st and not (st.pstor and st.pstor.facer_target) then return false end
+	return steal_up_original(self)
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- What of the functions above follows from a few facts, as rules for the engine (gamma_perf_answers). All of these paths only read.
+-- Where a row leaves out a condition of the function, that one ends in the same "false".
+----------------------------------------------------------------------------------------------------------------------
+local busy = {
+	{ false, "S.danger_flag == true" },
+	{ false, "S.active_scheme == 'camper'" },
+	{ false, "S.help_wounded", "S.help_wounded.selected_id ~= nil" },
+	{ false, "not @alive" },
+}
+local function busy_and(...)
+	local t = {}
+	for i = 1, #busy do t[i] = busy[i] end
+	for i = 1, select("#", ...) do t[#t + 1] = (select(i, ...)) end
+	return t
+end
+local same_community_function = { "ask", "g._G.character_community ~= g.character_community" }
+local item_rules = busy_and(
+	{ "ask", "g._G.IsWeapon ~= g.IsWeapon" },
+	{ false, "@enemy", "@item", "g.weapons[@item_class] == true" })
+local corpse_rules = busy_and({ false, "S.gather_items", "S.gather_items.selected_id ~= nil" }, { false, "@enemy" })
+local zombied_rules = {
+	{ "ask", "@companion" },
+	same_community_function,
+	{ true, "@alive", "@community == 'zombied'" },
+	otherwise = false,
+}
+local rules = {
+	[is_active] = {
+		{ "ask", "k.a.section == nil" },
+		{ true, "k.a.section == S.active_section" },
+		otherwise = false,
+	},
+	[danger] = { { false, "g.quiet_danger", "not @companion", "not @danger", "S.danger_flag == false" } },
+	[check_danger] = { { false, "k.a.disable" }, { false, "not S.danger_flag" }, { false, "not @alive" }, { false, "@enemy" } },
+	[corpse] = corpse_rules,
+	[idiots_corpse] = corpse_rules,
+	[gather] = item_rules,
+	[idiots_gather] = item_rules,
+	[idiots_help] = {
+		{ "ask", "@companion" }, -- writes help_wounded_enabled
+		{ false, "k.a.help_wounded_enabled ~= true" },
+		{ false, "S.danger_flag == true" },
+		{ false, "not @alive" },
+	},
+	[help] = { { false, "k.a.help_wounded_enabled ~= true" }, { false, "S.danger_flag == true" }, { false, "not @alive" } },
+	[campfire] = { { false, "S.danger_flag == true" }, { false, "S.active_scheme == 'camper'" }, { false, "not @alive" }, { false, "@enemy" } },
+	[box] = { { false, "not @alive" }, { false, "not @item" }, { false, "touches_not g.boxes" } },
+	[heli] = { { false, "empty g.db.heli" } },
+	[radio] = { { false, "empty g.db.heli" } },
+	[combat_enemy] = {
+		{ "ask", "S.pstor", "S.pstor.wounded_state", "S.pstor.wounded_state ~= 'nil'" },
+		{ false, "not @alive" },
+		{ true, "@enemy", "not k.a.timer" },
+	},
+	[zombied] = zombied_rules,
+	[idiots_zombied] = zombied_rules,
+	[facer] = {
+		{ false, "S.pstor.facer_target == nil", "not @enemy" },
+		{ false, "S.pstor.facer_target == nil", "k.a.check_time >= @time" },
+		{ false, "g.facer_near_only", "S.pstor.facer_target == nil", "@enemy_distance_sqr >= 3.8" },
+	},
+	[steal_up] = { { false, "not S.pstor" }, { false, "not S.pstor.facer_target" } },
+}
+
+----------------------------------------------------------------------------------------------------------------------
+function install()
+	local core = gamma_perf_core
+	local part = "evaluators"
+	local shared = gamma_perf_answers.shared
+	shared.IsWeapon, shared.weapons = gamma_perf_answers.replacement("object_class", "IsWeapon"), gamma_perf_object.class_answers.IsWeapon
+	shared.character_community = gamma_perf_answers.replacement("object_class", "character_community")
+	shared.facer_near_only = gamma_perf_config.facer_near_only == true
+	GRENADE, CORPSE, ATTACKED = danger_object.grenade, danger_object.entity_corpse, danger_object.attacked
+
+	-- Is the function of this script and class a known version; what it needs of the original's local variables is joined.
+	-- in_front = { name of the function another mod puts in front, its variable with the original, replacement of both }
+	local function replace_in_front(in_front, script, class, new, ...)
+		local s = _G[script]
+		local c = s and s[class]
+		local name = script .. "." .. class .. ".evaluate"
+		local original = c and c.evaluate
+		local put = new
+		if in_front and core.version_of(in_front[1], original, true) then
+			original, put = core.upvalue(original, in_front[2]), in_front[3]
+		end
+		if not core.version_of(name, original) then
+			core.left_alone(part, name)
+			return
+		end
+		if select("#", ...) > 0 and not core.share(new, original, ...) then
+			core.left_alone(part, name, "its local variables were not found")
+			return
+		end
+		core.add_slot(part, c, "evaluate", put, name)
+		if rules[put] then gamma_perf_answers.offer(c, put, name, rules[put]) end
+		return original
+	end
+	local function replace(...) return replace_in_front(nil, ...) end
+
+	if core.version_of("xr_logic.is_active", xr_logic.is_active) then
+		for _, e in ipairs({ { "xr_walker", "evaluator_need_walker" }, { "xr_remark", "evaluator_need_remark" },
+			{ "xr_companion", "evaluator_need_companion" }, { "xr_sleeper", "evaluator_need_sleeper" }, { "xr_cover", "evaluator_need_cover" },
+			{ "xr_smartcover", "evaluator_need_smartcover" }, { "xr_animpoint", "evaluator_need_animpoint" },
+			{ "xr_campfire_point", "evaluator_need_job" }, { "axr_beh", "evaluator_beh" } }) do
+			replace(e[1], e[2], is_active)
+		end
+	end
+
+	-- wounded: the functions may sit in wounded_getup's table of originals
+	local outer = xr_wounded.evaluator_wound.evaluate
+	local at_e, at_u = xr_wounded.evaluator_wound, xr_wounded.Cwound_manager
+	local base = core.version_of("wounded_getup.evaluate", outer, true) and core.upvalue(outer, "base")
+	if type(base) == "table" and base.evaluate and base.update then
+		at_e, at_u = base, base
+	end
+	if core.version_of("xr_wounded.evaluator_wound.evaluate", at_e.evaluate) then
+		core.add_slot(part, at_e, "evaluate", wound, "xr_wounded.evaluator_wound.evaluate")
+	else
+		core.left_alone(part, "xr_wounded.evaluator_wound.evaluate")
+	end
+	replace("xr_wounded", "evaluator_can_fight", can_fight)
+	local m, same = xr_wounded.Cwound_manager, true
+	for _, name in ipairs({ "process_psy_wound", "process_hp_wound", "process_fight", "process_victim", "get_key_from_distance" }) do
+		same = core.version_of("xr_wounded.Cwound_manager." .. name, m[name]) and same
+	end
+	if same and core.version_of("xr_wounded.Cwound_manager.update", at_u.update) and core.version_of("save_var", _G.save_var) then
+		wound_update_original = at_u.update
+		core.add_slot(part, at_u, "update", wound_update, "xr_wounded.Cwound_manager.update")
+		core.hooks[part] = function() switched = switched + 1 end
+	else
+		core.left_alone(part, "xr_wounded.Cwound_manager.update")
+	end
+
+	local evaluate = xr_danger.evaluator_danger.evaluate
+	local eval = core.upvalue(evaluate, "eval_danger")
+	if core.version_of("xr_danger.eval_danger", eval) and core.share(danger_state, eval, "bd_types", "is_danger") then
+		danger_listener = gamma_perf_callbacks.find_listener("npc_on_eval_danger", "idiots.eval_danger")
+		local npc_functions = danger_listener and core.upvalue(danger_listener, "NPC")
+		if npc_functions and not core.version_of("idiots.isCompanion", npc_functions.isCompanion) then danger_listener = nil end
+		replace("xr_danger", "evaluator_danger", danger, "eval_danger")
+	else
+		core.left_alone(part, "xr_danger.evaluator_danger.evaluate", "eval_danger is an unknown version or its variables were not found")
+	end
+	replace("xr_danger", "evaluator_check_danger", check_danger, "check_script_danger")
+
+	-- meet: perk_based_artefacts wraps the original and holds it as a local variable
+	local meet = xr_meet.evaluator_contact
+	local holder, inner = meet, meet.evaluate
+	if core.version_of("perk_based_artefacts.contact", inner, true) then
+		holder = core.holder(inner, "evaluate")
+		inner = holder.evaluate
+	end
+	if core.version_of("xr_meet.evaluator_contact.evaluate", inner) and core.share(contact, inner, "good_acts") then
+		core.add_slot(part, holder, "evaluate", contact, "xr_meet.evaluator_contact.evaluate")
+	else
+		core.left_alone(part, "xr_meet.evaluator_contact.evaluate")
+	end
+
+	replace("xr_abuse", "evaluator_abuse", abuse)
+	local am = xr_abuse.CAbuseManager
+	if core.version_of("xr_abuse.CAbuseManager.update", am.update) and core.version_of("xr_abuse.CAbuseManager.abused", am.abused) then
+		core.add_slot(part, am, "update", abuse_update, "xr_abuse.CAbuseManager.update")
+	end
+
+	if core.version_of("xr_danger.has_danger", xr_danger.has_danger) then
+		replace_in_front({ "idiots.corpse", "PATCH_corpse_evaluate", idiots_corpse }, "xr_corpse_detection", "evaluator_corpse", corpse)
+		replace_in_front({ "idiots.gather", "PATCH_gather_evaluate", idiots_gather }, "xr_gather_items", "eva_gather_itm", gather)
+		replace_in_front({ "idiots.help", "PATCH_help_wounded_evaluate", idiots_help }, "xr_help_wounded", "evaluator_wounded_exist", help, "HelpInCombat", "HelpInCombatVisuals", "has_enemy")
+		replace("axr_turn_on_campfire", "eva_turn_on_campfire", campfire)
+		replace("post_combat_idle", "evaluator_combat_enemy", combat_enemy)
+	end
+	if core.version_of("axr_npc_vs_box.evaluator_npc_vs_box.evaluate", axr_npc_vs_box.evaluator_npc_vs_box.evaluate, true) then
+		-- is_box is used by the original's inner function, which gets it from the evaluator
+		core.share(box_touch, axr_npc_vs_box.evaluator_npc_vs_box.evaluate, "is_box")
+		gamma_perf_answers.shared.boxes = core.upvalue(axr_npc_vs_box.evaluator_npc_vs_box.evaluate, "is_box")
+	end
+	replace("axr_npc_vs_box", "evaluator_npc_vs_box", box)
+	heli_original = replace("axr_npc_vs_heli", "evaluator_npc_vs_heli", heli)
+	radio_original = replace("axr_radio_in_heli", "evaluator_radio_in_heli", radio)
+	replace("axr_stalker_panic", "evaluator_stalker_panic", panic, "find_valid_target")
+	replace_in_front({ "idiots.dont_shoot", "PATCH_ff_eval", idiots_dont_shoot }, "rx_ff", "evaluator_dont_shoot", dont_shoot, "validate")
+	if core.version_of("xr_combat.set_combat_type", xr_combat.set_combat_type) then set_combat_type = xr_combat.set_combat_type end
+	replace_in_front({ "idiots.check_combat", "PATCH_evaluate", idiots_script_combat }, "xr_combat", "evaluator_check_combat", script_combat)
+	idiots_npc = core.upvalue(xr_combat_zombied.evaluator_combat_zombied.evaluate, "NPC")
+	replace_in_front({ "idiots.zombied", "PATCH_zombied_evaluate", idiots_zombied }, "xr_combat_zombied", "evaluator_combat_zombied", zombied)
+	facer_original = replace("xrs_facer", "evaluator_facer", facer)
+	steal_up_original = replace("xrs_facer", "evaluator_steal_up", steal_up)
+end

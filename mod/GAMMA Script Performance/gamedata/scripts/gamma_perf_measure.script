@@ -1,0 +1,53 @@
+-- Setting "measure": every 10 seconds one log line per entry point: calls and milliseconds since the last line, and the number
+-- of engine frames in between. Times include everything called inside, and the measuring itself. To compare, switch a part off
+-- with gamma_perf_core.enable(name, false) and read the next lines.
+
+local entries = {}
+local last_time, last_frame
+
+local function wrap(t, key, name)
+	if type(t[key]) ~= "function" then return end
+	local w = { t = t, key = key, inner = t[key], name = name, calls = 0, us = 0 }
+	local depth, timer = 0, nil
+	local function done(...)
+		depth = depth - 1
+		if depth == 0 then
+			timer:stop()
+			w.us = w.us + timer:time()
+		end
+		return ...
+	end
+	gamma_perf_core.wrappers[#gamma_perf_core.wrappers + 1] = w
+	entries[#entries + 1] = w
+	t[key] = function(...)
+		w.calls = w.calls + 1
+		depth = depth + 1
+		if depth == 1 then
+			timer = profile_timer()
+			timer:start()
+		end
+		return done(w.inner(...))
+	end
+end
+
+local function report()
+	local tg, frame = time_global(), device().frame
+	if last_time and tg - last_time < 10000 then return end
+	for _, w in ipairs(entries) do
+		if last_time then
+			local frames = math.max(frame - last_frame, 1)
+			gamma_perf_core.say("measure %s: %s calls, %s ms in %s frames = %s ms a frame", w.name, w.calls,
+				string.format("%.2f", w.us / 1000), frames, string.format("%.3f", w.us / 1000 / frames))
+		end
+		w.calls, w.us = 0, 0
+	end
+	last_time, last_frame = tg, frame
+end
+
+function install()
+	wrap(xr_combat_ignore, "is_enemy", "is_enemy")
+	wrap(visual_memory_manager, "get_visible_value", "get_visible_value")
+	wrap(rx_ff.evaluator_dont_shoot, "check_all_in_los", "rx_ff")
+	wrap(axr_main, "make_callback", "callbacks")
+	RegisterScriptCallback("actor_on_update", report)
+end

@@ -1,0 +1,217 @@
+-- Calls from the engine into Lua that throw their result away are not made at all. Needs an engine with npc:skip_zero_hits and
+-- npc:set_script_sound_filter (docs/script-help.md of the engine); without them nothing here does anything.
+--
+-- Part zero_hits: every heard shot of another team reaches the hit callback as a hit of 0, and both binders' hit_callback return at once
+-- for amount <= 0. The engine is told to leave those out.
+--
+-- Part hear, second half: the engine drops the sounds hear_callback would do nothing for. A filter is on an NPC only while
+--   * xr_hear.hear_callback is part hear's and npc_on_hear_callback has no listener but the known ones (xr_danger's, Idiots'),
+--   * the NPC's logic waits for no sound (hear_sounds has no entry),
+--   * its scripted combat type is none of the four Idiots' listener works for.
+-- xr_danger's listener wants WPN_hit, MST_attack and MST_damage closer than 30 m, from those nothing for a mutant or while danger_flag is
+-- true, and nothing while the NPC has a best_enemy(): that one the engine looks up itself (npc:skip_fight_sounds, newer engines).
+-- The engine applies a filter when it delivers a sound, so a change counts for sounds that wait already, as in the original.
+--
+-- Who can change that, and how it is noticed in the same call:
+--   listeners: axr_main.callback_set, callback_unset (part callback_lists; while that is off there is no filter)
+--   hear_sounds: xr_hear.reset_hear_callback     script_combat_type: xr_combat.set_combat_type
+--   danger_flag: evaluator_danger (part evaluators; while that is off danger_flag is not used), xr_danger.setup_generic_scheme
+-- No other script of G.A.M.M.A. writes them. Every NPC update looks again, for a mod that writes a field by itself or exchanges a
+-- function later: then sounds up to that NPC's next update can be missed.
+
+local next, pairs, type, setmetatable = next, pairs, type, setmetatable
+
+local WANTED, DISTANCE = 7, 30 -- WPN_hit 1 + MST_attack 2 + MST_damage 4, as xr_danger's listener tests them
+local special = { assault = true, support = true, snipe = true, guard = true } -- as in Idiots' combatHearCallback
+
+local R = setmetatable({}, { __mode = "k" }) -- [db.storage entry] = { id, npc, stalker, hits, sounds, kinds }; a respawn has a new entry
+
+----------------------------------------------------------------------------------------------------------------------
+-- Which functions the engine calls for this NPC
+----------------------------------------------------------------------------------------------------------------------
+local verdict = setmetatable({}, { __mode = "k" }) -- [function] = { [name] = known version or false }
+local function known(what, f)
+	if type(f) ~= "function" then return false end
+	local v = verdict[f]
+	if not v then
+		v = {}
+		verdict[f] = v
+	end
+	if v[what] == nil then v[what] = gamma_perf_core.version_of(what, f) or false end
+	return v[what]
+end
+
+-- The functions that hand the callbacks to the engine, then the callbacks themselves
+local binders = {
+	{ script = "xr_motivator", class = "motivator_binder", setters = { "net_spawn" } },
+	{ script = "bind_monster", class = "generic_object_binder", setters = { "reinit", "net_spawn" } },
+}
+local function class_known(b, callback)
+	local script = _G[b.script]
+	local c = script and script[b.class]
+	if not c then return false end
+	for _, k in ipairs(b.setters) do
+		if not known(b.class .. "." .. k, c[k]) then return false end
+	end
+	return known(b.class .. "." .. callback, c[callback])
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Sound filter
+----------------------------------------------------------------------------------------------------------------------
+local ready = false			-- everything the filter relies on was known at the start
+local slots					-- of part hear, all of them have to be in place
+local xr_danger_listener, combat_listener, has_danger, danger_slot
+
+local function in_place(list)
+	for i = 1, #list do
+		if not gamma_perf_core.is_active(list[i]) then return false end
+	end
+	return true
+end
+
+local function only_known_functions()
+	local core = gamma_perf_core
+	return ready and core.is_on("hear") and core.is_on("callback_lists") and in_place(slots) and in_place(core.installed.callback_lists.slots)
+		and xr_danger.has_danger == has_danger and gamma_perf_callbacks.nobody_but("npc_on_hear_callback", xr_danger_listener, combat_listener)
+end
+
+-- false: no filter
+local function kinds_wanted(st, r)
+	if special[st.script_combat_type] or not only_known_functions() then return false end
+	local waits = st.hear_sounds
+	if waits then
+		for _, by_type in pairs(waits) do
+			if next(by_type) ~= nil then return false end
+		end
+	end
+	if not r.stalker or st.danger_flag == true and danger_slot and gamma_perf_core.is_active(danger_slot) then return 0 end
+	return WANTED
+end
+
+local function refresh(st)
+	local r = R[st]
+	if not (r and r.sounds) then return end
+	local kinds = kinds_wanted(st, r)
+	if kinds == r.kinds then return end
+	r.kinds = kinds
+	if kinds then
+		r.npc:set_script_sound_filter(kinds, DISTANCE)
+	else
+		r.npc:set_script_sound_filter()
+	end
+end
+
+local function refresh_all()
+	for st, r in pairs(R) do
+		if db.storage[r.id] == st then refresh(st) end -- else it is offline
+	end
+end
+
+function listeners_changed(event)
+	if event == "npc_on_hear_callback" then refresh_all() end
+end
+
+-- By gamma_perf_evaluators after danger_flag has got another value
+danger_changed = refresh
+
+local set_combat_type_original
+function set_combat_type(npc, actor, t)
+	local before = t and t.script_combat_type
+	set_combat_type_original(npc, actor, t)
+	local now = t and t.script_combat_type
+	-- t can be st.combat or st.overrides, so "as before" says nothing about the NPC when the type is one of the four
+	if special[now] or now ~= before then refresh(db.storage[npc:id()]) end
+end
+
+-- From gamma_perf_hear, after its own slot
+function install_sounds(danger_listener, idiots_listener)
+	local core = gamma_perf_core
+	local part = "hear"
+	xr_danger_listener, combat_listener, has_danger = danger_listener, idiots_listener, xr_danger.has_danger
+	local reset, setup = xr_hear.reset_hear_callback, xr_danger.setup_generic_scheme
+	ready = danger_listener and true or false
+	for _, x in ipairs({ { "xr_hear.reset_hear_callback", reset }, { "xr_combat.set_combat_type", xr_combat.set_combat_type },
+		{ "xr_danger.setup_generic_scheme", setup }, { "xr_danger.has_danger", has_danger } }) do
+		local what = x[1]
+		if not core.version_of(what, x[2]) then
+			core.left_alone(part, what)
+			ready = false
+		end
+	end
+	if not core.installed.callback_lists then ready = false end
+	if not ready then
+		core.say("hear: no sound filter in the engine")
+		return
+	end
+	for _, b in ipairs(binders) do
+		if not class_known(b, "hear_callback") then core.left_alone(part, b.class .. ".hear_callback") end
+	end
+
+	set_combat_type_original = xr_combat.set_combat_type
+	core.add_slot(part, xr_combat, "set_combat_type", set_combat_type, "xr_combat.set_combat_type")
+	core.add_slot(part, xr_hear, "reset_hear_callback", function(st, section)
+		reset(st, section)
+		refresh(st)
+	end, "xr_hear.reset_hear_callback")
+	core.add_slot(part, xr_danger, "setup_generic_scheme", function(npc, ...)
+		setup(npc, ...)
+		refresh(db.storage[npc:id()])
+	end, "xr_danger.setup_generic_scheme")
+	slots = core.installed[part].slots
+	for _, s in ipairs(core.installed.evaluators and core.installed.evaluators.slots or {}) do
+		if s.name == "xr_danger.evaluator_danger.evaluate" then danger_slot = s end
+	end
+	core.after[part], core.after.callback_lists, core.after.evaluators = refresh_all, refresh_all, refresh_all
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Spawning. The engine forgets both settings when the object goes offline.
+----------------------------------------------------------------------------------------------------------------------
+local watching = false
+local function on_update(npc, st)
+	if st and gamma_perf_core.is_on("hear") then refresh(st) end
+end
+
+local function spawned(b)
+	return function(npc)
+		local id = npc:id()
+		local st = db.storage[id]
+		local object = npc.binded_object and npc:binded_object()
+		if not (st and object) then return end
+		local r = { id = id, npc = npc, kinds = false, stalker = _G.IsStalker(npc) and true or false }
+		-- asked of the object, too: its class can be derived from the known one
+		r.hits = npc.skip_zero_hits ~= nil and class_known(b, "hit_callback") and known(b.class .. ".hit_callback", object.hit_callback) and true or false
+		r.sounds = ready and npc.set_script_sound_filter ~= nil and class_known(b, "hear_callback")
+			and known(b.class .. ".hear_callback", object.hear_callback) and true or false
+		R[st] = r
+		if r.hits and gamma_perf_core.is_on("zero_hits") then npc:skip_zero_hits(true) end
+		-- counts only while there is a filter, and then xr_danger's listener is the only one that could do something
+		if r.sounds and npc.skip_fight_sounds ~= nil then npc:skip_fight_sounds(true) end
+		if r.sounds then
+			if not watching then
+				watching = true
+				RegisterScriptCallback("npc_on_update", on_update)
+				RegisterScriptCallback("monster_on_update", on_update)
+			end
+			refresh(st)
+		end
+	end
+end
+
+function install()
+	local core = gamma_perf_core
+	local part, n = "zero_hits", 0
+	for _, b in ipairs(binders) do
+		if class_known(b, "hit_callback") then n = n + 1 else core.left_alone(part, b.class .. ".hit_callback") end
+	end
+	core.add_part(part, function() return n end)
+	core.after[part] = function(on)
+		for st, r in pairs(R) do
+			if r.hits and db.storage[r.id] == st then r.npc:skip_zero_hits(on) end
+		end
+	end
+	-- motivator_binder sends this last, generic_object_binder after reinit has set the callbacks and before the logic starts
+	RegisterScriptCallback("npc_on_net_spawn", spawned(binders[1]))
+	RegisterScriptCallback("monster_on_net_spawn", spawned(binders[2]))
+end

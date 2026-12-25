@@ -1,0 +1,340 @@
+-- Part hud_markers: the HUD markers of Catspaw's utilities (utils_catspaw_hudmarks) with "Interaction Dot Marks"
+-- (ui_hud_dotmarks), by far the dearest scripts of the player's update.
+--
+-- 1. A marker is a dialog: the engine calls its Update in every frame, last of all. It also listens to actor_on_update and there does the
+--    same update once more, earlier in the frame, of which nothing is left when the dialog's own comes. That one is left out as long as the
+--    dialogs are updated. It stays for a marker with a visible prompt: the prompt takes its place from the marker between the two updates.
+-- 2. "Is it on the screen": most markers are not. The original asks some 25 fields of the marker and 9 engine functions; an engine with
+--    game.hud_marker_point answers in one call (last_pos then stays where the marker left the screen; nobody reads it there). Fields that no script changes after a marker was made are read again every 16th update.
+--    With game.hud_marker_sleep the engine goes on asking by itself and calls Update again when the marker is on the screen, or
+--    after those 16 updates. One marker is always asked here, it shows that the dialogs are being updated (see 1).
+-- 3. The marker manager's loop over all markers does nothing for markers that update themselves and are not hovered but note their
+--    distance for get_nearest, which nobody calls. It is noted when somebody does.
+--
+-- Part marker_rest, on top of it, with an engine that has game.hud_marker_sleep_far. A dot marker shows nothing beyond the distance from which its
+-- object can be used (2.5 m for most), yet it is updated in full up to 12 m, line of sight included.
+-- 4. Once such an update has hidden everything, the engine leaves out the next 15 of that marker while it stays on the screen, out of reach
+--    (and half a metre more), its object lies there for itself and nothing would end the marker. Every change of these calls Update in the same frame.
+-- 5. While a marker sleeps, here or off the screen, its actor_on_update and those of its prompts have nothing to do and are not called
+--    (gamma_perf_callbacks.idle; the prompts only with marker_prompts).
+--
+-- Part ended_markers. A marker that is ended (its object is gone or 12 m away) stays registered for its callbacks for the rest of the
+-- session: UnregisterSelfManagementCallbacks exists, but nobody calls it. Each of them is asked in every frame and does nothing; every item, corpse,
+-- man and door the player passes leaves another one. Here it is taken off the lists, by a call from the engine (level.add_call), so never while
+-- a callback goes through its list. A prompt does that itself.
+
+local rawget, type, pairs, setmetatable = rawget, type, pairs, setmetatable
+local again = 16
+local ahead = 0.5	-- metres: a marker is updated again this much before its object comes into reach
+
+local function known(core, part, list)
+	for _, w in ipairs(list) do
+		if not core.version_of(w[1], w[2]) then
+			core.left_alone(part, w[1])
+			return false
+		end
+	end
+	return true
+end
+
+local kept = setmetatable({}, { __mode = "k" })	-- [marker] = what is remembered of it
+local drawn, before = false, false				-- the dialogs were updated since the manager's last turn, or in the frame before it
+
+local function read(c, marker)
+	c.n = again
+	local id, args = marker.id, marker.args
+	local bone = args and args.bone or ""
+	c.id, c.bone, c.adjust = id, bone, marker.pos_adjust or c.none
+	c.plain = not (marker.managed_updates or marker.hovered)
+	c.usual = id and args and not (args.bone == "") and type(bone) == "string"
+		and not (marker.skip_onscreen_precheck or marker.show_offscreen or marker.locked_world_pos)
+end
+
+local function about(marker)
+	local c = kept[marker]
+	if not c then
+		c = { pos = vector(), ui = vector2(), none = vector():set(0, 0, 0) }
+		kept[marker] = c
+		read(c, marker)
+	elseif c.n <= 0 then
+		read(c, marker)
+	end
+	c.n = c.n - 1
+	return c
+end
+
+local idle -- gamma_perf_callbacks.idle.actor_on_update
+
+local function wake_all()
+	for k in pairs(idle) do idle[k] = nil end
+end
+
+local function wake(marker)
+	idle[marker] = nil
+	local c = kept[marker]
+	if c then
+		if c.first_prompt then idle[c.first_prompt], c.first_prompt = nil, nil end
+		if c.second_prompt then idle[c.second_prompt], c.second_prompt = nil, nil end
+	end
+end
+
+-- The marker has just been told to sleep: nobody has to call its listeners until it is updated, ended or a prompt of it is shown
+local function rest(marker, c)
+	local prompt, rests = marker.use_pri, gamma_perf_prompts.rests
+	if prompt then
+		if not prompt.disabled then return end
+		if rests(prompt, marker) then idle[prompt], c.first_prompt = true, prompt end
+	end
+	idle[marker] = true
+	prompt = marker.alt_interact
+	if prompt and rests(prompt, marker) then idle[prompt], c.second_prompt = true, prompt end
+end
+
+function forget()
+	kept = setmetatable({}, { __mode = "k" })
+	drawn, before = false, false
+	wake_all()
+end
+
+-- What makes a dot marker show nothing when its object is out of reach, and what could still happen to it there.
+-- Returns the distances between which it may sleep.
+local function out_of_reach(m, script, loop)
+	if m.destroying or m.in_range ~= false or m.last_texture ~= "" or m.func_on_update ~= loop
+		or m.suspended or m.no_update_loop or m.active_swapped or m.is_vehicle or m.manual_state
+		or m.expire_time or m.func_on_update_end or m.is_pin or m.is_wp or not m.skip_online_checks
+		or m.show_dist or m.show_hint or m.dist_on_hover or m.hint_on_hover or m.dist_on_center_x or m.hint_on_center_x then return end
+	local reach = script.get_interact_distance(nil, m) + ahead
+	local dist, last = m.last_dist, m.far_end_dist
+	if dist <= reach or dist > last or m.near_end_dist > reach or m.near_hide_dist > reach then return end
+	if m.is_pickup then -- ui_hud_dotmarks asks whether these are shown when it lists what can be picked up
+		local seen = script.cfg.in_pickup_range
+		if not seen or seen[m.id] then return end
+	end
+	return reach, last
+end
+
+-- The functions of ui_hud_dotmarks and of the marker that "shows nothing" and "nothing happens to it" were read from
+local function install_rest(core, hm, C, manager)
+	local part = "marker_rest"
+	local script = rawget(_G, "ui_hud_dotmarks")
+	local prompt = script and script.InteractPrompt
+	if not (prompt and game.hud_marker_sleep_far) then return end
+	local list = {
+		{ "utils_catspaw_hudmarks.marker_core_update_loop", hm.marker_core_update_loop },
+		{ "utils_catspaw_hudmarks.update_marker_screen_position", hm.update_marker_screen_position },
+		{ "InteractPrompt.ShowPrompt", prompt.ShowPrompt },
+		{ "HUDMarkerManager.AddMarker", manager.AddMarker },
+		{ "HUDMarkerManager.DelMarker", manager.DelMarker },
+	}
+	for _, name in ipairs({ "HideAll", "ShowMarker", "TextCanBeShown", "Destroy", "HasLOS", "CheckActorLos", "ValidateMarkerServerObj" }) do
+		list[#list + 1] = { "UIHUDMarker." .. name, C[name] }
+	end
+	for _, name in ipairs({ "main_marker_update_loop", "marker_loop_range_checks", "marker_loop_texture_updates", "marker_loop_los_check",
+		"get_interact_distance", "is_in_range", "hide_marker_and_prompts", "hide_mark_prompts", "update_marker_active_state" }) do
+		list[#list + 1] = { "ui_hud_dotmarks." .. name, script[name] }
+	end
+	if not known(core, part, list) then return end
+
+	-- Every way to end a marker goes through the manager
+	local delete, markers = manager.DelMarker, hm.get_marker_table()
+	core.add_slot(part, manager, "DelMarker", function(self, mark_id)
+		local marker = mark_id and markers[mark_id]
+		if marker and idle[marker] then wake(marker) end
+		return delete(self, mark_id)
+	end, "HUDMarkerManager.DelMarker")
+	local show = prompt.ShowPrompt
+	core.add_slot(part, prompt, "ShowPrompt", function(self, on, reason)
+		if on and idle[self] then
+			local marker = self.mark
+			local c = marker and kept[marker]
+			if c then
+				wake(marker)
+				game.hud_marker_sleep(marker, c.id, c.bone, c.adjust, 0)
+			end
+			idle[self] = nil
+		end
+		return show(self, on, reason)
+	end, "InteractPrompt.ShowPrompt")
+	return script, rawget(script, "main_marker_update_loop")
+end
+
+local function install_ended(core, C)
+	local part = "ended_markers"
+	-- What an ended marker still answers to: the first does nothing when "destroying" is set, the others only call it or Destroy
+	local list = {}
+	for _, name in ipairs({ "Update", "Destroy", "actor_on_update", "GUI_on_show", "GUI_on_hide", "on_localization_change", "actor_on_net_destroy",
+		"actor_on_item_take", "server_entity_on_unregister", "physic_object_on_death_callback", "RegisterSelfManagementCallbacks" }) do
+		list[#list + 1] = { "UIHUDMarker." .. name, C[name] }
+	end
+	if not known(core, part, list) then return end
+
+	local always = { "on_localization_change", "actor_on_net_destroy", "actor_on_item_take", "server_entity_on_unregister" }
+	local alone = { "actor_on_update", "GUI_on_show", "GUI_on_hide" }
+	local ended, waiting = {}, false
+	local function sign_off()
+		waiting = false
+		for i = #ended, 1, -1 do
+			local marker = ended[i]
+			ended[i] = nil
+			local args = marker.args
+			for _, name in ipairs(always) do UnregisterScriptCallback(name, marker) end
+			if not (args and args.managed_updates) then
+				for _, name in ipairs(alone) do UnregisterScriptCallback(name, marker) end
+			end
+			if args and args.physics_obj then UnregisterScriptCallback("physic_object_on_death_callback", marker) end
+		end
+	end
+
+	local destroy = C.Destroy
+	core.add_slot(part, C, "Destroy", function(self, managed, reason)
+		local was = self.destroying
+		destroy(self, managed, reason)
+		if was or not self.destroying then return end
+		ended[#ended + 1] = self
+		if not waiting then
+			waiting = true
+			level.add_call(function() return true end, sign_off)
+		end
+	end, "UIHUDMarker.Destroy")
+	core.hooks[part] = function() waiting = false end
+end
+
+function install()
+	local core = gamma_perf_core
+	local part = "hud_markers"
+	local hm = rawget(_G, "utils_catspaw_hudmarks")
+	local common = rawget(_G, "utils_catspaw_common")
+	if not (hm and common) then return end -- not installed
+	local C, manager = hm.UIHUDMarker, hm.HUDMarkerManager
+	install_ended(core, C)
+	if not known(core, part, {
+		{ "UIHUDMarker.Update", C.Update },
+		{ "UIHUDMarker.actor_on_update", C.actor_on_update },
+		{ "UIHUDMarker.OnscreenCheck", C.OnscreenCheck },
+		{ "UIHUDMarker.GetPos", C.GetPos },
+		{ "UIHUDMarker.GetBasePos", C.GetBasePos },
+		{ "UIHUDMarker.GetBonePos", C.GetBonePos },
+		{ "HUDMarkerManager.actor_on_update", manager.actor_on_update },
+		{ "HUDMarkerManager.Update", manager.Update },
+		{ "utils_catspaw_hudmarks.marker_is_offscreen", hm.marker_is_offscreen },
+		{ "utils_catspaw_hudmarks.world_to_ui", hm.world_to_ui },
+		{ "utils_catspaw_hudmarks.get_object_center", hm.get_object_center },
+		{ "utils_catspaw_hudmarks.get_nearest", hm.get_nearest },
+		{ "utils_catspaw_common.get_game_object", common.get_game_object },
+	}) then return end
+
+	-- Both known versions give the bone's position when the model has the bone; without it the original is called
+	local bone_known = core.version_of("utils_obj.safe_bone_pos", utils_obj.safe_bone_pos, true)
+		or core.version_of("idiots.safe_bone_pos", utils_obj.safe_bone_pos, true)
+	local point = gamma_perf_config.marker_engine and bone_known and game.hud_marker_point
+	local sleep = point and game.hud_marker_sleep
+	local vector, vector2 = vector, vector2
+	idle = gamma_perf_callbacks.idle.actor_on_update
+	local sleep_far = game.hud_marker_sleep_far
+	local dots, dot_loop
+	if sleep then dots, dot_loop = install_rest(core, hm, C, manager) end
+	local rests = false -- part marker_rest is on
+	if dots then
+		core.after.marker_rest = function(on) wake_all() rests = on end
+	end
+
+	local function offscreen(self, first)
+		local c = point and about(self)
+		if c and c.slept then -- not only the engine calls Update: GUI_on_show, or actor_on_update while the HUD is off
+			c.slept = false
+			sleep(self, c.id, c.bone, c.adjust, 0)
+		end
+		if not (c and c.usual) then
+			if c then c.off = nil end
+			return hm.marker_is_offscreen(self)
+		end
+		local where = point(c.id, c.bone, c.adjust, c.pos, c.ui)
+		if where == 2 then -- on the screen
+			self.last_pos = vector():set(c.pos)
+			self.world2ui_vec = vector2():set(c.ui)
+			if c.off ~= false then
+				self.is_offscreen, self.killswitched, c.off = false, false, false
+			end
+			return
+		elseif where == 3 then -- a model without this bone
+			c.off = nil
+			return hm.marker_is_offscreen(self)
+		end
+		if not c.off then
+			self.last_pos = where == 1 and vector():set(c.pos) or nil
+			self.world2ui_vec, self.is_offscreen, self.killswitched, c.off = nil, true, true, true
+		end
+		if self.is_shown then
+			self:HideAll("mark not onscreen, killswitch set")
+		elseif sleep and not first and c.n > 0 then
+			sleep(self, c.id, c.bone, c.adjust, c.n)
+			c.n, c.slept = 0, true
+			if rests then rest(self, c) end
+		end
+		return true
+	end
+
+	local function sleep_out_of_reach(self)
+		local c = kept[self]
+		if not (c and c.usual and c.plain and c.off == false and c.n > 0) then return end
+		local nearest, farthest = out_of_reach(self, dots, dot_loop)
+		if nearest then
+			sleep_far(self, c.id, c.bone, c.adjust, c.n, nearest, farthest)
+			c.n, c.slept = 0, true
+			rest(self, c)
+		end
+	end
+
+	core.add_slot(part, C, "Update", function(self)
+		local first = not drawn
+		drawn = true
+		if rests and idle[self] then wake(self) end
+		if self.destroying or not db.actor then return end
+		if offscreen(self, first) then return end
+		-- func_on_update asks last_dist, which the original's earlier update of this frame has brought up to date. Not to the last digit,
+		-- so that the update still sees that the distance has changed, and scales and colours the marker.
+		local pos = self.last_pos
+		if pos then self.last_dist = db.actor:position():distance_to(pos) * (1 + 1e-9) end
+		local obj = hm.marker_core_update_loop(self)
+		if obj then hm.update_marker_screen_position(self, obj) end
+		if rests and not first then sleep_out_of_reach(self) end
+	end, "UIHUDMarker.Update")
+
+	local listen = C.actor_on_update
+	core.add_slot(part, C, "actor_on_update", function(self)
+		if drawn or before then
+			local prompt = self.use_pri
+			if not prompt or prompt.disabled then return end
+		end
+		local was = drawn
+		listen(self)
+		drawn = was -- this was not the dialogs' update
+	end, "UIHUDMarker.actor_on_update")
+
+	local turn = manager.actor_on_update
+	core.add_slot(part, manager, "actor_on_update", function(self)
+		before, drawn = drawn, false
+		if rests and not before then wake_all() end
+		turn(self)
+	end, "HUDMarkerManager.actor_on_update")
+
+	local update_all, markers = manager.Update, hm.get_marker_table()
+	core.add_slot(part, manager, "Update", function(self)
+		if self.best_hover_id ~= nil then return update_all(self) end
+		for _, marker in pairs(markers) do
+			if not idle[marker] and not about(marker).plain then return update_all(self) end
+		end
+	end, "HUDMarkerManager.Update")
+
+	local get_nearest = hm.get_nearest
+	local nearest = core.upvalue(get_nearest, "nearest")
+	core.add_slot(part, hm, "get_nearest", function(num)
+		for _, marker in pairs(markers) do
+			if marker.id ~= nil then nearest[marker.id] = marker.last_dist end
+		end
+		return get_nearest(num)
+	end, "get_nearest")
+
+	core.hooks[part] = forget
+	core.after[part] = function(on) if not on then wake_all() end end
+end

@@ -1,0 +1,122 @@
+X-RAY MT for S.T.A.L.K.E.R. Anomaly / GAMMA, version 1.0.1
+Engine 6e689514, script add-on fa94dee
+
+WHAT THIS IS
+An engine that spreads the work of big NPC fights over the cores of your processor, and a mod
+that makes GAMMA's busiest scripts cheaper. Made for GAMMA 0.9.5.1 on Anomaly 1.5.3.
+No mod of GAMMA is changed. In the Anomaly folder one program and 20 game files are replaced
+and 20 files are added (step 2); that is why you make a backup first.
+Tested on Linux (Proton); version 1.0 also on one Windows PC. Numbers: TEST-RESULTS.txt.
+
+NEW IN 1.0.1
+The engine shows its own name, version and build, so that you can see which engine runs:
+  X-RAY MT 1.0.1  build 6e689514
+- on the loading screen, at the top in the middle
+- on the debug screen, first line (console command: rs_stats 1, off again: rs_stats 0)
+- in the menu bar of the engine's own debug menu, and in the log
+Nothing else was changed. The mod and all game files are the same as in 1.0: whoever has 1.0 only
+needs the two files in 1-engine\bin.
+
+WHAT IS IN HERE
+1-engine      bin: the game program AnomalyDX11AVX.exe (DirectX 11, processor with AVX) and its
+              .pdb file (only needed to read a crash). gamedata: the 214 game files that belong
+              to this engine (scripts, shaders, settings texts).
+2-mod         the mod "GAMMA Script Performance" for Mod Organizer
+3-source      the changes against the public "modded exes" source: one file for the engine
+              (folders src and gamedata), one for its tests, notes and examples; the list of
+              changes with authors; the licence
+SETTINGS.txt      the settings and what they do
+TEST-RESULTS.txt  what was tested, with numbers, also what did not work
+SHA256.txt        check sums of all files
+
+INSTALL (try it on a copy of your GAMMA first)
+1. Close the game and Mod Organizer. Copy your whole Anomaly folder, or at least copy these to
+   a safe place: Anomaly\bin, Anomaly\gamedata, Anomaly\appdata\savedgames, Anomaly\appdata\user.ltx
+2. Copy the contents of 1-engine into the Anomaly folder, so that bin goes into bin and gamedata
+   into gamedata. Say yes to replacing files.
+3. Copy the folder "GAMMA Script Performance" from 2-mod into the "mods" folder of Mod Organizer
+   (in your GAMMA folder), press F5 in Mod Organizer and tick the mod. Its place in the list
+   does not matter: it brings only file names no other mod has.
+4. Delete the folder Anomaly\appdata\shaders_cache once. This is a precaution: the engine checks
+   every stored shader against its source and builds changed ones again by itself. The game
+   makes the folder again; the first start and the first load take longer.
+5. Start the game as always from Mod Organizer, with "Anomaly (DX11-AVX)". The other programs in
+   Anomaly\bin (DirectX 8, 9, 10, and DirectX 11 without AVX) are still GAMMA's own engine.
+6. Look at the loading screen: "X-RAY MT 1.0.1  build 6e689514" must stand at the top. If it is
+   missing, another engine runs. More is in the log (Anomaly\appdata\logs, the file
+   xray_<your name>.log). Near its top stands
+   "Modded Exes MT version" with the date of this build; GAMMA's own engine writes "MT-TEST
+   version" there. After a game is loaded it has lines that start with [gamma_perf]. The one
+   with "left alone:" must end with "-".
+   If it names functions, another mod has changed those scripts; the mod then leaves them as
+   they are, which is safe but slower.
+
+ENGINE AND MOD BELONG TOGETHER
+Use them only as a pair, and only from the same package.
+- This engine stops a script that uses an NPC or item the game has already removed (GAMMA's
+  engine paused the game with an error window or crashed). The mod holds the repairs for the
+  scripts of GAMMA known to do that, so that timed events and saving go on.
+- With an OLDER version of this mod, or with another mod that replaces the file axr_main.script,
+  such a faulty script can make every save fail until an older save is loaded. The game says
+  "NOT saved" on the screen, keeps the save from before, and does not change the level. If that
+  happens: install the mod from this package and load an older save.
+- The mod with GAMMA's own engine was not tested. Untick it when you go back.
+- Script lanes (setting lua_lanes) need files of the mod; without it they do nothing.
+
+FILES THAT GAMMA'S MODS ALSO HAVE
+Mod Organizer gives the game a mod's file before a file of the same name in the Anomaly folder.
+Of the 214 files in 1-engine\gamedata, enabled mods of GAMMA 0.9.5.1 have 17 of their own, and
+those win, as they already do with GAMMA's own engine:
+  scripts:  fakelens.script (Shader Driven Scopes), item_weapon.script (ammo converter),
+            scopeRadii.script (GAMMA Scopes radius fixes), sim_squad_scripted.script (ZCP)
+  shaders\r3: combine_2_naa.ps, common_functions.h (Atmospherics), common_iostructs.h,
+            deffer_detail_s_flat.vs, deffer_tree_branch_bump-hq.vs, deffer_tree_branch_bump_d-hq.vs,
+            deffer_tree_branch_flat.vs, models_selflight_det.s (Screen Space Shaders 24),
+            effects_sun.s (Anomaly 1.5.3 Shaders Fix), fakescope.ps (Shader Driven Scopes),
+            night_vision.h (Beef's NVG)
+  and two editor files (scripts\.vscode) the game does not use.
+What that means:
+- Scripts and scope shaders: nothing new, the mods' versions are what GAMMA plays with.
+- Grass: the public engine changed how grass is drawn on 17 December 2026, and the two grass
+  shaders of Screen Space Shaders 24 are older than that. This engine was changed to take both
+  kinds, so GAMMA's grass is drawn (compared in pictures in our tests).
+- The four scripts this engine changed are in no mod of GAMMA: axr_main.script,
+  _g_patches.script, aaaa_script_fixes_mp.script, lua_help_ex.script. If a mod YOU added has one
+  of them, the game uses the mod's file. With another axr_main.script the mod above still
+  protects saving; with another _g_patches.script or aaaa_script_fixes_mp.script games with
+  long object numbers (see "Saves" below) do not work right. Ordinary games are not affected.
+- GAMMA's launcher puts its own engine and game files into the Anomaly folder. After an update
+  or repair of GAMMA do step 2 again (and step 4).
+
+BACK TO THE OLD ENGINE
+1. Untick the mod in Mod Organizer.
+2. Delete Anomaly\bin and Anomaly\gamedata and put your backup of both in their place. Do not
+   just copy the backup over them: 19 added shader files would stay, two of them grass shaders
+   that only this engine understands.
+3. Delete Anomaly\appdata\shaders_cache again.
+Settings: the new settings stay as lines in user.ltx; put your backup of user.ltx back if the
+old engine complains about them.
+Saves: in our test, one save of this engine opened in GAMMA's own engine, was saved there and
+opened here again. Only that short game was tested, not a long one: keep a backup of your
+saves. One known exception: a game with more than about 64,500 objects gives new objects long
+numbers; such a save opens only in this engine (GAMMA's engine refuses it with a message), and
+a few scripts of GAMMA mishandle objects with long numbers. An ordinary GAMMA game stays far
+below that; it concerns very large maps. Keep a copy of an important save all the same.
+
+IF SOMETHING GOES WRONG
+First see SETTINGS.txt, part 2: how to switch the new behaviour off step by step.
+Send the newest files from Anomaly\appdata\logs: the log, the file ending in _crash.log if there
+is one, and the .mdmp file. With the .pdb file from 1-engine\bin the crash can be read exactly.
+Black screen in Windows: on our Windows PC the picture stayed black in true fullscreen, with the
+game running behind it. Not explained yet. Put this line into Anomaly\appdata\user.ltx:
+  rs_screenmode borderless
+
+CHECK SUMS
+SHA256.txt lists every file. In Windows: certutil -hashfile <file> SHA256
+
+LICENCE AND THANKS
+Based on X-Ray Monolith ("modded exes") by themrdemonized and contributors, on GSC Game World's
+X-Ray engine. For non-commercial use only, see 3-source\License.txt. With changes by
+TheLostInPlace, vacwave, DissidentEast, Ozicom23, DarkSunRise, Devin Horowitz and others; every
+author is named in 3-source\commits.txt. Ideas also came from Quark, NextRay, OGSR, IX-Ray and
+OpenXRay.
