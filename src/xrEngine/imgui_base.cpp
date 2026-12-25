@@ -234,7 +234,7 @@ namespace xr_imgui
             }
 
             ImGui::Separator();
-            ImGui::Text(XRAY_MT_NAME_FMT, engine_name::build());
+            ImGui::Text(XRAY_MT_SPLASH_FMT, engine_name::splash());
 
             ImGui::EndMainMenuBar();
 
