@@ -510,6 +510,10 @@ A level pack is an `all.spawn` that adds levels, renamed to `spawns\<pack name>.
 but the base spawn's). Every `*.spawn` directly in `spawns\` other than the base spawn is opened as
 a pack, so don't leave backup copies there. Several packs load in file-name order.
 
+While a game is loaded, the files of the packs in use stay open (as the base spawn does), because the
+cross table of a level is read from its pack when the level is entered. Replace a pack file from the
+main menu or with the game closed.
+
 ### What is taken from a pack
 
 Only what the base lacks:

@@ -9,6 +9,7 @@
 #include "spawn_templates.h"
 
 class CGameGraphBuilder;
+struct SLevelPackFile;
 class CPatrolPathStorage;
 
 namespace spawn_overlays
@@ -25,8 +26,8 @@ namespace spawn_overlays
 		struct SPack
 		{
 			shared_str file_name;
-			IReader* file = nullptr;
-			IReader* graph_chunk = nullptr;
+			// shared with the assembled graph when a level of the pack is in it
+			std::shared_ptr<const SLevelPackFile> source;
 			xrGUID guid{};
 			CGameGraph* graph = nullptr;
 			// pack graph vertex id -> assembled vertex id; u32(-1) for vertices of levels this pack neither appended nor rebuilt

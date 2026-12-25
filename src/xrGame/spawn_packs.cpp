@@ -34,10 +34,6 @@ namespace
 	void close_pack(CSpawnPacks::SPack* pack)
 	{
 		xr_delete(pack->graph);
-		if (pack->graph_chunk)
-			pack->graph_chunk->close();
-		if (pack->file)
-			FS.r_close(pack->file);
 		xr_delete(pack);
 	}
 
@@ -436,7 +432,7 @@ namespace
 	void scan_content(const CSpawnPacks::SPack& pack, SPackContent& content)
 	{
 		const u32 vertex_count = pack.graph->header().vertex_count();
-		if (IReader* records = pack.file->open_chunk(1))
+		if (IReader* records = pack.source->file->open_chunk(1))
 		{
 			if (IReader* vertices = records->open_chunk(1))
 			{
@@ -461,7 +457,7 @@ namespace
 			records->close();
 		}
 
-		if (IReader* chunk = pack.file->open_chunk(3))
+		if (IReader* chunk = pack.source->file->open_chunk(3))
 		{
 			CPatrolPathStorage source;
 			source.load(*chunk);
@@ -590,8 +586,9 @@ namespace
 
 		auto* pack = xr_new<CSpawnPacks::SPack>();
 		pack->file_name = name;
-		pack->file = file;
-		pack->graph_chunk = chunk;
+		string_path full_name;
+		FS.update_path(full_name, "$game_spawn$", name);
+		pack->source = std::make_shared<SLevelPackFile>(full_name, file, chunk);
 		pack->guid = guid;
 		pack->graph = graph;
 		return pack;
@@ -821,7 +818,7 @@ u32 CSpawnPacks::append_levels(CGameGraphBuilder& builder, float tolerance, cons
 				}
 				GameGraph::_LEVEL_ID level_id;
 				u32 reused, added, placeholders;
-				if (!builder.substitute_level(*pack.graph, level.id(), pack.vertex_map, level_id, reused, added, placeholders, reason))
+				if (!builder.substitute_level(*pack.graph, pack.source, level.id(), pack.vertex_map, level_id, reused, added, placeholders, reason))
 				{
 					Msg("! [spawn_overlays] pack %s: level '%s' matches the installed level.ai but the graph's build does not; cannot substitute: %s", file_name, level_name, reason);
 					continue;
@@ -888,7 +885,7 @@ u32 CSpawnPacks::append_levels(CGameGraphBuilder& builder, float tolerance, cons
 			const LPCSTR id_source = automatic ? "auto" : "from game.ltx";
 
 			const u32 before = builder.vertex_count();
-			if (!builder.append_level(*pack.graph, level.id(), level_id, offset, pack.vertex_map, reason))
+			if (!builder.append_level(*pack.graph, pack.source, level.id(), level_id, offset, pack.vertex_map, reason))
 			{
 				Msg("! [spawn_overlays] pack %s: level '%s' (id %d %s): %s, skipped", file_name, level_name, level_id, id_source, reason);
 				++pack.missing_levels;
@@ -957,7 +954,7 @@ u32 CSpawnPacks::add_objects(STemplates& templates, const CGameGraph& graph)
 		SPack& pack = *entry;
 		const LPCSTR file_name = *pack.file_name;
 		const xr_vector<GameGraph::_LEVEL_ID> rebuilt_elsewhere_levels = rebuilt_by_others(pack, &SPack::rebuilt_objects);
-		IReader* records = pack.file->open_chunk(1);
+		IReader* records = pack.source->file->open_chunk(1);
 		IReader* vertices = records ? records->open_chunk(1) : nullptr;
 		if (!vertices)
 		{
@@ -1112,7 +1109,7 @@ u32 CSpawnPacks::add_paths(CPatrolPathStorage& storage, const CGameGraph& graph)
 	{
 		SPack& pack = *entry;
 		const LPCSTR file_name = *pack.file_name;
-		IReader* chunk = pack.file->open_chunk(3);
+		IReader* chunk = pack.source->file->open_chunk(3);
 		if (!chunk)
 			continue;
 

@@ -18,6 +18,7 @@ IC void CGameGraph::init()
 	m_converted = nullptr;
 	m_current_level_some_vertex_id = _GRAPH_ID(-1);
 	m_current_level_cross_table = nullptr;
+	m_joined_table = nullptr;
 	m_level_table_file = nullptr;
 	m_level_table_cells = nullptr;
 }
@@ -106,6 +107,7 @@ IC CGameGraph::CGameGraph(const CHeader& header, const CVertex* nodes, const CEd
 IC void CGameGraph::close_level_table()
 {
 	xr_delete(m_current_level_cross_table);
+	xr_free(m_joined_table);
 	if (m_level_table_cells)
 		m_level_table_cells->close();
 	m_level_table_cells = nullptr;
@@ -439,11 +441,17 @@ IC void CGameGraph::set_current_level(u32 const level_id)
 	const void* table = m_cross_tables;
 	GameGraph::LEVEL_MAP::const_iterator I = header().levels().begin();
 	GameGraph::LEVEL_MAP::const_iterator E = header().levels().end();
-	for (; I != E; ++I, table = next_cross_table(table))
+	for (u32 index = 0; I != E; ++I, ++index)
 	{
 		if (level_id != (*I).first)
+		{
+			if (m_level_tables.empty())
+				table = next_cross_table(table);
 			continue;
+		}
 
+		if (!m_level_tables.empty())
+			table = joined_level_table(index, m_joined_table);
 		if (const auto* table_header = cross_table_header(table))
 			m_current_level_cross_table = xr_new<CGameLevelCrossTable>(table_header);
 		else
@@ -478,6 +486,12 @@ IC void CGameGraph::save(IWriter& stream)
 	stream.w(m_nodes, header().vertex_count() * sizeof(CVertex));
 	stream.w(m_edges, header().edge_count() * sizeof(CEdge));
 	stream.w(m_points, header().death_point_count() * sizeof(CLevelPoint));
+
+	if (!m_level_tables.empty())
+	{
+		save_joined_tables(stream);
+		return;
+	}
 
 	const void* table = m_cross_tables;
 	for (u32 i = 0, n = header().levels().size(); i < n; ++i, table = next_cross_table(table))

@@ -8,6 +8,23 @@
 
 #include "game_graph.h"
 
+// An open level pack. The graph built from it shares it, because the cross tables stay in the file.
+struct SLevelPackFile
+{
+	string_path name; // full path
+	u64 size;
+	u64 time;
+	IReader* file;
+	IReader* graph_chunk;
+
+	// takes over both readers
+	SLevelPackFile(LPCSTR full_name, IReader* pack_file, IReader* pack_graph_chunk);
+	~SLevelPackFile();
+	SLevelPackFile(const SLevelPackFile&) = delete;
+	SLevelPackFile& operator=(const SLevelPackFile&) = delete;
+};
+typedef std::shared_ptr<const SLevelPackFile> LEVEL_PACK_FILE;
+
 class CGameGraphBuilder
 {
 public:
@@ -25,14 +42,17 @@ public:
 	};
 
 	// One level's embedded cross table (CGameGraph::next_cross_table); vertex_map != nullptr means the cells are
-	// pack-numbered and get remapped on build.
+	// pack-numbered and get remapped when the level becomes the current one or the graph is saved.
 	struct SCrossTable
 	{
 		const void* data;
 		const xr_vector<u32>* vertex_map;
+		LEVEL_PACK_FILE file; // the pack, null for a table of the base
 	};
 
 private:
+	friend class CGameGraph;
+
 	GameGraph::CHeader m_header;
 	xr_vector<SVertex> m_vertices;
 	const void* m_cross_tables;
@@ -43,7 +63,10 @@ private:
 
 private:
 	static const void* level_cross_table(const CGameGraph& graph, GameGraph::_LEVEL_ID level_id);
-	static const void* validate_cross_table(const CGameGraph& pack, GameGraph::_LEVEL_ID pack_level_id, string256& reason);
+	// The cells of a table that passed are not walked again in this session while the pack file stays the same.
+	static const void* validate_cross_table(const CGameGraph& pack, const SLevelPackFile& file, GameGraph::_LEVEL_ID pack_level_id, string256& reason);
+	// The table in the wide form with the graph ids of vertex_map, in a new buffer (xr_free)
+	static const void* remap_cross_table(const void* data, const xr_vector<u32>& vertex_map, const xrGUID& game_guid, void*& buffer);
 	static void clear_vertex_map(const CGameGraph& pack, GameGraph::_LEVEL_ID pack_level_id, xr_vector<u32>& vertex_map);
 	// Room for count more vertices below xr_wide_id_max.
 	bool has_room(u32 count) const;
@@ -77,14 +100,14 @@ public:
 	// its vertices, death points and cross table. vertex_map is sized to the pack and receives the new ids of the
 	// appended vertices (u32(-1) elsewhere); edges are added by append_edges. Needs the pack and vertex_map alive
 	// until build() called.
-	bool append_level(const CGameGraph& pack, GameGraph::_LEVEL_ID pack_level_id, GameGraph::_LEVEL_ID level_id, const Fvector& offset, xr_vector<u32>& vertex_map, string256& reason);
+	bool append_level(const CGameGraph& pack, const LEVEL_PACK_FILE& file, GameGraph::_LEVEL_ID pack_level_id, GameGraph::_LEVEL_ID level_id, const Fvector& offset, xr_vector<u32>& vertex_map, string256& reason);
 	// Replaces a level the graph already has (same name) with the pack's build of it: graph points, AI nodes, death
 	// points, intra-level edges, cross table and level GUID. The pack's vertices of the level take the level's
 	// vertex ids in order (reused); pack vertices past them are appended (added); level vertices past the pack's
 	// count stay as placeholders, copies of the level's first vertex with a one-way edge to it. Cross-level edges
 	// keep their vertex ids and are reweighted. vertex_map as in append_level; level_id receives the level's id in
 	// this graph. reused, added and placeholders are set on success only.
-	bool substitute_level(const CGameGraph& pack, GameGraph::_LEVEL_ID pack_level_id, xr_vector<u32>& vertex_map, GameGraph::_LEVEL_ID& level_id, u32& reused, u32& added, u32& placeholders, string256& reason);
+	bool substitute_level(const CGameGraph& pack, const LEVEL_PACK_FILE& file, GameGraph::_LEVEL_ID pack_level_id, xr_vector<u32>& vertex_map, GameGraph::_LEVEL_ID& level_id, u32& reused, u32& added, u32& placeholders, string256& reason);
 	// AI node count of the level's cross table: in this graph, or in the given graph. 0 when there is none.
 	u32 level_node_count(GameGraph::_LEVEL_ID level_id) const;
 	static u32 level_node_count(const CGameGraph& graph, GameGraph::_LEVEL_ID level_id);
@@ -94,7 +117,8 @@ public:
 	u32 append_edges(const CGameGraph& pack, const xr_vector<u32>& vertex_map, float tolerance, u32& no_level, u32& unresolved);
 
 	// Lays vertices, edges and death points out into buffer (xr_malloc, caller owns) and returns a graph
-	// over it. Without appended levels the graph keeps using the base cross tables; with them the cross tables
-	// are copied into the same buffer, remapped, with the base graph GUID.
+	// over it. Without appended levels the graph keeps using the base cross tables. With them it notes where each
+	// level's table is, in the base or in a pack file it keeps open, and makes the remapped table (wide form, the
+	// base graph GUID) of the current level only.
 	CGameGraph* build(void*& buffer) const;
 };

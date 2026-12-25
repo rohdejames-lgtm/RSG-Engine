@@ -11,6 +11,7 @@
 #include "game_graph_space.h"
 #include "script_export_space.h"
 #include "game_level_cross_table.h"
+#include <memory>
 
 class CGameGraph
 {
@@ -47,7 +48,17 @@ private:
 	_GRAPH_ID m_current_level_some_vertex_id;
 
 private:
-	const void* m_cross_tables; // the first of the tables, see next_cross_table
+	// The table of a level in a graph with levels from packs, as the base spawn or the pack stores it
+	struct SLevelTable
+	{
+		const void* data;
+		xr_vector<u32> vertex_map; // pack vertex id -> vertex id of this graph; empty: the table is used as it is
+		std::shared_ptr<const void> file; // keeps data open; null when it belongs to the base spawn
+	};
+
+	const void* m_cross_tables; // the first of the tables, see next_cross_table. nullptr with m_level_tables
+	xr_vector<SLevelTable> m_level_tables; // in the order of the level ids; empty without levels from packs
+	void* m_joined_table; // the current level's table in the ids of this graph, when it had to be remapped
 	CGameLevelCrossTable* m_current_level_cross_table;
 	IReader* m_level_table_file; // level.gct of the current level when the graph has no table for it
 	IReader* m_level_table_cells;
@@ -77,6 +88,9 @@ private:
 	IC void init();
 	IC void close_level_table();
 	void open_level_table(const SLevel& level);
+	// Entry index of m_level_tables in the ids of this graph. A remapped one is made in buffer (xr_free)
+	const void* joined_level_table(u32 index, void*& buffer) const;
+	void save_joined_tables(IWriter& stream) const;
 
 public:
 	CGameGraph(const CGameGraph&) = delete;
