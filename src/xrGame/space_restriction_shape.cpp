@@ -98,7 +98,12 @@ void CSpaceRestrictionShape::fill_shape(const CCF_Shape::shape_def& shape)
 		}
 	default: NODEFAULT;
 	}
-	ai().level_graph().iterate_vertices(start, dest, CBorderMergePredicate(this));
+	// A vertex outside the bounds of the restrictor fails its first test (CSpaceRestrictor::inside), so
+	// only the part of each node column near the restrictor is visited: the same border, in the same order
+	const Fsphere bounds = m_restrictor->self_bounds();
+	const float reach = bounds.R + 2.f * ai().level_graph().header().cell_size();
+	ai().level_graph().iterate_vertices(start, dest, bounds.P.z - reach, bounds.P.z + reach,
+	                                    CBorderMergePredicate(this));
 
 #ifdef DEBUG
 	ai().level_graph().iterate_vertices(start,dest,CShapeTestPredicate(this));

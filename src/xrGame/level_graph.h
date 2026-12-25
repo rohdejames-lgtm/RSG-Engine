@@ -246,6 +246,10 @@ public:
 	IC void assign_y_values(xr_vector<T>& path);
 	template <typename P>
 	IC void iterate_vertices(const Fvector& min_position, const Fvector& max_position, const P& predicate) const;
+	// The same vertices in the same order, without those whose z lies outside [z_min, z_max]
+	template <typename P>
+	IC void iterate_vertices(const Fvector& min_position, const Fvector& max_position, float z_min, float z_max,
+	                         const P& predicate) const;
 	IC bool check_vertex_in_direction(u32 start_vertex_id, const Fvector2& start_position, u32 finish_vertex_id) const;
 	IC u32 check_position_in_direction(u32 start_vertex_id, const Fvector2& start_position,
 	                                   const Fvector2& finish_position) const;

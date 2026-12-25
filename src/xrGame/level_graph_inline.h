@@ -692,6 +692,62 @@ IC void CLevelGraph::iterate_vertices(const Fvector& min_position, const Fvector
 		predicate(*I);
 }
 
+template <typename P>
+IC void CLevelGraph::iterate_vertices(const Fvector& min_position, const Fvector& max_position, float z_min,
+                                      float z_max, const P& predicate) const
+{
+	CVertex *I, *E;
+
+	if (valid_vertex_position(min_position))
+		I = std::lower_bound(m_nodes, m_nodes + header().vertex_count(), vertex_position(min_position).xz(),
+		                     &vertex::predicate2);
+	else
+		I = m_nodes;
+
+	if (valid_vertex_position(max_position))
+	{
+		E = std::upper_bound(m_nodes, m_nodes + header().vertex_count(), vertex_position(max_position).xz(),
+		                     &vertex::predicate);
+		if (E != (m_nodes + header().vertex_count()))
+			++E;
+	}
+	else
+		E = m_nodes + header().vertex_count();
+
+	// The vertices are sorted by column (x) and then by z. The range above holds whole columns, so its
+	// length grows with the width of the level; inside a column the wanted part is found by search
+	const float cell = header().cell_size();
+	const float row_max = float(m_row_length - 1);
+	float f0 = (z_min - header().box().min.z) / cell - 1.f;
+	float f1 = (z_max - header().box().min.z) / cell + 2.f;
+	if ((f1 < 0.f) || (f0 > row_max) || !(f0 <= f1))
+		return;
+	const u32 z0 = (f0 > 0.f) ? u32(iFloor(f0)) : 0;
+	const u32 z1 = (f1 < row_max) ? u32(iFloor(f1)) : (m_row_length - 1);
+
+	while (I != E)
+	{
+		const u32 xz = I->position().xz();
+		const u32 column = xz / m_row_length;
+		const u32 z = xz - column * m_row_length;
+		if (z < z0)
+		{
+			I = std::lower_bound(I, E, column * m_row_length + z0, &vertex::predicate2);
+			continue;
+		}
+		if (z > z1)
+		{
+			const u64 next = u64(column + 1) * m_row_length + z0;
+			if (next > u64(u32(-1)))
+				return;
+			I = std::lower_bound(I, E, u32(next), &vertex::predicate2);
+			continue;
+		}
+		predicate(*I);
+		++I;
+	}
+}
+
 IC u32 CLevelGraph::max_x() const
 {
 	return (m_max_x);

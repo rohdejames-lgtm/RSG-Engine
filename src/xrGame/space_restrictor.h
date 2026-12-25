@@ -62,6 +62,13 @@ public:
 	virtual BOOL UsedAI_Locations();
 	virtual void spatial_move();
 	IC bool actual() const;
+	// The bounds every inside() test starts with
+	const Fsphere& self_bounds() const
+	{
+		if (!actual())
+			prepare();
+		return (m_selfbounds);
+	}
 	virtual CCustomZone* cast_custom_zone() { return nullptr; }
 	virtual CSpaceRestrictor* cast_restrictor() { return this; }
 	virtual CGameObject* cast_game_object() { return this; }
