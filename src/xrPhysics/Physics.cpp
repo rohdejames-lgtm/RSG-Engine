@@ -102,7 +102,7 @@ IC void add_contact_body_effector(dBodyID body, const dContact& c, SGameMtl* mat
 u32 ph_contacts_met = 0; // counts every contact of CollideIntoGroup, also those that are not kept
 
 IC static int CollideIntoGroup(dGeomID o1, dGeomID o2, dJointGroupID jointGroup, CPHIsland* world,
-                               const int& MAX_CONTACTS)
+                               const int& MAX_CONTACTS, dBodyID only_body = 0)
 {
 	const int RS = 800 + 10;
 	const int N = RS;
@@ -279,7 +279,13 @@ IC static int CollideIntoGroup(dGeomID o1, dGeomID o2, dJointGroupID jointGroup,
 #endif
 			dJointID contact_joint = dJointCreateContact(0, jointGroup, &c);
 			world->ConnectJoint(contact_joint);
-			dJointAttach(contact_joint, dGeomGetBody(g1), dGeomGetBody(g2));
+			dBodyID body_1 = dGeomGetBody(g1), body_2 = dGeomGetBody(g2);
+			if (only_body) // the other side counts as fixed
+			{
+				if (body_1 != only_body) body_1 = 0;
+				if (body_2 != only_body) body_2 = 0;
+			}
+			dJointAttach(contact_joint, body_1, body_2);
 		}
 	}
 	return collided_contacts;
@@ -307,6 +313,15 @@ void NearCallback(CPHObject* obj1, CPHObject* obj2, dGeomID o1, dGeomID o2)
 	CPHIsland* island2 = obj2->DActiveIsland();
 	obj2->near_callback(obj1);
 	if (boxes_apart(o1, o2)) return;
+	// A shape that looks for room among bodies that are frozen or asleep. Waking them made them wake their neighbours, and each
+	// of its up to 150 steps then moved a whole heap: the shape alone moves, they are like walls to it
+	if (ph_world->m_others_stay && !obj2->is_active())
+	{
+		dBodyID body = dGeomGetBody(o1);
+		if (body && island1->MaxJoints() > 0)
+			CollideIntoGroup(o1, o2, ContactGroup, island1, island1->MaxJoints(), body);
+		return;
+	}
 	int MAX_CONTACTS = -1;
 	if (!island1->CanMerge(island2, MAX_CONTACTS)) return;
 	if (CollideIntoGroup(o1, o2, ContactGroup, island1, MAX_CONTACTS) != 0)

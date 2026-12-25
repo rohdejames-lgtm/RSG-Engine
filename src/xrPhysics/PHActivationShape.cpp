@@ -245,6 +245,7 @@ bool CPHActivationShape::Activate(const Fvector need_size, u16 steps, float max_
 
 	dGeomUserDataSetObjectContactCallback(m_geom, GetMaxDepthCallback);
 	//ph_world->Step();
+	ph_world->m_others_stay = true;
 	ph_world->StepTouch();
 	// Up to 150 steps of the world for one shape. In a heap of bodies that is a freeze, so the shapes of a frame share a budget.
 	// Every shape gets one whole pass, which is enough to move it out by the depth it starts with. Further passes need time that
@@ -326,6 +327,7 @@ bool CPHActivationShape::Activate(const Fvector need_size, u16 steps, float max_
 #endif
 	}
 	budget_spent += spent.GetElapsed_ms_f();
+	ph_world->m_others_stay = false;
 	RestoreVelocityState(temp_state);
 	CHECK_POS(Position(), "pos after RestoreVelocityState(temp_state);", true);
 	if (!un_freeze_later)ph_world->UnFreeze();

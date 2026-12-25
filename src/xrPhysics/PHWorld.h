@@ -161,6 +161,9 @@ public:
 		return *m_level_objects;
 	}
 
+	// While CPHActivationShape looks for room: what it touches stays asleep and in place, see NearCallback
+	bool m_others_stay = false;
+
 	CRenderDeviceBase& Device()
 	{
 		VERIFY(m_device);

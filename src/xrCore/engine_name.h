@@ -3,7 +3,7 @@
 // get_modded_exes_name() stays "Modded Exes MT": scripts of mods look for it.
 // "git archive" (every build is made from one) puts the commit into the line below, see export-subst in .gitattributes.
 // A build straight from a working tree keeps the mark and says "not from a commit".
-#define XRAY_MT_VERSION "1.0.4"
+#define XRAY_MT_VERSION "1.0.5"
 
 namespace engine_name
 {
