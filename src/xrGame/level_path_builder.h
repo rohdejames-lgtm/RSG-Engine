@@ -25,6 +25,7 @@ private:
 	u32 m_dest_vertex_id;
 	const Fvector* m_precise_position;
 	u32 m_next_retry_time;
+	u32 m_fail_count; // searches failed in a row for this destination, large levels only
 	bool m_extrapolate_path;
 	bool m_use_delay_after_fail;
 
@@ -39,6 +40,7 @@ public:
 	IC CLevelPathBuilder(CMovementManager* object) :
 		inherited(object),
 		m_next_retry_time(0),
+		m_fail_count(0),
 		m_use_delay_after_fail(true)
 	{
 	}
@@ -61,6 +63,8 @@ public:
 		m_start_vertex_id = start_vertex_id;
 
 		VERIFY(ai().level_graph().valid_vertex_id(dest_vertex_id));
+		if (m_dest_vertex_id != dest_vertex_id)
+			m_fail_count = 0;
 		m_dest_vertex_id = dest_vertex_id;
 
 		m_extrapolate_path = extrapolate_path;
@@ -131,12 +135,21 @@ public:
 				}
 				else
 					m_next_retry_time = Device.dwTimeGlobal + Random.randI(time_to_wait_after_fail_min, time_to_wait_after_fail_max);
+				// A failed search on a large level may have gone through the whole node limit, so the wait
+				// doubles with every failure in a row for the same destination, up to about a minute
+				if (ai().level_graph().large())
+				{
+					m_next_retry_time += (m_next_retry_time - Device.dwTimeGlobal) * ((1u << m_fail_count) - 1);
+					if (m_fail_count < 5)
+						++m_fail_count;
+				}
 			}
 
 			m_object->m_path_state = CMovementManager::ePathStateBuildLevelPath;
 			return;
 		}
 
+		m_fail_count = 0;
 		m_object->m_path_state = CMovementManager::ePathStateBuildDetailPath;
 		inherited::apply();
 	}
