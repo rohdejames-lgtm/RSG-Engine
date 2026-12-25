@@ -6,6 +6,7 @@
 #include "device.h"
 #include "IGame_Persistent.h"
 #include "XR_IOConsole.h"
+#include "../xrCore/engine_name.h"
 
 static const char* GetCustomCompressedFontDataTTF(int* out_size);
 static const char* GetIconCompressedFontDataTTF(int* out_size);
@@ -231,6 +232,9 @@ namespace xr_imgui
 
                 ImGui::EndMenu();
             }
+
+            ImGui::Separator();
+            ImGui::Text(XRAY_MT_NAME_FMT, engine_name::build());
 
             ImGui::EndMainMenuBar();
 

@@ -32,6 +32,7 @@ static u32 init_counter = 0;
 
 //. extern xr_vector<shared_str>* LogFile;
 
+#include "engine_name.h"
 // demonized: print modded exes version
 extern int get_modded_exes_version();
 extern xr_string get_modded_exes_version_string();
@@ -148,6 +149,7 @@ void xrCore::_initialize(LPCSTR _ApplicationName, xrLogger::LogCallback cb, BOOL
 
 		// demonized: Print modded exes version
 		Msg("%s version %s\n", get_modded_exes_name(), get_modded_exes_version_string().c_str());
+		Msg(XRAY_MT_NAME_FMT, engine_name::build());
 		Msg("Game started: %s\n", timeInDMYHMSMMM().c_str());
 		EFS._initialize();
 #ifdef DEBUG

@@ -738,6 +738,7 @@
     <ClInclude Include="SubAlloc.hpp" />
     <ClInclude Include="TimeUtils.h" />
     <ClInclude Include="vector.h" />
+    <ClInclude Include="engine_name.h" />
     <ClInclude Include="xrCore.h" />
     <ClInclude Include="xrCore_platform.h" />
     <ClInclude Include="xrDebug.h" />

@@ -2,6 +2,7 @@
 
 #include "dxApplicationRender.h"
 #include "../../xrEngine/GameFont.h"
+#include "../../xrCore/engine_name.h"
 
 void draw_multiline_text(CGameFont* F, float fTargetWidth, LPCSTR pszText);
 
@@ -234,6 +235,13 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 	// Draw title
 	VERIFY(owner.pFontSystem);
 	owner.pFontSystem->Clear();
+
+	// the name of the engine, top centre, away from the tips below the picture
+	owner.pFontSystem->SetColor(color_rgba(200, 200, 200, 255));
+	owner.pFontSystem->SetAligment(CGameFont::alCenter);
+	owner.pFontSystem->OutSet(_w / 2, 12.0f * k.y);
+	owner.pFontSystem->OutNext(XRAY_MT_NAME_FMT, engine_name::build());
+
 	owner.pFontSystem->SetColor(color_rgba(103, 103, 103, 255));
 	owner.pFontSystem->SetAligment(CGameFont::alCenter);
 	back_size.set(_w / 2, 622.0f * k.y);

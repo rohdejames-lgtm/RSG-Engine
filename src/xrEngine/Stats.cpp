@@ -8,6 +8,7 @@
 #include "xr_object.h"
 
 #include "../Include/xrRender/DrawUtils.h"
+#include "../xrCore/engine_name.h"
 
 int g_ErrorLineCount = 15;
 Flags32 g_stats_flags = {0};
@@ -234,6 +235,7 @@ void CStats::Show()
 		F.SetColor(0xFFFFFFFF);
 
 		F.OutSet(0, 0);
+		F.OutNext(XRAY_MT_NAME_FMT, engine_name::build());
 		F.OutNext("FPS/RFPS:    %3.1f/%3.1f", fFPS, fRFPS);
 		F.OutNext("TPS:         %2.2f M", fTPS);
 		m_pRender->OutData1(F);
