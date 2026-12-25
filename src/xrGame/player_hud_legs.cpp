@@ -196,28 +196,39 @@ void player_legs_controller::update(CActor* actor, bool isShadowPass)
 {
     actor->XFORMShadow.set(actor->XFORM());
 
-    if (!g_legs_enabled || showActorBody != 0 || !actor)
+    // The shadow pass runs on a render worker beside the scripts: it only takes the models that are there. Making them calls
+    // a script, and after leaving a car the shadow pass came first and did that in the middle of the game thread's scripts.
+    // Without a model there is no shadow until the next CActor::UpdateCL, one frame.
+    if (isShadowPass)
     {
-        destroy();
-        return;
+        if (!m_model || !m_shadow_model)
+            return;
     }
-
-    if (actor->Holder() != nullptr)
+    else
     {
-        destroy();
-        return;
-    }
+        if (!g_legs_enabled || showActorBody != 0 || !actor)
+        {
+            destroy();
+            return;
+        }
 
-    shared_str sect;
-    shared_str model;
-    if (!resolve_config(actor, sect, model))
-    {
-        destroy();
-        return;
-    }
+        if (actor->Holder() != nullptr)
+        {
+            destroy();
+            return;
+        }
 
-    if (!ensure_model(sect, model))
-        return;
+        shared_str sect;
+        shared_str model;
+        if (!resolve_config(actor, sect, model))
+        {
+            destroy();
+            return;
+        }
+
+        if (!ensure_model(sect, model))
+            return;
+    }
 
     // Bones of both models are set up once per frame, outside of the shadow pass
     if (!isShadowPass)
