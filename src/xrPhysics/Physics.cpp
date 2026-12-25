@@ -315,10 +315,11 @@ void NearCallback(CPHObject* obj1, CPHObject* obj2, dGeomID o1, dGeomID o2)
 	if (boxes_apart(o1, o2)) return;
 	// A shape that looks for room among bodies that are frozen or asleep. Waking them made them wake their neighbours, and each
 	// of its up to 150 steps then moved a whole heap: the shape alone moves, they are like walls to it
-	if (ph_world->m_others_stay && !obj2->is_active())
+	// (only the shape is a geometry with a body of its own; whatever else is awake has a space and goes on as usual)
+	dBodyID body = ph_world->m_others_stay && !obj2->is_active() ? dGeomGetBody(o1) : 0;
+	if (body)
 	{
-		dBodyID body = dGeomGetBody(o1);
-		if (body && island1->MaxJoints() > 0)
+		if (island1->MaxJoints() > 0)
 			CollideIntoGroup(o1, o2, ContactGroup, island1, island1->MaxJoints(), body);
 		return;
 	}
