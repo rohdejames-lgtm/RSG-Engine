@@ -124,6 +124,18 @@ public:
 	IC xrCriticalSection& ActivatingLock() { return m_activating_lock; }
 	// Call with ActivatingLock held
 	bool StepsOnOtherThread() const;
+
+	// While it lives this thread steps physics: other threads put off first activations. May be nested. Every way to
+	// Step() has one: a step outside of FrameStep (crouching, leaving a car, activation shapes) is as open to them
+	class CStepsGuard : private xray::noncopyable
+	{
+		CPHWorld& m_world;
+		u32 m_before;
+
+	public:
+		explicit CStepsGuard(CPHWorld& world);
+		~CStepsGuard();
+	};
 	u32 CalcNumSteps(u32 dTime);
 	u16 ObjectsNumber();
 	u16 UpdateObjectsNumber();

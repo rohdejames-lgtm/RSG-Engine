@@ -306,6 +306,7 @@ void CPHWorld::OnFrame()
 
 void CPHWorld::Step()
 {
+	CStepsGuard steps(*this);
 	PROF_EVENT("CPHWorld::Step", PROF_CAT(Physics));
 #ifdef DEBUG
 	debug_output().dbg_reused_queries_per_step()	=0			;
@@ -491,6 +492,7 @@ void CPHWorld::Step()
 
 void CPHWorld::StepTouch()
 {
+	CStepsGuard steps(*this);
 	PROF_EVENT("CPHWorld::StepTouch", PROF_CAT(Physics));
 	PH_OBJECT_I i_object;
 	for (i_object = m_objects.begin(); m_objects.end() != i_object;)
@@ -574,11 +576,7 @@ void CPHWorld::FrameStep(dReal step)
 	debug_output().DBG_DrawFrameStart();
 	debug_output().DBG_DrawStatBeforeFrameStep();
 #endif
-	{
-		// Waits for a first activation that is under way; later ones see the steps and wait a frame
-		xrCriticalSectionGuard g(m_activating_lock);
-		m_step_thread = GetCurrentThreadId();
-	}
+	CStepsGuard steps(*this);
 	b_processing = true;
 
 	if (ph_console::g_bDebugDumpPhysicsStep && it_number > 20)
@@ -586,13 +584,23 @@ void CPHWorld::FrameStep(dReal step)
 	for (UINT i = 0; i < it_number; ++i)
 		Step();
 	b_processing = false;
-	{
-		xrCriticalSectionGuard g(m_activating_lock);
-		m_step_thread = 0;
-	}
 #ifdef DEBUG
 	debug_output().DBG_DrawStatAfterFrameStep();
 #endif
+}
+
+CPHWorld::CStepsGuard::CStepsGuard(CPHWorld& world) : m_world(world)
+{
+	// Waits for a first activation that is under way; later ones see the steps and wait a frame
+	xrCriticalSectionGuard g(m_world.m_activating_lock);
+	m_before = m_world.m_step_thread;
+	m_world.m_step_thread = GetCurrentThreadId();
+}
+
+CPHWorld::CStepsGuard::~CStepsGuard()
+{
+	xrCriticalSectionGuard g(m_world.m_activating_lock);
+	m_world.m_step_thread = m_before;
 }
 
 bool CPHWorld::StepsOnOtherThread() const
@@ -645,6 +653,7 @@ void CPHWorld::RemoveFreezedObject(PH_OBJECT_I i)
 
 void CPHWorld::Freeze()
 {
+	CStepsGuard steps(*this);
 	R_ASSERT2(!b_world_freezed, "already freezed!!!");
 	m_freezed_objects.move_items(m_objects);
 
@@ -662,6 +671,7 @@ void CPHWorld::Freeze()
 
 void CPHWorld::UnFreeze()
 {
+	CStepsGuard steps(*this);
 	R_ASSERT2(b_world_freezed, "is not freezed!!!");
 	PH_OBJECT_I iter = m_freezed_objects.begin(),
 	            e = m_freezed_objects.end();
@@ -681,6 +691,7 @@ bool CPHWorld::IsFreezed()
 
 void CPHWorld::CutVelocity(float l_limit, float a_limit)
 {
+	CStepsGuard steps(*this);
 	PH_OBJECT_I i_object;
 	for (i_object = m_objects.begin(); m_objects.end() != i_object;)
 	{
