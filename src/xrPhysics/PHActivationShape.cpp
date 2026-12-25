@@ -290,7 +290,7 @@ bool CPHActivationShape::Activate(const Fvector need_size, u16 steps, float max_
 		budget_frame = ph_world->Device().dwFrame;
 		budget_spent = 0.f;
 	}
-	const float budget = ph_console::ph_activate_budget ? _max(4.f, float(ph_console::ph_activate_budget) - budget_spent) : flt_max;
+	const float budget = ph_console::ph_activate_budget ? _max(2.f, float(ph_console::ph_activate_budget) - budget_spent) : flt_max;
 	bool in_budget = true;
 	CTimer spent;
 	spent.Start();
