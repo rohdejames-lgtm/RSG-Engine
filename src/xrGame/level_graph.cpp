@@ -42,7 +42,12 @@ CLevelGraph::CLevelGraph()
 	R_ASSERT2(node_bytes <= m_reader->elapsed(), "Truncated level.ai node array");
 	if (header().version() == XRAI_LARGE_VERSION)
 	{
-		R_ASSERT2(header().vertex_count() < NodeCompressed13::LINK_MASK, "Too many level.ai nodes");
+		if (header().vertex_count() >= NodeCompressed13::LINK_MASK)
+		{
+			Msg("! level.ai [%s] has %u nodes, version 13 can link %u", file_name, header().vertex_count(),
+				NodeCompressed13::LINK_MASK - 1);
+			R_ASSERT2(false, "Too many level.ai nodes");
+		}
 		m_nodes = (CVertex*)m_reader->pointer();
 	}
 	else

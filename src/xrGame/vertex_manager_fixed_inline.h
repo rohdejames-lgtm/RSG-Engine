@@ -26,6 +26,15 @@ TEMPLATE_SPECIALIZATION
 IC CFixedVertexManager::CDataStorage(const u32 vertex_count) :
 	inherited(vertex_count)
 {
+	// The vertex number is kept in a bit field (see _vertex). The last safety net, in every build: stop with the
+	// numbers instead of cutting a vertex number and returning wrong paths. level.ai itself cannot hold more.
+	const u64 index_limit = u64(1) << (8 * sizeof(_index_type) - mask);
+	if (u64(vertex_count) > index_limit)
+	{
+		Msg("! path search: the graph has %u vertices, the search can number %I64u", vertex_count, index_limit);
+		Debug.fatal(DEBUG_INFO, "Too many vertices for the path search: %u, the limit is %I64u", vertex_count, index_limit);
+	}
+
 	m_current_path_id = _path_id_type(0);
 	m_max_node_count = vertex_count;
 

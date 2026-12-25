@@ -45,7 +45,10 @@ public:
 #endif // AI_COMPILER
 	typedef CDataStorageBucketList<u32, u32, 8 * 1024, false> CPriorityQueue;
 
-	typedef CVertexManagerFixed<u32, u32, 8> CVertexManager;
+	// 26 bits for the vertex number, as many as a link of level.ai version 13 has, and 6 for the "opened" flag,
+	// which only ever holds 0 or 1. It was 24 and 8: a level with more than 16,777,216 nodes got wrong paths.
+	// The size of a search vertex stays the same.
+	typedef CVertexManagerFixed<u32, u32, 6> CVertexManager;
 
 #ifndef AI_COMPILER
 	typedef CVertexManagerHashFixed<
