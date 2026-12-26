@@ -9,6 +9,10 @@ namespace CPU
 		unsigned domains;
 		bool separate;
 	};
+	// The cores Windows ranks best (their scheduling class). mode 1: main and game thread get one each, others = the rest.
+	// 2: others = all but the best four, for every thread. false: no ranking, or too few cores to choose
+	XRCORE_API bool PlanBestCores(int mode, ThreadPair& pair, u64& others);
+	XRCORE_API void PlaceOthers(u64 mask); // every thread of the game that was not placed itself; 0: anywhere
 	XRCORE_API ThreadPair PlanThreads(int mode); // 0 none, 1 different L3 caches, 2 the same
 	// The calling thread. CPU sets, which are a wish; an affinity mask, which is an order, where they do not
 	// work (Wine). 0 takes the preference back

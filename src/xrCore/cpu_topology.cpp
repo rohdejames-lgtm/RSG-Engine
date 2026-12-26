@@ -254,6 +254,96 @@ CPU::ThreadPair CPU::PlanThreads(int mode)
 	return pair;
 }
 
+static bool CpuSets(xr_vector<SYSTEM_CPU_SET_INFORMATION>& sets)
+{
+	ULONG size = 0;
+	GetSystemCpuSetInformation(nullptr, 0, &size, GetCurrentProcess(), 0);
+	if (!size)
+		return false;
+	xr_vector<u8> buffer(size);
+	if (!GetSystemCpuSetInformation((PSYSTEM_CPU_SET_INFORMATION)buffer.data(), size, &size, GetCurrentProcess(), 0))
+		return false;
+	for (ULONG at = 0; at < size;)
+	{
+		const auto* info = (const SYSTEM_CPU_SET_INFORMATION*)(buffer.data() + at);
+		if (!info->Size)
+			return false;
+		if (info->Type == CpuSetInformation)
+		{
+			sets.emplace_back();
+			CopyMemory(&sets.back(), info, _min(size_t(info->Size), sizeof(SYSTEM_CPU_SET_INFORMATION)));
+		}
+		at += info->Size;
+	}
+	return !sets.empty();
+}
+
+bool CPU::PlanBestCores(int mode, ThreadPair& pair, u64& others)
+{
+	pair = {};
+	others = 0;
+	DWORD_PTR processMask = 0, systemMask = 0;
+	xr_vector<SYSTEM_CPU_SET_INFORMATION> sets;
+	if (mode <= 0 || GetActiveProcessorGroupCount() != 1 ||
+		!GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask) || !CpuSets(sets))
+		return false;
+
+	struct core
+	{
+		int number, cache, rank;
+		u64 mask;
+	};
+	xr_vector<core> cores;
+	u64 all = 0;
+	for (const auto& set : sets)
+	{
+		const auto& cpu = set.CpuSet;
+		const u64 bit = cpu.LogicalProcessorIndex < 64 ? u64(1) << cpu.LogicalProcessorIndex : 0;
+		if (cpu.Group != 0 || !(bit & processMask))
+			continue;
+		all |= bit;
+		auto it = std::find_if(cores.begin(), cores.end(), [&](const core& c) { return c.number == cpu.CoreIndex; });
+		if (it == cores.end())
+			cores.push_back({cpu.CoreIndex, cpu.LastLevelCacheIndex, cpu.EfficiencyClass * 256 + cpu.SchedulingClass, bit});
+		else
+			it->mask |= bit;
+	}
+	if (cores.size() < 6)
+		return false;
+	std::stable_sort(cores.begin(), cores.end(), [](const core& a, const core& b) { return a.rank > b.rank; });
+	if (cores.front().rank == cores.back().rank)
+		return false;
+
+	if (mode == 1)
+	{
+		// The second one from the same L3 cache: these two threads share the most data
+		const auto second = std::find_if(cores.begin() + 1, cores.end(), [&](const core& c) { return c.cache == cores[0].cache; });
+		if (second == cores.end())
+			return false;
+		pair.main = cores[0].mask;
+		pair.game = second->mask;
+		others = all & ~(pair.main | pair.game);
+	}
+	else
+		others = all & ~(cores[0].mask | cores[1].mask | cores[2].mask | cores[3].mask);
+	return true;
+}
+
+void CPU::PlaceOthers(u64 mask)
+{
+	xr_vector<SYSTEM_CPU_SET_INFORMATION> sets;
+	xr_vector<ULONG> ids;
+	if (mask && !CpuSets(sets))
+		return;
+	for (const auto& set : sets)
+		if (set.CpuSet.Group == 0 && set.CpuSet.LogicalProcessorIndex < 64 && (mask >> set.CpuSet.LogicalProcessorIndex & 1))
+			ids.push_back(set.CpuSet.Id);
+	if (SetProcessDefaultCpuSets(GetCurrentProcess(), ids.empty() ? nullptr : ids.data(), ULONG(ids.size())))
+		Msg("* cores: all other threads prefer processors 0x%016llX (0: any)", mask);
+	else
+		Msg("! cores: Windows error %lu", GetLastError());
+}
+
 void CPU::PlaceThread(u64 mask, const char* who)
 {
 	// Wine has only a SetThreadSelectedCpuSets that does nothing and no Get, so Get decides. Both need Windows 10

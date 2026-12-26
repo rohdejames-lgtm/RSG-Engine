@@ -355,6 +355,8 @@ bullet_update_lookup_once 0    the bullet script is looked up once per pass
 mt_particles_split 0       particle effects updated on several threads
 mt_ccd 0                   1 = main and game thread on different halves of a two-part
                            processor (Ryzen 9), 2 = on the same half
+mt_best_cores 0            Windows ranks the cores of a processor. 1 = main and game thread on the best two of
+                           the same half, all other threads beside them; 2 = all threads off the best four
 r2_detail_shared 0         one grass buffer for the main view and the sun shadows
 r4_tex_stream 0            textures loaded in full only when needed (next level load);
                            r4_tex_stream_keep 60 = seconds an unused one stays

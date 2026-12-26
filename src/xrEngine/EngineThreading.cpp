@@ -387,6 +387,7 @@ void XRay::Engine::GameThread()
 }
 
 int mt_game_thread = 0; // 1: GameThread has a thread of its own and does not wait for a free pool worker
+int mt_best_cores = 0; // 1: main and game thread on the two best cores, the rest beside them, 2: all off the best four
 int mt_ccd = 0; // 1: main and game thread on different L3 caches (CCDs), 2: on the same one
 
 namespace
@@ -415,7 +416,7 @@ void game_worker_entry(void* worker)
 
 void XRay::Engine::StartGameThread()
 {
-	game_worker_runs = mt_game_thread || mt_ccd;
+	game_worker_runs = mt_game_thread || mt_ccd || mt_best_cores == 1;
 	if (!game_worker_runs)
 	{
 		Device.secondary_tasks.run(&GameThread);
@@ -445,11 +446,23 @@ void XRay::Engine::StopGameThread()
 
 void XRay::Engine::PlaceThreads()
 {
-	if (placed == mt_ccd)
+	if (placed == mt_ccd + 16 * mt_best_cores)
 		return;
-	placed = mt_ccd;
-	const CPU::ThreadPair pair = CPU::PlanThreads(mt_ccd);
-	if (mt_ccd == 1 && !pair.separate)
+	placed = mt_ccd + 16 * mt_best_cores;
+	CPU::ThreadPair pair;
+	u64 others = 0;
+	const bool best = CPU::PlanBestCores(mt_best_cores, pair, others);
+	if (mt_best_cores && !best)
+		Msg("* mt_best_cores %d: Windows has no ranking of the cores, or there are too few", mt_best_cores);
+	if (!best)
+		pair = CPU::PlanThreads(mt_ccd);
+	static u64 others_mask = 0;
+	if (others != others_mask)
+		CPU::PlaceOthers(others);
+	others_mask = others;
+	if (best)
+		Msg("* mt_best_cores %d: main 0x%016llX, game 0x%016llX, others 0x%016llX", mt_best_cores, pair.main, pair.game, others);
+	else if (mt_ccd == 1 && !pair.separate)
 		Msg("* mt_ccd 1: only one L3 cache to use, both threads stay together");
 	else if (mt_ccd)
 		Msg("* mt_ccd %d: %u L3 caches", mt_ccd, pair.domains);
