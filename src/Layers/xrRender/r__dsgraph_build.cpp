@@ -480,13 +480,6 @@ void CDSGraphManager::r_dsgraph_insert_static(dxRender_Visual *pVisual)
 	}
 #endif
 
-	// The opaque queue of the main view goes near to far within one material, so that what lies behind is dropped by the
-	// depth test. The bits of a positive float sort like the float. Shadow maps and blended queues keep the 0
-	extern int ps_r2_gbuffer_near_first;
-	u32 near_first = 0;
-	if (ps_r2_gbuffer_near_first && !shader_priority && i_mask[CDSGraphManager::fl_normal])
-		CopyMemory(&near_first, &distSQ, sizeof(near_first));
-
 	for (u32 iPass = 0; iPass < sh->passes.size(); ++iPass)
 	{
 		// the most common node
@@ -495,7 +488,7 @@ void CDSGraphManager::r_dsgraph_insert_static(dxRender_Visual *pVisual)
 
 		SPass& pass	= *sh->passes[iPass];
 
-		AddToRenderQueue(RGraph.mapStaticPasses[shader_priority][iPass], { near_first, SSA, nullptr, pVisual, nullptr, nullptr, false }, pass);
+		AddToRenderQueue(RGraph.mapStaticPasses[shader_priority][iPass], { 0, SSA, nullptr, pVisual, nullptr, nullptr, false }, pass);
 	}
 }
 

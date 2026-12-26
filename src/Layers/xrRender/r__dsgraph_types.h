@@ -217,9 +217,6 @@ namespace R_dsgraph
 
         bool operator<(const RenderPacket& other) const noexcept
         {
-            // item.sortKey: 0, or the distance (r2_gbuffer_near_first)
-            if (sortKey == other.sortKey)
-                return item.sortKey < other.item.sortKey;
             return sortKey < other.sortKey;
         }
 	};
