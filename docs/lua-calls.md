@@ -42,6 +42,26 @@ misses, not instructions.
 
 `lua_trace_stats` in the console prints the counts of the trace recorder with the reasons to give up.
 
+## `lua_near_tables` (default 1, 0 = without)
+
+What is left of a call are cache misses and calls into the Lua library. With hundreds of NPCs with dozens of evaluators
+each, every object is used once a frame and is cold every time.
+
+- **Tables by address.** A `luaJIT_IndexPlan` carries the tables themselves next to their references in the registry.
+  LuaJIT never moves a table, and the reference keeps it alive. The address of an object's own table lies in a former gap
+  of `object_rep` (it has 32 bits), those of a class together with all else a lookup reads, in the first 64 bytes of
+  `class_rep`.
+- **`call_member`** (engine calls `evaluate`, `update`, ...): the object is fetched once instead of twice, and the name is
+  a string that is never collected, remembered per class by the address of the literal, instead of being interned twice.
+- **Writing a field** of an object of a script class: `lj_meta_tset` writes into the object's own table
+  (`luaJIT_setnewindex`) unless the name is a property. Before, each write called a C function that searched a `std::map`.
+- **Global names**: a script file has a table of its own whose `__index` is `_G`. `lj_meta_tget` follows such chains in
+  one loop without calls. A function as `__index` is handled as before.
+- **`npc_friend_in_line`** reads the list of ids in one call instead of four calls per id.
+
+`tests/luabind_calls/crowd.cpp` asks 155 x 60 evaluators in turn with a cold cache, the switch flipped every round.
+The placing of the fields in `class_rep` is not under the switch.
+
 ## Tests
 
 `tests/luabind_calls/run.sh`: results and errors against `same.expected` (recorded before the change).

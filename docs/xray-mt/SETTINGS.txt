@@ -99,6 +99,23 @@ lua_gc_pace             default 2          values 0, 1, 2
             average fps higher in 2 of 3.
   When:     0 if you see new regular hitches, or to look for a fault.
 
+lua_near_tables         default 1          values 0, 1
+  What:     shorter ways between scripts and engine, with the same results: fields and functions of
+            objects and global names are found without detours, fields of script objects are written
+            without calling the engine, and the engine finds the script function it calls (evaluate,
+            update) without looking its name up again. 0 = as before. Can be changed at any time.
+  Measured: not in the game yet. Outside of it, nanoseconds each: engine asks a script evaluator
+            80 before, 52 after; writing a field of a script object 30 and 11; a global name from
+            a script file 10.0 and 7.3.
+  When:     0 to look for a fault in scripts.
+
+ini_text_cache          default 1          values 0, 1
+  What:     the last 1024 answers from the settings files (system.ltx) are remembered for each
+            thread, so a script that asks for the same setting again needs no search through all
+            sections. Files that can be written to are never remembered. 0 = as before.
+  Measured: not in the game yet. Outside of it 158 nanoseconds per question before, 46 after.
+  When:     0 to look for a fault in settings that scripts read.
+
 r2_mt_render            default 1          values 0, 1
   What:     multi-core rendering: the lists of what to draw are built on extra threads.
             Its parts can be switched alone: r2_mt_render_sun_task, r2_mt_render_details (grass),
@@ -199,6 +216,8 @@ one to find which it was, and tell us.
     snd_mt_update 0
     lua_lanes 0
     lua_gc_pace 0
+    lua_near_tables 0
+    ini_text_cache 0
     r2_mt_render 0
     r2_sun_skip_gather 0
     r2_static_reject_first 0
