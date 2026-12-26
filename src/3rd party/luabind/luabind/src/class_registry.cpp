@@ -198,6 +198,8 @@ namespace luabind { namespace detail {
         luaJIT_setindex(L, 0, &class_rep::gettable_dispatcher, &class_rep::find_instance_index);
         luaJIT_setindex(L, 1, &class_rep::lua_class_gettable, &class_rep::find_instance_index);
         luaJIT_setindex(L, 2, &class_rep::static_class_gettable, &class_rep::find_static_index);
+        luaJIT_setdirect(&near_tables);
+        luaJIT_setnewindex(L, &class_rep::lua_class_settable, &class_rep::find_own_table);
         luaJIT_setudatamark(L, "__luabind_class");
     }
 

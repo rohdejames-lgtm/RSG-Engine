@@ -97,11 +97,35 @@ typedef struct luaJIT_IndexPlan {
   int nref;
   int getters;		/* One more table or 0: a C function found there is called like __index itself. */
   int complete;		/* Whatever is in none of the tables is nil. Otherwise the function decides. */
+  /* What lua_topointer() gives for the tables of ref and getters, or 0 (as at the start): look the reference up in the
+  ** registry. The two for luaJIT_setnewindex() must be set. With
+  ** many objects each of these registry entries is a cache miss of its own. */
+  const void *near_ref[3];
+  const void *near_getters;
 } luaJIT_IndexPlan;
 typedef int (*luaJIT_IndexFind)(const void *ud, const char *key, size_t len, luaJIT_IndexPlan *plan);
 #define LUAJIT_INDEX_SLOTS	4
 /* find == NULL: 'index' serves tables, and its first upvalue is a table of names for which it gives nil. */
 LUA_API void luaJIT_setindex(lua_State *L, int slot, lua_CFunction index, luaJIT_IndexFind find);
+
+/* The same for one __newindex function. A string key that is not in the table 'near_getters' of the plan is written
+** into the table near_ref[0], as if the script had written it there. Otherwise, or if 'find' returns 0 or that table has
+** a metatable, the function is called. */
+LUA_API void luaJIT_setnewindex(lua_State *L, lua_CFunction newindex, luaJIT_IndexFind find);
+
+/* Whether an index of a table with a name follows __index from table to table without a call for each step: *on, read at
+** every index, for all states of the process. The results are the same. Without this call it does. */
+LUA_API void luaJIT_setdirect(const int *on);
+
+/* The numbers 1 to n of the table at idx as lua_tointeger() gives them, and 'other' for whatever is no number. */
+LUA_API void luaJIT_getints(lua_State *L, int idx, int n, int *out, int other);
+
+/* lua_pushstring() for a name that is asked for again and again. The string is never collected, so what this returns
+** stands for it as long as the state lives. */
+LUA_API const void *luaJIT_fixedname(lua_State *L, const char *name);
+/* table[name] on the stack, without metatables. table: from lua_topointer(), name: from luaJIT_fixedname().
+** Returns 0 and pushes nothing if that is nil and the table has a metatable. */
+LUA_API int luaJIT_pushfield(lua_State *L, const void *table, const void *name);
 
 /* Name of the metatable field that marks userdata of the host, and the question for it.
 ** 1: the field is there and true, 0: it is not, -1: ask in the usual way. */

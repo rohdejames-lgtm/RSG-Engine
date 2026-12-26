@@ -67,6 +67,16 @@ namespace luabind { namespace detail
 		if (!sz_cmp(debug_class,m_classrep->name()))
 			Log(debug_test_constructor);
 #endif
+		if (m_lua_table_ref.is_valid())
+			find_near_table(m_lua_table_ref.state());
+	}
+
+	void object_rep::find_near_table(lua_State* L)
+	{
+		m_lua_table_ref.get(L);
+		const size_t table = lua_istable(L, -1) ? reinterpret_cast<size_t>(lua_topointer(L, -1)) : 0;
+		m_near_table = static_cast<unsigned>(table) == table ? static_cast<unsigned>(table) : 0;
+		lua_pop(L, 1);
 	}
 
 	object_rep::~object_rep() 

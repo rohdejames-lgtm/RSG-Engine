@@ -62,6 +62,11 @@ namespace luabind { namespace detail
 
 	// Null, or called after every C++ function that a script has called, with the arguments and the results still on the
 	// stack. key: what lua_touserdata gives for the first upvalue of the closure. results may be dead_call
+	// lua_near_tables: tables of objects and classes are found by their address instead of through Lua's registry, names of
+	// virtual functions are looked up once, and fields of objects of script classes are written without a C function.
+	// Same results. May be changed at any time
+	extern LUABIND_API int near_tables;
+
 	extern LUABIND_API void (*after_call)(lua_State* L, const void* key, int results);
 
 	class LUABIND_API class_rep
@@ -72,7 +77,32 @@ namespace luabind { namespace detail
 	friend int lua_class_gettable(lua_State*);
 	friend int lua_class_settable(lua_State*);
 	friend int static_class_gettable(lua_State*);
+
+		// What an index with a name on an instance reads (find_instance_index), together in 64 bytes
+
+		// this should always be used when accessing
+		// members in instances of a class.
+		// this table contains c closures for all
+		// member functions in this class, they
+		// may point to both static and virtual functions
+#pragma warning(push)
+#pragma warning(disable:4251)
+		detail::lua_reference m_table_ref;
+		detail::lua_reference m_getter_table_ref;
+#pragma warning(pop)
+		const void* m_near_table = nullptr; // lua_topointer of the two tables. Both live as long as the class
+		const void* m_near_getters = nullptr;
+		size_t m_getter_count = 0;
+
 	public:
+		struct callback;
+
+		// datamembers, some members may be readonly, and
+		// only have a getter function
+#pragma warning(push)
+#pragma warning(disable:4251)
+		map_class<const char*, callback, ltstr> m_getters;
+#pragma warning(pop)
 		std::pair<void*, void*> allocate(lua_State* L) const;
 
 		enum class_type: unsigned
@@ -191,6 +221,10 @@ namespace luabind { namespace detail
 		void find_virtual(lua_State* L, unsigned slot, const char* name, void (*default_)());
 
 		void get_table(lua_State* L) const { m_table_ref.get(L); }
+		// do_call_member_selection for the object on top of the stack: puts the function below it. False if it has to be
+		// done the long way; then nothing has changed
+		static bool select_near(lua_State* L, const char* name);
+
 		void get_default_table(lua_State* L) const { m_default_table_ref.get(L); }
 
 		void(*destructor() const)(void*) { return m_destructor; }
@@ -238,6 +272,7 @@ namespace luabind { namespace detail
 		// Tell LuaJIT where the __index functions of instances and classes look (luaJIT_setindex)
 		static int find_instance_index(const void* ud, const char* key, size_t len, luaJIT_IndexPlan* plan);
 		static int find_static_index(const void* ud, const char* key, size_t len, luaJIT_IndexPlan* plan);
+		static int find_own_table(const void* ud, const char* key, size_t len, luaJIT_IndexPlan* plan); // luaJIT_setnewindex
 
 		bool has_operator_in_lua(lua_State*, int id);
 
@@ -362,9 +397,6 @@ namespace luabind { namespace detail
 		list_class<method_rep> m_methods;
 
 
-		// datamembers, some members may be readonly, and
-		// only have a getter function
-		map_class<const char*, callback, ltstr> m_getters;
 		map_class<const char*, callback, ltstr> m_setters;
 
 		vector_class<operator_callback> m_operators[number_of_operators]; // the operators in lua
@@ -386,10 +418,16 @@ namespace luabind { namespace detail
 
 		void make_direct_calls();
 		void free_direct_calls();
-		detail::lua_reference m_getter_table_ref;
 		detail::lua_reference m_constant_table_ref;
-		size_t m_getter_count = 0;
 		size_t m_constant_count = 0;
+		size_t m_setter_count = 0; // when the table of getters was made; -1 if a setter has no getter
+		const void* m_near_default_table = nullptr;
+		const void* m_near_constants = nullptr;
+
+		// The names of virtual functions as LuaJIT knows them, by the address of the literal
+		struct known_name { const char* name; const void* fixed; };
+		known_name m_known_names[8] = {};
+		const void* fixed_name(lua_State* L, const char* name);
 
 		// Copies of the functions of methods with a single overload, each in a cache line of its own. The closure in
 		// the method table points to its copy, so a call does not walk method, overload list and overload in memory
@@ -472,16 +510,6 @@ namespace luabind { namespace detail
 #pragma warning(push)
 #pragma warning(disable:4251)
 		detail::lua_reference m_self_ref;
-#pragma warning(pop)
-
-		// this should always be used when accessing
-		// members in instances of a class.
-		// this table contains c closures for all
-		// member functions in this class, they
-		// may point to both static and virtual functions
-#pragma warning(push)
-#pragma warning(disable:4251)
-		detail::lua_reference m_table_ref;
 #pragma warning(pop)
 
 		// this table contains default implementations of the

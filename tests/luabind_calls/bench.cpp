@@ -58,6 +58,9 @@ static double best(std::vector<double>& t) { std::sort(t.begin(), t.end()); retu
 int main(int argc, char** argv)
 {
 	using namespace luabind;
+#ifdef NEAR_TABLES
+	luabind::detail::near_tables = !(argc > 1 && !strcmp(argv[1], "off")); // lua_near_tables
+#endif
 	for (int i = 0; i < 100; ++i)
 		objects().push_back(new game_object(i));
 	lua_State* L = new_game();
@@ -152,6 +155,7 @@ int main(int argc, char** argv)
 		{"missing enum value", "local x = kinds.nothing", nullptr},
 		{"field of a Lua class object", "local x = s.field", nullptr},
 		{"missing field of a Lua class object", "local x = s.missing", "x = s.missing#"},
+		{"field write of a Lua class object", "s.field = i", nullptr},
 		{"method of a Lua class object", "s:method()", nullptr},
 		{"property write", "v.y = 1", nullptr},
 	};

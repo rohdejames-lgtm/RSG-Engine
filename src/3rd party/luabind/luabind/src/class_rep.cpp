@@ -65,6 +65,7 @@ namespace luabind { namespace detail
 
 
 bool luabind::detail::class_rep::counting = false;
+int luabind::detail::near_tables = 1;
 
 unsigned luabind::detail::class_rep::next_serial()
 {
@@ -132,9 +133,11 @@ luabind::detail::class_rep::class_rep(LUABIND_TYPE_INFO type
 	assert(m_holder_alignment >= 1 && "internal error");
 
 	lua_newtable(L);
+	m_near_table = lua_topointer(L, -1);
 	m_table_ref.set(L);
 
 	lua_newtable(L);
+	m_near_default_table = lua_topointer(L, -1);
 	m_default_table_ref.set(L);
 
 	class_registry* r = class_registry::get_registry(L);
@@ -170,9 +173,11 @@ luabind::detail::class_rep::class_rep(lua_State* L, const char* name)
 	, m_operator_cache(0)
 {
 	lua_newtable(L);
+	m_near_table = lua_topointer(L, -1);
 	m_table_ref.set(L);
 
 	lua_newtable(L);
+	m_near_default_table = lua_topointer(L, -1);
 	m_default_table_ref.set(L);
 
 	class_registry* r = class_registry::get_registry(L);
@@ -246,8 +251,13 @@ void luabind::detail::class_rep::make_getter_table(lua_State* L)
 		lua_pushcclosure(L, &property_getter, 1);
 		lua_rawset(L, -3);
 	}
+	m_near_getters = lua_topointer(L, -1);
 	m_getter_table_ref.set(L);
 	m_getter_count = m_getters.size();
+	m_setter_count = m_setters.size();
+	for (const auto& setter : m_setters)
+		if (m_getters.find(setter.first) == m_getters.end())
+			m_setter_count = size_t(-1);
 }
 
 void luabind::detail::class_rep::make_constant_table(lua_State* L)
@@ -259,6 +269,7 @@ void luabind::detail::class_rep::make_constant_table(lua_State* L)
 		lua_pushnumber(L, i->second);
 		lua_rawset(L, -3);
 	}
+	m_near_constants = lua_topointer(L, -1);
 	m_constant_table_ref.set(L);
 	m_constant_count = m_static_constants.size();
 }
@@ -268,17 +279,23 @@ int luabind::detail::class_rep::find_instance_index(const void* ud, const char* 
 {
 #ifdef LUABIND_NO_ERROR_CHECKING
 	const object_rep* obj = static_cast<const object_rep*>(ud);
-	if (len >= 4 && !std::strcmp(key, "__ok"))
+	if (len >= 4 && key[0] == '_' && !std::strcmp(key, "__ok"))
 		return 0;
 
+	const bool near_ones = near_tables != 0;
 	const class_rep* crep = obj->crep();
 	plan->nref = 0;
 	if (obj->get_lua_table().is_valid())
+	{
+		plan->near_ref[0] = near_ones ? obj->near_table() : nullptr;
 		plan->ref[plan->nref++] = obj->get_lua_table().get_ref();
+	}
+	plan->near_ref[plan->nref] = near_ones ? crep->m_near_table : nullptr;
 	plan->ref[plan->nref++] = crep->m_table_ref.get_ref();
 	plan->getters = plan->complete = 0;
 	if (crep->getter_table_valid())
 	{
+		plan->near_getters = near_ones ? crep->m_near_getters : nullptr;
 		plan->getters = crep->m_getter_table_ref.get_ref();
 		plan->complete = 1;
 	}
@@ -291,18 +308,80 @@ int luabind::detail::class_rep::find_instance_index(const void* ud, const char* 
 // The same places in the same order as static_class_gettable
 int luabind::detail::class_rep::find_static_index(const void* ud, const char*, size_t, luaJIT_IndexPlan* plan)
 {
+	const bool near_ones = near_tables != 0;
 	const class_rep* crep = static_cast<const class_rep*>(ud);
 	plan->nref = 0;
+	plan->near_ref[0] = near_ones ? crep->m_near_default_table : nullptr;
 	plan->ref[plan->nref++] = crep->m_default_table_ref.get_ref();
 	plan->getters = plan->complete = 0;
 	if (crep->constant_table_valid())
 	{
+		plan->near_ref[plan->nref] = near_ones ? crep->m_near_constants : nullptr;
 		plan->ref[plan->nref++] = crep->m_constant_table_ref.get_ref();
 #ifdef LUABIND_NO_ERROR_CHECKING
 		plan->complete = 1; // otherwise an unknown name is an error
 #endif
 	}
 	return 1;
+}
+
+// lua_class_settable writes every name without a setter into the object's own table
+int luabind::detail::class_rep::find_own_table(const void* ud, const char*, size_t, luaJIT_IndexPlan* plan)
+{
+#ifdef LUABIND_NO_ERROR_CHECKING
+	const object_rep* obj = static_cast<const object_rep*>(ud);
+	if (!near_tables || !obj->get_lua_table().is_valid() || !obj->near_table())
+		return 0;
+	const class_rep* crep = obj->crep();
+	if (!crep->getter_table_valid() || crep->m_setter_count != crep->m_setters.size())
+		return 0;
+	plan->near_ref[0] = obj->near_table();
+	plan->near_getters = crep->m_near_getters;
+	return 1;
+#else
+	return 0;
+#endif
+}
+
+const void* luabind::detail::class_rep::fixed_name(lua_State* L, const char* name)
+{
+	for (known_name& known : m_known_names)
+	{
+		if (known.name == name)
+			return known.fixed;
+		if (!known.name)
+		{
+			known.fixed = luaJIT_fixedname(L, name);
+			known.name = name;
+			return known.fixed;
+		}
+	}
+	return nullptr;
+}
+
+bool luabind::detail::class_rep::select_near(lua_State* L, const char* name)
+{
+	const object_rep* obj = static_cast<const object_rep*>(lua_touserdata(L, -1));
+	if (!obj)
+		return false;
+	class_rep* crep = const_cast<class_rep*>(obj->crep());
+	const void* fixed = crep->fixed_name(L, name);
+	if (!fixed || !luaJIT_pushfield(L, crep->m_near_table, fixed))
+		return false;
+	if (lua_iscfunction(L, -1) && lua_getupvalue(L, -1, 3))
+	{
+		const bool ours = lua_touserdata(L, -1) == reinterpret_cast<void*>(0x1337);
+		lua_pop(L, 1);
+		if (ours)
+		{
+			// Not replaced by a script: the default implementation
+			lua_pop(L, 1);
+			if (!luaJIT_pushfield(L, crep->m_near_default_table, fixed))
+				return false;
+		}
+	}
+	lua_insert(L, -2);
+	return true;
 }
 
 int luabind::detail::class_rep::cast_to(LUABIND_TYPE_INFO target_type, ptrdiff_t& pointer_offset) const
@@ -514,6 +593,7 @@ bool luabind::detail::class_rep::settable(lua_State* L)
 		lua_newtable(L);
 		lua_pushvalue(L, -1);
 		tbl.set(L);
+		obj->find_near_table(L);
 		obj->keep_reference(L, 1, tbl);
 	}
 	else

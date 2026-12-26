@@ -32,6 +32,12 @@ static LJ_AINLINE int lj_meta_fastindex(global_State *g, GCfunc *fn)
   return -1;
 }
 
+/* Is this the __newindex function of the host that lj_meta_tset() can replace? See luaJIT_setnewindex(). */
+static LJ_AINLINE int lj_meta_isfastnewindex(global_State *g, GCfunc *fn)
+{
+  return iscfunc(fn) && fn->c.f == g->fastnewindex.newindex && g->fastnewindex.find;
+}
+
 /* C helpers for some instructions, called from assembler VM. */
 LJ_FUNCA cTValue *lj_meta_tget(lua_State *L, cTValue *o, cTValue *k);
 LJ_FUNCA TValue *lj_meta_tset(lua_State *L, cTValue *o, cTValue *k);

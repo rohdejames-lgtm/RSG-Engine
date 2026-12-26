@@ -9,7 +9,8 @@ awk '/^\/\/ Names that are in m_no_files/{on=1} on{print} on&&/^void CScriptEngi
    "$here"/../../src/xrServerEntities/script_engine.cpp > "$out/auto_load.inl"
 test -s "$out/auto_load.inl"
 export CPATH="$out"
-"$here/build.sh" "$out/fast" same.cpp autoload.cpp traces.cpp review.cpp ownref.cpp
+"$here/build.sh" "$out/fast" same.cpp autoload.cpp traces.cpp review.cpp ownref.cpp near.cpp
+"$out/fast/near" > "$out/near.txt"; tail -1 "$out/near.txt"
 "$out/fast/same" | diff "$here/same.expected" -
 "$out/fast/same" hard | diff "$here/same.expected" -
 "$out/fast/autoload"
@@ -18,7 +19,8 @@ export CPATH="$out"
 "$out/fast/ownref"
 "$out/fast/ownref" old   # the fault is there without it
 LJFLAGS="-DLUA_USE_ASSERT" LBFLAGS="-O1 -fsanitize=address,undefined -fno-sanitize=vptr -fno-sanitize-recover=undefined" \
-  "$here/build.sh" "$out/checked" same.cpp autoload.cpp review.cpp ownref.cpp
+  "$here/build.sh" "$out/checked" same.cpp autoload.cpp review.cpp ownref.cpp near.cpp
+"$out/checked/near" > "$out/near.txt"
 "$out/checked/same" | diff "$here/same.expected" -
 "$out/checked/same" hard | diff "$here/same.expected" -
 "$out/checked/autoload"

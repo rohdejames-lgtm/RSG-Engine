@@ -1233,6 +1233,53 @@ LUA_API void luaJIT_setindex(lua_State *L, int slot, lua_CFunction index,
   g->fastindex[slot].find = find;
 }
 
+LUA_API void luaJIT_setnewindex(lua_State *L, lua_CFunction newindex, luaJIT_IndexFind find)
+{
+  global_State *g = G(L);
+  g->fastnewindex.newindex = newindex;
+  g->fastnewindex.find = find;
+}
+
+LUA_API void luaJIT_getints(lua_State *L, int idx, int n, int *out, int other)
+{
+  cTValue *o = index2adr(L, idx);
+  GCtab *t;
+  int i;
+  api_check(L, tvistab(o));
+  t = tabV(o);
+  for (i = 1; i <= n; i++) {
+    cTValue *tv = lj_tab_getint(t, i);
+    if (tv && tvisint(tv))
+      out[i-1] = intV(tv);
+    else if (tv && tvisnum(tv))
+      out[i-1] = (int)(lua_Integer)numV(tv);
+    else
+      out[i-1] = other;
+  }
+}
+
+LUA_API const void *luaJIT_fixedname(lua_State *L, const char *name)
+{
+  GCstr *s = lj_str_newz(L, name);
+  fixstring(s);
+  return s;
+}
+
+LUA_API int luaJIT_pushfield(lua_State *L, const void *table, const void *name)
+{
+  GCtab *t = (GCtab *)table;
+  cTValue *tv = lj_tab_getstr(t, (GCstr *)name);
+  if (tv && !tvisnil(tv)) {
+    copyTV(L, L->top, tv);
+  } else {
+    if (tabref(t->metatable))
+      return 0;
+    setnilV(L->top);
+  }
+  incr_top(L);
+  return 1;
+}
+
 LUA_API void luaJIT_setudatamark(lua_State *L, const char *name)
 {
   GCstr *s = lj_str_newz(L, name);
