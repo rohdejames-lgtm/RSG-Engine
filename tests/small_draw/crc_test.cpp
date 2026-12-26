@@ -19,6 +19,11 @@ static int xr_strcmp(LPCSTR a, LPCSTR b) { return std::strcmp(a, b); }
 static void xr_strlwr(char* s) { for (; *s; ++s) *s = char(std::tolower(*s)); }
 static void _Trim(char* s) { std::string t = s; const auto a = t.find_first_not_of(" \t"), b = t.find_last_not_of(" \t"); t = a == t.npos ? "" : t.substr(a, b - a + 1); std::strcpy(s, t.c_str()); }
 static LPCSTR _GetItem(LPCSTR s, int n, char* to, char separator) { std::string t = s; size_t a = 0; while (n--) { a = t.find(separator, a); if (a == t.npos) return nullptr; ++a; } t = t.substr(a, t.find(separator, a) - a); std::strcpy(to, t.c_str()); return to; }
+#include <mutex>
+#include <vector>
+typedef uint64_t u64; typedef std::string xr_string; template <class T> using xr_vector = std::vector<T>;
+namespace CPU { static u64 QPC() { return 0; } }
+namespace load_times { static u32 running() { return 0; } static void sum(LPCSTR, u64) {} }
 static u32 crc32(const void* p, u32 n, u32 crc) { for (u32 i = 0; i < n; ++i) crc = crc * 16777619u ^ ((const unsigned char*)p)[i]; return crc + 1; }
 namespace now {
 #include "crc.inc"

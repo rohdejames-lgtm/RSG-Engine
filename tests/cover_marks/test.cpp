@@ -1,14 +1,18 @@
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <thread>
 #include <vector>
-typedef uint8_t u8; typedef uint32_t u32;
+typedef uint8_t u8; typedef uint32_t u32; typedef const char* LPCSTR;
 #define IC inline
 #define VERIFY(x)
 #define PROF_EVENT(x)
 #define PROF_CAT(x)
-template <typename T> struct xr_vector : std::vector<T> { void clear_and_free() { this->clear(); this->shrink_to_fit(); } };
+static void Msg(const char*, ...) {}
+template <typename T> T _min(T a, T b) { return a < b ? a : b; }
+struct CTimer { void Start() {} float GetElapsed_ms_f() const { return 0; } };
+template <typename T> struct xr_vector : std::vector<T> { using std::vector<T>::vector; void clear_and_free() { this->clear(); this->shrink_to_fit(); } };
 template <typename T, typename... A> T* xr_new(A... a) { return new T(a...); }
 template <typename T> void xr_delete(T*& p) { delete p; p = nullptr; }
 static u32 threads = 1;
@@ -32,10 +36,11 @@ struct CLevelGraph
 struct { CLevelGraph& level_graph() { return graph; } } space;
 auto& ai() { return space; }
 struct CCoverPoint { u32 at, id; CCoverPoint(u32 a, u32 i) : at(a), id(i) {} };
-struct CPointQuadTree { std::vector<u32> ids; CPointQuadTree(int, float, int, int) {} void insert(CCoverPoint* p) { ids.push_back(p->id); delete p; } };
+struct CPointQuadTree { std::vector<u32> ids; CPointQuadTree(int, float, int, int) {} void insert(CCoverPoint* p) { ids.push_back(p->id); delete p; } size_t size() const { return ids.size(); } };
 namespace smart_cover { struct storage {}; }
 struct CCoverManager
 {
+	typedef xr_vector<CCoverPoint*> PointVector;
 	CPointQuadTree* m_covers = nullptr; MARKS m_temp; smart_cover::storage* m_smart_covers_storage = nullptr;
 	bool edge_vertex(u32) const; bool cover(CLevelGraph::CVertex*, u32, u32) const; bool critical_point(CLevelGraph::CVertex*, u32, u32, u32) const; bool critical_cover(u32) const;
 	void clear() { xr_delete(m_smart_covers_storage); }
@@ -60,7 +65,7 @@ int main()
 	CCoverManager one, many;
 	one.compute_static_cover();
 	threads = 8;
-	int bad = 0;
+	int bad = !std::is_sorted(one.m_covers->ids.begin(), one.m_covers->ids.end()); // the order of one loop over all nodes
 	for (int i = 0; i < 20; ++i) { many.compute_static_cover(); bad += many.m_covers->ids != one.m_covers->ids; }
 	printf("%s: %u cover points, %d of 20 runs differ\n", bad ? "differs" : "same", u32(one.m_covers->ids.size()), bad);
 	return bad != 0;
