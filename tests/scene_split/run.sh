@@ -8,8 +8,8 @@ R=src/Layers/xrRender
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT; mkdir "$out/old"
 cp "$here"/*.h "$here"/*.cpp "$R/ClaimedJobs.h" "$out"; cp "$here"/*.h "$here"/*.cpp "$R/ClaimedJobs.h" "$out/old"
 scene() { sed '/#include "\.\.\//d'; }
-structs() { awk '/^static bool light_volume_offscreen|^bool light_volume_offscreen/ { skip = 1 } skip { if (/^}/) skip = 0; next } /^void swap_static_graph/ { on = 1 } on && /^}$/ && seen { exit } on { print } /^struct ShadowLightBatchEntry/ { seen = 1 } seen && /^};/ { exit }'; }
-lamps() { awk 'index($0, "static constexpr u32 MaxLightBatchSize") { on = 1 } on && /LocalShadowAtlas atlas/ { exit } on { print }' | sed '$d'; }
+structs() { awk '/^static bool light_volume_offscreen|^bool light_volume_offscreen|^void begin_lamp_view/ { skip = 1 } skip { if (/^}/) skip = 0; next } /^void swap_static_graph/ { on = 1 } on && /^}$/ && seen { exit } on { print } /^struct ShadowLightBatchEntry/ { seen = 1 } seen && /^};/ { exit }'; }
+lamps() { awk 'index($0, "static constexpr u32 MaxLightBatchSize") { on = 1 } on && /LocalShadowAtlas atlas|const auto light_spots/ { exit } on { print }' | sed '$d'; }
 scene < src/Layers/xrRenderPC_R4/r4_scene.h > "$out/r4_scene.h"; git show "$before:src/Layers/xrRenderPC_R4/r4_scene.h" | scene > "$out/old/r4_scene.h"
 cp "$R/render_context_defs.h" "$out"; git show "$before:$R/render_context_defs.h" > "$out/old/render_context_defs.h"
 structs < $R/lights_render.cpp > "$out/structs.inc"; git show "$before:$R/lights_render.cpp" | structs > "$out/old/structs.inc"

@@ -20,6 +20,7 @@ u32 command_context_for_graph(CDSGraphManagerPool::GraphContextID context_id)
 		return CHW::IMM_CTX_ID;
 
 	static_assert(CDSGraphManagerPool::WorkerContextCount == RenderContext::DetailContext);
+	static_assert(CDSGraphManagerPool::ContextCount - CDSGraphManagerPool::ContextSunCascade0 == RenderContext::DeferredContextCount);
 	VERIFY(context_id >= CDSGraphManagerPool::ContextSunCascade0);
 	VERIFY(context_id < CDSGraphManagerPool::ContextCount);
 	return u32(context_id) - u32(CDSGraphManagerPool::ContextSunCascade0);
@@ -103,7 +104,7 @@ CDSGraphManagerPool::GraphContextID CDSGraphManagerPool::allocate_context(
 {
 	VERIFY(m_initialized);
 
-	for (u32 context_id = ContextSunCascade0; context_id < ContextCount; ++context_id)
+	for (u32 context_id = ContextSunCascade0; context_id <= ContextAuxiliary; ++context_id)
 	{
 		if (!m_allocated[context_id])
 		{
@@ -234,21 +235,21 @@ void CDSGraphManagerPool::setup_states(bool include_immediate)
 void CDSGraphManagerPool::on_frame_begin()
 {
 	VERIFY(m_initialized);
-	for_each_backend(true, [](CBackend& cmd_list)
+	// The graphs for lamps behind these are made ready when they are taken
+	for (u32 context_id = ContextImmediate; context_id <= ContextAuxiliary; ++context_id)
 	{
+		CBackend& cmd_list = m_contexts[context_id].cmd_list;
 		cmd_list.OnFrameBegin();
 		cmd_list.set_CullMode(CULL_CW);
 		cmd_list.set_CullMode(CULL_CCW);
-	});
+	}
 }
 
 void CDSGraphManagerPool::on_frame_end()
 {
 	VERIFY(m_initialized);
-	for_each_backend(true, [](CBackend& cmd_list)
-	{
-		cmd_list.OnFrameEnd();
-	});
+	for (u32 context_id = ContextImmediate; context_id <= ContextAuxiliary; ++context_id)
+		m_contexts[context_id].cmd_list.OnFrameEnd();
 }
 
 void CDSGraphManagerPool::set_cache_xform(Fmatrix& mView, Fmatrix& mProject)

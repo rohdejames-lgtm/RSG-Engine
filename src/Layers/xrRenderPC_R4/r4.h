@@ -256,6 +256,7 @@ public:
 	xr_task_group scene_dynamic_tasks[RenderContext::SceneDynamicCount - 1];
 	ClaimedJobs scene_dynamic_jobs;
 	xr_task_group light_render_tasks[CDSGraphManagerPool::WorkerContextCount - 1];
+	xr_task_group lamp_tasks[RenderContext::LampTaskCount];
 	bool m_mt_render_allowed = false;
 	bool m_sun_render_async = false;
 	// Written by the shadow tasks, read after their join: recorded on the render thread instead

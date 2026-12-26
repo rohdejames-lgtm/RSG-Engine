@@ -16,5 +16,7 @@ constexpr u32 SceneDynamicFirst = SceneStaticFirst + SceneStaticCount;
 constexpr u32 SceneDynamicCount = 3; // only the first one with r2_mt_render_dynamic 0
 constexpr u32 DeferredContextCount = SceneDynamicFirst + SceneDynamicCount;
 constexpr u32 ContextCount = DeferredContextCount + 1;
+// r2_mt_lamps_ahead: all contexts but one, which the render thread keeps, and without the task of the render thread itself
+constexpr u32 LampTaskCount = DeferredContextCount - 2;
 #endif
 } // namespace RenderContext
