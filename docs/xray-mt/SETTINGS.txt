@@ -245,6 +245,8 @@ ai_compare_log_max 50      how many differences are written
 ai_priority_stats          prints how often and how long ai_priority acted
 ai_priority_log 0          the same to the log every 10 s
 mt_frame_log 0             writes the times of the parts of each frame
+                           and, every ten seconds, number and longest time of seldom things:
+                           objects removed, first use of a sound, routes over the map graph, UI files
 prof_sample 0              sampling profiler, samples per second; prof_sample_all, prof_sample_dump
 lua_trace_stats            numbers of lua_trace_engine_calls; lua_trace_selftest checks it
 lua_workers_dump           numbers of the script lanes and workers
@@ -404,3 +406,8 @@ ui_xml_once             default 1          values 0, 1
             for every single one of them, as before. Not measured yet.
   When:     0 if you edit these files while the game runs, or if a mod gives another answer to
             on_xml_read for them during play.
+
+The log of every level load now ends with a table "* level load": begin and time of each step, and
+a total. No setting. The search for shared points in level.hom and level.som, the second pass over
+the cover points and the check of the shader cache have no setting either: same result, and their
+times are in that table and in the lines "* HOM" and "* cover points".

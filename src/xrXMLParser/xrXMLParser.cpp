@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "xrXMLParser.h"
+#include "../xrCore/rare_costs.h"
 
 extern bool XMLLuaCallback(CXml &m_xml, LPCSTR xml_string);
 
@@ -120,6 +121,14 @@ void CXml::Load(LPCSTR path_alias, LPCSTR path, LPCSTR _xml_filename)
 //инициализация и загрузка XML файла
 void CXml::Load(LPCSTR path, LPCSTR xml_filename)
 {
+	struct timed
+	{
+		const LPCSTR name;
+		const u64 start = rare_costs::on ? CPU::QPC() : 0;
+		explicit timed(LPCSTR name) : name(name) {}
+		~timed() { if (start) rare_costs::add(rare_costs::ui_file, CPU::QPC() - start, 1, name); }
+	} time(xml_filename);
+
 	xr_strcpy(m_xml_file_name, xml_filename);
 	// Load and parse xml file
 

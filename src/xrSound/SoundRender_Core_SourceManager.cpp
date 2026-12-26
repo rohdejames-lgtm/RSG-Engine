@@ -4,6 +4,7 @@
 #include "SoundRender_Core.h"
 #include "SoundRender_Source.h"
 #include "../xrCore/ScopeLock.hpp"
+#include "../xrCore/rare_costs.h"
 
 CSoundRender_Source* CSoundRender_Core::i_create_source(LPCSTR name)
 {
@@ -22,8 +23,11 @@ CSoundRender_Source* CSoundRender_Core::i_create_source(LPCSTR name)
 	}
 
 	// Load a _new one
+	const u64 start = rare_costs::on ? CPU::QPC() : 0;
 	CSoundRender_Source* S = xr_new<CSoundRender_Source>();
 	S->load(id);
+	if (start)
+		rare_costs::add(rare_costs::sound_first_use, CPU::QPC() - start, 1, id);
 	s_sources.insert({id, S});
 	return S;
 }

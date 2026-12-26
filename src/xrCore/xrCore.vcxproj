@@ -556,6 +556,7 @@
     <ClCompile Include="cpu_topology.cpp" />
     <ClCompile Include="crc32.cpp" />
     <ClCompile Include="load_times.cpp" />
+    <ClCompile Include="rare_costs.cpp" />
     <ClCompile Include="dump_string.cpp" />
     <ClCompile Include="ShaderSourceCRC.cpp" />
     <ClCompile Include="FileSystem.cpp" />
@@ -693,6 +694,7 @@
     <ClInclude Include="FS_internal.h" />
     <ClInclude Include="FTimer.h" />
     <ClInclude Include="load_times.h" />
+    <ClInclude Include="rare_costs.h" />
     <ClInclude Include="intrusive_ptr.h" />
     <ClInclude Include="LocatorAPI.h" />
     <ClInclude Include="safe_file.h" />

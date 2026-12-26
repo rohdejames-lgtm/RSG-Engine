@@ -38,6 +38,31 @@ IC const CGraphEngine::CSolverAlgorithm& CGraphEngine::solver_algorithm() const
 
 template <
 	typename _Graph,
+	typename _PathManager
+>
+IC bool CGraphEngine::find(_PathManager& path_manager)
+{
+#ifndef AI_COMPILER
+	if (std::is_same<_Graph, CGameGraph>::value && rare_costs::on)
+	{
+		const u64 start = CPU::QPC();
+		const bool found = m_algorithm->find(path_manager);
+		const u64 ticks = CPU::QPC() - start;
+		auto& storage = m_algorithm->data_storage();
+		const u32 visited = storage.get_visited_node_count();
+		rare_costs::add(rare_costs::game_graph_search, ticks, visited);
+		// The goal is still the best open point, its f the length of the route. From 2000 on all points share the last
+		// bucket; a search without result has seen the whole graph
+		if (!found || storage.get_best().f() >= _dist_type(2000))
+			rare_costs::add(rare_costs::game_graph_long, ticks, visited);
+		return found;
+	}
+#endif
+	return m_algorithm->find(path_manager);
+}
+
+template <
+	typename _Graph,
 	typename _Parameters
 >
 IC bool CGraphEngine::search(
@@ -73,7 +98,7 @@ IC bool CGraphEngine::search(
 				parameters
 			);
 
-			bool successfull = m_algorithm->find(path_manager);
+			bool successfull = find<_Graph>(path_manager);
 
 #ifndef AI_COMPILER
 			if (!g_path_context) Device.Statistic->AI_Path.End();
@@ -122,7 +147,7 @@ IC bool CGraphEngine::search(
 				parameters
 			);
 
-			bool successfull = m_algorithm->find(path_manager);
+			bool successfull = find<_Graph>(path_manager);
 
 #ifndef AI_COMPILER
 			if (!g_path_context) Device.Statistic->AI_Path.End();
@@ -168,7 +193,7 @@ IC bool CGraphEngine::search(
 				parameters
 			);
 
-			bool successfull = m_algorithm->find(path_manager);
+			bool successfull = find<_Graph>(path_manager);
 
 #ifndef AI_COMPILER
 			if (!g_path_context) Device.Statistic->AI_Path.End();
