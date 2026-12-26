@@ -404,7 +404,7 @@ void CResourceManager::DeferredUpload()
 	xr_parallel_foreach(textures.begin(), textures.end(), [](CTexture* texture)
 	{
 		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-		if (!texture->m_on_demand)
+		if (!texture->waits_for_use())
 			texture->Load();
 	});
 
@@ -505,9 +505,10 @@ Shader* CResourceManager::_CreateShader(Shader* InShader)
 	return N;
 }
 
-void CResourceManager::_GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps)
+void CResourceManager::_GetMemoryUsage(u64& m_base, u32& c_base, u64& m_lmaps, u32& c_lmaps)
 {
-	m_base = c_base = m_lmaps = c_lmaps = 0;
+	m_base = m_lmaps = 0;
+	c_base = c_lmaps = 0;
 
 	map_Texture::iterator I = m_textures.begin();
 	map_Texture::iterator E = m_textures.end();
@@ -534,6 +535,33 @@ void CResourceManager::_GetTexturesTotal(u32& count, u64& bytes)
 	bytes = 0;
 	for (map_Texture::iterator I = m_textures.begin(); I != m_textures.end(); I++)
 		bytes += I->second->flags.MemoryUsage;
+}
+
+void CResourceManager::_LogStaging(LPCSTR when)
+{
+#if defined(USE_DX10) || defined(USE_DX11)
+	u64 bytes[2] = {}, loaded_bytes[2] = {}; // skies, others
+	u32 count[2] = {}, loaded[2] = {};
+	{
+		xrCriticalSectionGuard guard(creationGuard);
+		for (auto& pair : m_textures)
+		{
+			const CTexture* T = pair.second;
+			if (!T->flags.bLoaded || T->flags.bUser)
+				continue;
+			const int kind = T->m_on_demand || !strnicmp(pair.first, "sky\\", 4) ? 0 : 1;
+			loaded[kind]++;
+			loaded_bytes[kind] += T->flags.MemoryUsage;
+			if (!T->flags.bLoadedAsStaging)
+				continue;
+			count[kind]++;
+			bytes[kind] += T->flags.MemoryUsage;
+		}
+	}
+	const float mb = 1024.f * 1024.f;
+	Msg("* textures waiting in RAM (staging), %s: skies %u, %.0f MB; others %u, %.0f MB. Loaded in all: skies %u, %.0f MB; others %u, %.0f MB",
+		when, count[0], bytes[0] / mb, count[1], bytes[1] / mb, loaded[0], loaded_bytes[0] / mb, loaded[1], loaded_bytes[1] / mb);
+#endif
 }
 
 void CResourceManager::_DumpMemoryUsage()

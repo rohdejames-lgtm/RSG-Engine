@@ -153,6 +153,8 @@ void CRenderDevice::End(void)
 			m_pRender->ResourcesDestroyNecessaryTextures();
 
 			Msg("* [x-ray]: Handled Necessary Textures Destruction");
+			if (g_pGameLevel)
+				m_pRender->ResourcesLogStaging("level loaded");
 			Memory.mem_compact();
 			//Msg("* MEMORY USAGE: %lld K", Memory.mem_usage() / 1024);
 			//Msg("* End of synchronization A[%d] R[%d]", b_is_Active, b_is_Ready);

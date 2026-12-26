@@ -984,9 +984,9 @@ public :
 
 	virtual void Execute(LPCSTR args)
 	{
-		u32 m_base = 0;
+		u64 m_base = 0;
 		u32 c_base = 0;
-		u32 m_lmaps = 0;
+		u64 m_lmaps = 0;
 		u32 c_lmaps = 0;
 
 		dxRenderDeviceRender::Instance().ResourcesGetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
@@ -1930,8 +1930,10 @@ void xrRender_initconsole()
 #ifdef USE_DX11
 	extern int ps_r4_tex_stream;
 	extern int ps_r4_tex_stream_keep;
-	extern int ps_r4_sky_on_demand;
-	CMD4(CCC_Integer, "r4_sky_on_demand", &ps_r4_sky_on_demand, 0, 1); // applies when the weathers are created
+	// Up to V1.4.0 r4_sky_on_demand with default 0: every user.ltx has that 0, it would beat the new default
+	CMD4(CCC_Integer, "r4_skies_when_needed", &ps_r4_skies_when_needed, 0, 1);
+	extern int ps_r4_textures_direct;
+	CMD4(CCC_Integer, "r4_textures_direct", &ps_r4_textures_direct, 0, 1); // for textures loaded from then on
 	CMD4(CCC_Integer, "r4_tex_stream", &ps_r4_tex_stream, 0, 1); // applies on the next level load
 	CMD4(CCC_Integer, "r4_tex_stream_keep", &ps_r4_tex_stream_keep, 5, 600); // seconds before an unused texture goes back to low res
 #endif

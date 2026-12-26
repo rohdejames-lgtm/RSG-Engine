@@ -113,7 +113,8 @@ public:
 	void _ParseList(sh_list& dest, LPCSTR names);
 	IBlender* _GetBlender(LPCSTR Name);
 	IBlender* _FindBlender(LPCSTR Name);
-	void _GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps);
+	void _GetMemoryUsage(u64& m_base, u32& c_base, u64& m_lmaps, u32& c_lmaps);
+	void _LogStaging(LPCSTR when); // how much of the textures still waits in RAM for its first draw
 	// All textures of the list: how many, and their bytes in memory and video memory together
 	void _GetTexturesTotal(u32& count, u64& bytes);
 	void _DumpMemoryUsage();

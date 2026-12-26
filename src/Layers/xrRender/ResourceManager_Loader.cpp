@@ -158,26 +158,16 @@ void CResourceManager::StoreNecessaryTextures()
 	if (!m_necessary.empty())
 		return;
 
-	// Snapshot the keys under creationGuard: this used to walk m_textures
-	// directly with no lock at all, racing _CreateTexture's guarded insert on
-	// other threads. Release the lock before calling T.create(), since that
-	// re-enters _CreateTexture and takes creationGuard itself.
-	xr_vector<LPCSTR> texture_names;
+	// Under creationGuard: _CreateTexture inserts into m_textures on other threads.
+	// The references are taken from the map, not with create(): that would tell _CreateTexture that somebody
+	// other than the weather wants the skies, and all of them would be loaded and stay (r4_skies_when_needed).
+	xrCriticalSectionGuard guard(creationGuard);
+	for (auto& pair : m_textures)
 	{
-		xrCriticalSectionGuard guard(creationGuard);
-		texture_names.reserve(m_textures.size());
-		for (auto& pair : m_textures)
-			texture_names.push_back(pair.first);
-	}
+		if (strstr(pair.first, "\\levels\\")) continue;
+		if (!strchr(pair.first, '\\')) continue;
 
-	for (LPCSTR texture_name : texture_names)
-	{
-		if (strstr(texture_name, "\\levels\\")) continue;
-		if (!strchr(texture_name, '\\')) continue;
-
-		ref_texture T;
-		T.create(texture_name);
-		m_necessary.push_back(T);
+		m_necessary.push_back(ref_texture(pair.second));
 	}
 }
 

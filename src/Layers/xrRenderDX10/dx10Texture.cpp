@@ -13,6 +13,9 @@
 #include <D3DX10Tex.h>
 
 #include "../xrRender/dxRenderDeviceRender.h"
+#ifdef USE_DX11
+#include "video_room.h"
+#endif
 
 // #include "std_classes.h"
 // #include "xr_avi.h"
@@ -282,7 +285,7 @@ namespace dds_skip
 	}
 
 	// skip: mip levels to drop, at most as many as leave one level. Returns the texture and the levels skipped
-	ID3DBaseTexture* load(const void* data, size_t length, int skip, bool staging, u32& mips_out, int& skipped)
+	ID3DBaseTexture* load(const void* data, size_t length, int skip, D3D_USAGE usage, u32& mips_out, int& skipped)
 	{
 		const u8* bytes = static_cast<const u8*>(data);
 		if (skip <= 0 || length < 4 + sizeof(Header) || *reinterpret_cast<const u32*>(bytes) != kMagic)
@@ -369,16 +372,11 @@ namespace dds_skip
 		desc.Format = format;
 		desc.SampleDesc.Count = 1;
 		desc.MiscFlags = cube ? D3D11_RESOURCE_MISC_TEXTURECUBE : 0;
-		if (staging)
-		{
-			desc.Usage = D3D11_USAGE_STAGING;
+		desc.Usage = usage;
+		if (usage == D3D11_USAGE_STAGING)
 			desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-		}
 		else
-		{
-			desc.Usage = D3D11_USAGE_IMMUTABLE;
 			desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-		}
 
 		ID3D11Texture2D* texture = nullptr;
 		if (FAILED(HW.pDevice->CreateTexture2D(&desc, init.data(), &texture)))
@@ -559,6 +557,45 @@ thread_local int g_texture_load_skip = 0;
 thread_local int g_texture_load_max_dim = 0;
 thread_local int g_texture_load_lod_normal = 0;
 
+#ifdef USE_DX11
+// Textures nothing has drawn yet wait as staging copies in RAM. With r4_textures_direct they are made in video memory at
+// once, by the thread that reads them, while there is clearly room (video_room.h)
+int ps_r4_textures_direct = 1;
+// For the next texture_load of this thread: 1 in video memory without asking, 0 if there is room, -1 never
+thread_local int g_texture_load_direct = 0;
+
+static bool ask_video_memory(u64& usage, u64& budget)
+{
+	IDXGIAdapter3* adapter = nullptr;
+	if (!HW.m_pAdapter || FAILED(HW.m_pAdapter->QueryInterface(__uuidof(IDXGIAdapter3), (void**)&adapter)))
+		return false;
+	DXGI_QUERY_VIDEO_MEMORY_INFO info = {};
+	const bool known = SUCCEEDED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info));
+	adapter->Release();
+	usage = info.CurrentUsage;
+	budget = info.Budget;
+	return known;
+}
+
+static bool make_in_video_memory(u32 bytes)
+{
+	if (g_texture_load_direct < 0)
+		return false;
+	static xrCriticalSection lock;
+	static video_room room;
+	xrCriticalSectionGuard guard(lock);
+	if (g_texture_load_direct > 0)
+	{
+		room.add(bytes);
+		return true;
+	}
+	// The small version of a streamed texture has not the size of its file: as before
+	if (!ps_r4_textures_direct || g_texture_load_max_dim > 0)
+		return false;
+	return room.take(bytes, GetTickCount(), ask_video_memory);
+}
+#endif
+
 ID3DBaseTexture* CRender::texture_load(LPCSTR fRName, u32& ret_msize, bool bStaging)
 {
 	frame_loads::scope loads(frame_loads::texture, fRName);
@@ -584,6 +621,8 @@ ID3DBaseTexture* CRender::texture_load(LPCSTR fRName, u32& ret_msize, bool bStag
 	int img_loaded_lod = 0;
 	//D3DFORMAT				fmt;
 	u32 mip_cnt = u32(-1);
+	// Of a texture that is not staging. DEFAULT: what ProcessStaging makes of a staging one
+	D3D_USAGE usage = D3D_USAGE_IMMUTABLE;
 	// validation
 	R_ASSERT(fRName);
 	R_ASSERT(fRName[0]);
@@ -683,8 +722,14 @@ _DDS:
 			// Skip mip levels like 2D textures (the D3DX path below never could)
 			{
 				strlwr(fn);
+				const int lod = get_texture_load_lod(fn);
+				if (bStaging && make_in_video_memory(calc_texture_size(lod, IMG.MipLevels, img_size)))
+				{
+					bStaging = false;
+					usage = D3D_USAGE_DEFAULT;
+				}
 				int skipped = 0;
-				if (ID3DBaseTexture* T = dds_skip::load(S->pointer(), S->length(), get_texture_load_lod(fn), bStaging, mip_cnt, skipped))
+				if (ID3DBaseTexture* T = dds_skip::load(S->pointer(), S->length(), lod, bStaging ? D3D_USAGE_STAGING : usage, mip_cnt, skipped))
 				{
 					g_texture_load_skip = skipped;
 					FS.r_close(S);
@@ -709,7 +754,7 @@ _DDS:
 			}
 			else
 			{
-				LoadInfo.Usage = D3D_USAGE_IMMUTABLE;
+				LoadInfo.Usage = usage;
 				LoadInfo.BindFlags = D3D_BIND_SHADER_RESOURCE;
 			}
 
@@ -717,15 +762,25 @@ _DDS:
 
 #ifdef USE_DX11
 			u32* swapped = dds_swap_red_blue(S->pointer(), S->length());
-			R_CHK(D3DX11CreateTextureFromMemory(
+			HRESULT cubeLoadResult = D3DX11CreateTextureFromMemory(
 				HW.pDevice,
 				swapped ? swapped : S->pointer(),S->length(),
 				&LoadInfo,
 				0,
 				&pTexture2D,
 				0
-			));
+			);
+			if (FAILED(cubeLoadResult) && usage == D3D_USAGE_DEFAULT)
+			{
+				// No video memory after all: in RAM, as before
+				LoadInfo.Usage = D3D_USAGE_STAGING;
+				LoadInfo.BindFlags = 0;
+				LoadInfo.CpuAccessFlags = D3D_CPU_ACCESS_WRITE;
+				cubeLoadResult = D3DX11CreateTextureFromMemory(HW.pDevice, swapped ? swapped : S->pointer(), S->length(),
+					&LoadInfo, 0, &pTexture2D, 0);
+			}
 			xr_free(swapped);
+			R_CHK(cubeLoadResult);
 #else
 			R_CHK(D3DX10CreateTextureFromMemory(
 				HW.pDevice,
@@ -777,9 +832,14 @@ _DDS:
 				if (s > img_loaded_lod)
 					img_loaded_lod = s;
 			}
+			if (bStaging && make_in_video_memory(calc_texture_size(img_loaded_lod, IMG.MipLevels, img_size)))
+			{
+				bStaging = false;
+				usage = D3D_USAGE_DEFAULT;
+			}
 			{
 				int skipped = 0;
-				if (ID3DBaseTexture* T = dds_skip::load(S->pointer(), S->length(), img_loaded_lod, bStaging, mip_cnt, skipped))
+				if (ID3DBaseTexture* T = dds_skip::load(S->pointer(), S->length(), img_loaded_lod, bStaging ? D3D_USAGE_STAGING : usage, mip_cnt, skipped))
 				{
 					g_texture_load_skip = skipped;
 					FS.r_close(S);
@@ -819,7 +879,7 @@ _DDS:
 			}
 			else
 			{
-				LoadInfo.Usage = D3D_USAGE_IMMUTABLE;
+				LoadInfo.Usage = usage;
 				LoadInfo.BindFlags = D3D_BIND_SHADER_RESOURCE;
 			}
 			LoadInfo.pSrcInfo = &IMG;
@@ -835,6 +895,15 @@ _DDS:
 									&pTexture2D,
 									0
 								);
+			if (FAILED(textureLoadResult) && usage == D3D_USAGE_DEFAULT)
+			{
+				// No video memory after all: in RAM, as before
+				LoadInfo.Usage = D3D_USAGE_STAGING;
+				LoadInfo.BindFlags = 0;
+				LoadInfo.CpuAccessFlags = D3D_CPU_ACCESS_WRITE;
+				textureLoadResult = D3DX11CreateTextureFromMemory(HW.pDevice, swapped ? swapped : S->pointer(), S->length(),
+					&LoadInfo, 0, &pTexture2D, 0);
+			}
 			xr_free(swapped);
 #else
             textureLoadResult = D3DX10CreateTextureFromMemory
