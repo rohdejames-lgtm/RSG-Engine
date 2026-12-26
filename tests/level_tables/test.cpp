@@ -96,6 +96,9 @@ int main(int, char** argv)
 	FILE* out = fopen(argv[1], "wb");
 	const auto text = [&](const char* s) { fwrite(s, 1, strlen(s) + 1, out); };
 	int closed = 0;
+#ifndef BEFORE
+	psPackTableInFile = atoi(argv[2]);
+#endif
 
 	const auto base_bytes = make({{1, "a", 40, 1000, 11, 10}, {2, "b", 30, 200000, 12, 13}, {5, "c", 10, 0, 13, 10}, {9, "d", 20, 3000, 14, 14}}, 10, 77);
 	size_t cells = 0;
@@ -142,6 +145,8 @@ int main(int, char** argv)
 	xr_free(buffer);
 #ifndef BEFORE
 	check(closed == 4, "a pack file stayed open", "");
+	// In each round 7 is set twice, 2, 3 and 200 once: with 0 each is a new table, and saving always writes four
+	check(raw_blocks == (psPackTableInFile ? 4 : 2 * 5 + 4), "the wrong number of tables was copied", "");
 #endif
 
 	// Bad cells: the lowest one is named. Then a table that passed is trusted while the file is the same, and only then

@@ -48,6 +48,7 @@ public:
 		IC const xrGUID& level_guid() const;
 		IC const xrGUID& game_guid() const;
 
+		friend class CGameLevelCrossTable;
 #ifndef AI_COMPILER
 		friend class ::CGameGraphBuilder;
 #else
@@ -84,6 +85,9 @@ private:
 	CHeader m_tCrossTableHeader;
 	const void* m_tpaCrossTable; // SCell10 or CCell, in the file
 	bool m_wide;
+	// The table of a level pack stays in the file with the numbers of the pack: number there -> number in the game graph
+	const u32* m_vertex_map = nullptr;
+	u32 m_vertex_map_size = 0;
 
 #ifdef AI_COMPILER
 private:
@@ -96,6 +100,9 @@ public:
 	IC CGameLevelCrossTable(const void* buffer);
 	// cells anywhere else
 	IC CGameLevelCrossTable(const CHeader& header, const void* cells);
+	// buffer as above, read through vertex_map; the header says what a table written anew in the wide form would. Both
+	// have to live as long as this object
+	IC CGameLevelCrossTable(const void* buffer, const u32* vertex_map, u32 vertex_map_size, const xrGUID& game_guid);
 	IC static bool readable_version(u32 version);
 	IC static u32 cell_size(u32 version);
 #ifdef AI_COMPILER

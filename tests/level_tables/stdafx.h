@@ -37,7 +37,8 @@ struct xrMemory { void mem_copy(void* a, const void* b, u32 n) { memcpy(a, b, n)
 inline xrMemory Memory;
 // memory that is not cleared holds rubbish here, so that a byte nobody writes is seen
 inline void* xr_malloc(size_t n) { return calloc(n ? n : 1, 1); }
-template <typename T> T* xr_alloc_raw(u32 n) { void* p = malloc(n * sizeof(T)); memset(p, 0xcd, n * sizeof(T)); return (T*)p; }
+inline int raw_blocks = 0;
+template <typename T> T* xr_alloc_raw(u32 n) { ++raw_blocks; void* p = malloc(n * sizeof(T)); memset(p, 0xcd, n * sizeof(T)); return (T*)p; }
 template <typename T> void xr_free(T*& p) { free((void*)p); p = nullptr; }
 template <typename T, typename... A> T* xr_new(A&&... a) { return new T(std::forward<A>(a)...); }
 template <typename T> void xr_delete(T*& p) { delete p; p = nullptr; }
@@ -96,6 +97,7 @@ struct IReader
 	IReader* open_chunk(u32) { return nullptr; }
 	void close() { if (closed) ++*closed; delete this; }
 };
+inline void Msg(LPCSTR, ...) {}
 struct CInifile { u64 r_u64(LPCSTR, LPCSTR) { return 0; } void w_u64(LPCSTR, LPCSTR, u64) {} };
 struct CLocator { bool exist(char*, LPCSTR, LPCSTR) { return false; } IReader* r_open(LPCSTR) { return nullptr; }
 	void r_close(IReader*& r) { r->close(); r = nullptr; } u32 get_file_age(LPCSTR) { return test_age; } u32 test_age = 1; } inline FS;

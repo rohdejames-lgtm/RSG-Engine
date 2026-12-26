@@ -23,7 +23,10 @@ now() { cat "$1"; }
 before() { git show "62dbd7e6:$1"; }
 make_one now now ""
 make_one before before -DBEFORE
-"$out/now/test" "$out/now.bin"
 "$out/before/test" "$out/before.bin"
-cmp "$out/now.bin" "$out/before.bin"
+# ai_pack_table_in_file 0: the table of a pack level written anew into memory, 1: read in the file of the pack
+for setting in 0 1; do
+	"$out/now/test" "$out/now.bin" $setting
+	cmp "$out/now.bin" "$out/before.bin"
+done
 echo "same: $(wc -c < "$out/now.bin") bytes"

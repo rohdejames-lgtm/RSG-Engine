@@ -3653,6 +3653,9 @@ void CCC_RegisterCommands()
 	// Monster Stuck Fix
 	// Build the paths of several NPCs at once on up to this many cores (0 = one by one, as before)
 	CMD4(CCC_Integer, "mt_paths", &path_batch::workers, 0, 16);
+	// The table "AI node -> travel point" of a level from a level pack stays in its file and is read through a small
+	// list of numbers. 0 = written anew into memory, as before. Counts from the next level load on
+	CMD4(CCC_Integer, "ai_pack_table_in_file", &psPackTableInFile, 0, 1);
 	// The nearest AI node of a position that lies on none: 1 = look in rings of cells around it, 0 = go through
 	// all nodes of the level (as before), 2 = both, a difference goes to the log, the old answer is used
 	{

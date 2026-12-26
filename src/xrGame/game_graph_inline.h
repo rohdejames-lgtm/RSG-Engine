@@ -451,7 +451,12 @@ IC void CGameGraph::set_current_level(u32 const level_id)
 		}
 
 		if (!m_level_tables.empty())
+		{
+			m_current_level_cross_table = level_table_in_file(index);
+			if (m_current_level_cross_table)
+				break;
 			table = joined_level_table(index, m_joined_table);
+		}
 		if (const auto* table_header = cross_table_header(table))
 			m_current_level_cross_table = xr_new<CGameLevelCrossTable>(table_header);
 		else
