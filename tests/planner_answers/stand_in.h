@@ -2,7 +2,6 @@
 // calls of the solver (begin, value, is_accessible, is_goal_reached) as the engine's A*.
 #pragma once
 #include <algorithm>
-#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -61,5 +60,4 @@ struct engine
 struct ai_t { engine e; engine& graph_engine() { return e; } }; inline ai_t& ai() { static ai_t a; return a; }
 #ifndef OLD
 namespace planner_answers { int setting = 0; u32 known = 0, different = 0; void used(u32, bool same, bool) { ++known; different += !same; } }
-namespace planner_ahead { int compare = 0; std::atomic<unsigned> used(0), different(0); }
 #endif

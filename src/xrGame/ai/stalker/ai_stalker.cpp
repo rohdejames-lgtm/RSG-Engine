@@ -965,10 +965,6 @@ void CAI_Stalker::update_object_handler()
 	if (!g_Alive())
 		return;
 
-	// mt_npc_act 2: answers asked ahead count for the update that follows that phase in the same frame, for no other
-	if (!npc_act::moving() || (m_act_frame != Device.dwFrame))
-		CObjectHandler::planner().answers_drop();
-
 	try
 	{
 		try
@@ -1165,7 +1161,6 @@ bool CAI_Stalker::act_enlist()
 
 	m_act_frame = Device.dwFrame;
 	m_act_moved = false;
-	CObjectHandler::planner().answers_drop();
 	return true;
 }
 
@@ -1175,12 +1170,6 @@ void CAI_Stalker::act_ahead()
 	// As CCustomMonster::UpdateCL will work it out
 	const u32 delta = std::min(Device.dwTimeGlobal - last_client_update_time(), u32(100));
 	movement().find_nearest_objects_ahead(character_physics_support()->movement(), float(delta) / 1000.f);
-
-	// What the weapon planner is going to ask first when this NPC moves. Its evaluators read this NPC, its items and
-	// the planner's own storage, and no script. NPCs that move before this one do not touch its items (a script called
-	// from their update could: mt_npc_act 3 counts answers that are not the same any more)
-	if ((npc_act::enabled >= 2) && CObjectHandler::planner().initialized())
-		CObjectHandler::planner().answers_ahead();
 }
 
 bool CAI_Stalker::act_look_begin()

@@ -89,12 +89,6 @@ IC bool CProblemSolverAbstract::actual(xr_vector<COperatorCondition>* told) cons
 	xr_vector<COperatorCondition>::const_iterator E = current_state().conditions().end();
 	EVALUATORS::const_iterator i = evaluators().begin();
 	EVALUATORS::const_iterator e = evaluators().end();
-#ifndef AI_COMPILER
-	const bool ahead = m_ahead_ready;
-#else
-	const bool ahead = false;
-#endif
-	size_t asked = 0;
 	for (; I != E; ++I)
 	{
 		if ((i != e) && ((*i).first < (*I).condition()))
@@ -104,66 +98,13 @@ IC bool CProblemSolverAbstract::actual(xr_vector<COperatorCondition>* told) cons
 			evaluator((*I).condition()); // Log the unavailable property, including in Release.
 			return (false);
 		}
-		_value_type value;
-		if (ahead && (asked < m_ahead.size()) && (m_ahead[asked].condition() == (*I).condition()))
-		{
-			value = m_ahead[asked].value();
-#ifndef AI_COMPILER
-			planner_ahead::used.fetch_add(1, std::memory_order_relaxed);
-			if (planner_ahead::compare)
-			{
-				const _value_type fresh = (*i).second->evaluate();
-				if (fresh != value)
-					planner_ahead::different.fetch_add(1, std::memory_order_relaxed);
-				value = fresh;
-			}
-#endif
-		}
-		else
-			value = (*i).second->evaluate();
-		++asked;
+		const _value_type value = (*i).second->evaluate();
 		if (told)
 			told->push_back(COperatorCondition((*I).condition(), value));
 		if (value != (*I).value())
 			return (false);
 	}
 	return (true);
-}
-
-TEMPLATE_SPECIALIZATION
-IC void CProblemSolverAbstract::answers_ahead()
-{
-	m_ahead.clear();
-	m_ahead_ready = false;
-	if (!m_actuality)
-		return;
-
-	xr_vector<COperatorCondition>::const_iterator I = current_state().conditions().begin();
-	xr_vector<COperatorCondition>::const_iterator E = current_state().conditions().end();
-	EVALUATORS::const_iterator i = evaluators().begin();
-	EVALUATORS::const_iterator e = evaluators().end();
-	for (; I != E; ++I)
-	{
-		if ((i != e) && ((*i).first < (*I).condition()))
-			i = std::lower_bound(i, e, (*I).condition(), evaluators().value_comp());
-		// actual() reports it, and without answers from here
-		if ((i == e) || ((*i).first != (*I).condition()) || !(*i).second)
-		{
-			m_ahead.clear();
-			return;
-		}
-		const _value_type value = (*i).second->evaluate();
-		m_ahead.push_back(COperatorCondition((*I).condition(), value));
-		if (value != (*I).value())
-			break;
-	}
-	m_ahead_ready = true;
-}
-
-TEMPLATE_SPECIALIZATION
-IC void CProblemSolverAbstract::answers_drop()
-{
-	m_ahead_ready = false;
 }
 
 TEMPLATE_SPECIALIZATION
@@ -514,9 +455,7 @@ IC void CProblemSolverAbstract::solve()
 	m_solution_changed = false;
 
 	m_told.clear();
-	const bool holds = actual(planner_answers::setting ? &m_told : nullptr);
-	m_ahead_ready = false;
-	if (holds)
+	if (actual(planner_answers::setting ? &m_told : nullptr))
 		return;
 
 	m_actuality = true;

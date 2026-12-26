@@ -981,7 +981,6 @@
     <ClInclude Include="visible_rules_core.h" />
     <ClInclude Include="script_answer_rules.h" />
     <ClInclude Include="npc_act.h" />
-    <ClInclude Include="planner_ahead.h" />
     <ClInclude Include="npc_act_core.h" />
     <ClInclude Include="npc_clear_sphere.h" />
     <ClInclude Include="npc_frame_parts.h" />

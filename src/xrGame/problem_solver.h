@@ -84,8 +84,6 @@ protected:
 	mutable xr_vector<_condition_type> m_missing_evaluators;
 	// ai_planner_answers: what the evaluators have just told actual(), for the search in the same solve(). Sorted
 	xr_vector<COperatorCondition> m_told;
-	xr_vector<COperatorCondition> m_ahead; // answers_ahead
-	bool m_ahead_ready = false;
 	xr_vector<_edge_type> m_solution;
 	CState m_target_state;
 	mutable CState m_current_state;
@@ -147,10 +145,6 @@ public:
 	void init();
 	virtual void setup();
 	IC bool actual() const;
-	// mt_npc_act 2: asks the evaluators actual() is going to ask, in its order and up to its first "no". On any thread, if
-	// nothing they read changes meanwhile. The next solve() takes these answers as far as its questions are the same
-	IC void answers_ahead();
-	IC void answers_drop();
 
 	// graph interface
 	IC _edge_value_type get_edge_weight(const _index_type& vertex_index0, const _index_type& vertex_index1,
@@ -198,7 +192,6 @@ public:
 #ifndef AI_COMPILER
 #	include "ai_counters.h"
 #	include "evaluator_answers.h"
-#	include "planner_ahead.h"
 #endif
 
 #include "problem_solver_inline.h"

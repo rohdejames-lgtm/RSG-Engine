@@ -3662,8 +3662,7 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "mt_fire_rays", &g_mt_fire_rays, 0, 1);
 	// The per-frame update of the NPCs in phases, several of them on 2 to 8 cores: rays and objects around first, then moving and
 	// shooting in order, then looking and aiming. Includes mt_fire_rays and mt_npc_gather (0 = one NPC after the other, as before)
-	// 2: the weapon planner of each NPC also asks its evaluators in the first phase. 3: as 2, asked again and compared
-	CMD4(CCC_Integer, "mt_npc_act", &npc_act::enabled, 0, 3);
+	CMD4(CCC_Integer, "mt_npc_act", &npc_act::enabled, 0, 1);
 	// Threads of its two parallel phases, the main thread among them (8 = as before)
 	CMD4(CCC_Integer, "mt_npc_act_threads", &npc_act::threads, 1, 16);
 	// Bullet marks on bodies: all of a frame at once on 2 to 8 cores (0 = one after the other, as before)
