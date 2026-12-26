@@ -114,6 +114,8 @@ public:
 	IBlender* _GetBlender(LPCSTR Name);
 	IBlender* _FindBlender(LPCSTR Name);
 	void _GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps);
+	// All textures of the list: how many, and their bytes in memory and video memory together
+	void _GetTexturesTotal(u32& count, u64& bytes);
 	void _DumpMemoryUsage();
 	//.	BOOL							_GetDetailTexture	(LPCSTR Name, LPCSTR& T, R_constant_setup* &M);
 

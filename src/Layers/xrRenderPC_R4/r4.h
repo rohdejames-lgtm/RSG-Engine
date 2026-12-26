@@ -440,6 +440,7 @@ public:
 	virtual void models_PrefetchBegin(u32 group);
 	virtual bool models_PrefetchDone(u32 group);
 	virtual void models_PrefetchCancel();
+	virtual void models_Keep(LPCSTR name);
 	virtual void models_Clear(BOOL b_complete);
 	virtual bool models_Exists(LPCSTR name, bool no_prefetch = false);
 	

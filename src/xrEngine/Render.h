@@ -427,6 +427,8 @@ public:
 	virtual void models_PrefetchBegin(u32 group) {}
 	virtual bool models_PrefetchDone(u32 group) { return true; }
 	virtual void models_PrefetchCancel() {}
+	// r__models_idle_levels: a model that a script prefetched stays in memory for good, as it always did
+	virtual void models_Keep(LPCSTR name) {}
 	virtual void models_Clear(BOOL b_complete) = 0; 
 	virtual bool models_Exists(LPCSTR name, bool no_prefetch = false) = 0;
 	

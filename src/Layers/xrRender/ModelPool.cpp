@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "ModelPool.h"
+#include "models_idle.h"
 #include "../../xrCore/frame_loads.h"
 
 // The spawn prefetch thread creates and releases models while the main thread does the same. These two
@@ -10,6 +11,10 @@
 // and crashed the game when the pool was emptied at quit).
 static thread_local BOOL t_force_discard = FALSE;
 static thread_local BOOL t_allow_children_duplicate = TRUE;
+// r__models_idle_levels: set while the prefetch list of the game is read, its models stay for good
+static thread_local BOOL t_prefetching = FALSE;
+// Set when the base that is being loaded took a registered base as its child (see CreateChild)
+static thread_local BOOL t_child_is_base = FALSE;
 
 #ifndef _EDITOR
 #include "../../xrEngine/IGame_Persistent.h"
@@ -104,6 +109,7 @@ dxRender_Visual* CModelPool::Instance_Duplicate(dxRender_Visual* V, bool add_ref
 		if (it != Models.end() && it->model == V)
 		{
 			it->refs++;
+			it->last_level = m_level;
 		}
 		return N;
 	}
@@ -192,6 +198,9 @@ dxRender_Visual* CModelPool::Instance_Register(LPCSTR N, dxRender_Visual* V)
 			{
 				// Increment the reference count
 				M.refs++;
+				M.last_level = m_level;
+				if (t_prefetching)
+					M.keep = true;
 				existing = M.model;
 				break;
 			}
@@ -204,6 +213,8 @@ dxRender_Visual* CModelPool::Instance_Register(LPCSTR N, dxRender_Visual* V)
 			M.name = S;
 			M.model = V;
 			M.refs = 1;
+			M.last_level = m_level;
+			M.keep = t_prefetching != FALSE;
 
 			auto it = std::lower_bound(Models.begin(), Models.end(), V, std::less<>{});
 			Models.insert(it, std::move(M));
@@ -260,6 +271,7 @@ void CModelPool::Destroy()
 CModelPool::CModelPool()
 {
 	bLogging = TRUE;
+	m_level = 0;
 	g_pMotionsContainer = xr_new<motions_container>();
 }
 
@@ -281,7 +293,12 @@ dxRender_Visual* CModelPool::Instance_Find(LPCSTR N, bool add_ref)
 		{
 			Model = M.model;
 			if (add_ref)
+			{
 				M.refs++;
+				M.last_level = m_level;
+				if (t_prefetching)
+					M.keep = true;
+			}
 			break;
 		}
 	}
@@ -333,6 +350,7 @@ dxRender_Visual* CModelPool::Create(const char* name, IReader* data, bool assert
 					no_duplicates() { t_allow_children_duplicate = FALSE; }
 					~no_duplicates() { t_allow_children_duplicate = TRUE; }
 				} guard;
+				t_child_is_base = FALSE;
 				if (data) Base = Instance_Load(low_name, data, TRUE);
 				else Base = Instance_Load(low_name, TRUE, assert);
 			}
@@ -340,6 +358,12 @@ dxRender_Visual* CModelPool::Create(const char* name, IReader* data, bool assert
 			{
 				// If not found and assert is false, return nullptr
 				return nullptr;
+			}
+			if (t_child_is_base)
+			{
+				// Deleting this base deletes that child, which is a base of its own: both stay
+				t_child_is_base = FALSE;
+				KeepBase(shared_str(low_name));
 			}
 #ifdef _EDITOR
 			if (!Base)		return 0;
@@ -371,6 +395,14 @@ dxRender_Visual* CModelPool::CreateChild(LPCSTR name, IReader* data)
 	{
 		if (data) Base = Instance_Load(low_name, data,FALSE);
 		else Base = Instance_Load(low_name,FALSE);
+	}
+	else if (!t_allow_children_duplicate)
+	{
+		// The base that is being loaded takes a registered base as its child without a reference (a LOD
+		// file that is a model of its own, for example). r__models_idle_levels must never give up that
+		// one, nor the one that holds it.
+		KeepBase(shared_str(low_name));
+		t_child_is_base = TRUE;
 	}
 
 	dxRender_Visual* Model = t_allow_children_duplicate ? Instance_Duplicate(Base, false) : Base;
@@ -492,6 +524,7 @@ void CModelPool::Discard(dxRender_Visual* & V, BOOL b_complete)
 				{
 					VERIFY(I->refs>0);
 					I->refs--;
+					I->last_level = m_level;
 					if (0 == I->refs)
 					{
 						t_force_discard = TRUE;
@@ -506,6 +539,8 @@ void CModelPool::Discard(dxRender_Visual* & V, BOOL b_complete)
 				{
 					if (I->refs > 0)
 						I->refs--;
+					// Had a user in this level, also when it lay in the pool since
+					I->last_level = m_level;
 					break;
 				}
 			}
@@ -532,7 +567,23 @@ void CModelPool::Prefetch()
 	for (CInifile::SectCIt I = sect.Data.begin(); I != sect.Data.end(); I++)
 	{
 		const CInifile::Item& item = *I;
+		// A base that was in memory before is marked as well: taking it counts as a use
+		t_prefetching = TRUE;
 		dxRender_Visual* V = Create(item.first.c_str());
+		t_prefetching = FALSE;
+		if (V)
+		{
+			// One that came from the pool took no base, so it is marked by its name
+			shared_str name;
+			{
+				xrCriticalSectionGuard pool_guard(&PoolLock);
+				REGISTRY_IT it = Registry.find(V);
+				if (it != Registry.end())
+					name = it->second;
+			}
+			if (name.size())
+				KeepBase(name);
+		}
 		Delete(V,FALSE);
 	}
 	Logging(TRUE);
@@ -602,6 +653,82 @@ void CModelPool::ClearPool(BOOL b_complete)
 		Discard(_I->second, b_complete);
 	}
 	Pool.clear();
+}
+
+void CModelPool::KeepBase(const shared_str& name)
+{
+	xrSRWLockGuard g(ModelsLock);
+	for (auto& M : Models)
+	{
+		if (M.name == name)
+		{
+			M.keep = true;
+			break;
+		}
+	}
+}
+
+void CModelPool::Keep(LPCSTR N)
+{
+	if (!N || !N[0])
+		return;
+	// The name as Create() makes it
+	string_path low_name;
+	if (xr_strlen(N) >= sizeof(low_name))
+		return;
+	xr_strcpy(low_name, N);
+	strlwr(low_name);
+	if (strext(low_name)) *strext(low_name) = 0;
+	KeepBase(shared_str(low_name));
+}
+
+void CModelPool::LevelBegin(LPCSTR level_name)
+{
+	xrSRWLockGuard g(ModelsLock);
+	m_level = models_idle::next_level(m_level, m_level_name.c_str(), level_name);
+	m_level_name = level_name ? level_name : "";
+}
+
+// Base models stay for the whole session once they were read, with their textures, vertices and motions,
+// also when no level has used them for hours. Here those go that have no instance anywhere (not in the
+// pool, not in a hand, on a body or in a window: each of them holds a reference) and that the last
+// idle_levels levels did not use. One that is wanted again is read like a model seen for the first time.
+void CModelPool::GiveUpIdle(u32 idle_levels, idle_stats& stats)
+{
+	stats.bases = 0;
+	stats.unused = 0;
+	stats.given_up = 0;
+
+	// Taken out of the list under the locks and deleted after them, as Instance_Register does: deleting
+	// a base deletes its children, and those come back into the pool's functions.
+	xr_vector<dxRender_Visual*> idle;
+	{
+		xrCriticalSectionGuard pool_guard(&PoolLock);
+		xrSRWLockGuard g(ModelsLock);
+		stats.bases = u32(Models.size());
+		for (u32 i = 0; i < Models.size();)
+		{
+			ModelDef& M = Models[i];
+			if (0 == M.refs)
+				stats.unused++;
+			if (!models_idle::give_up(M.refs, M.keep, M.last_level, m_level, idle_levels))
+			{
+				++i;
+				continue;
+			}
+			idle.push_back(M.model);
+			Models.erase(Models.begin() + i); // keeps the order by pointer that Instance_Duplicate searches in
+		}
+	}
+
+	t_force_discard = TRUE;
+	for (dxRender_Visual* V : idle)
+	{
+		V->Release();
+		xr_delete(V);
+	}
+	t_force_discard = FALSE;
+	stats.given_up = u32(idle.size());
 }
 
 void CModelPool::dump()

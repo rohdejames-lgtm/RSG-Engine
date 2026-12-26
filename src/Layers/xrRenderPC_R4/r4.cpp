@@ -817,6 +817,7 @@ namespace textures_ahead // dx10ResourceManager_Resources.cpp
 void CRender::models_PrefetchBegin(u32 group) { textures_ahead::begin(group); }
 bool CRender::models_PrefetchDone(u32 group) { return textures_ahead::done(group); }
 void CRender::models_PrefetchCancel() { textures_ahead::cancel(); }
+void CRender::models_Keep(LPCSTR name) { Models->Keep(name); }
 void CRender::models_Clear(BOOL b_complete)
 {
 	// A partial clear in remove_objects() drains the pool but keeps zero-ref bases.

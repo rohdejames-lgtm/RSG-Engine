@@ -292,6 +292,7 @@ one to find which it was, and tell us.
     cdb_direct_build 0
     ai_pack_table_in_file 0
     snd_cache_on_demand 0        (then snd_restart)
+    r__models_idle_levels 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -593,3 +594,27 @@ number, scripts still get its name): about 20 MB in GAMMA. The tree of the cover
 2.5 MB and not 20 and grows when a level needs more; the line "* cover points" says how much it
 takes. With mt_paths on a level of 4 million AI nodes and more, the marks of each search take memory
 only where a search was.
+
+r__models_idle_levels   default 2          values 0 to 16
+  What:     a model that was read once (a weapon, an outfit, an NPC, a monster) used to stay in memory
+            until the game was left, with its textures, vertices and motions, also when no level
+            had shown it for hours. Now a model goes when a level is unloaded, if nothing holds it
+            any more (not in a hand, on a body, in a backpack, in a window or on a corpse) and neither
+            the level that ends nor the one before it has used it. The number is that count of
+            levels; 0 = all models stay, as before. Loading a save of the same level again does not
+            count as a level. Motions and shared vertex and key data that no model holds any more
+            are given up in the same moment.
+            Never given up: the models of the prefetch list of the game, and those a script asked
+            for with prefetch_model. A model that is wanted again is read like one that is seen for
+            the first time: on the loading screen if the next level needs it at once, later by the
+            thread beside the game (spawn_files_ahead). What a script attaches, or a weapon taken
+            into the hands for the first time in three levels, is read at that moment, as it is
+            the first time in a game.
+            The log has one line per level unload, also with 0: "* models idle: gave up .. of
+            .. bases (.. without a user), motions .. -> .. MB, shared memory .. -> .. MB,
+            textures .. -> .., .. -> .. MB". The MB of textures are memory and video memory
+            together, and the motions are counted without their keys, which are shared memory.
+            DirectX 11 only. Can be changed in the running game; it is read when a level is unloaded.
+  Measured: not in the game yet.
+  When:     0 if a model or texture is missing or wrong after several level changes, if the game
+            ends while a level is unloaded, or to compare the memory after a round of levels.

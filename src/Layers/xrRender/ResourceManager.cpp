@@ -527,6 +527,15 @@ void CResourceManager::_GetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u
 	}
 }
 
+void CResourceManager::_GetTexturesTotal(u32& count, u64& bytes)
+{
+	xrCriticalSectionGuard guard(creationGuard);
+	count = u32(m_textures.size());
+	bytes = 0;
+	for (map_Texture::iterator I = m_textures.begin(); I != m_textures.end(); I++)
+		bytes += I->second->flags.MemoryUsage;
+}
+
 void CResourceManager::_DumpMemoryUsage()
 {
 	xr_multimap<u32, std::pair<u32, shared_str>> mtex;

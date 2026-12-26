@@ -79,8 +79,11 @@ private:
 	cdb container{cdb::allocator_type(&index_bytes)};
 #endif
 public:
+	// The block comes back with the caller's reference already counted
 	smem_value* dock(u32 dwCRC, u32 dwLength, void* ptr);
 	void clean();
+	// Bytes of all blocks, without the index and without a line in the log; and those nobody holds
+	size_t mem_usage(u32* unused_count = nullptr, size_t* unused_bytes = nullptr);
 	void dump();
 	// Signed net savings in bytes versus one payload per reference. Includes block
 	// headers and all retained index allocations; excludes heap-private metadata.
@@ -131,8 +134,8 @@ public:
 
 	void create(u32 dwCRC, u32 dwLength, T* ptr)
 	{
+		// dock() has counted this reference under its lock
 		smem_value* v = g_pSharedMemoryContainer->dock(dwCRC, dwLength * sizeof(T), ptr);
-		if (0 != v) v->dwReference.fetch_add(1, std::memory_order_relaxed);
 		_dec();
 		p_ = v;
 	}

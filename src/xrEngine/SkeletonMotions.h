@@ -255,6 +255,9 @@ public:
 	motions_value* dock(shared_str key, IReader* data, vecBones* bones);
 	void dump();
 	void clean(bool force_destroy);
+	// Bytes of all motions without their keys (those are shared memory); and how many and how large those
+	// are that no model holds
+	size_t mem_usage(u32* unused_count = nullptr, size_t* unused_bytes = nullptr);
 };
 
 extern ENGINE_API motions_container* g_pMotionsContainer;

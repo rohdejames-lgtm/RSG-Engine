@@ -37,6 +37,8 @@ smem_value* smem_container::dock(u32 dwCRC, u32 dwLength, void* ptr)
 		container.emplace(key{dwCRC, dwLength, result->value, content_hash}, result);
 	}
 
+	// Counted under the lock so clean() cannot free it before the caller holds it
+	result->dwReference.fetch_add(1, std::memory_order_relaxed);
 	return result;
 }
 
@@ -68,6 +70,28 @@ void smem_container::dump()
 	}
 	fclose(F);
 	cs.Leave();
+}
+
+size_t smem_container::mem_usage(u32* unused_count, size_t* unused_bytes)
+{
+	xrCriticalSectionGuard guard(cs);
+	size_t used = 0, count = 0, bytes = 0;
+	for (const auto& item : container)
+	{
+		const smem_value* value = item.second;
+		const size_t size = sizeof(smem_value) + value->dwLength;
+		used += size;
+		if (value->dwReference.load(std::memory_order_relaxed) == 0)
+		{
+			++count;
+			bytes += size;
+		}
+	}
+	if (unused_count)
+		*unused_count = u32(count);
+	if (unused_bytes)
+		*unused_bytes = bytes;
+	return used;
 }
 
 s64 smem_container::stat_economy(size_t* memory_usage)

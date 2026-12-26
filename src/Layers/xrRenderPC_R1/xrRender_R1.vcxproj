@@ -460,6 +460,7 @@
     <ClInclude Include="..\xrRender\Light_DB.h" />
     <ClInclude Include="..\xrRender\Light_Package.h" />
     <ClInclude Include="..\xrRender\ModelPool.h" />
+    <ClInclude Include="..\xrRender\models_idle.h" />
     <ClInclude Include="..\xrRender\NvTriStrip.h" />
     <ClInclude Include="..\xrRender\NvTriStripObjects.h" />
     <ClInclude Include="..\xrRender\occRasterizer.h" />

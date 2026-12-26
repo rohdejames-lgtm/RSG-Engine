@@ -356,6 +356,33 @@ void motions_container::clean(bool force_destroy)
 	}
 }
 
+size_t motions_container::mem_usage(u32* unused_count, size_t* unused_bytes)
+{
+	xrCriticalSectionGuard guard(&container_lock);
+	size_t used = 0, bytes = 0;
+	u32 count = 0;
+	for (SharedMotionsMapIt it = container.begin(); it != container.end(); ++it)
+	{
+		// Not motions_value::mem_usage(): that one counts the keys, which are shared memory and are in its
+		// sum, and it reads the first part of a partition that may have none
+		motions_value* value = it->second;
+		size_t size = sizeof(*value) + value->m_mdefs.size() * sizeof(CMotionDef);
+		for (BoneMotionMapIt bone = value->m_motions.begin(); bone != value->m_motions.end(); ++bone)
+			size += bone->second.size() * sizeof(CMotion);
+		used += size;
+		if (0 == value->m_dwReference.load())
+		{
+			++count;
+			bytes += size;
+		}
+	}
+	if (unused_count)
+		*unused_count = count;
+	if (unused_bytes)
+		*unused_bytes = bytes;
+	return used;
+}
+
 void motions_container::dump()
 {
 	xrCriticalSectionGuard guard(&container_lock);

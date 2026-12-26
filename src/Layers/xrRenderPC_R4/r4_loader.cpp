@@ -15,6 +15,7 @@
 #include "../xrRenderDX10/3DFluid/dx103DFluidVolume.h"
 
 #include "../xrRender/FHierrarhyVisual.h"
+#include "../../xrEngine/SkeletonMotions.h" // g_pMotionsContainer
 
 #pragma warning(push)
 #pragma warning(disable:4995)
@@ -27,6 +28,9 @@ void CRender::level_Load(IReader* fs)
 	set_mt_render_allowed(false);
 	R_ASSERT(0!=g_pGameLevel);
 	R_ASSERT(!b_loaded);
+
+	// r__models_idle_levels counts levels, not loads
+	Models->LevelBegin(g_pGameLevel->name().c_str());
 
 	// Begin
 	pApp->LoadBegin();
@@ -182,6 +186,55 @@ void CRender::level_Load(IReader* fs)
 }
 
 namespace tex_streaming { void clear(); }
+extern xr_task_group textures_load_tasks;
+
+// r__models_idle_levels. Called at the end of level_Unload(), the one place where this is safe: the level's
+// objects are gone and the pool is emptied (CLevel::remove_objects), the thread that reads models ahead has
+// ended with the level (~CLevel waits for it), the tasks of the frame have ended (~IGame_Level waits for
+// them), and r__clear_models_on_unload has always deleted base models right here. During the game or after
+// the next level's objects are made, another thread could find a texture or motion in the moment it dies.
+// So a model that the next level wants at once is read again on its loading screen if the last
+// r__models_idle_levels levels had no use for it; one that appears later comes through spawn_files_ahead.
+// One line in the log per level, also with 0, where it shows what is held without a user.
+static void give_up_idle_models(CModelPool* Models)
+{
+	CResourceManager* resources = dxRenderDeviceRender::Instance().Resources;
+	const float MB = 1.f / (1024.f * 1024.f);
+	CTimer timer;
+	timer.Start();
+
+	u32 textures_before = 0, textures_after = 0, motions_unused = 0, shared_unused = 0;
+	u64 texture_bytes_before = 0, texture_bytes_after = 0;
+	size_t motions_unused_bytes = 0, shared_unused_bytes = 0;
+	resources->_GetTexturesTotal(textures_before, texture_bytes_before);
+	const size_t motions_before = g_pMotionsContainer->mem_usage(&motions_unused, &motions_unused_bytes);
+	const size_t shared_before = g_pSharedMemoryContainer->mem_usage(&shared_unused, &shared_unused_bytes);
+
+	const u32 idle_levels = u32(ps_r__models_idle_levels);
+	CModelPool::idle_stats stats;
+	if (idle_levels)
+	{
+		// A texture job holds its texture without a reference
+		textures_load_tasks.wait();
+		Models->GiveUpIdle(idle_levels, stats);
+		// Both only give up what nobody holds, and nothing docks now
+		g_pMotionsContainer->clean(false);
+		g_pSharedMemoryContainer->clean();
+	}
+	else
+		Models->GiveUpIdle(0, stats); // counts only
+
+	resources->_GetTexturesTotal(textures_after, texture_bytes_after);
+	const size_t motions_after = g_pMotionsContainer->mem_usage();
+	const size_t shared_after = g_pSharedMemoryContainer->mem_usage();
+	Msg("* models idle: gave up %u of %u bases (%u without a user), motions %.1f -> %.1f MB, shared memory %.1f -> %.1f MB, "
+		"textures %u -> %u, %.1f -> %.1f MB; without a holder before: motions %u, %.1f MB, shared memory %u, %.1f MB; %u ms",
+		stats.given_up, stats.bases, stats.unused,
+		float(motions_before) * MB, float(motions_after) * MB, float(shared_before) * MB, float(shared_after) * MB,
+		textures_before, textures_after, float(texture_bytes_before) * MB, float(texture_bytes_after) * MB,
+		motions_unused, float(motions_unused_bytes) * MB, shared_unused, float(shared_unused_bytes) * MB,
+		timer.GetElapsed_ms());
+}
 
 void CRender::level_Unload()
 {
@@ -273,6 +326,8 @@ void CRender::level_Unload()
 		//static int unload_counter = 0;
 		//Msg("The Level Unloaded.======================== %d", ++unload_counter);
 	}
+
+	give_up_idle_models(Models);
 
 	b_loaded = FALSE;
 }

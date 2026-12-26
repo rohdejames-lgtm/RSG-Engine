@@ -2695,6 +2695,8 @@ void prefetch_texture(LPCSTR name)
 void prefetch_model(LPCSTR name)
 {
 	::Render->models_PrefetchOne(name);
+	// What a mod asked for in advance is not given up by r__models_idle_levels
+	::Render->models_Keep(name);
 }
 
 bool model_prefetched(LPCSTR name)

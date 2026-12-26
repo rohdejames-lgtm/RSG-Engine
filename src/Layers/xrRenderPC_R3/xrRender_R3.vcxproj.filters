@@ -345,6 +345,9 @@
     <ClInclude Include="..\xrRender\ModelPool.h">
       <Filter>Models</Filter>
     </ClInclude>
+    <ClInclude Include="..\xrRender\models_idle.h">
+      <Filter>Models</Filter>
+    </ClInclude>
     <ClInclude Include="..\xrRenderDX10\3DFluid\dx103DFluidVolume.h">
       <Filter>Models\Visuals</Filter>
     </ClInclude>

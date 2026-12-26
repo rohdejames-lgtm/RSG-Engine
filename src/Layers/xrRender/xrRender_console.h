@@ -412,6 +412,8 @@ enum
 // demonized:
 extern ECORE_API BOOL occq_debug;
 
+extern ECORE_API int ps_r__models_idle_levels;
+
 // Texture eviction system
 extern ECORE_API int ps_r__tex_evict_enabled;
 extern ECORE_API int ps_r__tex_evict_age_frames;

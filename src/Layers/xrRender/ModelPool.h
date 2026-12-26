@@ -29,11 +29,16 @@ private:
 		shared_str name;
 		dxRender_Visual* model;
 		u32 refs;
+		// r__models_idle_levels
+		u32 last_level; // number of the level in which an instance was last made from it or given back
+		bool keep; // prefetched, or held by another base without a reference: never given up
 
 		ModelDef()
 		{
 			refs = 0;
 			model = 0;
+			last_level = 0;
+			keep = false;
 		}
 
 		// Order by pointer
@@ -56,8 +61,12 @@ private:
 	xrCriticalSection deffered_del_lock;
 	xrSRWLock ModelsLock;
 	xrCriticalSection PoolLock; // guards Pool, Registry and ModelsToDelete
+	// r__models_idle_levels, both guarded by ModelsLock
+	u32 m_level; // number of the level loaded now; loading a save of the same level does not count
+	shared_str m_level_name;
 
 	void Destroy();
+	void KeepBase(const shared_str& name);
 public:
 	CModelPool();
 	virtual ~CModelPool();
@@ -85,6 +94,18 @@ public:
 	void Prefetch_One(LPCSTR N, bool assert = true);
 	bool Exists(LPCSTR N, bool no_prefetch = false);
 	void ClearPool(BOOL b_complete);
+
+	// r__models_idle_levels
+	struct idle_stats
+	{
+		u32 bases; // before
+		u32 unused; // of them without an instance anywhere
+		u32 given_up;
+	};
+	void Keep(LPCSTR N); // never give this one up
+	void LevelBegin(LPCSTR level_name);
+	// Only while a level is unloaded on the main thread: nothing else may make models, shaders or textures then
+	void GiveUpIdle(u32 idle_levels, idle_stats& stats);
 
 	void dump();
 
