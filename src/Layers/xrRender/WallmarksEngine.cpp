@@ -299,6 +299,9 @@ void CWallmarksEngine::AddWallmark_internal(CDB::TRI* pTri, const Fvector* pVert
 				if (wm->bounds.P.similar(W->bounds.P, 0.02f))
 				{
 					// replace
+#if RENDER == R_R4
+					finish_parts(); // the old one may be in this frame's list
+#endif
 					static_wm_destroy(wm);
 					*it = W;
 					return;
@@ -327,6 +330,7 @@ void CWallmarksEngine::AddWallmark_internal(CDB::TRI* pTri, const Fvector* pVert
 }
 
 extern int ps_r2_mt_wallmarks;
+extern int ps_r2_mt_wallmarks_parts;
 BOOL r_wallmarks_static = TRUE;
 BOOL r_wallmarks_dynamic = TRUE;
 void CWallmarksEngine::AddStaticWallmark(CDB::TRI* pTri, const Fvector* pVerts, const Fvector& contact_point,
@@ -409,6 +413,9 @@ ICF void FlushStream(ref_geom hGeom, ref_shader shader, u32& w_offset, FVF::LIT*
 void CWallmarksEngine::RemoveSkeletonWallmarksFromObject(CKinematics* obj)
 {
     xrCriticalSectionGuard g(lock);
+#if RENDER == R_R4
+    finish_parts(); // its marks and bones may be in this frame's list
+#endif
     for (wm_slot* slot : marks)
     {
         slot->skeleton_items.erase(std::remove_if
@@ -524,18 +531,151 @@ public:
 };
 #endif
 
-// Culls the marks and writes the visible ones, in the order they are drawn
+// Writes the marks into a sink as they come
 template <typename Sink>
-void CWallmarksEngine::write_visible(Sink& sink)
+class CWallmarksEngine::MarkWriter
 {
-    constexpr const u32 max_verts = MAX_TRIS * 3;
+    static constexpr u32 max_verts = MAX_TRIS * 3;
 
+    CWallmarksEngine& owner;
+    Sink& sink;
+    ref_shader* shader = nullptr;
+    FVF::LIT* w_verts = nullptr;
+    FVF::LIT* w_start = nullptr;
+
+    void flush(BOOL suppress_cull)
+    {
+        owner.stat_work += u32(w_verts - w_start);
+        sink.flush(*shader, w_verts, w_start, suppress_cull);
+    }
+
+    // A mark can have more vertices than one lock (static marks are uncapped and can reach 22k
+    // triangles on dense geometry), so write it in chunks that fit, flushing between them.
+    template <typename Write>
+    void write_bounded(u32 total, BOOL suppress_cull, Write&& write)
+    {
+        for (u32 first = 0; first < total;)
+        {
+            const u32 count = _min(total - first, max_verts);
+            if (u32(w_verts - w_start) + count > max_verts)
+            {
+                flush(suppress_cull);
+                sink.begin(w_verts, w_start);
+                continue;
+            }
+            if (!write(first, count))
+                return;
+            first += count;
+        }
+    }
+
+public:
+    MarkWriter(CWallmarksEngine& E, Sink& S) : owner(E), sink(S) {}
+
+    void begin(ref_shader& S)
+    {
+        shader = &S;
+        sink.begin(w_verts, w_start);
+    }
+
+    void end(BOOL suppress_cull) { flush(suppress_cull); }
+
+    void add(static_wallmark* W)
+    {
+        write_bounded(u32(W->verts.size()), FALSE, [&](u32 first, u32 count)
+        {
+            owner.static_wm_render(W, w_verts, first, count);
+            return true;
+        });
+    }
+
+    void add(const intrusive_ptr<CSkeletonWallmark>& W)
+    {
+        write_bounded(W->VCount(), TRUE, [&](u32 first, u32 count)
+        {
+            FVF::LIT* w_save = w_verts;
+            try
+            {
+                W->Parent()->RenderWallmark(W, w_verts, first / 3, count / 3);
+            }
+            catch (...)
+            {
+                Msg("! Failed to render dynamic wallmark");
+                w_verts = w_save;
+                return false;
+            }
+            return true;
+        });
+    }
+};
+
+#if RENDER == R_R4
+// Writes nothing: notes which vertices of which mark go where, cut into jobs of about the same size
+class CWallmarksEngine::MarkPlanner
+{
+    static constexpr u32 job_verts = 682 * 3; // whole triangles
+
+    CWallmarksEngine& owner;
+    ref_shader* shader = nullptr;
+    u32 batch_first = 0;
+    u32 job_used = job_verts; // the first mark opens the first job
+
+    void add(static_wallmark* fixed, CSkeletonWallmark* skinned, u32 total)
+    {
+        for (u32 first = 0; first < total;)
+        {
+            if (job_used == job_verts)
+            {
+                owner.parts.push_back({ u32(owner.pieces.size()), 0, used });
+                job_used = 0;
+            }
+            const u32 count = _min(total - first, job_verts - job_used);
+            owner.pieces.push_back({ fixed, skinned, first, count });
+            owner.parts.back().pieces++;
+            first += count;
+            job_used += count;
+            used += count;
+        }
+    }
+
+public:
+    u32 used = 0;
+
+    explicit MarkPlanner(CWallmarksEngine& E) : owner(E)
+    {
+        owner.batches.clear();
+        owner.pieces.clear();
+        owner.parts.clear();
+    }
+
+    void begin(ref_shader& S)
+    {
+        shader = &S;
+        batch_first = used;
+    }
+
+    void end(BOOL suppress_cull)
+    {
+        const u32 count = used - batch_first;
+        owner.stat_work += count;
+        if (count)
+            owner.batches.push_back({ *shader, batch_first, count, suppress_cull });
+    }
+
+    void add(static_wallmark* W) { add(W, nullptr, u32(W->verts.size())); }
+    void add(const intrusive_ptr<CSkeletonWallmark>& W) { add(nullptr, W.get(), W->VCount()); }
+};
+#endif
+
+// Culls the marks and hands the visible ones to out, in the order they are drawn. Under lock
+template <typename Out>
+void CWallmarksEngine::visit_visible(Out& out)
+{
     stat_static = stat_skeleton = stat_work = 0;
     if ((!r_wallmarks_static && !r_wallmarks_dynamic) || marks.empty())
         return;
 
     const float ssaCLIP = r_ssaDISCARD * r_wallmarks_ssa_k;
-    xrCriticalSectionGuard g(lock); // Physics may add wallmarks in parallel with rendering
 
     for (int i = 0; i < marks.size(); i++)
     {
@@ -545,33 +685,7 @@ void CWallmarksEngine::write_visible(Sink& sink)
         if (static_empty && skeleton_empty)
             continue;
 
-        FVF::LIT* w_verts, * w_start;
-        sink.begin(w_verts, w_start);
-
-        const auto flush = [&](BOOL suppress_cull)
-        {
-            stat_work += u32(w_verts - w_start);
-            sink.flush(slot->shader, w_verts, w_start, suppress_cull);
-        };
-
-        // A mark can have more vertices than one lock (static marks are uncapped and can reach 22k
-        // triangles on dense geometry), so write it in chunks that fit, flushing between them.
-        auto write_bounded = [&](u32 total, BOOL suppress_cull, auto&& write)
-        {
-            for (u32 first = 0; first < total;)
-            {
-                const u32 count = _min(total - first, max_verts);
-                if (u32(w_verts - w_start) + count > max_verts)
-                {
-                    flush(suppress_cull);
-                    sink.begin(w_verts, w_start);
-                    continue;
-                }
-                if (!write(first, count))
-                    return;
-                first += count;
-            }
-        };
+        out.begin(slot->shader);
 
         // static wallmarks
         if (!static_empty)
@@ -593,21 +707,15 @@ void CWallmarksEngine::write_visible(Sink& sink)
                     float dst = Device.vCameraPosition.distance_to_sqr(W->bounds.P);
                     float ssa = W->bounds.R * W->bounds.R / dst;
                     if (ssa >= ssaCLIP)
-                    {
-                        write_bounded(u32(W->verts.size()), FALSE, [&](u32 first, u32 count)
-                        {
-                            static_wm_render(W, w_verts, first, count);
-                            return true;
-                        });
-                    }
+                        out.add(W);
                 }
             }
 
             if (!skeleton_empty)
             {
                 // Flush stream
-                flush(FALSE); //. remove line if !(suppress cull needed)
-                sink.begin(w_verts, w_start);
+                out.end(FALSE); //. remove line if !(suppress cull needed)
+                out.begin(slot->shader);
             }
         }
 
@@ -640,21 +748,7 @@ void CWallmarksEngine::write_visible(Sink& sink)
                 if (ssa < ssaCLIP)
                     continue;
 
-                write_bounded(W->VCount(), TRUE, [&](u32 first, u32 count)
-                {
-                    FVF::LIT* w_save = w_verts;
-                    try
-                    {
-                        W->Parent()->RenderWallmark(W, w_verts, first / 3, count / 3);
-                    }
-                    catch (...)
-                    {
-                        Msg("! Failed to render dynamic wallmark");
-                        w_verts = w_save;
-                        return false;
-                    }
-                    return true;
-                });
+                out.add(W);
 
 #ifdef	DEBUG
                 W->used_in_render = u32(-1);
@@ -663,8 +757,16 @@ void CWallmarksEngine::write_visible(Sink& sink)
         }
 
         // Flush stream
-        flush(!skeleton_empty);
+        out.end(!skeleton_empty);
     }
+}
+
+template <typename Sink>
+void CWallmarksEngine::write_visible(Sink& sink)
+{
+    xrCriticalSectionGuard g(lock); // Physics may add wallmarks in parallel with rendering
+    MarkWriter<Sink> writer(*this, sink);
+    visit_visible(writer);
 }
 
 #if RENDER == R_R4
@@ -677,28 +779,114 @@ void CWallmarksEngine::StartGather()
 	FinishGather(); // of a frame that did not get as far as Render()
 	gather_job.reset(1);
 	gather_started = true;
+	gather_in_parts = ps_r2_mt_wallmarks_parts != 0;
 	gather_task.run([this, caller = GetCurrentThreadId()]
 	{
 		if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 		PROF_EVENT("Wallmarks: gather", PROF_CAT(VFX));
 		gather_job.work([this](u32)
 		{
+			if (gather_in_parts)
+			{
+				plan_parts();
+				return;
+			}
 			MemorySink sink(*this);
 			write_visible(sink);
 		});
+		// The list of parts is there once the job above is done, whoever did it
+		if (gather_in_parts)
+			work_parts();
 	});
+}
+
+// Finds the visible marks and calls helpers for the vertices, which are most of the work
+void CWallmarksEngine::plan_parts()
+{
+	PROF_EVENT("Wallmarks: plan", PROF_CAT(VFX));
+	constexpr u32 max_helpers = 3;
+	{
+		xrCriticalSectionGuard g(lock);
+		MarkPlanner planner(*this);
+		visit_visible(planner);
+		if (gathered.size() < planner.used)
+			gathered.resize(planner.used + planner.used / 2);
+		parts_target = gathered.data();
+		part_jobs.reset(u32(parts.size()));
+	}
+	for (u32 i = 1; i < parts.size() && i <= max_helpers; i++)
+		gather_task.run([this, caller = GetCurrentThreadId()]
+		{
+			if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+			work_parts();
+		});
+}
+
+void CWallmarksEngine::work_parts()
+{
+	PROF_EVENT("Wallmarks: write", PROF_CAT(VFX));
+	part_jobs.work([this](u32 part) { write_part(part); });
+}
+
+// Takes no lock: whoever takes a mark or its body away calls finish_parts() first
+void CWallmarksEngine::write_part(u32 part)
+{
+	const Part& P = parts[part];
+	FVF::LIT* verts = parts_target + P.first;
+	for (u32 i = P.first_piece; i < P.first_piece + P.pieces; i++)
+	{
+		const Piece& piece = pieces[i];
+		FVF::LIT* const end = verts + piece.count;
+		if (piece.fixed)
+			static_wm_render(piece.fixed, verts, piece.first, piece.count);
+		else
+		{
+			FVF::LIT* const start = verts;
+			try
+			{
+				const intrusive_ptr<CSkeletonWallmark> mark(piece.skinned);
+				mark->Parent()->RenderWallmark(mark, verts, piece.first / 3, piece.count / 3);
+			}
+			catch (...)
+			{
+				Msg("! Failed to render dynamic wallmark");
+				verts = start;
+			}
+			// The place is given out already: triangles without area where nothing was written
+			if (verts != end)
+				ZeroMemory(verts, (end - verts) * sizeof(FVF::LIT));
+		}
+		verts = end;
+	}
+}
+
+// Every part is written after this. From the last one, as the workers come from the first
+void CWallmarksEngine::finish_parts()
+{
+	for (u32 i = part_jobs.size(); i-- > 0;)
+		if (part_jobs.claim(i))
+		{
+			write_part(i);
+			part_jobs.finish(i);
+		}
+	for (u32 i = 0; i < part_jobs.size(); i++)
+		part_jobs.wait(i);
 }
 
 void CWallmarksEngine::draw_gathered()
 {
 	for (Batch& batch : batches)
-	{
-		u32 offset;
-		FVF::LIT* start = (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(batch.count, hGeom->vb_stride, offset);
-		CopyMemory(start, gathered.data() + batch.first, batch.count * sizeof(FVF::LIT));
-		FVF::LIT* verts = start + batch.count;
-		FlushStream(hGeom, batch.shader, offset, verts, start, batch.suppress_cull);
-	}
+		for (u32 first = 0; first < batch.count;)
+		{
+			// A batch written in parts can be longer than one lock
+			const u32 count = _min(batch.count - first, u32(MAX_TRIS * 3));
+			u32 offset;
+			FVF::LIT* start = (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(count, hGeom->vb_stride, offset);
+			CopyMemory(start, gathered.data() + batch.first + first, count * sizeof(FVF::LIT));
+			FVF::LIT* verts = start + count;
+			FlushStream(hGeom, batch.shader, offset, verts, start, batch.suppress_cull);
+			first += count;
+		}
 	batches.clear();
 }
 
@@ -709,6 +897,12 @@ void CWallmarksEngine::FinishGather()
 	gather_job.cancel();
 	gather_task.wait();
 	gather_started = false;
+	if (gather_in_parts)
+	{
+		// Nobody may touch the marks of this frame any more
+		xrCriticalSectionGuard g(lock);
+		part_jobs.reset(0);
+	}
 }
 #endif
 
@@ -735,8 +929,26 @@ void CWallmarksEngine::Render()
 	Device.Statistic->RenderDUMP_WMT_Count = 0;
 
 #if RENDER == R_R4
+	if (gather_started && gather_in_parts)
+	{
+		if (gather_job.claim(0)) // not begun by a worker yet
+		{
+			plan_parts();
+			gather_job.finish(0);
+		}
+		else
+		{
+			PROF_EVENT("Wallmarks: wait for plan", PROF_CAT(Wait));
+			gather_job.wait(0);
+		}
+		{
+			PROF_EVENT("Wallmarks: finish parts", PROF_CAT(VFX));
+			finish_parts();
+		}
+		draw_gathered();
+	}
 	// Not begun by a worker yet: written here as before
-	if (gather_started && !gather_job.claim(0))
+	else if (gather_started && !gather_job.claim(0))
 	{
 		{
 			PROF_EVENT("Wallmarks: wait for gather", PROF_CAT(Wait));

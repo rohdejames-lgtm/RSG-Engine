@@ -74,10 +74,39 @@ private:
 	xr_task_group gather_task;
 	bool gather_started = false;
 
+	// r2_mt_wallmarks_parts: one worker lists the visible marks, several write them
+	struct Piece // of one mark, either kind
+	{
+		static_wallmark* fixed;
+		CSkeletonWallmark* skinned;
+		u32 first;
+		u32 count;
+	};
+	struct Part // one job: pieces that lie one after the other
+	{
+		u32 first_piece;
+		u32 pieces;
+		u32 first; // vertex
+	};
+	class MarkPlanner;
+	xr_vector<Piece> pieces;
+	xr_vector<Part> parts;
+	ClaimedJobs part_jobs; // set up under lock
+	FVF::LIT* parts_target = nullptr;
+	bool gather_in_parts = false; // the switch as this frame found it
+
+	void plan_parts();
+	void work_parts();
+	void write_part(u32 part);
+	void finish_parts();
 	void draw_gathered();
 #else
 	class StreamSink;
 #endif
+	template <typename Sink>
+	class MarkWriter;
+	template <typename Out>
+	void visit_visible(Out& out);
 	template <typename Sink>
 	void write_visible(Sink& sink);
 private:

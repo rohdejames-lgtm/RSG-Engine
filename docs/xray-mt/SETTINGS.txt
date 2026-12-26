@@ -112,6 +112,13 @@ r2_mt_wallmarks         default 1          values 0, 1
   Measured: 200 NPCs, 3 runs: the marks cost the main thread 1.5 to 2.7 ms per frame with 0.
   When:     0 if marks look wrong or are missing.
 
+r2_mt_wallmarks_parts   default 1          values 0, 1
+  What:     the marks are prepared by up to four extra threads instead of one, and the main thread
+            helps with what is left instead of waiting. Only with r2_mt_wallmarks 1.
+  Measured: not yet. With 0 the main thread waited 0.40 ms per frame for the marks in a fight of
+            155 NPCs; that is the most it can save.
+  When:     0 if marks look wrong or are missing.
+
 r2_mt_calculate_lights  default 1          values 0, 1
 r2_mt_particle_vertices default 1          values 0, 1
   What:     lights, and the shapes of smoke, fire and sparks, are prepared on extra threads.
