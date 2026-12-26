@@ -1,6 +1,7 @@
 #pragma once
 
 extern int ps_r2_mt_render_lights;
+extern int ps_r2_mt_finish_lists;
 
 // Sun and rain have submitted their lists by this point. Use their contexts
 // for one atlas at a time, keeping at least one for render-thread recording.
@@ -108,6 +109,10 @@ public:
 			{
 				if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 				record_static(i);
+				// The last use of this context for the atlas: the others take more lamps until finish()
+				auto& commands = renderer.DSGraphPool.get_context(id(i)).cmd_list;
+				if (ps_r2_mt_finish_lists && commands.stat.calls)
+					commands.finish_recording();
 			});
 		}
 	}
