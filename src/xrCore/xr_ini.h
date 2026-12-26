@@ -13,11 +13,24 @@ struct xr_token;
 class XRCORE_API CInifile
 {
 public:
+	// What is kept of a line for the whole session, 16 bytes: a large modpack has 1.6 million of them. The file a line
+	// came from is kept apart, see Sect
 	struct XRCORE_API Item
 	{
 		shared_str first;
 		shared_str second;
 
+		bool operator<(const Item& other) const noexcept
+		{
+			return xr_strcmp(*first, *other.first) < 0;
+		}
+
+		Item() : first(0), second(0) {};
+	};
+
+	// A line while the files are read and merged
+	struct XRCORE_API LoadItem : Item
+	{
 		//demonized: add DLTX info
 		shared_str filename;
 
@@ -28,12 +41,7 @@ public:
 		// Insertion index will determine what kv pair in overrides will win even if the depth is the same
 		u32 insertionIndex;
 
-		bool operator<(const Item& other) const noexcept
-		{
-			return xr_strcmp(*first, *other.first) < 0;
-		}
-
-		Item() : first(0), second(0), filename(0), depth(0), insertionIndex(0) {};
+		LoadItem() : filename(0), depth(0), insertionIndex(0) {};
 	};
 
 	struct item_comparator
@@ -67,13 +75,30 @@ public:
 
 	typedef xr_vector<Item> Items;
 	typedef Items::const_iterator SectCIt;
+	typedef xr_vector<LoadItem> LoadItems;
 
 	struct XRCORE_API Sect
 	{
 		shared_str Name;
 		Items Data;
 
+		// For DLTX only: the file each line of Data came from, as a number in Files. Either as long as Data or empty (no
+		// line came from a file). 0 = written by w_string. Whoever adds or removes a line of a section does it here too
+		xr_vector<u16> Origins;
+		std::shared_ptr<const RStringVec> Files; // one list for all sections of a load, [0] is no file
+
 		BOOL line_exist(LPCSTR L, LPCSTR* val = 0) const;
+		// The name of the file line number `line` of Data came from, null if from none
+		LPCSTR origin(size_t line) const
+		{
+			return line < Origins.size() ? *(*Files)[Origins[line]] : nullptr;
+		}
+	};
+
+	struct LoadSect
+	{
+		shared_str Name;
+		LoadItems Data;
 	};
 
 	typedef xr_vector<Sect> Root;
@@ -160,6 +185,7 @@ public:
 		section_count = 0;
 		files_cached = CachedData.size();
         xr_unordered_flat_set<shared_str> strings;
+        xr_unordered_flat_set<const void*> file_lists;
 
 		for (const auto& file_pair : CachedData)
 		{
@@ -173,15 +199,20 @@ public:
 				// Each section name
 				// Plus the overhead of the xr_vector structure
                 strings.insert(sect_pair.Name);
-				total_bytes += sizeof(sect_pair.Name) + sizeof(sect_pair.Data);
+				total_bytes += sizeof(sect_pair);
+				total_bytes += sect_pair.Data.size() * sizeof(Item) + sect_pair.Origins.size() * sizeof(u16);
+				if (sect_pair.Files && file_lists.insert(sect_pair.Files.get()).second)
+				{
+					total_bytes += sect_pair.Files->size() * sizeof(shared_str);
+					for (const auto& name : *sect_pair.Files)
+						strings.insert(name);
+				}
 
                 // Items
                 for (const auto& d : sect_pair.Data)
                 {
                     strings.insert(d.first);
                     strings.insert(d.second);
-                    strings.insert(d.filename);
-                    total_bytes += sizeof(d.depth) + sizeof(d.insertionIndex) + sizeof(d.first) + sizeof(d.second) + sizeof(d.filename);
                 }
 			}
 		}
@@ -199,13 +230,13 @@ private:
 	xr_unordered_flat_map<shared_str, shared_str> SectionToFilename;
 	xr_unordered_flat_set<shared_str> SectionsToDelete;
 	xr_unordered_flat_map<shared_str, RStringVec> BaseParentDataMap;
-	xr_unordered_flat_map<shared_str, Sect> BaseData;
+	xr_unordered_flat_map<shared_str, LoadSect> BaseData;
 	xr_unordered_flat_map<shared_str, RStringVec> OverrideParentDataMap;
-	xr_unordered_flat_map<shared_str, Sect> OverrideData;
-	xr_unordered_flat_map<shared_str, Items> OverrideModifyListData;
+	xr_unordered_flat_map<shared_str, LoadSect> OverrideData;
+	xr_unordered_flat_map<shared_str, LoadItems> OverrideModifyListData;
 	struct EvaluationsContext
 	{
-		xr_unordered_flat_map<shared_str, Items> ResolvedCache; // "Black" Set
+		xr_unordered_flat_map<shared_str, LoadItems> ResolvedCache; // "Black" Set
 		RStringVec RecursionStack;              // "Gray" Set
 
 		// Helper to check if we are currently visiting a section
@@ -226,7 +257,7 @@ private:
 			return result;
 		}
 	};
-	void InsertIntoDATA(xr_unordered_flat_map<shared_str, Items>& FinalData);
+	void InsertIntoDATA(xr_unordered_flat_map<shared_str, LoadItems>& FinalData);
 	enum InsertType
 	{
 		Override,
@@ -260,23 +291,23 @@ private:
 #endif
 	);
 	void StashCurrentSection(
-		Sect*& CurrentBase,
-		Sect*& CurrentOverride,
+		LoadSect*& CurrentBase,
+		LoadSect*& CurrentOverride,
 		string_path currentFileName
 	);
-	Items EvaluateSection(
+	LoadItems EvaluateSection(
 		shared_str SectionName,
 		EvaluationsContext& Evaluations,
 		string_path currentFileName
 	);
-	Items MergeSections(
-		const Items& BaseItems,
-		const Items& OverrideItems,
+	LoadItems MergeSections(
+		const LoadItems& BaseItems,
+		const LoadItems& OverrideItems,
 		xr_unordered_flat_set<shared_str>& DeletedItems,
 		bool IsMergingBaseAndMod
 	);
-	void insert_item(CInifile::Sect* tgt, CInifile::Item& I);
-	void SortAndFilterSection(Sect& Data);
+	void insert_item(LoadSect* tgt, LoadItem& I);
+	void SortAndFilterSection(LoadSect& Data);
 
 public:
 	void save_as(IWriter& writer, bool bcheck = false) const;

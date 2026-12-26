@@ -204,7 +204,8 @@ namespace
 	{
 		if (sect.Name.size() < NAME_LIMIT)
 			return false;
-		const LPCSTR source = sect.Data.empty() || !sect.Data.front().filename.size() ? OVERLAY_FILE : sect.Data.front().filename.c_str();
+		const LPCSTR origin = sect.origin(0);
+		const LPCSTR source = origin && origin[0] ? origin : OVERLAY_FILE;
 		Msg("! [spawn_overlays] %s [%.64s...]: the section name has 256 characters or more, skipped", source, sect.Name.c_str());
 		return true;
 	}

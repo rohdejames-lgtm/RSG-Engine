@@ -129,13 +129,47 @@ void CInifile::InvalidateCache(LPCSTR path) {
 	}
 };
 
-void CInifile::InsertIntoDATA(xr_unordered_flat_map<shared_str, Items>& FinalData)
+void CInifile::InsertIntoDATA(xr_unordered_flat_map<shared_str, LoadItems>& FinalData)
 {
 	Root& target = own_data();
 	target.reserve(FinalData.size());
+
+	// The names of the files once, and a number of two bytes in each line
+	auto files = std::make_shared<RStringVec>();
+	files->push_back(shared_str());
+	xr_unordered_flat_map<shared_str, u16> numbers;
+	shared_str last_file;
+	u16 last_number = 0;
 	for (auto& SectPair : FinalData)
 	{
-        target.push_back({ SectPair.first, std::move(SectPair.second) });
+		LoadItems& lines = SectPair.second;
+		target.push_back({ SectPair.first });
+		Sect& section = target.back();
+		section.Data.reserve(lines.size());
+		section.Origins.reserve(lines.size());
+		section.Files = files;
+		for (const LoadItem& line : lines)
+		{
+			if (!line.filename.equal(last_file))
+			{
+				last_file = line.filename;
+				last_number = 0;
+				if (last_file._get())
+				{
+					auto number = numbers.find(last_file);
+					if (number == numbers.end())
+					{
+						R_ASSERT2(files->size() <= u16(-1), "More than 65535 files in one settings file");
+						number = numbers.emplace(last_file, u16(files->size())).first;
+						files->push_back(last_file);
+					}
+					last_number = number->second;
+				}
+			}
+			section.Data.push_back(line);
+			section.Origins.push_back(last_number);
+		}
+		LoadItems().swap(lines); // so that both forms of all lines are never there at once
 	}
 	std::sort(target.begin(), target.end(), [](const Sect& a, const Sect& b)
 	{
@@ -231,7 +265,7 @@ CInifile::~CInifile()
 	}
 }
 
-void CInifile::insert_item(Sect* tgt, Item& I)
+void CInifile::insert_item(LoadSect* tgt, LoadItem& I)
 {
 	// demonized
 	// DLTX: add or remove item from the section parameter if it has a structure of "name = item1, item2, item3, ..."
@@ -362,8 +396,8 @@ void CInifile::loadFile(
 };
 
 void CInifile::StashCurrentSection(
-		Sect*& CurrentBase,
-		Sect*& CurrentOverride,
+		LoadSect*& CurrentBase,
+		LoadSect*& CurrentOverride,
 		string_path currentFileName
 	)
 {
@@ -390,7 +424,7 @@ void CInifile::StashCurrentSection(
 		if (SectIt != OverrideData.end() && SectIt->first.equal(CurrentOverride->Name))
 		{
 			// Overwrite existing override data
-			for (Item& CurrentItem : CurrentOverride->Data)
+			for (LoadItem& CurrentItem : CurrentOverride->Data)
 			{
 				insert_item(&SectIt->second, CurrentItem);
 			}
@@ -406,14 +440,14 @@ void CInifile::StashCurrentSection(
 	}
 };
 
-void CInifile::SortAndFilterSection(Sect& Data)
+void CInifile::SortAndFilterSection(LoadSect& Data)
 {
 	if (Data.Data.size() < 2) return;
 	
 	static shared_str DLTX_DELETE = "DLTX_DELETE";
 
 	// 1. Sort by Key, then by Depth (Ascending), then by insertionOrder (Descending).
-	std::sort(Data.Data.begin(), Data.Data.end(), [](const Item& a, const Item& b)
+	std::sort(Data.Data.begin(), Data.Data.end(), [](const LoadItem& a, const LoadItem& b)
 	{
 		// Compare keys alpphabetically
 		int res = xr_strcmp(a.first, b.first);
@@ -462,8 +496,8 @@ void CInifile::LTXLoad (
 	)
 {
 	static shared_str DLTX_DELETE = "DLTX_DELETE";
-	Sect* CurrentBase = 0;
-	Sect* CurrentOverride = 0;
+	LoadSect* CurrentBase = 0;
+	LoadSect* CurrentOverride = 0;
 	MezzStringBuffer str;
 	MezzStringBuffer str2;
 
@@ -771,12 +805,12 @@ void CInifile::LTXLoad (
 			// Create appropriate section (base or override)
 			if (bIsCurrentSectionOverride)
 			{
-				CurrentOverride = xr_new<Sect>();
+				CurrentOverride = xr_new<LoadSect>();
 				CurrentOverride->Name = SecName.c_str();
 			}
 			else
 			{
-				CurrentBase = xr_new<Sect>();
+				CurrentBase = xr_new<LoadSect>();
 				CurrentBase->Name = SecName.c_str();
 			}
 
@@ -855,7 +889,7 @@ void CInifile::LTXLoad (
 				str2[0] = 0;
 			}
 
-			Item I;
+			LoadItem I;
 			I.first = (name[0] ? name : NULL);
 			if (!I.first)
 			{
@@ -894,7 +928,7 @@ void CInifile::LTXLoad (
 		auto SectIt = BaseData.find(SecName);
 		if (SectIt == BaseData.end())
 		{
-			CurrentBase = xr_new<Sect>();
+			CurrentBase = xr_new<LoadSect>();
 			CurrentBase->Name = SecName.c_str();
 			BaseData.emplace(CurrentBase->Name, *CurrentBase);
 			OverrideToFilename[CurrentBase->Name].insert(currentFileName);
@@ -904,16 +938,16 @@ void CInifile::LTXLoad (
 	}
 };
 
-CInifile::Items CInifile::MergeSections(
-		const CInifile::Items& BaseItems,
-		const CInifile::Items& OverrideItems,
+CInifile::LoadItems CInifile::MergeSections(
+		const CInifile::LoadItems& BaseItems,
+		const CInifile::LoadItems& OverrideItems,
 		xr_unordered_flat_set<shared_str>& DeletedItems,
 		bool IsMergingBaseAndMod
 	)
 {
 	static shared_str DLTX_DELETE = "DLTX_DELETE";
 
-	Items Result;
+	LoadItems Result;
 	Result.reserve(BaseItems.size() + OverrideItems.size());
 	auto b_it = BaseItems.begin();
 	auto o_it = OverrideItems.begin();
@@ -1000,7 +1034,7 @@ CInifile::Items CInifile::MergeSections(
 	return Result;
 }
 
-CInifile::Items CInifile::EvaluateSection(
+CInifile::LoadItems CInifile::EvaluateSection(
 	shared_str SectionName,
 	EvaluationsContext& Evaluations,
 	string_path currentFileName
@@ -1045,7 +1079,7 @@ CInifile::Items CInifile::EvaluateSection(
 		MergeParentSet(BaseParents, OverrideParents, false);
 	}
 
-	Items ResolvedParents;
+	LoadItems ResolvedParents;
 	xr_unordered_flat_set<shared_str> DeletedItems;
 	if (BaseParents)
 	{
@@ -1082,19 +1116,19 @@ CInifile::Items CInifile::EvaluateSection(
 					BaseData[parent].Name = parent;
 				}
 			}
-			Items ParentData = EvaluateSection(parent, Evaluations, currentFileName);
+			LoadItems ParentData = EvaluateSection(parent, Evaluations, currentFileName);
 			ResolvedParents = MergeSections(ResolvedParents, ParentData, DeletedItems, false);
 		}
 	}
 
-	Items ResolvedBaseAndMods = BaseData[SectionName].Data;
+	LoadItems ResolvedBaseAndMods = BaseData[SectionName].Data;
 	auto o_it = OverrideData.find(SectionName);
 	if (o_it != OverrideData.end())
 	{
 		ResolvedBaseAndMods = MergeSections(ResolvedBaseAndMods, o_it->second.Data, DeletedItems, true);
 		OverrideData.erase(o_it);
 	}
-	Items CurrentResult = MergeSections(ResolvedParents, ResolvedBaseAndMods, DeletedItems, false);
+	LoadItems CurrentResult = MergeSections(ResolvedParents, ResolvedBaseAndMods, DeletedItems, false);
 
 	// Optimized list splitting and joining with reduced allocations
 	static auto split_list = [](shared_str items, char delimiter = ',')
@@ -1171,7 +1205,7 @@ CInifile::Items CInifile::EvaluateSection(
 		auto& overrideData = OverrideModifyListData[SectionName];
 		if (!overrideData.empty())
 		{
-			std::sort(overrideData.begin(), overrideData.end(), [](const Item& a, const Item& b)
+			std::sort(overrideData.begin(), overrideData.end(), [](const LoadItem& a, const LoadItem& b)
 			{
 				int res = xr_strcmp((*a.first) + 1, (*b.first) + 1);
 				if (res != 0) return res < 0;
@@ -1180,7 +1214,7 @@ CInifile::Items CInifile::EvaluateSection(
 				return a.insertionIndex < b.insertionIndex;
 			});
 
-			Items result;
+			LoadItems result;
 			result.reserve(CurrentResult.size() + overrideData.size());
 
 			auto data_it = CurrentResult.begin();
@@ -1210,13 +1244,13 @@ CInifile::Items CInifile::EvaluateSection(
 					active_key = data_it->first;
 
 				// 2. Identify if we have an existing item and any mods for this key
-				Item* existing = (data_it != CurrentResult.end() && data_it->first == active_key) ? &(*data_it) : nullptr;
+				LoadItem* existing = (data_it != CurrentResult.end() && data_it->first == active_key) ? &(*data_it) : nullptr;
 
 				// 3. Process all mods for this specific key in a sub-loop
 				if (mod_it != overrideData.end() && xr_strcmp((*mod_it->first) + 1, active_key) == 0)
 				{
 					// Check if this is a new entry or a modification
-					Item working_item;
+					LoadItem working_item;
 					bool exists_in_output = false;
 
 					if (existing)
@@ -1429,8 +1463,8 @@ void CInifile::DLTX_print(LPCSTR sec, LPCSTR line)
 	if (!sec) {
 		for (const auto& d : data()) {
 			Msg("[%s]", d.Name.c_str());
-			for (const auto& s : d.Data) {
-				printIniItemLine(s);
+			for (size_t i = 0; i < d.Data.size(); ++i) {
+				printIniItemLine(d.Data[i], d.origin(i));
 			}
 		}
 		return;
@@ -1445,8 +1479,8 @@ void CInifile::DLTX_print(LPCSTR sec, LPCSTR line)
 
 	if (!line) {
 		Msg("[%s]", I.Name.c_str());
-		for (const auto& s : I.Data) {
-			printIniItemLine(s);
+		for (size_t i = 0; i < I.Data.size(); ++i) {
+			printIniItemLine(I.Data[i], I.origin(i));
 		}
 		return;
 	}
@@ -1460,7 +1494,7 @@ void CInifile::DLTX_print(LPCSTR sec, LPCSTR line)
 	if (A != I.Data.end() && xr_strcmp(*A->first, line) == 0)
 	{
 		Msg("[%s]", I.Name.c_str());
-		printIniItemLine(*A);
+		printIniItemLine(*A, I.origin(A - I.Data.begin()));
 	}
 	
 }
@@ -1490,8 +1524,7 @@ LPCSTR CInifile::DLTX_getFilenameOfLine(LPCSTR sec, LPCSTR line)
 	auto A = std::lower_bound(I.Data.begin(), I.Data.end(), line, item_comparator());
 	if (A != I.Data.end() && xr_strcmp(*A->first, line) == 0)
 	{
-		auto fname = A->filename.c_str();
-		return fname;
+		return I.origin(A - I.Data.begin());
 	}
 	return nullptr;
 }
@@ -1930,6 +1963,14 @@ void CInifile::w_string(LPCSTR S, LPCSTR L, LPCSTR V, LPCSTR comment)
 	//#endif
 	auto it = std::lower_bound(data.Data.begin(), data.Data.end(), I.first, item_comparator());
 
+	// The origins stay as long as the lines, or empty
+	const auto insert = [&]
+	{
+		if (!data.Origins.empty())
+			data.Origins.insert(data.Origins.begin() + (it - data.Data.begin()), u16(0));
+		data.Data.insert(it, I);
+	};
+
 	if (it != data.Data.end() && it->first.equal(I.first))
 	{
 		// Check for "first" matching
@@ -1938,16 +1979,17 @@ void CInifile::w_string(LPCSTR S, LPCSTR L, LPCSTR V, LPCSTR comment)
 			BOOL b = m_flags.test(eOverrideNames);
 			R_ASSERT2(b, make_string("name[%s] already exist in section[%s]", line, sect).c_str());
 			it->second = I.second;
-			it->filename = I.filename;
+			if (!data.Origins.empty())
+				data.Origins[it - data.Data.begin()] = 0; // no longer the line of the file
 		}
 		else
 		{
-			data.Data.insert(it, I);
+			insert();
 		}
 	}
 	else
 	{
-		data.Data.insert(it, I);
+		insert();
 	}
 }
 
@@ -2092,7 +2134,11 @@ void CInifile::remove_line(LPCSTR S, LPCSTR L)
 		Sect& data = own_section(S);
 		auto A = std::lower_bound(data.Data.begin(), data.Data.end(), L, item_comparator());
 		if (A != data.Data.end() && xr_strcmp(*A->first, L) == 0)
+		{
+			if (!data.Origins.empty())
+				data.Origins.erase(data.Origins.begin() + (A - data.Data.begin()));
 			data.Data.erase(A);
+		}
 	}
 }
 

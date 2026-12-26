@@ -308,11 +308,12 @@ u32 CScriptIniFile::section_count()
 	}
 
 	const Sect& I = r_section(sec);
-	for (const auto& s : I.Data) {
+	for (size_t i = 0; i < I.Data.size(); ++i) {
+		const Item& s = I.Data[i];
 		::luabind::object data = ::luabind::newtable(ai().script_engine().lua());
 		data["name"] = s.first.c_str();
 		data["value"] = s.second.c_str();
-		data["filename"] = s.filename.c_str();
+		data["filename"] = I.origin(i);
 		table[s.first.c_str()] = data;
 	}
 	return table;

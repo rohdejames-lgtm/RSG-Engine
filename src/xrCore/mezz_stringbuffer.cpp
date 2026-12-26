@@ -91,9 +91,9 @@ std::string getFilename(std::string& s) {
 	return fname;
 }
 
-void printIniItemLine(const CInifile::Item& s) {
-	std::string fname = s.filename.c_str();
-	Msg("%s = %s -> %s", s.first.c_str(), s.second.c_str(), fname.c_str());
+void printIniItemLine(const CInifile::Item& s, LPCSTR filename) {
+	// a line the game wrote itself comes from no file
+	Msg("%s = %s -> %s", s.first.c_str(), s.second.c_str(), filename ? filename : "");
 }
 
 void trim(std::string& s, const char* t) {
