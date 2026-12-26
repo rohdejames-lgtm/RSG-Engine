@@ -288,27 +288,15 @@ void HUD_SOUND_COLLECTION_LAYERED::SetPosition(LPCSTR alias, const Fvector& pos)
 	}
 }
 
-// Console variable snd_idle_skip. 1: weapons without an active sound do not go through all their sounds every frame
-int g_snd_idle_skip = 1;
-
 void HUD_SOUND_COLLECTION_LAYERED::UpdateAllSoundsPositions(const Fvector& P)
 {
-	// This may run beside the thread that starts sounds. The mark is taken back before the items are looked at, and
-	// PlaySound sets it after the item: so either the sound is seen here or the mark stays for the next frame
-	if (g_snd_idle_skip && (!m_may_play.load(std::memory_order_relaxed) || !m_may_play.exchange(false)))
-		return;
-
-	bool active = false;
 	for (auto& i : m_sound_items)
 	{
 		for (auto& s : i.m_sound_items)
 		{
 			s.set_position(P);
-			active |= s.m_activeSnd != NULL;
 		}
 	}
-	if (active)
-		m_may_play.store(true);
 }
 
 void HUD_SOUND_COLLECTION_LAYERED::PlaySound(LPCSTR alias, const Fvector& position, const CObject* parent,
@@ -402,7 +390,6 @@ void HUD_SOUND_COLLECTION_LAYERED::PlaySound(LPCSTR alias, const Fvector& positi
 		if (it->m_alias == alias_to_play && volume_mult > EPS_S)
 			it->PlaySound(alias_to_play, position, parent, hud_mode, looped, index, volume_mult, frequency, delay_mult);
 	}
-	m_may_play.store(true); // after the items, see UpdateAllSoundsPositions
 }
 
 

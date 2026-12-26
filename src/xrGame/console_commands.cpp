@@ -2904,8 +2904,6 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "cdb_direct_build", &g_cdb_direct_build, 0, 1);
 	extern int g_fast_box; // what is in a box (neighbours, touch, hearing, physics), ISpatial_q_box.cpp
 	CMD4(CCC_Integer, "fast_box", &g_fast_box, 0, 1);
-	extern int g_snd_idle_skip; // HudSound.cpp
-	CMD4(CCC_Integer, "snd_idle_skip", &g_snd_idle_skip, 0, 1);
 	extern int g_spatial_node_reuse; // nodes of the tree of objects, ISpatial.cpp
 	CMD4(CCC_Integer, "spatial_node_reuse", &g_spatial_node_reuse, 0, 1);
 	extern int g_ui_xml_once; // files of item cells, news and scroll bars, UIXmlInit.cpp

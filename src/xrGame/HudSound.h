@@ -1,5 +1,4 @@
 #pragma once
-#include <atomic>
 
 struct HUD_SOUND_ITEM
 {
@@ -38,7 +37,6 @@ struct HUD_SOUND_ITEM
 		else return FALSE;
 	}
 
-	// Afterwards m_activeSnd is only set if there is a sound that may need the next position too
 	ICF void set_position(const Fvector& pos)
 	{
 		if (m_activeSnd)
@@ -98,9 +96,6 @@ class HUD_SOUND_COLLECTION_LAYERED
 {
 	// std::vector moves layers as it grows, xalloc can only copy them
 	std::vector<HUD_SOUND_COLLECTION> m_sound_items;
-	// False: no item has an active sound, UpdateAllSoundsPositions has nothing to do. Every sound of the layers is started
-	// by PlaySound of this class. FindSoundItem gives items out, but nobody starts one of them
-	std::atomic<bool> m_may_play{false};
 public:
 	~HUD_SOUND_COLLECTION_LAYERED();
 	HUD_SOUND_ITEM* FindSoundItem(LPCSTR alias, bool b_assert);
