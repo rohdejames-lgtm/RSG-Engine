@@ -343,6 +343,19 @@ public:
 #endif
 	} stat;
 
+#ifdef USE_DX11
+	// A list taken away from its backend, which can record the next one before this one is played.
+	// Lists of one D3D context must be played in the order they were recorded: a constant buffer that did not
+	// change is not sent again and keeps what the list before put into it
+	struct Recording
+	{
+		ID3D11CommandList* list = nullptr;
+		_stats stat = {};
+	};
+	void take_recording(Recording& recording); // the thread that recorded
+	static void play_recording(Recording& recording); // render thread
+#endif
+
 public:
 	IC CTexture* get_ActiveTexture(u32 stage)
 	{

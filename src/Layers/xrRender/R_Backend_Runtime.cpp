@@ -64,6 +64,32 @@ void CBackend::submit()
 		Invalidate();
 }
 
+void CBackend::take_recording(Recording& recording)
+{
+	VERIFY(!recording.list);
+	finish_recording();
+	recording.list = finished_list;
+	finished_list = nullptr;
+	recording.stat = stat;
+	stat = {};
+	// Nothing drawn means no constants sent either, so nothing is lost
+	if (!recording.stat.calls)
+		_RELEASE(recording.list);
+}
+
+void CBackend::play_recording(Recording& recording)
+{
+	if (recording.list)
+	{
+		HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(recording.list, FALSE);
+		_RELEASE(recording.list);
+		RCache.stat.merge(recording.stat);
+	}
+	Device.Statistic->RenderDUMP_DT_Render.accum += recording.stat.detail_render_ticks;
+	Device.Statistic->RenderDUMP_DT_Render.count += recording.stat.detail_render_count;
+	recording.stat = {};
+}
+
 void CBackend::discard()
 {
 	if (finished_list)

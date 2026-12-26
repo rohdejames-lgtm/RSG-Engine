@@ -6,6 +6,43 @@
 #include "r__sector.h"
 #include "render_context_defs.h"
 #include "../../xrCore/FixedMap.h"
+// The part of a lamp's light the camera can see. What throws its shadow only elsewhere need not be in the shadow map.
+// The points a sphere can darken are light + t * (s - light) with s in the sphere and t from 1 to the end of the light.
+// The distance of such a point to a side of the view is linear in t, so the two ends decide
+struct LampView
+{
+	static constexpr u32 PlaneCount = 5; // four sides and the plane of the camera
+	bool on = false;
+	bool culled = false; // something was left out since on was set
+	Fvector light;
+	float reach;
+	Fvector n[PlaneCount]; // outwards
+	float d[PlaneCount];
+
+	bool outside(const Fvector& P, float R) const
+	{
+		// Held items and attachments stick out of the sphere of a body, trees sway
+		const float r = R * 1.25f + 1.f;
+		Fvector to;
+		to.sub(P, light);
+		const float distance = to.magnitude();
+		if (distance <= r * 1.05f)
+			return false;
+		const float end = std::max(1.f, reach / (distance - r));
+		// The weapon in the hands has its own field of view and is less than a metre away. The rest is for soft edges
+		const float margin_near = 1.f + 0.03f * distance;
+		const float margin_end = 1.f + 0.03f * reach;
+		for (u32 i = 0; i < PlaneCount; ++i)
+		{
+			const float at_light = n[i].dotproduct(light) + d[i];
+			const float slope = n[i].dotproduct(to) - r;
+			if (at_light + slope > margin_near && at_light + end * slope > margin_end)
+				return true;
+		}
+		return false;
+	}
+};
+
 class CDSGraphManager : public IDSGraphManager
 {
 public:
@@ -40,7 +77,7 @@ public:
 	FixedMAP<CSector*, std::pair<xr_vector<CFrustum>, FixedSet<CPortal*>>>		m_sector_frustums;
 	xr_unordered_flat_set<dxRender_Visual*>				m_static_seen;
 	xr_vector<ISpatialShared>				lstRenderables, lstLights;
-	struct VisibleObject { IRenderable* renderable; bool bind; };
+	struct VisibleObject { IRenderable* renderable; bool bind; bool draws; };
 	xr_vector<VisibleObject>				lstVisible; // mt_bones_no_wait, within r_dsgraph_capture_dynamic
 	FixedMAP<CPortal*, float>				f_portals;
 	sPoly S, D;
@@ -63,6 +100,13 @@ public:
 	bool									bus_mask_only = false;
 	// the dynamic capture goes through its objects for what the game does there, but queues no draws
 	bool									no_draws = false;
+	// a graph that collects for a lamp: casters without a visible shadow are not queued
+	LampView								lamp_view;
+	// draws the static casters of the lamp, without those lamp_view leaves out
+	void r_dsgraph_render_lamp_static();
+	R_dsgraph::RenderQueue					lamp_static; // only within that call, kept for its memory
+	// which object the dynamic capture of a lamp starts with, so that lamps side by side do not queue up at one body
+	u32										first_object = 0;
 	// the leaves of hidden tagged objects this frame, drawn into the mask after the sorted draw
 	R_dsgraph::mapDSGraphItems<float, false>	bus_hidden;
 	// the screen rectangles of the hidden objects listed this frame, where the scene depth is resolved
@@ -210,6 +254,8 @@ public:
 		bus_mask_on = false;
 		bus_mask_only = false;
 		no_draws = false;
+		lamp_view.on = lamp_view.culled = false;
+		first_object = 0;
 		val_busTag = 0;
 		renderable_ui.clear();
 		owned_transforms.clear();
@@ -247,11 +293,16 @@ public:
 		ContextSunCascade1,
 		ContextSunCascade2,
 		ContextAuxiliary,
+#ifdef USE_DX11
+		// Lamps only (r2_mt_lamps_ahead). They record into the D3D contexts of the main view, which is drawn by then
+		ContextLamp0,
+		ContextLampLast = ContextLamp0 + RenderContext::DeferredContextCount - RenderContext::DetailContext - 1,
+#endif
 		ContextCount,
 		ContextInvalid = u32(-1),
 	};
 
-	static constexpr u32 WorkerContextCount = ContextCount - ContextSunCascade0;
+	static constexpr u32 WorkerContextCount = ContextAuxiliary + 1 - ContextSunCascade0;
 	static_assert(WorkerContextCount == RenderContext::ShadowContextCount);
 	static_assert(ContextAuxiliary - ContextSunCascade0 == RenderContext::SunCascadeCount);
 

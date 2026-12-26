@@ -291,6 +291,35 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 	}
 }
 
+void CDSGraphManager::r_dsgraph_render_lamp_static()
+{
+	if (!lamp_view.on)
+	{
+		r_dsgraph_render_static(0, false);
+		return;
+	}
+	PROF_EVENT("r_dsgraph_render_lamp_static", PROF_CAT(Rendering));
+	cmd_list.set_xform_world(Fidentity);
+	RenderQueue& visible = lamp_static;
+	for (auto& queue : RGraph.mapStaticPasses[0])
+	{
+		// A lamp that stands still keeps its queue, which is in order after the first time
+		if (!std::is_sorted(queue.begin(), queue.end()))
+			sort_render_queue(queue);
+		visible.clear();
+		for (const auto& packet : queue)
+		{
+			const auto& sphere = packet.item.pVisual->vis.sphere;
+			if (lamp_view.outside(sphere.P, sphere.R))
+				lamp_view.culled = true;
+			else
+				visible.push_back(packet);
+		}
+		if (!visible.empty())
+			render_queue_range<false>(cmd_list, visible.data(), u32(visible.size()), i_phase, true);
+	}
+}
+
 #if defined(USE_DX10) || defined(USE_DX11)
 // tagged world draws redraw with the matrix values part 0 used
 static xr_vector<Fmatrix> bus_world_xforms;
@@ -1296,12 +1325,16 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O)
 
 			}
 
-			const auto draw_object = [&](IRenderable* renderable, bool bind)
+			const auto draw_object = [&](IRenderable* renderable, bool bind, bool draws)
 			{
+				// Without draws the object still does what the game relies on (weapon in the hands, MakeMeCrow, hom_frame)
+				const bool silent = no_draws;
+				no_draws = silent || !draws;
 				if (i_mask[CDSGraphManager::fl_normal] && bind)
 					set_Object(renderable);
 
 				renderable->renderable_Render_safed(dcast_IPortalTraverser());
+				no_draws = silent;
 				if (dbg)
 				{
 					++dbg->dynamic_rendered;
@@ -1406,14 +1439,17 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O)
 #endif
 						const bool bind = !(spatial->spatial.type & STYPE_PARTICLE) || renderable->renderable.bus_values || (renderable->renderable.bus_mask & bus_live_bits)
 							|| (ShaderBus::tint_lane && ShaderBus::tint_lane->bound_forced);
+						const bool draws = !lamp_view.on || !lamp_view.outside(spatial->spatial.sphere.P, spatial->spatial.sphere.R);
+						if (!draws)
+							lamp_view.culled = true;
 #if RENDER != R_R1
 						if (poses_first)
 						{
-							lstVisible.push_back({renderable, bind});
+							lstVisible.push_back({renderable, bind, draws});
 							break;
 						}
 #endif
-						draw_object(renderable, bind);
+						draw_object(renderable, bind, draws);
 						break;
 					}
 				}
@@ -1439,11 +1475,18 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O)
 					}
 					else
 #endif
-					for (const VisibleObject& object : lstVisible)
-						object.renderable->renderable_TryPose(false);
+					{
+						const u32 count = u32(lstVisible.size());
+						for (u32 i = 0; i < count; ++i)
+							lstVisible[(i + first_object) % count].renderable->renderable_TryPose(false);
+					}
 				}
-				for (const VisibleObject& object : lstVisible)
-					draw_object(object.renderable, object.bind);
+				const u32 count = u32(lstVisible.size());
+				for (u32 i = 0; i < count; ++i)
+				{
+					const VisibleObject& object = lstVisible[(i + first_object) % count];
+					draw_object(object.renderable, object.bind, object.draws);
+				}
 				lstVisible.clear();
 			}
 #endif
