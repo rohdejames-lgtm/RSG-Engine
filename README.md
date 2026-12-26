@@ -4,7 +4,7 @@
 
 Created and led by **[@rohdejames-lgtm](https://github.com/rohdejames-lgtm)** · [all credits](#credits)
 
-**[What is new](#what-is-new-in-v136) · [Install](#install) · [How to use it](#how-to-use-it) · [Known faults](#known-faults) · [Settings](docs/xray-mt/SETTINGS.txt)**
+**[What is new](#what-is-new-in-v151) · [Install](#install) · [How to use it](#how-to-use-it) · [Known faults](#known-faults) · [Settings](docs/xray-mt/SETTINGS.txt)**
 
 ## The proof: 22 to 32 times the fps in big fights
 
@@ -29,11 +29,35 @@ Until version 1.0.1 it was called **X-Ray MT**. This is a fork of [xray-monolith
 
 | | |
 |---|---|
-| Version | **V1.3.6** |
+| Version | **V1.5.1** |
 | Made for | GAMMA 0.9.5.1 on Anomaly 1.5.3, DirectX 11, processor with AVX |
 | State | Three full test rounds on Windows without a crash or a failure (two with V1.3.5, one with V1.3.6, see [how it was tested](#how-it-was-tested)). Rare single long frames are left, see [Known faults](#known-faults) |
 
-## What is new in V1.3.6
+## What is new in V1.5.1
+
+**About a third less memory.** The level change test (8 level changes), most memory reserved at one time, one run each:
+
+| Engine | Memory |
+|---|---|
+| GAMMA's own engine | 14.9 GB |
+| RSG Engine before this version | 14.8 GB |
+| **RSG Engine V1.5.0 / V1.5.1** | **9.3 GB** |
+
+This number counts RAM and video memory together. What changed:
+- **Skies** are loaded when the weather needs them, not all 650 pictures at the start (`r4_skies_when_needed`)
+- **Models and their textures** that no level has used for a while are given back (`r__models_idle_levels`)
+- **Textures** go straight into video memory where there is room, without a copy waiting in RAM (`r4_textures_direct`)
+- **Sounds, settings and collision data** take less room
+
+**Repaired: a freeze of 0.8 to 0.9 seconds when the first mercenary appeared.** The game opened 210 to 523 voice files in one frame. They are now read beforehand, on another thread. In a test with 16 new NPCs in a row, two runs each, creating an NPC with a new voice took 20 to 41 ms before and at most 6 ms now, with the files already in the memory of Windows.
+
+**Scripts:** the functions that mods call most often are a little faster: 130.8 against 132.2 fps in 8 fights.
+
+**Speed against V1.3.6:** 124.1 fps with V1.3.6, 128.1 fps with V1.5.0, three fights each with about 155 NPCs. The single fights differ by more than that, so this is not a gain, but it shows no loss.
+
+Answering script questions on several threads (planned as V1.4.0) brought no gain and was taken out. V1.4.0 and V1.5.0 were test builds and never released.
+
+## What was new in V1.3.6
 
 Compared with X-Ray MT 1.0.1, the last public version. The versions in between were test builds and never released.
 
@@ -208,11 +232,11 @@ You need S.T.A.L.K.E.R. **GAMMA 0.9.5.1** (Anomaly 1.5.3), DirectX 11 and a proc
 
 1. **Close** the game and Mod Organizer.
 2. **Make a backup** of `Anomaly\bin`, `Anomaly\gamedata` and `Anomaly\appdata`. You need it to go back.
-3. **Download** `rsg-engine-1.3.6.zip` from the [releases](../../releases) and unpack it.
+3. **Download** `rsg-engine-1.5.1.zip` from the [releases](../../releases) and unpack it.
 4. **Copy the engine:** put the contents of `1-engine` into your `Anomaly` folder, so that `bin` goes into `bin` and `gamedata` into `gamedata`. Say yes to replacing files.
 5. **Copy the mod:** put the folder `GAMMA Script Performance` from `2-mod` into the `mods` folder of Mod Organizer. Press F5 there and tick the mod.
 6. **Delete** the folder `Anomaly\appdata\shaders_cache` once. The game makes it again; the first start takes longer.
-7. **Start** "Anomaly (DX11-AVX)" from Mod Organizer. The loading screen must show **`RSG Engine V1.3.6`** and a funny line at the top. If it does not, another engine is running.
+7. **Start** "Anomaly (DX11-AVX)" from Mod Organizer. The loading screen must show **`RSG Engine V1.5.1`** and a funny line at the top. If it does not, another engine is running.
 
 **You already have X-Ray MT 1.0 or 1.0.1?** Do steps 4 to 6 again: the mod is new too, and engine and mod belong together. In `Anomaly\appdata\user.ltx`, delete the lines that start with `mt_save` and `r2_mt_render_dynamic` if they are there, because the game keeps old values and these two are on by default now.
 

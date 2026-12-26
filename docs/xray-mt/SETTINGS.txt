@@ -1,4 +1,4 @@
-RSG ENGINE, version V1.3.6: SETTINGS
+RSG ENGINE, version V1.5.1: SETTINGS
 
 You need none of these to play: the engine starts with the values under "default".
 This file is for when you want to try something, or when you look for the cause of a fault.
@@ -444,7 +444,8 @@ ai_pack_table_in_file   default 1          values 0, 1
             8 bytes for each AI node, 403 MB on a level with 50 million nodes. Same answers. The
             levels of the stock game never needed the copy. Counts from the next level load on.
             With 1 the log says "* cross table" and how much was not copied.
-  Measured: not in the game yet. Outside of it all answers of both ways were the same.
+  Measured: not in the game: the levels tested never needed the copy. Outside of it all answers of
+            both ways were the same.
   When:     0 if NPCs on a level from a pack travel to wrong places, or to compare.
 
 Nothing else of the large level work has a setting: files of more than 2 GB and 4 GB, AI maps
@@ -572,9 +573,9 @@ snd_cache_on_demand     default 1          values 0, 1          works after  snd
   What:     memory for sounds that are already unpacked. 1 = as many MB as snd_cache_size says, and
             memory is taken in steps of 1 MB as sounds are played for the first time. 0 = twice as
             much as snd_cache_size says, all of it when the game starts, as before.
-  Measured: not in the game yet. By calculation with snd_cache_size 256: 512 MB at the start with
-            0; with 1 next to nothing at the start and never more than 256 MB. What does not fit is
-            unpacked again when it is played again.
+  Measured: about 105 MB in use in the level change test, where 0 takes 512 MB at the start. With 1
+            it is never more than 256 MB. What does not fit is unpacked again when it is played
+            again.
   When:     0 to compare. If the log shows many more misses with 1, raise snd_cache_size.
             The log says at every level how much is in use: "* sound : cache: ... lines used". The
             same numbers are in the statistics on the screen (rs_stats 1, "CACHE" under SOUND).
@@ -619,7 +620,9 @@ r__models_idle_levels   default 2          values 0 to 16
             textures .. -> .., .. -> .. MB". The MB of textures are memory and video memory
             together, and the motions are counted without their keys, which are shared memory.
             DirectX 11 only. Can be changed in the running game; it is read when a level is unloaded.
-  Measured: not in the game yet.
+  Measured: level change test, one run each, most memory reserved at one time: 10.3 GB with 0, 9.3 GB
+            with 2. Up to 77 models and 440 MB of textures given back per level change, in 11 to
+            26 ms behind the loading screen.
   When:     0 if a model or texture is missing or wrong after several level changes, if the game
             ends while a level is unloaded, or to compare the memory after a round of levels.
 
@@ -640,7 +643,9 @@ r4_skies_when_needed    default 1          values 0, 1          (DirectX 11)
             In earlier versions this was r4_sky_on_demand with default 0. The game had written that
             0 into every user.ltx, hence the new name. The old line does no harm, the log says
             "Unknown command" once.
-  Measured: not in the game yet.
+  Measured: with the older switch in the level change test, one run each, most memory reserved at one
+            time: 14.8 GB with 0, 10.6 GB with 1. Pictures at six hours, in seven changes of weather,
+            an emission and a psi storm: no black sky. Slow changes over a whole day were not tested.
   When:     0 if the sky, the clouds or reflections of the sky are black, wrong or change late.
 
 r4_textures_direct      default 1          values 0, 1          (DirectX 11)
@@ -651,7 +656,8 @@ r4_textures_direct      default 1          values 0, 1          (DirectX 11)
             or less works nearly as with 0, one with 8 GB takes some textures, one with 12 GB most.
             0 = every one waits in RAM, as before. For textures loaded from then on. Unused with
             r__no_ram_textures on. The skies do not follow this setting but the one above.
-  Measured: not in the game yet. A small program alone on an RTX 3080 Ti, 20 textures of 24 MB: with
+  Measured: level change test, one run each: about 3 GB of textures waited in RAM with 0, 24 MB with
+            1. The fps were not measured alone. A small program alone on an RTX 3080 Ti, 20 textures of 24 MB: with
             the copy 513 MB of RAM in use, after the first draw as well, and 3 to 4 ms per texture on
             the thread that draws; put there directly 33 to 50 MB and 0.02 ms. The number "private
             bytes" of Windows does not show this: it counts video memory too.
