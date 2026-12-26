@@ -257,14 +257,14 @@ void CSoundRender_Core::set_geometry_som(IReader* I)
 	geom_SOM					= ETOOLS::create_model_cl(CL);
     ETOOLS::destroy_collector	(CL);
 #else
-	CDB::Collector CL;
+	CDB::GridCollector CL(0.01f);
 	while (!geom->eof())
 	{
 		SOM_poly P;
 		geom->r(&P, sizeof(P));
-		CL.add_face_packed_D(P.v1, P.v2, P.v3, *(u32*)&P.occ, 0.01f);
+		CL.add_face_packed_D(P.v1, P.v2, P.v3, *(u32*)&P.occ);
 		if (P.b2sided)
-			CL.add_face_packed_D(P.v3, P.v2, P.v1, *(u32*)&P.occ, 0.01f);
+			CL.add_face_packed_D(P.v3, P.v2, P.v1, *(u32*)&P.occ);
 	}
 	geom_SOM = xr_new<CDB::MODEL>();
 	geom_SOM->build(CL.getV(), int(CL.getVS()), CL.getT(), int(CL.getTS()));
