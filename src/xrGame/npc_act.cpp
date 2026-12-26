@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "npc_act.h"
 #include "npc_act_core.h"
+#include "planner_ahead.h"
 #include "ai/stalker/ai_stalker.h"
 #include "moving_objects.h"
 #include "ai_counters.h"
@@ -8,7 +9,10 @@
 #include "../xrEngine/xr_collide_form.h"
 #include "../xrCore/thread_placement.h"
 
-int npc_act::enabled = 1;
+int npc_act::enabled = 2;
+int planner_ahead::compare = 0;
+std::atomic<unsigned> planner_ahead::used(0);
+std::atomic<unsigned> planner_ahead::different(0);
 int npc_act::threads = npc_act::threads_default;
 static_assert(npc_act::threads_most == 16, "the limit of mt_npc_act_threads in console_commands.cpp");
 
@@ -108,6 +112,11 @@ void npc_act::update(const xr_vector<CObject*>& objects)
 		return;
 
 	PROF_EVENT("npc_act::update", PROF_CAT(AI));
+	// mt_npc_act 3: every 600 frames, what the answers asked ahead were worth
+	planner_ahead::compare = enabled >= 3;
+	if (planner_ahead::compare && !(Device.dwFrame % 600))
+		Msg("* mt_npc_act 3: %u answers asked ahead, %u of them different when asked again",
+		    planner_ahead::used.exchange(0), planner_ahead::different.exchange(0));
 	act_npcs.clear();
 	for (CObject* object : objects)
 	{

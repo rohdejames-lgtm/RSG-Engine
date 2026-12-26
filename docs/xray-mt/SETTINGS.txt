@@ -50,12 +50,17 @@ ai_priority_target_ms   default 0 = automatic = 20 ms (50 fps)     values 0, or 
   When:     try 14 if you want more fps in very large fights, 33 if you prefer NPCs that think
             as often as they can.
 
-mt_npc_act              default 1          values 0, 1
+mt_npc_act              default 2          values 0, 1, 2, 3
   What:     moving, aiming and shooting of all NPCs on 2 to 8 threads instead of one NPC after
             the other on the game thread.
   Measured: together with mt_hearing 1, 200 NPCs, 3 pairs of runs: 16.1, 16.7, 15.8 fps without,
             20.7, 21.8, 19.4 fps with. 100 NPCs, 3 pairs: 56.4, 82.0, 85.6 without, 77.0, 108.1,
             97.8 with. 52 NPCs: no difference.
+            2 = also the check "does the plan for the weapon in hand still hold" asks its
+            questions on those threads, before the NPCs move one after the other (calculated:
+            about 0.1 ms less at the start of a frame at 155 NPCs; not measured). 1 = without that.
+            3 = test mode: as 2, but every question is asked again in the old place, the new answer
+            counts, and the log says every 600 frames how many answers differed (want 0).
   When:     0 only to look for a fault.
 
 mt_npc_act_threads      default 8          values 1 to 16
