@@ -263,9 +263,6 @@ ISpatial_DB::~ISpatial_DB()
 	{
 		nodes.pop_back();
 	}
-
-	for (ISpatial_NODE* node : free_nodes)
-		xr_delete(node);
 }
 
 float ISpatial_DB::bounds_for(const Fbox& BB)
@@ -324,49 +321,16 @@ void ISpatial_DB::initialize(Fbox& BB)
 	}
 }
 
-// Console variable spatial_node_reuse. Objects that move make and drop nodes under the lock all searches wait for. 1: a
-// node is taken out of the list by its place and kept for the next one. 0: it is searched for, and freed
-int g_spatial_node_reuse = 1;
-
 ISpatial_NODE* ISpatial_DB::_node_create()
 {
 	stat_nodes++;
-	ISpatial_NODE* node;
-	if (g_spatial_node_reuse && !free_nodes.empty())
-	{
-		node = free_nodes.back();
-		free_nodes.pop_back();
-	}
-	else
-		node = xr_new<ISpatial_NODE>();
-	node->nodes_idx = u32(nodes.size());
-	nodes.push_back(node);
-	return node;
+	return nodes.emplace_back(xr_new<ISpatial_NODE>());
 }
 
 void ISpatial_DB::_node_destroy(ISpatial_NODE* &P)
 {
 	//VERIFY						(P->_empty());
 	stat_nodes--;
-	if (g_spatial_node_reuse)
-	{
-		// The order of the list has no meaning. After spatial_node_reuse 0 a place may be wrong: then it is searched for
-		u32 index = P->nodes_idx;
-		if (index >= nodes.size() || nodes[index] != P)
-			index = u32(std::find(nodes.begin(), nodes.end(), P) - nodes.begin());
-		VERIFY(index < nodes.size());
-		if (index < nodes.size())
-		{
-			nodes[index] = nodes.back();
-			nodes[index]->nodes_idx = index;
-			nodes.pop_back();
-		}
-		P->items.clear();
-		free_nodes.push_back(P);
-		P = nullptr;
-		return;
-	}
-
 	auto it = std::find(nodes.begin(), nodes.end(), P);
 	if (it != nodes.end())
 		nodes.erase(it);
