@@ -1,9 +1,28 @@
 RSG ENGINE (until 1.0.1: X-Ray MT): TEST RESULTS
-Version V1.3.6, engine be499a44, script add-on a58b5a8. Tested on the Windows PC, see the next part.
+Version V1.5.1, engine 2a535162, script add-on a58b5a8. Tested on the Windows PC, see the next part.
 The numbers from Linux below are those of X-Ray MT 1.0 and 1.0.1. Engine 6e689514, script add-on fa94dee
 
 ON WINDOWS (Ryzen 9 5950X, RTX 3080 Ti, 96 GB, game on an SSD, window of 1280x720)
-  Three full rounds, 26 December 2026: two with V1.3.5, one with V1.3.6, which is V1.3.5 with one
+  V1.5.0, full round, 26 December 2026: 24 of 24 tests passed, no crash; 142 save checks good, 0 bad.
+  V1.5.1 is V1.5.0 with one repair (voice files are read before a new NPC needs them) and had a short
+  round: walking, level changes, fight, crowd battle, new voices, saving, 2 save tests. All passed, no
+  crash; 54 save checks good, 0 bad.
+  Average fps, longest frame:    V1.5.0                          V1.5.1
+    walking                      330, under 100 ms               300, under 100 ms
+    fight                        272, 103 ms; 301, 135 ms;       283, 84 ms
+                                 313, 177 ms; 316, 116 ms
+    anomalies                    359, under 100 ms               not repeated
+    emission                     316, 53 ms                      not repeated
+    crowd battle, 5 minutes      64, 278 ms (1)                  56, 235 ms (1)
+    car test, hundreds of bodies 83, 89 ms                       not repeated
+  (1) while the crowd was made: 366 ms with V1.5.0, 364 ms with V1.5.1
+  Creating an NPC with a voice that was not used yet: 20 to 41 ms with V1.5.0, at most 6 ms with V1.5.1
+  (16 new NPCs, two runs each). Before the repair one such moment took 789 ms.
+  Memory, peak in the level change test, one run each: GAMMA's own engine 14.9 GB, V1.5.0 9.3 GB.
+  Speed, three fights each, about 155 NPCs: V1.3.6 114, 134, 124 fps; V1.5.0 124, 112, 148 fps. No loss,
+  and no gain either: the single fights differ by more than that.
+
+  Three full rounds before that, 26 December 2026: two with V1.3.5, one with V1.3.6, which is V1.3.5 with one
   repair. All tests passed, no crash; 142 save checks good and 0 bad in each round.
   Average fps, longest frame:    V1.3.5, round 1            V1.3.5, round 2      V1.3.6
     walking                      326, 112 ms; 311, 210 ms   311, 71 ms           326, 145 ms
