@@ -8,7 +8,7 @@ struct Sorted { std::vector<int> Sorted; };
 struct Graphs { Queues mapStaticPasses, mapDynamicPasses; struct Sorted mapStaticSorted, mapDynamicSorted; template <bool> void clear_static() { mapStaticPasses = {}; } };
 struct CDSGraphManager
 {
-	Graphs RGraph; CBackend cmd_list; int phase = 0; struct light* current = nullptr;
+	Graphs RGraph; CBackend cmd_list; int phase = 0; struct { bool culled = false; } lamp_view; void r_dsgraph_render_lamp_static() { r_dsgraph_render_static(0, false); } struct light* current = nullptr;
 	int get_phase() { return phase; }
 	void traverse(CSector*, int, int, struct light*); void r_dsgraph_capture_static(); void r_dsgraph_capture_dynamic(CObject*);
 	bool can_record_async() const { for (auto* qs : {&RGraph.mapStaticPasses, &RGraph.mapDynamicPasses}) for (auto& a : *qs) for (auto& q : a) for (auto& p : q) if (p.item.pVisual->software || !p.pTextures->at(0).t->ready) return false; return true; }
@@ -44,6 +44,7 @@ struct CRender
 #define set_xform_view(x) set_xform_view(Fidentity)
 #define set_xform_project(x) set_xform_project(Fidentity)
 #include "structs.inc"
+static void begin_lamp_view(decltype(CDSGraphManager::lamp_view)&, const light&, int) {}
 std::vector<light*> CRender::render(std::vector<light*> source, u32 batch_size)
 {
 	static std::vector<light*> L_spot_s; L_spot_s.clear();

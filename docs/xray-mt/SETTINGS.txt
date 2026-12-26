@@ -249,6 +249,8 @@ one to find which it was, and tell us.
     r2_particles_direct 0
     r2_mt_finish_lists 0
     r2_mt_lamp_casters 0
+    r2_mt_lamps_ahead 0
+    r2_lamp_casters_in_view 0
     r2_fast_constants 0
     r2_mt_rain 0
     mt_wallmarks 0
@@ -456,6 +458,25 @@ r2_mt_lamp_casters      default 1          values 0, 1
             that collected them. 0 = by the main thread, unless r2_mt_render_dynamic is 1.
             Needs r2_mt_render 1 and r2_mt_calculate_lights 1.
   When:     0 if shadows of lamps flicker or are missing.
+
+r2_mt_lamps_ahead       default 1          values 0, 1
+  What:     the shadow maps of all lamps in the picture (head lamps, torches, campfires) stand in
+            one line, and up to ten threads work it off while the main thread already lights the
+            scene with the finished ones. 0 = one shadow texture after the other, the main thread
+            waits for each and draws a lamp that is alone in its texture by itself.
+            Needs two lamps, r2_mt_render 1 and r2_mt_calculate_lights 1. Replaces
+            r2_mt_lamp_casters and r2_mt_render_lights while it is on. Not used with r2_gi on.
+            Measured: not yet. Meant for fights at night: there the main thread spent 12 of 21 ms
+            on lamps, more than half of it waiting or drawing what others can draw.
+            With mt_frame_log 1 the log gets a line "* lamps ahead" every 900 passes.
+  When:     0 if shadows of lamps flicker or are missing, or the game crashes at night.
+
+r2_lamp_casters_in_view default 1          values 0, 1
+  What:     a body, tree or wall whose shadow in the light of a lamp falls only where the camera
+            does not look is not drawn into the shadow map of that lamp. The game still handles the
+            body as before. 0 = everything in the light of the lamp is drawn.
+            Measured: not yet.
+  When:     0 if a shadow of a lamp is missing at the edge of the picture.
 
 r2_fast_constants       default 1          values 0, 1
   What:     less work for each change of material and each object: only the buffers and textures in
