@@ -50,17 +50,12 @@ ai_priority_target_ms   default 0 = automatic = 20 ms (50 fps)     values 0, or 
   When:     try 14 if you want more fps in very large fights, 33 if you prefer NPCs that think
             as often as they can.
 
-mt_npc_act              default 2          values 0, 1, 2, 3
+mt_npc_act              default 1          values 0, 1
   What:     moving, aiming and shooting of all NPCs on 2 to 8 threads instead of one NPC after
             the other on the game thread.
   Measured: together with mt_hearing 1, 200 NPCs, 3 pairs of runs: 16.1, 16.7, 15.8 fps without,
             20.7, 21.8, 19.4 fps with. 100 NPCs, 3 pairs: 56.4, 82.0, 85.6 without, 77.0, 108.1,
             97.8 with. 52 NPCs: no difference.
-            2 = also the check "does the plan for the weapon in hand still hold" asks its
-            questions on those threads, before the NPCs move one after the other (calculated:
-            about 0.1 ms less at the start of a frame at 155 NPCs; not measured). 1 = without that.
-            3 = test mode: as 2, but every question is asked again in the old place, the new answer
-            counts, and the log says every 600 frames how many answers differed (want 0).
   When:     0 only to look for a fault.
 
 mt_npc_act_threads      default 8          values 1 to 16
@@ -109,16 +104,18 @@ lua_near_tables         default 1          values 0, 1
             objects and global names are found without detours, fields of script objects are written
             without calling the engine, and the engine finds the script function it calls (evaluate,
             update) without looking its name up again. 0 = as before. Can be changed at any time.
-  Measured: not in the game yet. Outside of it, nanoseconds each: engine asks a script evaluator
-            80 before, 52 after; writing a field of a script object 30 and 11; a global name from
-            a script file 10.0 and 7.3.
+  Measured: in running fights, switched off and on in turns: 129.9 fps without lua_near_tables and
+            ini_text_cache, 133.5 with both. Outside of the game, nanoseconds each:
+            engine asks a script evaluator 80 before, 52 after; writing a field of a
+            script object 30 and 11; a global name from a script file 10.0 and 7.3.
   When:     0 to look for a fault in scripts.
 
 ini_text_cache          default 1          values 0, 1
   What:     the last 1024 answers from the settings files (system.ltx) are remembered for each
             thread, so a script that asks for the same setting again needs no search through all
             sections. Files that can be written to are never remembered. 0 = as before.
-  Measured: not in the game yet. Outside of it 158 nanoseconds per question before, 46 after.
+  Measured: together with lua_near_tables, see there. Outside of the game 158 nanoseconds per
+            question before, 46 after.
   When:     0 to look for a fault in settings that scripts read.
 
 r2_mt_render            default 1          values 0, 1
@@ -137,14 +134,14 @@ r2_mt_wallmarks         default 1          values 0, 1
 r2_mt_wallmarks_parts   default 1          values 0, 1
   What:     the marks are prepared by up to four extra threads instead of one, and the main thread
             helps with what is left instead of waiting. Only with r2_mt_wallmarks 1.
-  Measured: not yet. With 0 the main thread waited 0.40 ms per frame for the marks in a fight of
-            155 NPCs; that is the most it can save.
+  Measured: about 150 NPCs by day, switched off and on in turns in the same fight:
+            106.8 fps without r2_mt_wallmarks_parts and r2_wallmarks_direct, 130.8 with both.
   When:     0 if marks look wrong or are missing.
 
 r2_wallmarks_direct     default 1          values 0, 1
   What:     the extra threads write the marks straight into memory of the video card's driver, so
             the main thread copies nothing. Only with r2_mt_wallmarks 1 and r2_mt_wallmarks_parts 1.
-  Measured: not yet. With 0 the copy took the main thread 0.26 ms per frame in the same fight.
+  Measured: together with r2_mt_wallmarks_parts, see there.
   When:     0 if marks look wrong, flicker or are missing.
 
 r2_mt_calculate_lights  default 1          values 0, 1
@@ -179,23 +176,16 @@ ai_planner_answers      default 1          values 0, 1, 2
   When:     0 to look for a fault. Test mode showed 0 different answers; no gain was visible
             for it alone.
 
-mt_net_update           default 8          values 0, 1 to 64
+mt_net_update           default 0          values 0, 1 to 64
   What:     the state of all nearby objects is written to the game's records on this many
-            threads (0 = on one, through packets, as before; 64 = all). Objects whose class is
-            made by a script stay on the game thread, in their old order.
-  Measured: not yet. In a fight of 155 NPCs this work was 0.34 ms of the game thread per frame
-            with 0; calculated 0.2 to 0.25 ms less with 8. Earlier "no gain" was by fps only.
-  When:     0 to look for a fault, or if the profile shows no gain.
+            threads (0 = on one, through packets; 64 = all). Objects whose class is made by a
+            script stay on the game thread, in their old order.
+  Measured: no gain, by fps in running fights.
+  When:     leave it at 0. V1.3.3 had 8 here: if your user.ltx says 8, type 0 or delete the line.
 
 mt_game_thread          default 0          values 0, 1
   What:     1 = the game thread gets a thread of its own and never waits for a free one.
   When:     leave it at 0. No gain measured.
-
-mt_game_early           default 1          values 0, 1
-  What:     the game thread starts as soon as the matrices of the picture stand, before the helper
-            tasks of drawing are handed out. 0 = after them, as before. Same work, same order.
-  Measured: not yet. Calculated: under 0.1 ms per frame. See it with mt_frame_log 1.
-  When:     0 to look for a fault.
 
 mt_save                 default 1          values 0, 1
   What:     packing and writing of a save (quick save and the save command) beside the game. The
@@ -233,24 +223,15 @@ one to find which it was, and tell us.
     lua_near_tables 0
     ini_text_cache 0
     r2_mt_render 0
-    r2_sun_skip_gather 0
-    r2_static_reject_first 0
-    r2_static_stack_masks 0
     r2_bones_used_only 0
-    r2_help_poses 0
     r2_sky_before_wait 0
-    r2_gbuffer_near_first 0
-    r2_ssfx_rain_when_wet 0
-    r2_tree_constant_cache 0
     r2_lamp_skip_offscreen 0
     r2_mt_wallmarks 0
     r2_mt_calculate_lights 0
     r2_mt_particle_vertices 0
     r2_particles_direct 0
-    r2_mt_finish_lists 0
     r2_mt_lamp_casters 0
-    r2_fast_constants 0
-    r2_mt_rain 0
+    r2_mt_render_dynamic 0
     mt_wallmarks 0
     mt_bones_no_wait 0
     sight_rays 0
@@ -258,13 +239,9 @@ one to find which it was, and tell us.
     ai_planner_answers 0
     mt_net_update 0
     mt_game_thread 0
-    mt_game_early 0
     mt_save 0
     ui_script_dialogs_once 0
     fast_frustum 0
-    fast_box 0
-    snd_idle_skip 0
-    spatial_node_reuse 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -326,9 +303,6 @@ mt_particles_split 0       particle effects updated on several threads
 ph_mt_islands 0            separate groups of physics objects on several threads
 mt_ccd 0                   1 = main and game thread on different halves of a two-part
                            processor (Ryzen 9), 2 = on the same half
-r2_mt_render_dynamic 0     how moving objects are handed to the graphics card: 0 one command list, 1 up to
-                           three on several threads, 2 no list, 3 the three in turn; with
-                           mt_frame_log 1 the log says what each costs and why a list was not possible
 r2_detail_shared 0         one grass buffer for the main view and the sun shadows
 r4_tex_stream 0            textures loaded in full only when needed (next level load);
                            r4_tex_stream_keep 60 = seconds an unused one stays
@@ -374,98 +348,60 @@ cdb_direct_build        default 1          values 0, 1
             112 bytes more per triangle while it is built). The same tree byte for byte.
   When:     0 only to compare.
 
-fast_box                default 1          values 0, 1
-  What:     which objects are near a point (touch, neighbours of an NPC, hearing, physics): the search
-            looks only into the parts of the tree it reaches and asks for the objects in good time.
-            Same objects in the same order. 0 = the search before.
-  When:     0 to compare, or to look for a fault.
-
-spatial_node_reuse      default 1          values 0, 1
-  What:     objects that move make and drop parts of the search tree while all searches wait. 1 = a
-            dropped part is found at once and kept for the next one. 0 = it is searched for among
-            all of them and freed, as before. Same tree.
-  When:     0 to compare, or to look for a fault.
-
-snd_idle_skip           default 1          values 0, 1
-  What:     a weapon that makes no sound does not go through the list of all its sounds every frame.
-            Same sounds in the same places. 0 = it does, as before.
-  When:     0 if the sound of a weapon stays behind when the one who carries it moves.
-
 Nothing else of the large level work has a setting: files of more than 2 GB and 4 GB, AI maps
 with up to 67 million nodes and level.geom2 / level.geomx2 files are read when a level has them,
 and the levels of the stock game load as before.
 
-r2_sun_skip_gather      default 1          values 0, 1
-  What:     with the SSS shaders the middle and far sun shadows are not redrawn in every frame
-            (ssfx_cascades_delay). 1 = in the frames between, nothing is collected for drawing
-            them. 0 = collected and thrown away, as before. Same picture. Not measured yet.
-  When:     0 if sun shadows flicker or are missing.
-
-r2_static_reject_first  default 1          values 0, 1
-  What:     level meshes too small to be drawn are dropped before the more expensive tests.
-
-r2_static_stack_masks   default 1          values 0, 1
-  What:     no memory allocation for every level mesh seen through several doors or windows.
-
 r2_bones_used_only      default 1          values 0, 1
   What:     for a part of a body only the bones it has are sent to the graphics card, not the
             whole table with room for 78.
+  Measured: about 150 NPCs by day, switched off and on in turns in the same fight:
+            134.6 fps with 0, 137.9 with 1.
   When:     0 if bodies or weapons are torn or stretched.
-
-r2_help_poses           default 1          values 0, 1
-  What:     drawing begins with a wait for the list of what is visible, and that list waits for
-            the poses of the bodies in view. 1 = the main thread works out some of these poses
-            in that time. 0 = it only waits. Needs mt_bones_no_wait 1 and r2_mt_calculate 1.
-  When:     0 if bodies twitch or the game crashes in drawing.
 
 r2_sky_before_wait      default 1          values 0, 1
   What:     the targets are cleared and the sky's motion vectors drawn before that wait instead
             of after it. Same drawing in the same order.
+  Measured: about 150 NPCs by day, switched off and on in turns in the same fight:
+            132.9 fps with 0, 136.3 with 1.
   When:     0 if the sky smears or flickers.
-
-r2_gbuffer_near_first   default 1          values 0, 1
-  What:     level meshes of one material are drawn near to far, so that the graphics card can
-            leave out more of what is hidden.
-  When:     0 if two surfaces lying in each other flicker.
-
-r2_ssfx_rain_when_wet   default 1          values 0, 1
-  What:     the helper picture for the rain drops of the SSS shaders is made only when it rains.
-  When:     0 if rain drops look wrong.
-
-r2_tree_constant_cache  default 1          values 0, 1
-  What:     shader constants of trees are searched for once per material, not for every tree.
 
 r2_lamp_skip_offscreen  default 1          values 0, 1
   What:     lamps that light nothing in view cast no shadows.
+  Measured: at night, off and on in turns in the same fight: 45.8 fps with 0, 47.2 with 1.
   When:     0 if light is missing at the edge of the picture.
 
 r2_particles_direct     default 1          values 0, 1
   What:     the sprites of smoke, fire and sparks are written straight into one buffer of the video
             card's driver. 0 = the main thread copies them into another one, effect by effect.
             The extra threads help with it only with r2_mt_particle_vertices 1.
+  Measured: about 150 NPCs by day, switched off and on in turns in the same fight:
+            116.5 fps with 0, 120.0 with 1.
   When:     0 if smoke, fire or sparks flicker or are missing.
 
-r2_mt_finish_lists      default 1          values 0, 1
-  What:     an extra thread that recorded drawing commands also closes its list, the main thread
-            only plays it. 0 = the main thread closes it. For level meshes, moving objects and the
-            fixed shadows of lamps. Needs r2_mt_render 1.
-  When:     0 if the game crashes in drawing.
+r2_mt_render_dynamic    default 1          values 0, 1, 2, 3
+  What:     how moving things (bodies, weapons, items) are handed to the graphics card in the main
+            view. 0 = one command list, by the main thread. 1 = up to three, on several threads.
+            2 = no list. 3 = the three in turn; with mt_frame_log 1 the log says what each costs
+            and why a list was not possible. Needs r2_mt_render 1. The shadows of lamps have their
+            own setting, r2_mt_lamp_casters; the two do not touch each other.
+  Measured: about 150 NPCs by day, switched off and on in turns in the same fight:
+            143.2 fps with 0, 148.2 with 1.
+  When:     0 if bodies or weapons flicker. Up to V1.3.3 the default was 0: if your user.ltx still
+            says 0, type 1 or delete the line.
 
 r2_mt_lamp_casters      default 1          values 0, 1
   What:     with two lamps or more the shadows of moving things are recorded on the extra thread
-            that collected them. 0 = by the main thread, unless r2_mt_render_dynamic is 1.
+            that collected them. 0 = by the main thread.
             Needs r2_mt_render 1 and r2_mt_calculate_lights 1.
+  Measured: at night, off and on in turns in the same fight: 39.3 fps with 0, 48.2 with 1.
   When:     0 if shadows of lamps flicker or are missing.
 
-r2_fast_constants       default 1          values 0, 1
-  What:     less work for each change of material and each object: only the buffers and textures in
-            use are looked at, matrices are multiplied four numbers at a time.
-
-r2_mt_rain              default 1          values 0, 1
-  What:     falling rain drops are prepared on an extra thread. The splashes are not.
-  When:     0 if rain flickers or is missing.
-
-The settings above that name no reason for 0 only save work: same picture. None is measured yet.
+Taken out again in V1.3.4, because no gain could be shown: fast_box, spatial_node_reuse, snd_idle_skip,
+mt_game_early, r2_sun_skip_gather, r2_static_reject_first, r2_static_stack_masks, r2_help_poses,
+r2_gbuffer_near_first, r2_ssfx_rain_when_wet, r2_tree_constant_cache, r2_mt_finish_lists,
+r2_fast_constants, r2_mt_rain, and the values 2 and 3 of mt_npc_act. Lines with them in an old user.ltx
+do no harm: the log says "Unknown command" or "Invalid syntax" and the game goes on.
 
 ui_xml_once             default 1          values 0, 1
   What:     item cells with a condition bar, news messages and scroll bars take their look from a
