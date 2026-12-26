@@ -426,7 +426,7 @@ public:
 
 		u32 way = dynamic_way();
 		const bool in_turn = ps_r2_mt_render_dynamic == 3;
-		const bool recordable = (way != NoList || in_turn) && can_record_dynamic(way == SeveralLists && !in_turn);
+		const bool recordable = renderer.o.mt_render && (way != NoList || in_turn) && can_record_dynamic(way == SeveralLists && !in_turn);
 		const bool dynamic = way != NoList && recordable;
 		if (!dynamic)
 			way = NoList;

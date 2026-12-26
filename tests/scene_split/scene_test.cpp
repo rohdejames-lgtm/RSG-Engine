@@ -1,5 +1,6 @@
 // r2_mt_render_dynamic: the real r4_scene.h must send the same draws in the same order, with one and with several contexts
 #include "stand_in.h"
+static bool g_mt_render = true; // r2_mt_render
 struct CDSGraphManager
 {
 	struct { Queues mapStaticPasses, mapDynamicPasses; } RGraph;
@@ -23,7 +24,7 @@ struct CDSGraphManager
 };
 struct CRender
 {
-	enum { PHASE_NORMAL }; struct { bool mt_render = true; } o;
+	enum { PHASE_NORMAL }; struct { bool mt_render = g_mt_render; } o;
 	struct T { void bind_scene_targets(CBackend& c) { c.targets = 7; } } target, *Target = &target;
 	CBackend immediate; CDSGraphManager GMBase{immediate};
 	CBackend scene_static_cmd_lists[RenderContext::SceneStaticCount]; xr_task_group scene_static_tasks[RenderContext::SceneStaticCount];
@@ -88,6 +89,8 @@ int main(int argc, char**)
 		// also without static meshes on workers
 		for (int way : {0, 1}) for (int apart : {0, 1}) for (int threads : {1, 8}) { ps_r2_mt_render_dynamic = way; ps_r2_mt_render_static = apart; g_threads = threads; CHECK(frame(s) == one); alone += lists > 1 && !apart; }
 		ps_r2_mt_render_static = 1; g_threads = 8;
+		// r2_mt_render 0, or not allowed: no list of any kind
+		g_mt_render = false; for (int way : {0, 1, 2, 3}) { ps_r2_mt_render_dynamic = way; CHECK(frame(s) == one && !lists); } g_mt_render = true; ps_r2_mt_render_dynamic = 1;
 #endif
 	}
 #ifndef OLD
