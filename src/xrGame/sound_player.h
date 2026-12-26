@@ -146,6 +146,9 @@ public:
 	virtual void reinit();
 	virtual void reload(LPCSTR section);
 	void unload();
+	// Every sound line that was asked for with a voice in front, by the engine or by a script, once each, since the
+	// game was started. For reading the files of the next voice ahead; any thread
+	static void known_voice_lines(xr_vector<std::pair<xr_string, u32>>& lines);
 	u32 add(LPCSTR prefix, u32 max_count, ESoundTypes type, u32 priority, u32 mask, u32 internal_type, LPCSTR bone_name,
 	        CSound_UserDataPtr data = 0);
 	void remove(u32 internal_type);

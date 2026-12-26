@@ -20,6 +20,7 @@
 #include "profiler.h"
 #include "sound_collection_storage.h"
 #include "object_broker.h"
+#include "../xrCore/ScopeLock.hpp"
 
 
 CSoundPlayer::CSoundPlayer(CObject* object)
@@ -66,12 +67,37 @@ void CSoundPlayer::unload()
 	VERIFY(m_playing_sounds.empty());
 }
 
+static xrCriticalSection voice_lines_lock;
+static xr_vector<std::pair<xr_string, u32>> voice_lines; // in the order they were asked for
+static xr_unordered_map<xr_string, size_t> voice_lines_at;
+
+static void remember_voice_line(LPCSTR line, u32 max_count)
+{
+	if (!line || !line[0])
+		return;
+	xrCriticalSectionGuard guard(&voice_lines_lock);
+	const auto it = voice_lines_at.emplace(line, voice_lines.size());
+	if (it.second)
+		voice_lines.emplace_back(line, max_count);
+	else if (voice_lines[it.first->second].second < max_count)
+		voice_lines[it.first->second].second = max_count;
+}
+
+void CSoundPlayer::known_voice_lines(xr_vector<std::pair<xr_string, u32>>& lines)
+{
+	xrCriticalSectionGuard guard(&voice_lines_lock);
+	lines = voice_lines;
+}
+
 u32 CSoundPlayer::add(LPCSTR prefix, u32 max_count, ESoundTypes type, u32 priority, u32 mask, u32 internal_type,
                       LPCSTR bone_name, CSound_UserDataPtr data)
 {
 	SOUND_COLLECTIONS::iterator I = m_sounds.find(internal_type);
 	if (m_sounds.end() != I)
 		return (0);
+
+	if (m_sound_prefix.size())
+		remember_voice_line(prefix, max_count);
 
 	CSoundCollectionParamsFull sound_params;
 	sound_params.m_priority = priority;

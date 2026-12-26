@@ -544,6 +544,9 @@ spawn_files_ahead       default 1          values 0, 1
             235 ms. With 0: 208 and 174 ms, and one of 278 ms that read the voices of new NPCs. A
             freeze of 3 seconds seen before in two walks did not come back with 0 either, so this
             is not proven to be its cure.
+            Up to V1.5.0 the lines that scripts give an NPC (greetings, talk, sleep) were not read
+            ahead: the first mercenary of a game held it for 0.8 seconds, with 210 to 523 voice files
+            in one frame (3 of the recorded runs). Since V1.5.1 they are read ahead too.
   When:     0 if NPCs or items appear too late, or to compare.
 
 anims_in_memory         default 1          values 0, 1

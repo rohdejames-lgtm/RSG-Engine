@@ -5,6 +5,7 @@
 #include "xrEngine/IGame_Persistent.h"
 #include "ParticlesObject.h"
 #include "Level.h"
+#include "sound_player.h"
 #include "HUDManager.h"
 #include "xrServer.h"
 #include "NET_Queue.h"
@@ -194,6 +195,18 @@ static void gather_spawn_sounds(const shared_str& section, CSE_ALifeDynamicObjec
     if (!known.insert(key).second)
         return;
     auto& sounds = E.sounds;
+
+    // Scripts give an NPC most of its lines (greetings, talk, sleep) after it is created. Which ones is known from the
+    // NPCs before it
+    if (voice[0])
+    {
+        xr_vector<std::pair<xr_string, u32>> lines;
+        CSoundPlayer::known_voice_lines(lines);
+        string_path item;
+        for (const auto& line : lines)
+            for (int i = 0, n = _GetItemCount(line.first.c_str()); i < n; ++i)
+                sounds.push_back({xr_string(voice) + _GetItem(line.first.c_str(), i, item), line.second});
+    }
 
     for (const auto& line : pSettings->r_section(section).Data)
     {
