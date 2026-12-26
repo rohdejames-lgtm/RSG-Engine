@@ -68,6 +68,9 @@ CWallmarksEngine::~CWallmarksEngine()
 {
     clear();
     hGeom.destroy();
+#if RENDER == R_R4
+    release_direct();
+#endif
 }
 
 void CWallmarksEngine::clear()
@@ -331,6 +334,7 @@ void CWallmarksEngine::AddWallmark_internal(CDB::TRI* pTri, const Fvector* pVert
 
 extern int ps_r2_mt_wallmarks;
 extern int ps_r2_mt_wallmarks_parts;
+extern int ps_r2_wallmarks_direct;
 BOOL r_wallmarks_static = TRUE;
 BOOL r_wallmarks_dynamic = TRUE;
 void CWallmarksEngine::AddStaticWallmark(CDB::TRI* pTri, const Fvector* pVerts, const Fvector& contact_point,
@@ -780,6 +784,8 @@ void CWallmarksEngine::StartGather()
 	gather_job.reset(1);
 	gather_started = true;
 	gather_in_parts = ps_r2_mt_wallmarks_parts != 0;
+	if (gather_in_parts && ps_r2_wallmarks_direct)
+		map_direct();
 	gather_task.run([this, caller = GetCurrentThreadId()]
 	{
 		if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
@@ -809,9 +815,11 @@ void CWallmarksEngine::plan_parts()
 		xrCriticalSectionGuard g(lock);
 		MarkPlanner planner(*this);
 		visit_visible(planner);
-		if (gathered.size() < planner.used)
+		direct_wanted = planner.used;
+		parts_direct = direct_mapped && planner.used <= direct_capacity;
+		if (!parts_direct && gathered.size() < planner.used)
 			gathered.resize(planner.used + planner.used / 2);
-		parts_target = gathered.data();
+		parts_target = parts_direct ? direct_mapped : gathered.data();
 		part_jobs.reset(u32(parts.size()));
 	}
 	for (u32 i = 1; i < parts.size() && i <= max_helpers; i++)
@@ -854,7 +862,7 @@ void CWallmarksEngine::write_part(u32 part)
 			}
 			// The place is given out already: triangles without area where nothing was written
 			if (verts != end)
-				ZeroMemory(verts, (end - verts) * sizeof(FVF::LIT));
+				ZeroMemory(verts, u32(end - verts) * sizeof(FVF::LIT));
 		}
 		verts = end;
 	}
@@ -871,6 +879,68 @@ void CWallmarksEngine::finish_parts()
 		}
 	for (u32 i = 0; i < part_jobs.size(); i++)
 		part_jobs.wait(i);
+}
+
+// Render thread. The buffer stays mapped until every part is written, so it is not the shared stream,
+// which others map and draw from meanwhile. It is as long as the last frame wanted, and half more
+void CWallmarksEngine::map_direct()
+{
+	if (direct_capacity < direct_wanted || !direct_buffer)
+	{
+		release_direct();
+		const u32 capacity = _max(direct_wanted + direct_wanted / 2, u32(MAX_TRIS * 3));
+		D3D_BUFFER_DESC desc;
+		ZeroMemory(&desc, sizeof(desc));
+		desc.ByteWidth = capacity * sizeof(FVF::LIT);
+		desc.Usage = D3D_USAGE_DYNAMIC;
+		desc.BindFlags = D3D_BIND_VERTEX_BUFFER;
+		desc.CPUAccessFlags = D3D_CPU_ACCESS_WRITE;
+		if (FAILED(HW.pDevice->CreateBuffer(&desc, 0, &direct_buffer)))
+		{
+			direct_buffer = nullptr;
+			return; // through plain memory
+		}
+		HW.stats_manager.increment_stats_vb(direct_buffer);
+		direct_capacity = capacity;
+		direct_geom.create(FVF::F_LIT, direct_buffer, NULL);
+	}
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	if (SUCCEEDED(HW.get_context(CHW::IMM_CTX_ID)->Map(direct_buffer, 0, D3D_MAP_WRITE_DISCARD, 0, &mapped)))
+		direct_mapped = (FVF::LIT*)mapped.pData;
+}
+
+void CWallmarksEngine::unmap_direct()
+{
+	if (!direct_mapped)
+		return;
+	HW.get_context(CHW::IMM_CTX_ID)->Unmap(direct_buffer, 0);
+	direct_mapped = nullptr;
+}
+
+void CWallmarksEngine::release_direct()
+{
+	unmap_direct();
+	direct_geom.destroy();
+	direct_capacity = 0;
+	if (!direct_buffer)
+		return;
+	HW.stats_manager.decrement_stats_vb(direct_buffer);
+	_RELEASE(direct_buffer);
+}
+
+void CWallmarksEngine::draw_direct()
+{
+	unmap_direct();
+	for (Batch& batch : batches)
+	{
+		RCache.set_Shader(batch.shader);
+		RCache.set_Geometry(direct_geom);
+		if (batch.suppress_cull) RCache.set_CullMode(CULL_NONE);
+		RCache.Render(D3DPT_TRIANGLELIST, batch.first, batch.count / 3);
+		if (batch.suppress_cull) RCache.set_CullMode(CULL_CCW);
+		Device.Statistic->RenderDUMP_WMT_Count += batch.count / 3;
+	}
+	batches.clear();
 }
 
 void CWallmarksEngine::FinishParts()
@@ -908,6 +978,7 @@ void CWallmarksEngine::FinishGather()
 		// Nobody may touch the marks of this frame any more
 		xrCriticalSectionGuard g(lock);
 		part_jobs.reset(0);
+		unmap_direct(); // not drawn, or did not fit
 	}
 }
 #endif
@@ -951,7 +1022,10 @@ void CWallmarksEngine::Render()
 			PROF_EVENT("Wallmarks: finish parts", PROF_CAT(VFX));
 			finish_parts();
 		}
-		draw_gathered();
+		if (parts_direct)
+			draw_direct();
+		else
+			draw_gathered();
 	}
 	// Not begun by a worker yet: written here as before
 	else if (gather_started && !gather_job.claim(0))

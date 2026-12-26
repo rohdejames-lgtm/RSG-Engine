@@ -95,6 +95,19 @@ private:
 	FVF::LIT* parts_target = nullptr;
 	bool gather_in_parts = false; // the switch as this frame found it
 
+	// r2_wallmarks_direct: the parts are written where the video card reads them
+	ID3DVertexBuffer* direct_buffer = nullptr;
+	ref_geom direct_geom;
+	FVF::LIT* direct_mapped = nullptr;
+	u32 direct_capacity = 0; // vertices
+	u32 direct_wanted = 0;
+	bool parts_direct = false; // this frame's vertices fit
+
+	void map_direct();
+	void unmap_direct();
+	void release_direct();
+	void draw_direct();
+
 	void plan_parts();
 	void work_parts();
 	void write_part(u32 part);

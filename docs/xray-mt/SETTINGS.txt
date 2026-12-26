@@ -119,6 +119,12 @@ r2_mt_wallmarks_parts   default 1          values 0, 1
             155 NPCs; that is the most it can save.
   When:     0 if marks look wrong or are missing.
 
+r2_wallmarks_direct     default 1          values 0, 1
+  What:     the extra threads write the marks straight into memory of the video card's driver, so
+            the main thread copies nothing. Only with r2_mt_wallmarks 1 and r2_mt_wallmarks_parts 1.
+  Measured: not yet. With 0 the copy took the main thread 0.26 ms per frame in the same fight.
+  When:     0 if marks look wrong, flicker or are missing.
+
 r2_mt_calculate_lights  default 1          values 0, 1
 r2_mt_particle_vertices default 1          values 0, 1
   What:     lights, and the shapes of smoke, fire and sparks, are prepared on extra threads.
