@@ -324,6 +324,14 @@ bool CPU::PlanBestCores(int mode, ThreadPair& pair, u64& others)
 		pair.game = second->mask;
 		others = all & ~(pair.main | pair.game);
 	}
+	else if (mode == 3)
+	{
+		for (const core& c : cores)
+			if (c.cache == cores[0].cache)
+				others |= c.mask;
+		if (others == all)
+			return false;
+	}
 	else
 		others = all & ~(cores[0].mask | cores[1].mask | cores[2].mask | cores[3].mask);
 	return true;

@@ -387,7 +387,7 @@ void XRay::Engine::GameThread()
 }
 
 int mt_game_thread = 0; // 1: GameThread has a thread of its own and does not wait for a free pool worker
-int mt_best_cores = 0; // 1: main and game thread on the two best cores, the rest beside them, 2: all off the best four
+int mt_best_cores = 0; // 1: main and game thread on the two best cores, the rest beside them, 2: all off the best four, 3: all on the better half
 int mt_ccd = 0; // 1: main and game thread on different L3 caches (CCDs), 2: on the same one
 
 namespace
