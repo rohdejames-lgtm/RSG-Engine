@@ -118,6 +118,19 @@ int main(int argc, char** argv)
 		const u32 late = round % 2 ? u32(after.size()) / 3 : 0;
 		if (!late) start_workers();
 		if (round % 4 == 0) std::this_thread::sleep_for(std::chrono::microseconds(300));
+		// r2_particles_direct: a tinted effect is written once more with its state kept, which must give the same sprites
+		{
+			auto again = make(20, 60, 5000 + round);
+			for (Effect& e : again)
+			{
+				e.pe.m_Def = &e.def;
+				std::vector<FVF::LIT> one(e.p.size() * 4), two(e.p.size() * 4);
+				const u32 seen = ParticleRenderStream(one.data(), u32(e.p.size()), e.p.data(), &e.pe, false);
+				const auto state = e.p;
+				CHECK(seen == ParticleRenderStream(two.data(), u32(e.p.size()), e.p.data(), &e.pe, true));
+				CHECK(!memcmp(one.data(), two.data(), one.size() * sizeof(FVF::LIT)) && !memcmp(state.data(), e.p.data(), state.size() * sizeof(PAPI::Particle)));
+			}
+		}
 		for (int draw = 0; draw < 2; ++draw)
 			for (u32 i = 0; i < after.size(); ++i)
 			{

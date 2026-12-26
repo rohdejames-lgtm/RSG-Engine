@@ -8,6 +8,7 @@
 #include "../xrRender/SkeletonCustom.h"
 #include "../xrRender/LightTrack.h"
 #include "../xrRender/dxRenderDeviceRender.h"
+#include "../xrRender/ParticleVertices.h"
 #include "../xrRender/dxWallMarkArray.h"
 #include "../xrRender/dxUIShader.h"
 
@@ -623,6 +624,7 @@ void CRender::destroy()
 	m_bMakeAsyncSS = false;
 	FluidManager.Destroy();
 	discard_calculations();
+	particle_vertices::release();
 	GMUI3D.clear();
 	for (auto& commands : scene_dynamic_cmd_lists)
 		commands.OnDeviceDestroy();

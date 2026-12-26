@@ -227,6 +227,11 @@ one to find which it was, and tell us.
     r2_mt_wallmarks 0
     r2_mt_calculate_lights 0
     r2_mt_particle_vertices 0
+    r2_particles_direct 0
+    r2_mt_finish_lists 0
+    r2_mt_lamp_casters 0
+    r2_fast_constants 0
+    r2_mt_rain 0
     mt_wallmarks 0
     mt_bones_no_wait 0
     sight_rays 0
@@ -300,7 +305,9 @@ mt_particles_split 0       particle effects updated on several threads
 ph_mt_islands 0            separate groups of physics objects on several threads
 mt_ccd 0                   1 = main and game thread on different halves of a two-part
                            processor (Ryzen 9), 2 = on the same half
-r2_mt_render_dynamic 0     how moving objects are handed to the graphics card (0 to 3)
+r2_mt_render_dynamic 0     how moving objects are handed to the graphics card: 0 one command list, 1 up to
+                           three on several threads, 2 no list, 3 the three in turn; with
+                           mt_frame_log 1 the log says what each costs and why a list was not possible
 r2_detail_shared 0         one grass buffer for the main view and the sun shadows
 r4_tex_stream 0            textures loaded in full only when needed (next level load);
                            r4_tex_stream_keep 60 = seconds an unused one stays
@@ -410,5 +417,31 @@ r2_tree_constant_cache  default 1          values 0, 1
 r2_lamp_skip_offscreen  default 1          values 0, 1
   What:     lamps that light nothing in view cast no shadows.
   When:     0 if light is missing at the edge of the picture.
+
+r2_particles_direct     default 1          values 0, 1
+  What:     the sprites of smoke, fire and sparks are written straight into one buffer of the video
+            card's driver. 0 = the main thread copies them into another one, effect by effect.
+            The extra threads help with it only with r2_mt_particle_vertices 1.
+  When:     0 if smoke, fire or sparks flicker or are missing.
+
+r2_mt_finish_lists      default 1          values 0, 1
+  What:     an extra thread that recorded drawing commands also closes its list, the main thread
+            only plays it. 0 = the main thread closes it. For level meshes, moving objects and the
+            fixed shadows of lamps. Needs r2_mt_render 1.
+  When:     0 if the game crashes in drawing.
+
+r2_mt_lamp_casters      default 1          values 0, 1
+  What:     with two lamps or more the shadows of moving things are recorded on the extra thread
+            that collected them. 0 = by the main thread, unless r2_mt_render_dynamic is 1.
+            Needs r2_mt_render 1 and r2_mt_calculate_lights 1.
+  When:     0 if shadows of lamps flicker or are missing.
+
+r2_fast_constants       default 1          values 0, 1
+  What:     less work for each change of material and each object: only the buffers and textures in
+            use are looked at, matrices are multiplied four numbers at a time.
+
+r2_mt_rain              default 1          values 0, 1
+  What:     falling rain drops are prepared on an extra thread. The splashes are not.
+  When:     0 if rain flickers or is missing.
 
 The settings above that name no reason for 0 only save work: same picture. None is measured yet.

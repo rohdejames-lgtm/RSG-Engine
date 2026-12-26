@@ -38,9 +38,10 @@ struct CRender
 typedef const char* LPCSTR; static struct { u32 dwFrame = 0; } Device; namespace frame_log { static bool on = false; }
 namespace CPU { static const u64 qpc_freq = 1000000000; static u64 QPC() { return std::chrono::steady_clock::now().time_since_epoch().count(); } }
 struct Line { std::string way; double frames, pass, thread, record, longest, play, draws, lists, maps, kb; }; static std::vector<Line> lines;
+static u32 no_list = 0; static void Msg(LPCSTR, u32 frames, u32 few, u32 soft, u32 other, u32 cold) { CHECK(frames && frames == few + soft + other + cold); no_list += frames; }
 static void Msg(LPCSTR, LPCSTR way, u32 frames, double pass, double thread, double record, double longest, double play, double draws, double lists, double maps, double kb) { lines.push_back({way, double(frames), pass, thread, record, longest, play, draws, lists, maps, kb}); }
 #include "r4_scene.h"
-int ps_r2_mt_render_static = 1, ps_r2_mt_render_dynamic = 0;
+int ps_r2_mt_render_static = 1, ps_r2_mt_render_dynamic = 0, ps_r2_mt_finish_lists = 0;
 
 static u32 lists; // command lists with moving things in the last frame
 static std::vector<Draw> frame(unsigned seed)
@@ -76,13 +77,19 @@ static std::vector<Draw> frame(unsigned seed)
 int main(int argc, char**)
 {
 	if (argc > 1) { size_t h = 0, n = 0; for (unsigned s = 0; s < 120; ++s) for (const Draw& d : frame(s)) h = h * 1000003 + d.visual * 31 + d.light * 7 + d.targets, ++n; std::printf("%zu draws, hash %zx\n", n, h); return 0; }
-	size_t draws = 0, split = 0;
+	size_t draws = 0, split = 0, alone = 0;
 	for (unsigned s = 0; s < 120; ++s)
 	{
 		ps_r2_mt_render_dynamic = 0; g_threads = 8; const auto one = frame(s); CHECK(lists <= 1);
 		ps_r2_mt_render_dynamic = 1;
 		ps_r2_mt_render_dynamic = 2; CHECK(frame(s) == one && !lists); ps_r2_mt_render_dynamic = 1;
 		for (int threads : {1, 2, 4, 8}) { g_threads = threads; CHECK(frame(s) == one); split += lists > 1; draws += one.size(); }
+#ifndef OLD
+		// lists closed by the workers; and without static meshes on workers
+		const u32 closed = CBackend::finished_lists; CHECK(!closed || s); ps_r2_mt_finish_lists = 1;
+		for (int way : {0, 1}) for (int apart : {0, 1}) for (int threads : {1, 8}) { ps_r2_mt_render_dynamic = way; ps_r2_mt_render_static = apart; g_threads = threads; CHECK(frame(s) == one); alone += lists > 1 && !apart; }
+		ps_r2_mt_finish_lists = 0; ps_r2_mt_render_static = 1; g_threads = 8;
+#endif
 	}
 #ifndef OLD
 	// 3: the three ways in turn, the same bodies in each, and a line for each way in the log
@@ -90,6 +97,9 @@ int main(int argc, char**)
 		 if (f % 3 == 0) { ps_r2_mt_render_dynamic = 2; frame_log::on = false; static std::vector<Draw> direct; direct = frame(s); ps_r2_mt_render_dynamic = 3; frame_log::on = true; CHECK(frame(s) == direct); } else frame(s); }
 	CHECK(lines.size() >= 2 && lines.back().way == "no list"); double frames = 0; for (auto& l : lines) { frames += l.frames; CHECK(l.maps == 2 * l.draws && std::abs(l.kb - l.draws * 100 / 1024) < .1 && l.pass >= l.thread && l.longest <= l.record && (l.way == "no list") == (l.lists == 0)); CHECK(l.frames == 300 && l.draws == lines[&l - &lines[0] - (&l - &lines[0]) % 3].draws); }
 	CHECK(frames >= 900); if (argc == 1) for (auto& l : lines) std::printf("  log, %s: %.0f frames, %.0f draws, %.1f lists\n", l.way.c_str(), l.frames, l.draws, l.lists);
+#endif
+#ifndef OLD
+	CHECK(alone > 20 && CBackend::finished_lists > 500 && no_list); std::printf("%u lists closed where they were recorded, %zu frames in several lists without level meshes on workers\n", CBackend::finished_lists.load(), alone);
 #endif
 	CHECK(split > 100); std::printf("moving things in several lists in %zu of 480 frames: %zu draws in the same order with the same light\n", split, draws);
 }

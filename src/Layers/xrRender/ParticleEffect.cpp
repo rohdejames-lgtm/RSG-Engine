@@ -6,7 +6,9 @@
 #if RENDER == R_R4
 #include "ClaimedJobs.h"
 #include "ParticleVertices.h"
+#include "DirectVertices.h"
 #endif
+#include <optional>
 #include <tbb/parallel_for.h>
 #include <tbb/blocked_range.h>
 #include "../../xrEngine/IRenderable.h"
@@ -658,6 +660,7 @@ u32 ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, CP
 
 #if RENDER == R_R4
 extern int ps_r2_mt_particle_vertices;
+extern int ps_r2_particles_direct;
 
 namespace particle_vertices
 {
@@ -683,6 +686,13 @@ static u32 run = 0;
 static u32 started_frame = u32(-1);
 static bool active = false;
 
+// r2_particles_direct: all effects of the frame in one buffer the video card reads. It has to be complete before the
+// first of them is drawn, so the render thread helps with what is left then, and copies and locks nothing per effect
+static DirectVertices direct;
+static FVF::LIT* target = nullptr; // where the sprites are written
+static bool through_direct = false; // this run
+static bool complete = false; // this run: written and unmapped
+
 static void add(dxRender_Visual* visual, u32& sprites)
 {
 	if (visual->Type != MT_PARTICLE_EFFECT)
@@ -701,6 +711,12 @@ static void add(dxRender_Visual* visual, u32& sprites)
 	effect->m_prepared_run = run;
 	effect->m_prepared_slot = u32(items.size());
 	items.push_back(item);
+}
+
+static void fill(u32 index)
+{
+	Item& item = items[index];
+	item.visible = ParticleRenderStream(target + item.first, item.count, item.particles, item.effect, false);
 }
 
 bool wanted() { return ps_r2_mt_particle_vertices && !active && started_frame != Device.dwFrame; }
@@ -722,27 +738,35 @@ void start(CDSGraphManager& graph)
 		for (auto& item : *list)
 			add(item.pVisual, sprites);
 	PROF_TAG("Particle sprites", sprites);
-	if (sprites < MinSprites)
+	const bool few = sprites < MinSprites;
+	through_direct = ps_r2_particles_direct && (!few || items.size() > 1);
+	if (through_direct)
+	{
+		target = direct.map(sprites * 4);
+		through_direct = target != nullptr;
+	}
+	complete = false;
+	if (few && !through_direct)
 	{
 		++run; // forget the slots
 		return;
 	}
 
-	if (vertices.size() < sprites * 4)
-		vertices.resize(sprites * 4 + sprites);
+	if (!through_direct)
+	{
+		if (vertices.size() < sprites * 4)
+			vertices.resize(sprites * 4 + sprites);
+		target = vertices.data();
+	}
 	jobs.reset(u32(items.size()));
 	active = true;
-	const u32 workers = _min(_min(1 + sprites / SpritesPerWorker, MaxWorkers), u32(items.size()));
+	const u32 workers = few ? 0 : _min(_min(1 + sprites / SpritesPerWorker, MaxWorkers), u32(items.size()));
 	for (u32 i = 0; i < workers; ++i)
 		tasks.run([caller = GetCurrentThreadId()]
 		{
 			if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 			PROF_EVENT("Particle vertices: fill", PROF_CAT(VFX));
-			jobs.work([](u32 index)
-			{
-				Item& item = items[index];
-				item.visible = ParticleRenderStream(vertices.data() + item.first, item.count, item.particles, item.effect, false);
-			});
+			jobs.work(fill);
 		});
 }
 
@@ -753,7 +777,24 @@ void finish()
 	PROF_EVENT("Particle vertices: join", PROF_CAT(Wait));
 	jobs.cancel();
 	tasks.wait();
+	direct.unmap(); // nothing of it was drawn
 	active = false;
+}
+
+void release()
+{
+	finish();
+	direct.release();
+}
+
+static void complete_direct()
+{
+	PROF_EVENT("Particle vertices: complete", PROF_CAT(VFX));
+	jobs.work(fill);
+	for (u32 i = 0; i < jobs.size(); ++i)
+		jobs.wait(i);
+	direct.unmap();
+	complete = true;
 }
 
 // The prepared sprites of an effect, or null when Render() has to fill them itself
@@ -763,6 +804,12 @@ static const Item* take(CParticleEffect* effect, bool redraw)
 		return nullptr;
 	const u32 slot = effect->m_prepared_slot;
 	effect->m_prepared_run = 0;
+	if (through_direct)
+	{
+		if (!complete)
+			complete_direct();
+		return redraw ? nullptr : &items[slot];
+	}
 	if (jobs.claim(slot))
 		return nullptr;
 	jobs.wait(slot);
@@ -787,8 +834,13 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 	{
 		if (m_Def && m_Def->m_Flags.is(CPEDef::dfSprite))
 		{
-			const bool redraw = RCache.bus_object.redraw;
+			bool redraw = RCache.bus_object.redraw;
 			const FVF::LIT* prepared = nullptr;
+			// an effect with its own obj_tint value multiplies its vertex colours by it
+			Fvector4 tint;
+			IRenderable* O = ShaderBus::tint_lane ? cmd_list.bus_object.object() : nullptr;
+			const bool tinted = O && ShaderBus::object_tint(O->renderable.bus_values, tint);
+			bool direct = false;
 #if RENDER == R_R4
 			if (const auto* item = particle_vertices::take(this, redraw))
 			{
@@ -796,22 +848,28 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 					return;
 				p_cnt = item->count;
 				particles = item->particles;
-				prepared = particle_vertices::vertices.data() + item->first;
+				if (!particle_vertices::through_direct)
+					prepared = particle_vertices::vertices.data() + item->first;
+				else if (tinted)
+					redraw = true; // written again, for its colours; the smoothed state has moved already
+				else
+				{
+					direct = true;
+					dwOffset = item->first;
+				}
 			}
 #endif
-			FVF::LIT* pv_start = (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(p_cnt * 4, geom->vb_stride, dwOffset);
+			dwCount = p_cnt << 2;
 			u32 visible = p_cnt;
+			if (!direct)
+			{
+			FVF::LIT* pv_start = (FVF::LIT*)dxRenderDeviceRender::Instance().Vertex.Lock(p_cnt * 4, geom->vb_stride, dwOffset);
 			if (prepared)
 				CopyMemory(pv_start, prepared, p_cnt * 4 * sizeof(FVF::LIT));
 			else
 				visible = ParticleRenderStream(pv_start, p_cnt, particles, this, redraw);
 
-			dwCount = p_cnt << 2;
-
-			// an effect with its own obj_tint value multiplies its vertex colours by it
-			Fvector4 tint;
-			IRenderable* O = ShaderBus::tint_lane ? cmd_list.bus_object.object() : nullptr;
-			if (O && ShaderBus::object_tint(O->renderable.bus_values, tint))
+			if (tinted)
 				for (u32 i = 0; i < p_cnt; ++i)
 				{
 					PAPI::Particle& m = particles[i];
@@ -821,6 +879,7 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 				}
 
 			dxRenderDeviceRender::Instance().Vertex.Unlock(dwCount, geom->vb_stride);
+			}
 
 			if (!visible)
 				return;
@@ -828,17 +887,28 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 			if (dwCount)
 			{
 #ifndef _EDITOR
-				CHudInitializer initalizer(cmd_list, false);
+				// It multiplies two matrices to begin with, for effects on the HUD only
+				std::optional<CHudInitializer> initalizer;
+				bool hud_setup = GetHudMode();
+#if RENDER == R_R4
+				hud_setup |= !ps_r2_particles_direct;
+#endif
+				if (hud_setup)
+					initalizer.emplace(cmd_list, false);
 				if (GetHudMode())
 				{
-					initalizer.SetHudMode();
+					initalizer->SetHudMode();
 					RImplementation.rmNear(cmd_list);
-					ApplyTexgen(cmd_list, initalizer.GetFullTransform());
+					ApplyTexgen(cmd_list, initalizer->GetFullTransform());
 				}
 #endif
 
 				cmd_list.set_xform_world(Fidentity);
+#if RENDER == R_R4
+				cmd_list.set_Geometry(direct ? particle_vertices::direct.geom() : geom);
+#else
 				cmd_list.set_Geometry(geom);
+#endif
 
 				cmd_list.set_CullMode(m_Def->m_Flags.is(CPEDef::dfCulling)
 					                    ? (m_Def->m_Flags.is(CPEDef::dfCullCCW) ? CULL_CCW : CULL_CW)
@@ -849,8 +919,8 @@ void CParticleEffect::Render(CBackend& cmd_list, float, u32)
 				if (GetHudMode())
 				{
 					RImplementation.rmNormal(cmd_list);
-					initalizer.SetDefaultMode();
-					ApplyTexgen(cmd_list, initalizer.GetFullTransform());
+					initalizer->SetDefaultMode();
+					ApplyTexgen(cmd_list, initalizer->GetFullTransform());
 				}
 #endif
 			}

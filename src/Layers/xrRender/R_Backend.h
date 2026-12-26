@@ -151,6 +151,8 @@ public:
 	ref_cbuffer m_aHullConstants[MaxCBuffers];
 	ref_cbuffer m_aDomainConstants[MaxCBuffers];
 	ref_cbuffer m_aComputeConstants[MaxCBuffers];
+	// Which slots of these arrays are in use, by the type in the index of the constant table (CB_BufferTypeMask >> 4)
+	u16 m_cbuffers_used[7] = {};
 #	endif
 	D3D_PRIMITIVE_TOPOLOGY m_PrimitiveTopology;
 	ID3DInputLayout* m_pInputLayout;
@@ -257,6 +259,7 @@ private:
 	CTexture* textures_ds [mtMaxDomainShaderTextures]; // 4 vs
 	CTexture* textures_cs [mtMaxComputeShaderTextures]; // 4 vs
 	u32 textures_cs_used; // compute stages from here up are empty
+	u32 textures_gs_used, textures_hs_used, textures_ds_used; // the same for these
 #	endif
 #endif	//	USE_DX10
 #ifdef _EDITOR
@@ -592,8 +595,12 @@ public:
 	ICF void Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
 	// Submission transfers statistics to the immediate backend and clears
 	// this recording's counters. Discard drops both commands and counters.
+	// Closes the recording on the thread that made it, so that submit() only has to play it. Nothing may be
+	// recorded afterwards; stat stays for submit()
+	void finish_recording();
 	void submit();
 	void discard();
+	ID3D11CommandList* finished_list = nullptr;
 	ICF void ComputeIndirect(ID3D11Buffer* args, UINT offset);
 #endif
 
@@ -671,6 +678,9 @@ private:
 	void ApplyVertexLayout();
 	void ApplyRTandZB();
 	void ApplyPrimitieTopology(D3D_PRIMITIVE_TOPOLOGY Topology);
+#ifdef USE_DX11
+	void bind_constant_buffers(R_constant_table* C);
+#endif
 	bool CBuffersNeedUpdate(ref_cbuffer buf1[MaxCBuffers], ref_cbuffer buf2[MaxCBuffers], u32& uiMin, u32& uiMax);
 
 private:

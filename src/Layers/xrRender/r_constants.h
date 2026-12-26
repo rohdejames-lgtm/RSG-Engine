@@ -231,6 +231,13 @@ public:
 
 	void _copy(const R_constant_table& Other);
 	void clear();
+#ifdef USE_DX11
+	// The constants a binding has to write, the others belong to those who ask for them by name. Known once the
+	// table is complete: CResourceManager::_CreateConstantTable
+	xr_vector<R_constant*> bound;
+	bool bound_known = false;
+	void collect_bound();
+#endif
 	BOOL parse(void* desc, u32 destination);
 	void merge(R_constant_table* C);
 	R_constant* get(LPCSTR name) const; // slow search

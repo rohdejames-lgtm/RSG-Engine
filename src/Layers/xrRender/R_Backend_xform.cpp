@@ -2,12 +2,25 @@
 #pragma hdrstop
 
 #include "R_Backend.h"
+#ifdef USE_DX11
+#include "matrix_columns.h"
+#endif
 
 void R_xforms::set_W(const Fmatrix& m)
 {
 	m_w.set(m);
-	m_wv.mul_43(m_v, m_w);
-	m_wvp.mul(m_p, m_wv);
+#ifdef USE_DX11
+	if (ps_r2_fast_constants)
+	{
+		matrix_columns::mul_43(&m_wv.m[0][0], &m_v.m[0][0], &m_w.m[0][0]);
+		matrix_columns::mul(&m_wvp.m[0][0], &m_p.m[0][0], &m_wv.m[0][0]);
+	}
+	else
+#endif
+	{
+		m_wv.mul_43(m_v, m_w);
+		m_wvp.mul(m_p, m_wv);
+	}
 	if (c_w) cmd_list.set_c(c_w, m_w);
 	if (c_wv) cmd_list.set_c(c_wv, m_wv);
 	if (c_wvp) cmd_list.set_c(c_wvp, m_wvp);

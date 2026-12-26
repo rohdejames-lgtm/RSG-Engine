@@ -33,7 +33,7 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject*) { RGraph.mapDynamicPas
 static constexpr u32 StaticCacheWarmupFrames = 32; enum { R2FLAG_VOLUMETRIC_LIGHTS };
 static struct { bool test(int) { return true; } } ps_r2_ls_flags; static bool check_grass_shadow(light* L, int) { return L->grass; }
 struct CDSGraphManagerPool { enum GraphContextID : u32 { First }; static constexpr u32 WorkerContextCount = 4; CDSGraphManager c[4]; CDSGraphManager& get_context(GraphContextID i) { return c[i]; } };
-int ps_r2_mt_calculate_lights = 1, ps_r2_mt_render_dynamic = 0;
+int ps_r2_mt_calculate_lights = 1, ps_r2_mt_render_dynamic = 0, ps_r2_mt_lamp_casters = 0;
 struct DetailsStub { bool dtSlots = true; void Render(CBackend& c, int, float, light* L, void*) { CHECK(std::this_thread::get_id() == render_thread); c.draw(-1000 - L->id); } };
 struct CRender
 {
@@ -87,7 +87,8 @@ int main(int argc, char**)
 	{
 		ps_r2_mt_calculate_lights = 0; ps_r2_mt_render_dynamic = 0; const Result one = play(s);
 		ps_r2_mt_calculate_lights = 1;
-		for (int ahead : {0, 1}) for (int threads : {1, 2, 8}) { ps_r2_mt_render_dynamic = ahead; g_threads = threads; elsewhere = 0; CHECK(play(s) == one); CHECK(ahead || !elsewhere); ahead_draws += threads == 8 ? elsewhere.load() : 0; }
+		for (int ahead : {0, 1, 2}) for (int threads : {1, 2, 8}) { ps_r2_mt_render_dynamic = ahead == 1; ps_r2_mt_lamp_casters = ahead == 2; g_threads = threads; elsewhere = 0; CHECK(play(s) == one); CHECK(ahead || !elsewhere); ahead_draws += threads == 8 ? elsewhere.load() : 0; }
+		ps_r2_mt_lamp_casters = 0;
 		for (auto& l : one.drawn) draws += l.second.size();
 	}
 	CHECK(ahead_draws > draws / 4); std::printf("lamps: %zu shadow draws the same, %zu of them recorded in the tasks of the lamps\n", draws, ahead_draws);

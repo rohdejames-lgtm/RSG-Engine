@@ -11,6 +11,7 @@
 
 extern int ps_r2_shadow_omnipart_vischeck;
 extern int ps_r2_mt_render_dynamic;
+extern int ps_r2_mt_lamp_casters;
 #if RENDER == R_R4
 extern int ps_r2_lamp_skip_offscreen;
 #endif
@@ -251,7 +252,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 		const bool parallel_calculation = o.mt_calculate && ps_r2_mt_calculate_lights;
 #if RENDER == R_R4
 		// Every light of a batch has its own context, and its place in the atlas is its own
-		const bool record_ahead = o.mt_render && ps_r2_mt_render_dynamic == 1;
+		const bool record_ahead = o.mt_render && (ps_r2_mt_lamp_casters || ps_r2_mt_render_dynamic == 1);
 #else
 		const bool record_ahead = false;
 #endif

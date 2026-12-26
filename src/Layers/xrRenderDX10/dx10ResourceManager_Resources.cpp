@@ -569,6 +569,9 @@ R_constant_table* CResourceManager::_CreateConstantTable(R_constant_table& C)
 			return v_constant_tables[it];
 
 	auto NewElem = xr_new<R_constant_table>(C);
+#ifdef USE_DX11
+	NewElem->collect_bound();
+#endif
 	//NewElem->_copy(C);
 	NewElem->dwFlags |= xr_resource_flagged::RF_REGISTERED;
 	v_constant_tables.push_back(NewElem);

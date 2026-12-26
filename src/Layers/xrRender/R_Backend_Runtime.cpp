@@ -29,13 +29,25 @@ void CBackend::gpu_mark_end()
 }
 
 #ifdef USE_DX11
+void CBackend::finish_recording()
+{
+	VERIFY(context_id < CHW::IMM_CTX_ID && !finished_list);
+	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &finished_list));
+	VERIFY(finished_list);
+	Invalidate();
+}
+
 void CBackend::submit()
 {
-	VERIFY(context_id < CHW::IMM_CTX_ID);
-
-	ID3D11CommandList* command_list = nullptr;
-	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &command_list));
-	VERIFY(command_list);
+	ID3D11CommandList* command_list = finished_list;
+	finished_list = nullptr;
+	const bool finished = command_list != nullptr;
+	if (!finished)
+	{
+		VERIFY(context_id < CHW::IMM_CTX_ID);
+		CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &command_list));
+		VERIFY(command_list);
+	}
 	HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(command_list, FALSE);
 	_RELEASE(command_list);
 
@@ -48,11 +60,18 @@ void CBackend::submit()
 
 	// FinishCommandList(FALSE) resets the deferred D3D context. Keep the
 	// backend mirror in the same state and make a second finalization fail.
-	Invalidate();
+	if (!finished)
+		Invalidate();
 }
 
 void CBackend::discard()
 {
+	if (finished_list)
+	{
+		_RELEASE(finished_list);
+		stat = {};
+		return;
+	}
 	VERIFY(context_id < CHW::IMM_CTX_ID);
 
 	// Finishing and releasing without execution is the D3D11 discard path.
@@ -309,6 +328,10 @@ void CBackend::Invalidate()
 		m_aComputeConstants[i] = 0;
 #endif
 	}
+#ifdef USE_DX11
+	for (u16& used : m_cbuffers_used)
+		used = 0;
+#endif
 	StateManager.Reset();
 	//	Redundant call. Just no note that we need to unmap const
 	//	if we create dedicated class.
@@ -326,6 +349,7 @@ void CBackend::Invalidate()
 	for (u32 ds_it = 0; ds_it < mtMaxDomainShaderTextures;) textures_ds[ds_it++] = 0;
 	for (u32 cs_it = 0; cs_it < mtMaxComputeShaderTextures;) textures_cs[cs_it++] = 0;
 	textures_cs_used = 0;
+	textures_gs_used = textures_hs_used = textures_ds_used = 0;
 #endif
 #endif	//	USE_DX10
 
@@ -610,7 +634,19 @@ void CBackend::set_Textures(STextureList* _T)
 
 #if defined(USE_DX10) || defined(USE_DX11)
 	// clear remaining stages (VS)
-	for (++_last_gs; _last_gs < mtMaxGeometryShaderTextures; _last_gs++)
+#ifdef USE_DX11
+	// The slots behind the last one in use are empty since the call before
+	const u32 gs_used = u32(_last_gs + 1), hs_used = u32(_last_hs + 1), ds_used = u32(_last_ds + 1);
+	const int gs_end = ps_r2_fast_constants ? int(textures_gs_used) : mtMaxGeometryShaderTextures;
+	const int hs_end = ps_r2_fast_constants ? int(textures_hs_used) : mtMaxHullShaderTextures;
+	const int ds_end = ps_r2_fast_constants ? int(textures_ds_used) : mtMaxDomainShaderTextures;
+	textures_gs_used = gs_used;
+	textures_hs_used = hs_used;
+	textures_ds_used = ds_used;
+#else
+	const int gs_end = mtMaxGeometryShaderTextures;
+#endif
+	for (++_last_gs; _last_gs < gs_end; _last_gs++)
 	{
 		if (!textures_gs[_last_gs])
 			continue;
@@ -623,7 +659,7 @@ void CBackend::set_Textures(STextureList* _T)
 		SRVSManager.SetGSResource(_last_gs, pRes);
 	}
 #ifdef USE_DX11
-	for (++_last_hs; _last_hs < mtMaxHullShaderTextures; _last_hs++)
+	for (++_last_hs; _last_hs < hs_end; _last_hs++)
 	{
 		if (!textures_hs[_last_hs])
 			continue;
@@ -634,7 +670,7 @@ void CBackend::set_Textures(STextureList* _T)
 		ID3DShaderResourceView* pRes = 0;
 		SRVSManager.SetHSResource(_last_hs, pRes);
 	}
-	for (++_last_ds; _last_ds < mtMaxDomainShaderTextures; _last_ds++)
+	for (++_last_ds; _last_ds < ds_end; _last_ds++)
 	{
 		if (!textures_ds[_last_ds])
 			continue;

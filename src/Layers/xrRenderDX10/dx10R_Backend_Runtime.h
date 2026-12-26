@@ -647,6 +647,63 @@ IC bool CBackend::CBuffersNeedUpdate(ref_cbuffer buf1[MaxCBuffers], ref_cbuffer 
 	return bRes;
 }
 
+#ifdef USE_DX11
+extern int ps_r2_fast_constants;
+
+// r2_fast_constants: the same calls to the driver as below, but only the few slots in use are looked at, and a
+// buffer that stays where it is keeps its reference
+IC void CBackend::bind_constant_buffers(R_constant_table* C)
+{
+	constexpr u32 types = sizeof(m_cbuffers_used) / sizeof(m_cbuffers_used[0]);
+	const ref_cbuffer* wanted[types][MaxCBuffers];
+	u16 used[types] = {};
+	for (const auto& record : C->m_CBTable[context_id])
+	{
+		const u32 type = (record.first & CB_BufferTypeMask) >> 4;
+		const u32 slot = record.first & CB_BufferIndexMask;
+		VERIFY(type && type < types && slot < MaxCBuffers);
+		wanted[type][slot] = &record.second;
+		used[type] |= u16(1u << slot);
+	}
+
+	ID3DDeviceContext* const context = HW.get_context(context_id);
+	const auto bind = [&](u32 mask, ref_cbuffer* bound, auto&& send)
+	{
+		const u32 type = mask >> 4;
+		u32 first = MaxCBuffers, last = 0;
+		u32 slots = u32(used[type]) | m_cbuffers_used[type];
+		for (u32 slot = 0; slots; ++slot, slots >>= 1)
+		{
+			if (!(slots & 1))
+				continue;
+			const bool present = (used[type] >> slot) & 1;
+			dx10ConstantBuffer* const buffer = present ? wanted[type][slot]->_get() : nullptr;
+			if (bound[slot]._get() == buffer)
+				continue;
+			if (present)
+				bound[slot] = *wanted[type][slot];
+			else
+				bound[slot] = 0;
+			first = _min(first, slot);
+			last = slot;
+		}
+		m_cbuffers_used[type] = used[type];
+		if (first == MaxCBuffers)
+			return;
+		ID3DBuffer* buffers[MaxCBuffers];
+		for (u32 slot = first; slot <= last; ++slot)
+			buffers[slot] = bound[slot] ? bound[slot]->GetBuffer() : nullptr;
+		send(first, last - first + 1, buffers + first);
+	};
+	bind(CB_BufferPixelShader, m_aPixelConstants, [&](u32 at, u32 n, ID3DBuffer** b) { context->PSSetConstantBuffers(at, n, b); });
+	bind(CB_BufferVertexShader, m_aVertexConstants, [&](u32 at, u32 n, ID3DBuffer** b) { context->VSSetConstantBuffers(at, n, b); });
+	bind(CB_BufferGeometryShader, m_aGeometryConstants, [&](u32 at, u32 n, ID3DBuffer** b) { context->GSSetConstantBuffers(at, n, b); });
+	bind(CB_BufferHullShader, m_aHullConstants, [&](u32 at, u32 n, ID3DBuffer** b) { context->HSSetConstantBuffers(at, n, b); });
+	bind(CB_BufferDomainShader, m_aDomainConstants, [&](u32 at, u32 n, ID3DBuffer** b) { context->DSSetConstantBuffers(at, n, b); });
+	bind(CB_BufferComputeShader, m_aComputeConstants, [&](u32 at, u32 n, ID3DBuffer** b) { context->CSSetConstantBuffers(at, n, b); });
+}
+#endif
+
 IC void CBackend::set_Constants(R_constant_table* C)
 {
 	// caching
@@ -667,6 +724,19 @@ IC void CBackend::set_Constants(R_constant_table* C)
 
 
 	//	Setup constant tables
+#ifdef USE_DX11
+	if (ps_r2_fast_constants)
+	{
+		bind_constant_buffers(C);
+		if (C->bound_known)
+		{
+			for (R_constant* constant : C->bound)
+				constant->handler->setup(*this, constant);
+			return;
+		}
+	}
+	else
+#endif
 	{
 		ref_cbuffer aPixelConstants[MaxCBuffers];
 		ref_cbuffer aVertexConstants[MaxCBuffers];
@@ -706,10 +776,17 @@ IC void CBackend::set_Constants(R_constant_table* C)
 #endif
 		R_constant_table::cb_table::iterator it = cbTable.begin();
 		R_constant_table::cb_table::iterator end = cbTable.end();
+#ifdef USE_DX11
+		for (u16& used : m_cbuffers_used)
+			used = 0;
+#endif
 		for (; it != end; ++it)
 		{
 			//ID3DxxBuffer*	pBuffer = (it->second)->GetBuffer();
 			u32 uiBufferIndex = it->first;
+#ifdef USE_DX11
+			m_cbuffers_used[(uiBufferIndex & CB_BufferTypeMask) >> 4] |= u16(1u << (uiBufferIndex & CB_BufferIndexMask));
+#endif
 
 			if ((uiBufferIndex & CB_BufferTypeMask) == CB_BufferPixelShader)
 			{

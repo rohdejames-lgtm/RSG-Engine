@@ -5,6 +5,7 @@
 
 extern int ps_r2_mt_render_static;
 extern int ps_r2_mt_render_dynamic;
+extern int ps_r2_mt_finish_lists;
 
 // Only the first opaque pass has one packet per static visual (m_static_seen).
 // Sort once, then keep the packets alive and read-only through the last join.
@@ -53,6 +54,30 @@ class MainScenePass
 		return ps_r2_mt_render_dynamic == 3 ? Device.dwFrame % DynamicWays : std::min(u32(ps_r2_mt_render_dynamic), u32(NoList));
 	}
 
+	// Why the moving things of a frame were drawn without a list although one was wanted
+	enum Refusal : u32 { FewMeshes, SoftwareSkinning, OtherVisual, ColdTexture, Refusals };
+	inline static u32 refused[Refusals] = {};
+
+	bool refuse(Refusal why) const
+	{
+		if (timed)
+			++refused[why];
+		return false;
+	}
+
+	static void log_refused()
+	{
+		u32 frames = 0;
+		for (u32 count : refused)
+			frames += count;
+		if (!frames)
+			return;
+		Msg("* moving things, no list possible: %u frames (too few level meshes %u, bones on the processor %u, other kinds of mesh %u, texture not loaded %u)",
+			frames, refused[FewMeshes], refused[SoftwareSkinning], refused[OtherVisual], refused[ColdTexture]);
+		for (u32& count : refused)
+			count = 0;
+	}
+
 	u64 now() const { return timed ? CPU::QPC() : 0; }
 
 	void count_constants(const CBackend& commands, u32 draws, u32 maps, u64 bytes)
@@ -93,6 +118,7 @@ class MainScenePass
 			}
 			c = {};
 		}
+		log_refused();
 	}
 
 	static bool static_mesh(u32 type)
@@ -172,6 +198,8 @@ class MainScenePass
 				PROF_TAG("Scene static context", commands.context_id);
 				PROF_TAG("Scene static packets", range.count);
 				Graph::render_queue_range(commands, queue.data() + range.start, range.count, CRender::PHASE_NORMAL, true);
+				if (ps_r2_mt_finish_lists)
+					commands.finish_recording();
 			});
 		}
 		PROF_TAG("Scene static workers", workers);
@@ -181,10 +209,19 @@ class MainScenePass
 	// The render thread records the dynamic list while workers draw static
 	// meshes. Streamed vertex data can be discarded before playback, so leave
 	// particles, software skinning and unknown visuals on the immediate path.
-	bool can_record_dynamic() const
+	// Several lists are worth it without static meshes on workers too, one list is not.
+	bool can_record_dynamic(bool several) const
 	{
-		if (!workers || graph.RGraph.mapDynamicPasses[0][0].empty())
+		if (graph.RGraph.mapDynamicPasses[0][0].empty())
 			return false;
+		if (!workers)
+		{
+			size_t total = 0;
+			for (const auto& pass : graph.RGraph.mapDynamicPasses[0])
+				total += pass.size();
+			if (!several || total < 2 * MinDynamicPackets)
+				return refuse(FewMeshes);
+		}
 		for (const auto& pass : graph.RGraph.mapDynamicPasses[0])
 		{
 			STextureList* previous = nullptr;
@@ -195,24 +232,24 @@ class MainScenePass
 				{
 				case MT_SKELETON_GEOMDEF_ST:
 					if (static_cast<const CSkeletonX_ST*>(visual)->uses_software_skinning())
-						return false;
+						return refuse(SoftwareSkinning);
 					break;
 				case MT_SKELETON_GEOMDEF_PM:
 					if (static_cast<const CSkeletonX_PM*>(visual)->uses_software_skinning())
-						return false;
+						return refuse(SoftwareSkinning);
 					break;
 				case MT_PROGRESSIVE:
 				case MT_TREE_PM:
 					// These meshes remember the last LOD in the visual itself.
 					if (graph.m_static_seen.find(visual) != graph.m_static_seen.end())
-						return false;
+						return refuse(OtherVisual);
 					break;
 				default:
 					if (!static_mesh(visual->Type))
-						return false;
+						return refuse(OtherVisual);
 				}
 				if (packet.pTextures != previous && !textures_ready(packet.pTextures))
-					return false;
+					return refuse(ColdTexture);
 				previous = packet.pTextures;
 			}
 		}
@@ -253,6 +290,8 @@ class MainScenePass
 			base += size;
 		}
 		PROF_TAG("Scene dynamic draws", commands.stat.calls);
+		if (ps_r2_mt_finish_lists)
+			commands.finish_recording();
 		chunk_ticks[index] = now() - start;
 	}
 
@@ -392,7 +431,7 @@ public:
 
 		u32 way = dynamic_way();
 		const bool in_turn = ps_r2_mt_render_dynamic == 3;
-		const bool recordable = (way != NoList || in_turn) && can_record_dynamic();
+		const bool recordable = (way != NoList || in_turn) && can_record_dynamic(way == SeveralLists && !in_turn);
 		const bool dynamic = way != NoList && recordable;
 		if (!dynamic)
 			way = NoList;
