@@ -1009,6 +1009,89 @@ void CKinematics::CalculateWallmarks()
 	}
 }
 
+void CKinematics::SetSeen()
+{
+	if (seen_frame != RDEVICE.dwFrame)
+		seen_frame = RDEVICE.dwFrame;
+}
+
+bool CKinematics::SeenLately() const
+{
+	return RDEVICE.dwFrame - seen_frame <= 1;
+}
+
+// corner k of a face where the bones have it
+static ICF Fvector skin_wallmark_corner(const CBoneInstance* bone_instances, const CSkeletonWallmark::WMFace& F, u32 k)
+{
+	Fvector P;
+	if (F.bone_id[k][0] == F.bone_id[k][1])
+	{
+		// 1-link
+		const Fmatrix& xform0 = bone_instances[F.bone_id[k][0]].mRenderTransform;
+		xform0.transform_tiny(P, F.vert[k]);
+	}
+	else if (F.bone_id[k][1] == F.bone_id[k][2])
+	{
+		// 2-link
+		Fvector P0, P1;
+		const Fmatrix& xform0 = bone_instances[F.bone_id[k][0]].mRenderTransform;
+		const Fmatrix& xform1 = bone_instances[F.bone_id[k][1]].mRenderTransform;
+		xform0.transform_tiny(P0, F.vert[k]);
+		xform1.transform_tiny(P1, F.vert[k]);
+		P.lerp(P0, P1, F.weight[k][0]);
+	}
+	else if (F.bone_id[k][2] == F.bone_id[k][3])
+	{
+		// 3-link
+		Fvector P0, P1, P2;
+		const Fmatrix& xform0 = bone_instances[F.bone_id[k][0]].mRenderTransform;
+		const Fmatrix& xform1 = bone_instances[F.bone_id[k][1]].mRenderTransform;
+		const Fmatrix& xform2 = bone_instances[F.bone_id[k][2]].mRenderTransform;
+		xform0.transform_tiny(P0, F.vert[k]);
+		xform1.transform_tiny(P1, F.vert[k]);
+		xform2.transform_tiny(P2, F.vert[k]);
+		float w0 = F.weight[k][0];
+		float w1 = F.weight[k][1];
+		P0.mul(w0);
+		P1.mul(w1);
+		P2.mul(1 - w0 - w1);
+		P = P0;
+		P.add(P1);
+		P.add(P2);
+	}
+	else
+	{
+		// 4-link
+		Fvector PB[4];
+		for (int i = 0; i < 4; ++i)
+		{
+			const Fmatrix& bone = bone_instances[F.bone_id[k][i]].mRenderTransform;
+			bone.transform_tiny(PB[i], F.vert[k]);
+		}
+
+		float s = 0.f;
+		for (int i = 0; i < 3; ++i)
+		{
+			PB[i].mul(F.weight[k][i]);
+			s += F.weight[k][i];
+		}
+		PB[3].mul(1 - s);
+
+		P = PB[0];
+		for (int i = 1; i < 4; ++i)
+			P.add(PB[i]);
+	}
+	return P;
+}
+
+static u32 wallmark_color(CSkeletonWallmark& wm)
+{
+	const float w = wm.TimeEnd() == -1.f ? 0.f : (RDEVICE.fTimeGlobal - wm.TimeStart()) / wm.TimeEnd();
+	int aC = iFloor(w * 255.f);
+	clamp(aC, 0, 255);
+	return color_rgba(128, 128, 128, aC);
+}
+
 // skins faces [first_face, first_face + faces) of the mark, three vertices each
 void CKinematics::RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT* & V, u32 first_face, u32 faces)
 {
@@ -1021,10 +1104,7 @@ void CKinematics::RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF
 	if ((wm == 0) || (0 == bones) || (0 == bone_instances)) return;
 
 	// skin vertices
-	const float w = wm->TimeEnd() == -1.f ? 0.f : (RDEVICE.fTimeGlobal - wm->TimeStart()) / wm->TimeEnd();
-	int aC = iFloor(w * 255.f);
-	clamp(aC, 0, 255);
-	const u32 color = color_rgba(128, 128, 128, aC);
+	const u32 color = wallmark_color(*wm);
 	const Fmatrix& xform = *wm->XFORM();
 	const u32 last_face = _min(first_face + faces, u32(wm->m_Faces.size()));
 	for (u32 f_idx = first_face; f_idx < last_face; f_idx++)
@@ -1032,69 +1112,28 @@ void CKinematics::RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF
 		const CSkeletonWallmark::WMFace& F = wm->m_Faces[f_idx];
 		for (u32 k = 0; k < 3; k++)
 		{
-			Fvector P;
-			if (F.bone_id[k][0] == F.bone_id[k][1])
-			{
-				// 1-link
-				const Fmatrix& xform0 = bone_instances[F.bone_id[k][0]].mRenderTransform;
-				xform0.transform_tiny(P, F.vert[k]);
-			}
-			else if (F.bone_id[k][1] == F.bone_id[k][2])
-			{
-				// 2-link
-				Fvector P0, P1;
-				const Fmatrix& xform0 = bone_instances[F.bone_id[k][0]].mRenderTransform;
-				const Fmatrix& xform1 = bone_instances[F.bone_id[k][1]].mRenderTransform;
-				xform0.transform_tiny(P0, F.vert[k]);
-				xform1.transform_tiny(P1, F.vert[k]);
-				P.lerp(P0, P1, F.weight[k][0]);
-			}
-			else if (F.bone_id[k][2] == F.bone_id[k][3])
-			{
-				// 3-link
-				Fvector P0, P1, P2;
-				const Fmatrix& xform0 = bone_instances[F.bone_id[k][0]].mRenderTransform;
-				const Fmatrix& xform1 = bone_instances[F.bone_id[k][1]].mRenderTransform;
-				const Fmatrix& xform2 = bone_instances[F.bone_id[k][2]].mRenderTransform;
-				xform0.transform_tiny(P0, F.vert[k]);
-				xform1.transform_tiny(P1, F.vert[k]);
-				xform2.transform_tiny(P2, F.vert[k]);
-				float w0 = F.weight[k][0];
-				float w1 = F.weight[k][1];
-				P0.mul(w0);
-				P1.mul(w1);
-				P2.mul(1 - w0 - w1);
-				P = P0;
-				P.add(P1);
-				P.add(P2);
-			}
-			else
-			{
-				// 4-link
-				Fvector PB[4];
-				for (int i = 0; i < 4; ++i)
-				{
-					const Fmatrix& bone = bone_instances[F.bone_id[k][i]].mRenderTransform;
-					bone.transform_tiny(PB[i], F.vert[k]);
-				}
-
-				float s = 0.f;
-				for (int i = 0; i < 3; ++i)
-				{
-					PB[i].mul(F.weight[k][i]);
-					s += F.weight[k][i];
-				}
-				PB[3].mul(1 - s);
-
-				P = PB[0];
-				for (int i = 1; i < 4; ++i)
-					P.add(PB[i]);
-			}
-			xform.transform_tiny(V->p, P);
+			xform.transform_tiny(V->p, skin_wallmark_corner(bone_instances, F, k));
 			V->t.set(F.uv[k]);
 			V->color = color;
 			V++;
 		}
+	}
+}
+
+void CKinematics::RenderWallmarkCorners(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT* & V, const u16* corners, u32 count)
+{
+	PROF_EVENT("CKinematics::RenderWallmark", PROF_CAT(VFX));
+	if ((wm == 0) || (0 == bones) || (0 == bone_instances)) return;
+
+	const u32 color = wallmark_color(*wm);
+	const Fmatrix& xform = *wm->XFORM();
+	for (u32 i = 0; i < count; i++, V++)
+	{
+		const CSkeletonWallmark::WMFace& F = wm->m_Faces[corners[i] / 3];
+		const u32 k = corners[i] % 3;
+		xform.transform_tiny(V->p, skin_wallmark_corner(bone_instances, F, k));
+		V->t.set(F.uv[k]);
+		V->color = color;
 	}
 }
 

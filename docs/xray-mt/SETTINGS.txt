@@ -162,6 +162,19 @@ r2_wallmarks_direct     default 1          values 0, 1
   Measured: together with r2_mt_wallmarks_parts, see there.
   When:     0 if marks look wrong, flicker or are missing.
 
+r2_wallmarks_indexed    default 1          values 0, 1          (DirectX 11)
+  What:     a corner that several triangles of a mark share is worked out and sent to the graphics
+            card once. 0 = once for every triangle. Same triangles in the same order. Only with
+            r2_wallmarks_direct 1 and what that needs.
+  Measured: not yet.
+  When:     0 if marks look wrong, flicker or are missing.
+
+r2_wallmarks_seen_bodies default 1         values 0, 1          (DirectX 11)
+  What:     the marks on a body are left out while the body itself is not drawn, because a wall
+            hides it. 0 = they are sent to the graphics card, which finds them hidden.
+  Measured: not yet.
+  When:     0 if blood or bullet marks on bodies come and go.
+
 r2_mt_calculate_lights  default 1          values 0, 1
 r2_mt_particle_vertices default 1          values 0, 1
   What:     lights, and the shapes of smoke, fire and sparks, are prepared on extra threads.
@@ -264,6 +277,8 @@ one to find which it was, and tell us.
     r2_sky_before_wait 0
     r2_lamp_skip_offscreen 0
     r2_mt_wallmarks 0
+    r2_wallmarks_indexed 0
+    r2_wallmarks_seen_bodies 0
     r2_mt_calculate_lights 0
     r2_mt_particle_vertices 0
     r2_particles_direct 0

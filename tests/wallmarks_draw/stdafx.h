@@ -30,13 +30,15 @@
 #define CULL_NONE 1
 #define CULL_CCW 3
 #define D3DPT_TRIANGLELIST 4
-typedef uint32_t u32; typedef int BOOL; typedef unsigned long DWORD;
+typedef uint32_t u32; typedef uint16_t u16; typedef uint8_t u8; typedef int BOOL; typedef unsigned long DWORD;
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); abort(); } } while (0)
 inline void Msg(const char*, ...) {}
 template <class T> using xr_vector = std::vector<T>;
 template <class K, class V> using xr_unordered_map = std::unordered_map<K, V>;
 template <class T, class... A> T* xr_new(A&&... a) { return new T(std::forward<A>(a)...); }
 template <class T> void xr_delete(T*& p) { delete p; p = nullptr; }
+#define ZeroMemory(p, n) memset(p, 0, n)
+template <class T> T _max(T a, T b) { return a < b ? b : a; }
 template <class T> T _min(T a, T b) { return a < b ? a : b; }
 template <class T> void clamp(T& v, T a, T b) { v = v < a ? a : v > b ? b : v; }
 inline float _abs(float x) { return std::fabs(x); }
@@ -101,9 +103,22 @@ struct xrCriticalSectionGuard { xrCriticalSection& c; xrCriticalSectionGuard(xrC
 inline bool g_late_tasks = false; // the task runs in wait() only: no worker was free
 struct xr_task_group
 {
-	std::thread t; std::function<void()> f;
-	template <class F> void run(const F& fn) { if (g_late_tasks) f = fn; else t = std::thread(fn); }
-	void wait() { if (t.joinable()) t.join(); if (f) { auto g = std::move(f); f = nullptr; g(); } }
+	std::vector<std::thread> t; std::vector<std::function<void()>> f; std::mutex m; // a task may run() others
+	template <class F> void run(const F& fn) { std::lock_guard<std::mutex> g(m); if (g_late_tasks) f.push_back(fn); else t.emplace_back(fn); }
+	void wait()
+	{
+		for (;;)
+		{
+			std::thread one; std::function<void()> late;
+			{
+				std::lock_guard<std::mutex> g(m);
+				if (!t.empty()) { one = std::move(t.back()); t.pop_back(); }
+				else if (!f.empty()) { late = std::move(f.back()); f.pop_back(); }
+				else return;
+			}
+			if (one.joinable()) one.join(); else late();
+		}
+	}
 };
 
 struct Shader { std::atomic<int> refs{0}; int id; };
@@ -116,14 +131,38 @@ struct ref_shader
 	bool operator==(const ref_shader& o) const { return p == o.p; }
 };
 struct Geom { u32 vb_stride = sizeof(FVF::LIT); };
-struct ref_geom { Geom g; void create(int, int, void*) {} void destroy() {} Geom* operator->() { return &g; } };
+struct Buffer { std::vector<char> mem; bool mapped = false; };
+typedef Buffer ID3DVertexBuffer; typedef Buffer ID3DIndexBuffer;
+struct D3D_BUFFER_DESC { u32 ByteWidth, Usage, BindFlags, CPUAccessFlags; }; struct D3D11_MAPPED_SUBRESOURCE { void* pData; };
+enum { D3D_USAGE_DYNAMIC, D3D_BIND_VERTEX_BUFFER, D3D_BIND_INDEX_BUFFER, D3D_CPU_ACCESS_WRITE, D3D_MAP_WRITE_DISCARD };
+#define FAILED(x) ((x) < 0)
+#define SUCCEEDED(x) ((x) >= 0)
+#define _RELEASE(p) do { delete p; p = nullptr; } while (0)
+inline int g_buffers = 0;
+struct CHW
+{
+	enum { IMM_CTX_ID };
+	struct Dev { int CreateBuffer(D3D_BUFFER_DESC* d, int, Buffer** b) { *b = new Buffer; (*b)->mem.resize(d->ByteWidth); return 0; } } dev, *pDevice = &dev;
+	struct Ctx
+	{
+		int Map(Buffer* b, int, int, int, D3D11_MAPPED_SUBRESOURCE* m) { CHECK(!b->mapped); b->mapped = true; memset(b->mem.data(), 0xcd, b->mem.size()); m->pData = b->mem.data(); return 0; }
+		void Unmap(Buffer* b, int) { CHECK(b->mapped); b->mapped = false; }
+	} ctx; Ctx* get_context(int) { return &ctx; }
+	struct { void increment_stats_vb(Buffer*) { ++g_buffers; } void decrement_stats_vb(Buffer*) { --g_buffers; } void increment_stats_ib(Buffer*) { ++g_buffers; } void decrement_stats_ib(Buffer*) { --g_buffers; } } stats_manager;
+};
+inline CHW HW;
+struct ref_geom { Geom g; Buffer *vb = nullptr, *ib = nullptr; void create(int, int, void*) {} void create(int, Buffer* v, Buffer* i) { vb = v; ib = i; } void destroy() {} Geom* operator->() { return &g; } };
 
 template <class T> struct intrusive_ptr
 {
-	std::shared_ptr<T> p; intrusive_ptr(T* t = nullptr) : p(t) {}
-	T* operator->() const { return p.get(); } T& operator*() const { return *p; } explicit operator bool() const { return !!p; } bool operator!() const { return !p; }
+	struct { T* t; int use_count() const { return t->refs; } } p;
+	intrusive_ptr(T* t = nullptr) { p.t = t; if (t) ++t->refs; } intrusive_ptr(const intrusive_ptr& o) : intrusive_ptr(o.p.t) {}
+	~intrusive_ptr() { if (p.t && !--p.t->refs) delete p.t; }
+	intrusive_ptr& operator=(intrusive_ptr o) { std::swap(p.t, o.p.t); return *this; }
+	T* get() const { return p.t; } T* operator->() const { return p.t; } T& operator*() const { return *p.t; } explicit operator bool() const { return !!p.t; } bool operator!() const { return !p.t; }
 };
 struct IRender_Sector { int id; }; struct CSector : IRender_Sector {};
+#include "WallmarkIndex.h"
 class CSkeletonWallmark;
 class CKinematics
 {
@@ -133,24 +172,51 @@ public:
 	void ForgetWallmark(const CSkeletonWallmark&) {} // tested in tests/wallmarks
 	void PlaceWallmark(CSkeletonWallmark& wm) const;
 	void RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT*& V, u32 first, u32 faces);
+	void RenderWallmarkCorners(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT*& V, const u16* corners, u32 count);
+	bool seen = true; bool SeenLately() const { return seen; }
 };
 class CSkeletonWallmark
 {
 public:
+	struct WMFace { Fvector vert[3]; Fvector2 uv[3]; u16 bone_id[3][4]; float weight[3][3]; };
+	std::atomic<int> refs{0}; xr_vector<WMFace> m_Faces; WallmarkIndex m_Index;
 	CKinematics* parent; ref_shader shader; u32 faces; int throw_at; Fsphere m_Bounds; float start, end; float x = m_Bounds.P.x; std::atomic<bool> m_Replaced{false};
-	CSkeletonWallmark(CKinematics* p, const ref_shader& s, u32 f, int t, const Fsphere& b, float ts, float te) : parent(p), shader(s), faces(f), throw_at(t), m_Bounds(b), start(ts), end(te) {}
+	CSkeletonWallmark(CKinematics* p, const ref_shader& s, u32 f, int t, const Fsphere& b, float ts, float te) : parent(p), shader(s), faces(f), throw_at(t), m_Bounds(b), start(ts), end(te)
+	{
+		// a strip: neighbours share corners, except where texture or bones differ
+		m_Faces.resize(faces);
+		for (u32 i = 0; i < faces; ++i) for (u32 k = 0; k < 3; ++k)
+		{
+			WMFace& F = m_Faces[i]; const u32 v = i + k;
+			F.vert[k].set(float(v), float(v % 7), 0); F.uv[k].x = v % 50 == 9 ? float(i) : float(v); F.uv[k].y = 1;
+			for (u16& b : F.bone_id[k]) b = u16(v % 40 == 3 ? i : v); for (float& w : F.weight[k]) w = float(v % 5);
+		}
+	}
 	CKinematics* Parent() const { return parent; } ref_shader Shader() { return shader; } u32 VCount() { return faces * 3; }
 	float TimeStart() { return start; } float TimeEnd() { return end; }
 };
 inline void CKinematics::PlaceWallmark(CSkeletonWallmark& wm) const { wm.m_Bounds.P.x = wm.x + at; }
+inline void wm_corner(CSkeletonWallmark& wm, u32 f, u32 k, FVF::LIT& V)
+{
+	const auto& F = wm.m_Faces[f];
+	V.set(Fvector().set(F.vert[k].x + F.bone_id[k][0], F.vert[k].y + F.weight[k][1], wm.m_Bounds.P.x), 5, F.uv[k].x, F.uv[k].y);
+}
 inline void CKinematics::RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT*& V, u32 first, u32 faces)
 {
 	for (u32 f = first; f < first + faces; ++f)
 		for (u32 k = 0; k < 3; ++k, ++V)
 		{
 			if (int(f) == wm->throw_at) throw 1;
-			V->set(Fvector().set(float(f), float(k), wm->m_Bounds.P.x), f, 0, 1);
+			wm_corner(*wm, f, k, *V);
 		}
+}
+inline void CKinematics::RenderWallmarkCorners(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT*& V, const u16* corners, u32 count)
+{
+	for (u32 i = 0; i < count; ++i, ++V)
+	{
+		if (wm->throw_at >= 0) throw 1;
+		wm_corner(*wm, corners[i] / 3, corners[i] % 3, *V);
+	}
 }
 
 namespace CDB
@@ -196,8 +262,20 @@ struct CBackend
 {
 	int shader = 0, cull = CULL_CCW;
 	void set_xform_world(const Fmatrix&) {} void set_xform_view(const Fmatrix&) {} void set_xform_project(const Fmatrix&) {}
-	void set_Shader(const ref_shader& s) { shader = s.p->id; } void set_Geometry(ref_geom&) {} void set_CullMode(int c) { cull = c; }
-	void Render(int, u32 off, u32 tris) { auto& v = dxRenderDeviceRender::Instance().Vertex; CHECK(tris * 3 == v.used); draws.push_back({shader, cull, std::string((char*)(v.mem.data() + off), tris * 3 * sizeof(FVF::LIT))}); }
+	void set_Shader(const ref_shader& s) { shader = s.p->id; } ref_geom* geom = nullptr; void set_Geometry(ref_geom& g) { geom = &g; } void set_CullMode(int c) { cull = c; }
+	void Render(int, u32 base, u32, u32 verts, u32 first, u32 tris)
+	{
+		CHECK(geom->ib && !geom->ib->mapped && !geom->vb->mapped && (base + verts) * sizeof(FVF::LIT) <= geom->vb->mem.size());
+		const FVF::LIT* v = (FVF::LIT*)geom->vb->mem.data() + base; const u16* n = (u16*)geom->ib->mem.data() + first; std::string bytes;
+		for (u32 i = 0; i < tris * 3; ++i) { CHECK(n[i] < verts); bytes.append((const char*)(v + n[i]), sizeof(FVF::LIT)); }
+		draws.push_back({shader, cull, bytes}); read_bytes += verts * sizeof(FVF::LIT) + tris * 6;
+	}
+	size_t read_bytes = 0;
+	void Render(int, u32 off, u32 tris)
+	{
+		if (geom->vb) { CHECK(!geom->vb->mapped); draws.push_back({shader, cull, std::string(geom->vb->mem.data() + off * sizeof(FVF::LIT), tris * 3 * sizeof(FVF::LIT))}); read_bytes += tris * 3 * sizeof(FVF::LIT); return; }
+		auto& v = dxRenderDeviceRender::Instance().Vertex; CHECK(tris * 3 == v.used); draws.push_back({shader, cull, std::string((char*)(v.mem.data() + off), tris * 3 * sizeof(FVF::LIT))});
+	}
 };
 inline CBackend RCache;
 struct Timer { void Begin() {} void End() {} };

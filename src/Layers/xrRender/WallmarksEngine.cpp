@@ -112,6 +112,7 @@ CWallmarksEngine::static_wallmark* CWallmarksEngine::static_wm_allocate()
 	W->m_fTimeStart = RDEVICE.fTimeGlobal;
 	W->m_fTimeEnd = ps_r__WallmarkTTL * 15.f;
 	W->verts.clear();
+	W->index.clear();
 	return W;
 }
 
@@ -136,6 +137,23 @@ void CWallmarksEngine::static_wm_render(CWallmarksEngine::static_wallmark* W, FV
 		V->p.set(S->p);
 		V->color = C;
 		V->t.set(S->t);
+	}
+}
+
+// the same for the chosen vertices of the mark
+void CWallmarksEngine::static_wm_render_corners(static_wallmark* W, FVF::LIT* V, const u16* corners, u32 count)
+{
+	float a = W->TimeEnd() == -1.f ? 0.f : (RDEVICE.fTimeGlobal - W->TimeStart()) / W->TimeEnd();
+	int aC = iFloor(a * 255.f);
+	clamp(aC, 0, 255);
+	const u32 C = color_rgba(128, 128, 128, aC);
+	const FVF::LIT* verts = W->verts.data();
+	for (u32 i = 0; i < count; i++, V++)
+	{
+		const FVF::LIT& S = verts[corners[i]];
+		V->p.set(S.p);
+		V->color = C;
+		V->t.set(S.t);
 	}
 }
 
@@ -335,6 +353,8 @@ void CWallmarksEngine::AddWallmark_internal(CDB::TRI* pTri, const Fvector* pVert
 extern int ps_r2_mt_wallmarks;
 extern int ps_r2_mt_wallmarks_parts;
 extern int ps_r2_wallmarks_direct;
+extern int ps_r2_wallmarks_indexed;
+extern int ps_r2_wallmarks_seen_bodies;
 BOOL r_wallmarks_static = TRUE;
 BOOL r_wallmarks_dynamic = TRUE;
 void CWallmarksEngine::AddStaticWallmark(CDB::TRI* pTri, const Fvector* pVerts, const Fvector& contact_point,
@@ -669,6 +689,115 @@ public:
     void add(static_wallmark* W) { add(W, nullptr, u32(W->verts.size())); }
     void add(const intrusive_ptr<CSkeletonWallmark>& W) { add(nullptr, W.get(), W->VCount()); }
 };
+
+// The same with every different corner of a mark once and indices for its triangles, in the same order.
+// A mark stays in one job, and a batch ends where 16 bits do
+class CWallmarksEngine::IndexedPlanner
+{
+    static constexpr u32 job_verts = 682 * 3; // whole triangles
+
+    CWallmarksEngine& owner;
+    ref_shader* shader = nullptr;
+    u32 batch_first = 0; // index
+    u32 batch_base = 0; // vertex
+    u32 job_used = job_verts; // the first mark opens the first job
+
+    void close(BOOL suppress_cull)
+    {
+        const u32 count = used_indices - batch_first;
+        if (count)
+            owner.batches.push_back({ *shader, batch_first, count, suppress_cull, batch_base, used - batch_base });
+        batch_first = used_indices;
+        batch_base = used;
+    }
+
+    void place(static_wallmark* fixed, CSkeletonWallmark* skinned, u32 first, u32 count,
+               const WallmarkIndex* index, u32 indices, BOOL suppress_cull)
+    {
+        if (used - batch_base + count > WallmarkIndex::max_corners)
+            close(suppress_cull);
+        if (job_used >= job_verts)
+        {
+            owner.parts.push_back({ u32(owner.pieces.size()), 0, used, used_indices });
+            job_used = 0;
+        }
+        owner.pieces.push_back({ fixed, skinned, first, count, index, indices, used - batch_base });
+        owner.parts.back().pieces++;
+        job_used += count;
+        used += count;
+        used_indices += indices;
+    }
+
+    void add(static_wallmark* fixed, CSkeletonWallmark* skinned, u32 total, const WallmarkIndex& index,
+             BOOL suppress_cull)
+    {
+        owner.stat_work += total;
+        if (!index.corners.empty())
+        {
+            place(fixed, skinned, 0, u32(index.corners.size()), &index, total, suppress_cull);
+            return;
+        }
+        for (u32 first = 0; first < total;)
+        {
+            const u32 count = _min(total - first, job_verts);
+            place(fixed, skinned, first, count, nullptr, count, suppress_cull);
+            first += count;
+        }
+    }
+
+public:
+    u32 used = 0;
+    u32 used_indices = 0;
+
+    explicit IndexedPlanner(CWallmarksEngine& E) : owner(E)
+    {
+        owner.batches.clear();
+        owner.pieces.clear();
+        owner.parts.clear();
+    }
+
+    void begin(ref_shader& S) { shader = &S; }
+    void end(BOOL suppress_cull) { close(suppress_cull); }
+
+    void add(static_wallmark* W)
+    {
+        const u32 total = u32(W->verts.size());
+        if (!W->index.built)
+        {
+            const FVF::LIT* verts = W->verts.data();
+            W->index.build(total, owner.index_table,
+                [verts](u32 i) { return WallmarkIndex::hash_bytes(&verts[i].p, 3); },
+                [verts](u32 a, u32 b)
+                {
+                    return !memcmp(&verts[a].p, &verts[b].p, sizeof(verts[a].p)) &&
+                        !memcmp(&verts[a].t, &verts[b].t, sizeof(verts[a].t));
+                });
+        }
+        add(W, nullptr, total, W->index, FALSE);
+    }
+
+    void add(const intrusive_ptr<CSkeletonWallmark>& W)
+    {
+        const u32 total = W->VCount();
+        if (!W->m_Index.built)
+        {
+            const CSkeletonWallmark::WMFace* faces = W->m_Faces.data();
+            W->m_Index.build(total, owner.index_table,
+                [faces](u32 i) { return WallmarkIndex::hash_bytes(&faces[i / 3].vert[i % 3], 3); },
+                [faces](u32 a, u32 b)
+                {
+                    const CSkeletonWallmark::WMFace& A = faces[a / 3];
+                    const CSkeletonWallmark::WMFace& B = faces[b / 3];
+                    const u32 i = a % 3, k = b % 3;
+                    return !memcmp(&A.vert[i], &B.vert[k], sizeof(A.vert[i])) &&
+                        !memcmp(&A.uv[i], &B.uv[k], sizeof(A.uv[i])) &&
+                        !memcmp(A.bone_id[i], B.bone_id[k], sizeof(A.bone_id[i])) &&
+                        !memcmp(A.weight[i], B.weight[k], sizeof(A.weight[i]));
+                });
+        }
+        add(nullptr, W.get(), total, W->m_Index, TRUE);
+    }
+};
 #endif
 
 // Culls the marks and hands the visible ones to out, in the order they are drawn. Under lock
@@ -742,6 +871,10 @@ void CWallmarksEngine::visit_visible(Out& out)
                 }
 #endif
 
+#if RENDER == R_R4
+                if (ps_r2_wallmarks_seen_bodies && !W->Parent()->SeenLately())
+                    continue; // nothing to stick to
+#endif
                 W->Parent()->PlaceWallmark(*W); // the body has moved since
                 if (!RImplementation.ViewBase.testSphere_dirty(W->m_Bounds.P, W->m_Bounds.R))
                     continue;
@@ -816,12 +949,26 @@ void CWallmarksEngine::plan_parts()
 	constexpr u32 max_helpers = 3;
 	{
 		xrCriticalSectionGuard g(lock);
-		MarkPlanner planner(*this);
-		visit_visible(planner);
-		direct_wanted = planner.used;
-		parts_direct = direct_mapped && planner.used <= direct_capacity;
-		if (!parts_direct && gathered.size() < planner.used)
-			gathered.resize(planner.used + planner.used / 2);
+		parts_indexed = false;
+		if (direct_mapped && index_mapped)
+		{
+			IndexedPlanner planner(*this);
+			visit_visible(planner);
+			direct_wanted = planner.used;
+			index_wanted = planner.used_indices;
+			parts_indexed = planner.used <= direct_capacity && planner.used_indices <= index_capacity;
+			parts_direct = parts_indexed;
+		}
+		if (!parts_indexed)
+		{
+			MarkPlanner planner(*this);
+			visit_visible(planner);
+			if (!index_mapped) // else as long as the indexed list wants it
+				direct_wanted = planner.used;
+			parts_direct = direct_mapped && planner.used <= direct_capacity;
+			if (!parts_direct && gathered.size() < planner.used)
+				gathered.resize(planner.used + planner.used / 2);
+		}
 		parts_target = parts_direct ? direct_mapped : gathered.data();
 		part_jobs.reset(u32(parts.size()));
 	}
@@ -844,11 +991,21 @@ void CWallmarksEngine::write_part(u32 part)
 {
 	const Part& P = parts[part];
 	FVF::LIT* verts = parts_target + P.first;
+	u16* indices = parts_indexed ? index_mapped + P.first_index : nullptr;
 	for (u32 i = P.first_piece; i < P.first_piece + P.pieces; i++)
 	{
 		const Piece& piece = pieces[i];
 		FVF::LIT* const end = verts + piece.count;
-		if (piece.fixed)
+		const u16* const corners = piece.index ? piece.index->corners.data() : nullptr;
+		if (indices)
+		{
+			for (u32 k = 0; k < piece.indices; k++)
+				indices[k] = u16(piece.base + (piece.index ? piece.index->triangles[k] : k));
+			indices += piece.indices;
+		}
+		if (piece.fixed && corners)
+			static_wm_render_corners(piece.fixed, verts, corners, piece.count);
+		else if (piece.fixed)
 			static_wm_render(piece.fixed, verts, piece.first, piece.count);
 		else
 		{
@@ -856,7 +1013,10 @@ void CWallmarksEngine::write_part(u32 part)
 			try
 			{
 				const intrusive_ptr<CSkeletonWallmark> mark(piece.skinned);
-				mark->Parent()->RenderWallmark(mark, verts, piece.first / 3, piece.count / 3);
+				if (corners)
+					mark->Parent()->RenderWallmarkCorners(mark, verts, corners, piece.count);
+				else
+					mark->Parent()->RenderWallmark(mark, verts, piece.first / 3, piece.count / 3);
 			}
 			catch (...)
 			{
@@ -910,10 +1070,49 @@ void CWallmarksEngine::map_direct()
 	D3D11_MAPPED_SUBRESOURCE mapped;
 	if (SUCCEEDED(HW.get_context(CHW::IMM_CTX_ID)->Map(direct_buffer, 0, D3D_MAP_WRITE_DISCARD, 0, &mapped)))
 		direct_mapped = (FVF::LIT*)mapped.pData;
+	if (direct_mapped && ps_r2_wallmarks_indexed)
+		map_indices();
+}
+
+// As map_direct(). Without it the marks are written as with r2_wallmarks_indexed 0
+void CWallmarksEngine::map_indices()
+{
+	if (index_capacity < index_wanted || !index_buffer)
+	{
+		if (index_buffer)
+		{
+			HW.stats_manager.decrement_stats_ib(index_buffer);
+			_RELEASE(index_buffer);
+		}
+		const u32 capacity = _max(index_wanted + index_wanted / 2, u32(MAX_TRIS * 3));
+		D3D_BUFFER_DESC desc;
+		ZeroMemory(&desc, sizeof(desc));
+		desc.ByteWidth = capacity * sizeof(u16);
+		desc.Usage = D3D_USAGE_DYNAMIC;
+		desc.BindFlags = D3D_BIND_INDEX_BUFFER;
+		desc.CPUAccessFlags = D3D_CPU_ACCESS_WRITE;
+		if (FAILED(HW.pDevice->CreateBuffer(&desc, 0, &index_buffer)))
+		{
+			index_buffer = nullptr;
+			index_capacity = 0;
+			return;
+		}
+		HW.stats_manager.increment_stats_ib(index_buffer);
+		index_capacity = capacity;
+		index_geom.create(FVF::F_LIT, direct_buffer, index_buffer);
+	}
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	if (SUCCEEDED(HW.get_context(CHW::IMM_CTX_ID)->Map(index_buffer, 0, D3D_MAP_WRITE_DISCARD, 0, &mapped)))
+		index_mapped = (u16*)mapped.pData;
 }
 
 void CWallmarksEngine::unmap_direct()
 {
+	if (index_mapped)
+	{
+		HW.get_context(CHW::IMM_CTX_ID)->Unmap(index_buffer, 0);
+		index_mapped = nullptr;
+	}
 	if (!direct_mapped)
 		return;
 	HW.get_context(CHW::IMM_CTX_ID)->Unmap(direct_buffer, 0);
@@ -925,6 +1124,13 @@ void CWallmarksEngine::release_direct()
 	unmap_direct();
 	direct_geom.destroy();
 	direct_capacity = 0;
+	index_geom.destroy();
+	index_capacity = 0;
+	if (index_buffer)
+	{
+		HW.stats_manager.decrement_stats_ib(index_buffer);
+		_RELEASE(index_buffer);
+	}
 	if (!direct_buffer)
 		return;
 	HW.stats_manager.decrement_stats_vb(direct_buffer);
@@ -937,9 +1143,12 @@ void CWallmarksEngine::draw_direct()
 	for (Batch& batch : batches)
 	{
 		RCache.set_Shader(batch.shader);
-		RCache.set_Geometry(direct_geom);
+		RCache.set_Geometry(parts_indexed ? index_geom : direct_geom);
 		if (batch.suppress_cull) RCache.set_CullMode(CULL_NONE);
-		RCache.Render(D3DPT_TRIANGLELIST, batch.first, batch.count / 3);
+		if (parts_indexed)
+			RCache.Render(D3DPT_TRIANGLELIST, batch.base, 0, batch.verts, batch.first, batch.count / 3);
+		else
+			RCache.Render(D3DPT_TRIANGLELIST, batch.first, batch.count / 3);
 		if (batch.suppress_cull) RCache.set_CullMode(CULL_CCW);
 		Device.Statistic->RenderDUMP_WMT_Count += batch.count / 3;
 	}
