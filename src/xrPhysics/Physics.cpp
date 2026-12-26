@@ -7,6 +7,7 @@
 //#include "gameobject.h"
 //#include "PhysicsShellHolder.h"
 #include "PHCollideValidator.h"
+#include "console_vars.h"
 #ifdef DEBUG
 #include "debug_output.h"
 #endif
@@ -102,7 +103,7 @@ IC void add_contact_body_effector(dBodyID body, const dContact& c, SGameMtl* mat
 u32 ph_contacts_met = 0; // counts every contact of CollideIntoGroup, also those that are not kept
 
 IC static int CollideIntoGroup(dGeomID o1, dGeomID o2, dJointGroupID jointGroup, CPHIsland* world,
-                               const int& MAX_CONTACTS, dBodyID only_body = 0)
+                               const int& MAX_CONTACTS, dBodyID only_body = 0, const dxWorld* only_world = 0)
 {
 	const int RS = 800 + 10;
 	const int N = RS;
@@ -272,6 +273,19 @@ IC static int CollideIntoGroup(dGeomID o1, dGeomID o2, dJointGroupID jointGroup,
 			surface.mu = flt_max;
 		if (do_collide && collided_contacts < MAX_CONTACTS)
 		{
+			dBodyID body_1 = dGeomGetBody(g1), body_2 = dGeomGetBody(g2);
+			if (only_body) // the other side counts as fixed
+			{
+				if (body_1 != only_body) body_1 = 0;
+				if (body_2 != only_body) body_2 = 0;
+			}
+			if (only_world) // the same for an object of several bodies
+			{
+				body_1 = ph_body_of_world(body_1, only_world);
+				body_2 = ph_body_of_world(body_2, only_world);
+				if (!body_1 && !body_2)
+					continue; // nothing of the moving object in it: a joint between two fixed sides holds nothing
+			}
 			++collided_contacts;
 #ifdef DEBUG
 			if( debug_output().ph_dbg_draw_mask().test(phDbgDrawContacts) )
@@ -279,12 +293,6 @@ IC static int CollideIntoGroup(dGeomID o1, dGeomID o2, dJointGroupID jointGroup,
 #endif
 			dJointID contact_joint = dJointCreateContact(0, jointGroup, &c);
 			world->ConnectJoint(contact_joint);
-			dBodyID body_1 = dGeomGetBody(g1), body_2 = dGeomGetBody(g2);
-			if (only_body) // the other side counts as fixed
-			{
-				if (body_1 != only_body) body_1 = 0;
-				if (body_2 != only_body) body_2 = 0;
-			}
 			dJointAttach(contact_joint, body_1, body_2);
 		}
 	}
@@ -323,12 +331,33 @@ void NearCallback(CPHObject* obj1, CPHObject* obj2, dGeomID o1, dGeomID o2)
 			CollideIntoGroup(o1, o2, ContactGroup, island1, island1->MaxJoints(), body);
 		return;
 	}
+	// A dead body that lies nearly still on a sleeping one. Every touch woke the sleeper, the sleeper woke what it touched in
+	// turn, and one body that did not come to rest kept its whole heap in the steps for good. The sleeper stays asleep and
+	// holds the other like the ground does; a body that falls on it is faster and wakes it as before.
+	// Speed alone does not tell: a body that a touch has woken in this step starts at speed 0, and a body that is pulled or
+	// hit while it is wedged in cannot get fast against a fixed side. Both wake what they touch as before, so a hit goes
+	// through the whole heap in the step it lands, and a body can be pulled out from under others
+	const float wake_speed = ph_console::ph_heap_wake_speed, wake_turn = wake_speed * ph_heap_wake_turn;
+	if (wake_speed > 0.f && !obj2->is_active() && obj1->is_active() &&
+		obj1->IsDeadBody() && obj2->IsDeadBody() &&
+		!obj1->IsHeapDriven(ph_world->StepsNum()) &&
+		obj1->Island().OwnBodiesSlower(wake_speed, wake_turn) &&
+		!obj1->Island().OwnBodiesPushed(wake_speed, wake_turn))
+	{
+		if (island1->MaxJoints() > 0)
+			CollideIntoGroup(o1, o2, ContactGroup, island1, island1->MaxJoints(), 0, &obj1->Island());
+		return;
+	}
 	int MAX_CONTACTS = -1;
 	if (!island1->CanMerge(island2, MAX_CONTACTS)) return;
 	if (CollideIntoGroup(o1, o2, ContactGroup, island1, MAX_CONTACTS) != 0)
 	{
 		obj1->MergeIsland(obj2);
-		if (!obj2->is_active())obj2->EnableObject(obj1);
+		if (!obj2->is_active())
+		{
+			obj2->EnableObject(obj1);
+			obj2->SetHeapDriven(ph_world->StepsNum()); // it collides later in this step and wakes its neighbours, as before
+		}
 	}
 }
 

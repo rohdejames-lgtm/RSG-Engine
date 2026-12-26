@@ -554,6 +554,9 @@
     <ClInclude Include="PHUpdateObject.h">
       <Filter>physics\Base\Objects\PHObject</Filter>
     </ClInclude>
+    <ClInclude Include="PHHeapWake.h">
+      <Filter>physics\Base\Objects\PHIsland</Filter>
+    </ClInclude>
     <ClInclude Include="PHIsland.h">
       <Filter>physics\Base\Objects\PHIsland</Filter>
     </ClInclude>

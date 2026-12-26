@@ -18,6 +18,7 @@ CPHObject::CPHObject()
 	m_flags.flags = 0;
 	m_island.Init();
 	m_check_count = 0;
+	m_heap_driven_step = 0;
 	m_flags.set(fl_collision_disable, FALSE);
 	CPHCollideValidator::InitObject(*this);
 }

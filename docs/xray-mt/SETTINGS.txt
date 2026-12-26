@@ -244,6 +244,8 @@ one to find which it was, and tell us.
     mt_save 0
     ui_script_dialogs_once 0
     fast_frustum 0
+    ph_islands_parallel 0
+    ph_heap_wake_speed 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -302,7 +304,6 @@ mt_bullets_rays 0          first line of every bullet on extra threads
 mt_bullets_render_copy 0   tracers drawn from a copy made at the start of the frame
 bullet_update_lookup_once 0    the bullet script is looked up once per pass
 mt_particles_split 0       particle effects updated on several threads
-ph_mt_islands 0            separate groups of physics objects on several threads
 mt_ccd 0                   1 = main and game thread on different halves of a two-part
                            processor (Ryzen 9), 2 = on the same half
 r2_detail_shared 0         one grass buffer for the main view and the sun shadows
@@ -325,6 +326,39 @@ ui_script_dialogs_once 1   script windows (markers) updated once a frame, not tw
                            (both together: 0.43 ms less at the start of a frame, 3 of 3 runs)
 fast_frustum 1             faster test of what is inside a field of view
 r2_mt_calculate 1          what is visible is worked out beside the main thread
+
+On by default, physics of many bodies. NOT MEASURED YET: built for the fight with 155 NPCs and
+400 dead bodies, where the physics steps took 3.3 ms of the game thread's 13.6 ms per frame
+ph_islands_parallel 1      groups of physics objects that do not touch each other (every walking
+                           NPC is one, every heap of bodies that touch is one) are solved on up
+                           to 8 threads, not one after the other. Collisions and everything a
+                           script can see stay on the game thread, in the old order. 0 = old way.
+                           Up to V1.3.4 this was ph_mt_islands with default 0. The game had
+                           written that 0 into every user.ltx, where it would have kept the
+                           new default from ever taking effect: hence the new name. The old
+                           line does no harm, the log says "Unknown command" once.
+                           0 if bodies or NPCs fly off, sink into the ground or shake.
+ph_heap_wake_speed 0.1     for dead bodies only. Before, a body that had not come to rest woke
+                           every sleeping body it touched, that one woke the next, and one
+                           restless body kept its whole heap in the physics steps. Now a body
+                           that moves slower than this (metres per second; turning counts too)
+                           leaves a sleeping body asleep and lies on it as on the ground. A
+                           body that falls on the heap is faster and wakes what it touches as
+                           before. Three more wake as before whatever their speed, because a
+                           body that is wedged in cannot get fast: one that a touch has woken
+                           in this very step (so a hit still goes through the whole heap at
+                           once), one that a force pushes (a shot, a blast, an anomaly; the
+                           force alone would bring it to this speed within 0.1 s), and one
+                           that the player or a monster pulls or carries.
+                           0 = old way (every touch wakes).
+                           This one CHANGES BEHAVIOUR a little: a body that creeps slower than
+                           10 cm a second, with nothing pushing it, no longer shoves a
+                           sleeping body.
+                           Whatever else wakes a body of the heap (an NPC or a thing that bumps
+                           into it, for one) wakes the heap as a whole, as before; the gain is
+                           in the time the heap is left alone.
+                           0 (or a smaller value) if a body stays hanging in the air after the
+                           body under it was moved away, or if bodies sink into each other.
 
 GAMMA's own, unchanged by us
 mt_scheduler 1, lua_parallel_gc 1, scheduler_batch_size 256 (GAMMA's user.ltx: 512),

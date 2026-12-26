@@ -11,6 +11,7 @@
 #include "../3rd party/ode/include/ode/objects.h"
 
 #include "PhysicsCommon.h"
+#include "PHHeapWake.h"
 
 
 class CPHIslandFlags
@@ -114,6 +115,20 @@ public:
 	}
 
 	IC bool IsActive() { return !!m_flags.is_active(); }
+
+	// The bodies of this object alone, also while its island is merged with others: a merge hangs one chain of bodies
+	// behind the other and leaves each chain as it is, so the own ones are the first m_nb from m_first_body on
+	IC bool OwnBodiesSlower(dReal linear, dReal angular) const
+	{
+		return ph_bodies_slower(m_first_body, m_nb, linear, angular);
+	}
+
+	// Does a force from outside push one of the own bodies so hard that it alone would bring it to these speeds
+	// within ph_heap_wake_push_time?
+	IC bool OwnBodiesPushed(dReal linear, dReal angular) const
+	{
+		return ph_bodies_pushed(m_first_body, m_nb, linear / ph_heap_wake_push_time, angular / ph_heap_wake_push_time);
+	}
 
 	IC dWorldID DWorld()
 	{

@@ -43,6 +43,7 @@ class CPHObject:
 	CPHIsland m_island;
 	CLBits m_collide_bits;
 	u8 m_check_count;
+	u64 m_heap_driven_step; // see SetHeapDriven
 	_flags<CLClassBits> m_collide_class_bits;
 
 public:
@@ -126,6 +127,11 @@ public:
 	virtual ECastType CastType() { return tpNotDefinite; }
 
 	void SetDeadBody() { m_flags.set(is_deadbody, TRUE); }
+	IC bool IsDeadBody() const { return !!m_flags.test(is_deadbody); }
+	// ph_heap_wake_speed: up to this physics step the object does not count as lying still, whatever its speed: a touch
+	// has just woken it (it starts with speed 0), or something pulls, holds or pushes it. Not saved, not seen by scripts
+	IC void SetHeapDriven(u64 step) { if (m_heap_driven_step < step) m_heap_driven_step = step; }
+	IC bool IsHeapDriven(u64 step) const { return m_heap_driven_step >= step; }
 
 	virtual void vis_update_activate()
 	{

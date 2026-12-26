@@ -385,6 +385,16 @@ void CPHWorld::Step()
 		obj->PhTune(fixed_step);
 	}
 
+	// ph_heap_wake_speed: the forces of this step are all in now, and the step uses them up. A dead body that one of them
+	// pushes does not count as lying still when it collides in the next step, even if a fixed side kept it from moving
+	if (ph_console::ph_heap_wake_speed > 0.f)
+	{
+		const float wake_speed = ph_console::ph_heap_wake_speed;
+		for (i_object = m_objects.begin(); m_objects.end() != i_object; ++i_object)
+			if ((*i_object)->IsDeadBody() && (*i_object)->Island().OwnBodiesPushed(wake_speed, wake_speed * ph_heap_wake_turn))
+				(*i_object)->SetHeapDriven(m_steps_num + 1);
+	}
+
 	Device().StatPhysics()->ph_core.Begin();
 
 #ifdef DEBUG

@@ -14,6 +14,7 @@
 #include "../xrengine/device.h"
 #include "mathutilsode.h"
 #include "phelement.h"
+#include "PHShell.h"
 
 //#include "characterphysicssupport.h"
 ///////////////////////////////////////////////////////////////////////////////////
@@ -110,6 +111,10 @@ void CPHCapture::PhTune(dReal /**step/**/)
 	bool act_taget = m_taget_object->ObjectPPhysicsShell()->isEnabled();
 
 	b_disabled = !act_capturer && !act_taget;
+	// ph_heap_wake_speed: a body that is pulled or carried does not count as lying still in the next step, so it wakes
+	// the sleeping bodies that wedge it in and comes free as before
+	if (!b_disabled)
+		static_cast<CPHElement*>(m_taget_element)->PHShell()->SetHeapDriven(inl_ph_world().StepsNum() + 1);
 	if (act_capturer)
 	{
 		m_taget_element->Enable();

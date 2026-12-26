@@ -3054,8 +3054,11 @@ void CCC_RegisterCommands()
 	// Physics
 	CMD1(CCC_PHFps, "ph_frequency");
 	CMD1(CCC_PHIterations, "ph_iterations");
-	// Solve separate groups of physics objects on several cores (0 = one by one, as before)
-	CMD4(CCC_Integer, "ph_mt_islands", &ph_console::ph_mt_islands, 0, 1);
+	// Solve separate groups of physics objects on several cores (0 = one by one, as before). On by default since V1.3.5;
+	// up to V1.3.4 it was ph_mt_islands with default 0, and that 0 stands in every user.ltx: a new name, so the default counts
+	CMD4(CCC_Integer, "ph_islands_parallel", &ph_console::ph_mt_islands, 0, 1);
+	// A dead body that moves slower than this (m/s) leaves a sleeping dead body it touches asleep (0 = every touch wakes, as before)
+	CMD4(CCC_Float, "ph_heap_wake_speed", &ph_console::ph_heap_wake_speed, 0.f, 10.f);
 	// Most ms per frame for the physics steps a slow frame has to catch up on, and for finding room for new characters (0 = no limit, as before)
 	CMD4(CCC_Integer, "ph_step_budget", &ph_console::ph_step_budget, 0, 1000);
 	CMD4(CCC_Integer, "ph_activate_budget", &ph_console::ph_activate_budget, 0, 1000);

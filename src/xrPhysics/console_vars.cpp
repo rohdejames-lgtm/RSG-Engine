@@ -12,6 +12,7 @@ float ph_console::phRigidBreakWeaponFactor = 1.f;
 
 float ph_console::ph_step_time = fixed_step;
 
-int ph_console::ph_mt_islands = 0;
+int ph_console::ph_mt_islands = 1;
+float ph_console::ph_heap_wake_speed = 0.1f;
 int ph_console::ph_step_budget = 15;
 int ph_console::ph_activate_budget = 15;
