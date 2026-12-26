@@ -22,6 +22,11 @@ struct mesh { std::vector<Point> verts; std::vector<udword> tris; udword count()
 // A node as numbers: the boxes as they are, a child as its index or the triangle, so that two trees at different
 // addresses compare
 struct plain_node { udword box[6]; uint64_t first, second; };
+#ifdef OLD // links of 64 bits, pointers
+static uint64_t plain_link(uintptr_t link, const AABBNoLeafNode* nodes, size_t) { return link & 1 ? uint64_t(link) : uint64_t((const AABBNoLeafNode*)link - nodes) << 1; }
+#else // links of 32 bits, distances
+static uint64_t plain_link(udword link, const AABBNoLeafNode*, size_t self) { return link & 1 ? uint64_t(link) : uint64_t(self) * 2 + link; }
+#endif
 static std::vector<plain_node> build(const mesh& m, double* took = nullptr)
 {
 	OPCODECREATE create;
@@ -40,8 +45,8 @@ static std::vector<plain_node> build(const mesh& m, double* took = nullptr)
 	for (size_t i = 0; i < out.size(); ++i)
 	{
 		memcpy(out[i].box, &nodes[i].mAABB, sizeof(out[i].box));
-		out[i].first = nodes[i].mData & 1 ? uint64_t(nodes[i].mData) : uint64_t((const AABBNoLeafNode*)nodes[i].mData - nodes) << 1;
-		out[i].second = nodes[i].mData2 & 1 ? uint64_t(nodes[i].mData2) : uint64_t((const AABBNoLeafNode*)nodes[i].mData2 - nodes) << 1;
+		out[i].first = plain_link(nodes[i].mData, nodes, i);
+		out[i].second = plain_link(nodes[i].mData2, nodes, i);
 	}
 	return out;
 }

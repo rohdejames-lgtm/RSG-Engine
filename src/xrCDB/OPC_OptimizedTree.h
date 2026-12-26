@@ -20,6 +20,14 @@
 #ifndef __OPC_OPTIMIZEDTREE_H__
 #define __OPC_OPTIMIZEDTREE_H__
 
+// A link of a node is 32 bits: (triangle << 1) | 1 for a leaf, else (distance to the child in nodes << 1). All
+// builders number a child after its parent in the same array, so the distance is never negative. Do not copy a
+// node out of its array: its links only mean something in their place.
+
+//! The child a link that is no leaf leads to. The distance is twice in the link, hence half the size of a node; this
+//! is one step less than shifting the link back first
+#define OPC_LINKED(baseclass, link) ((const baseclass*)((const char*)this + size_t(link) * (sizeof(baseclass) / 2)))
+
 //! Common interface for a node of an implicit tree
 #define IMPLEMENT_IMPLICIT_NODE(baseclass, volume)													\
 		public:																							\
@@ -29,14 +37,14 @@
 		/* Leaf test */																					\
 		inline_			BOOL				IsLeaf()		const	{ return (BOOL)(mData&1);		}	\
 		/* Data access */																				\
-		inline_			const baseclass*	GetPos()		const	{ return (baseclass*)mData;		}	\
-		inline_			const baseclass*	GetNeg()		const	{ return ((baseclass*)mData)+1;	}	\
-		inline_			udword				GetPrimitive()	const	{ return udword(mData>>1);		}	\
+		inline_			const baseclass*	GetPos()		const	{ return OPC_LINKED(baseclass, mData);	}	\
+		inline_			const baseclass*	GetNeg()		const	{ return GetPos() + 1;			}	\
+		inline_			udword				GetPrimitive()	const	{ return mData>>1;				}	\
 		/* Stats */																						\
 		inline_			size_t				GetNodeSize()	const	{ return SIZEOFOBJECT;			}	\
 																										\
 						volume				mAABB;														\
-						uintptr_t			mData;
+						udword				mData;
 
 //! Common interface for a node of a no-leaf tree
 #define IMPLEMENT_NOLEAF_NODE(baseclass, volume)													\
@@ -48,16 +56,16 @@
 		inline_			BOOL				HasLeaf()		const	{ return (BOOL)(mData&1);		}	\
 		inline_			BOOL				HasLeaf2()		const	{ return (BOOL)(mData2&1);		}	\
 		/* Data access */																				\
-		inline_			const baseclass*	GetPos()		const	{ return (baseclass*)mData;		}	\
-		inline_			const baseclass*	GetNeg()		const	{ return (baseclass*)mData2;	}	\
-		inline_			udword				GetPrimitive()	const	{ return udword(mData>>1);		}	\
-		inline_			udword				GetPrimitive2()	const	{ return udword(mData2>>1);		}	\
+		inline_			const baseclass*	GetPos()		const	{ return OPC_LINKED(baseclass, mData);	}	\
+		inline_			const baseclass*	GetNeg()		const	{ return OPC_LINKED(baseclass, mData2);	}	\
+		inline_			udword				GetPrimitive()	const	{ return mData>>1;				}	\
+		inline_			udword				GetPrimitive2()	const	{ return mData2>>1;				}	\
 		/* Stats */																						\
 		inline_			size_t				GetNodeSize()	const	{ return SIZEOFOBJECT;			}	\
 																										\
 						volume				mAABB;														\
-						uintptr_t			mData;														\
-						uintptr_t			mData2;
+						udword				mData;														\
+						udword				mData2;
 
 class OPCODE_API AABBCollisionNode
 {
@@ -104,6 +112,8 @@ class OPCODE_API AABBNoLeafNode
 {
 IMPLEMENT_NOLEAF_NODE(AABBNoLeafNode, CollisionAABB)
 };
+// The box and two links, nothing between them: raise file_version in cdb_tree_cache.h when this changes
+static_assert(sizeof(AABBNoLeafNode) == 32, "collision tree node");
 
 class OPCODE_API AABBQuantizedNoLeafNode
 {

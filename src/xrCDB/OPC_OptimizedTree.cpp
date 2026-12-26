@@ -115,8 +115,8 @@ static void _BuildCollisionTree(AABBCollisionNode* linear, const udword boxid, u
 		// To make the negative one implicit, we must store P and N in successive order
 		udword PosID = curid++; // Get a _new_ id for positive child
 		udword NegID = curid++; // Get a _new_ id for negative child
-		// Setup box data as the forthcoming _new_ P pointer
-		linear[boxid].mData = (uintptr_t)&linear[PosID];
+		// Setup box data as the distance to the forthcoming _new_ P
+		linear[boxid].mData = (PosID - boxid) << 1;
 		// Make sure it's not marked as leaf
 		ASSERT(!(linear[boxid].mData&1));
 		// Recurse with _new_ IDs
@@ -169,7 +169,7 @@ static void _BuildNoLeafTree(AABBNoLeafNode* linear, const udword boxid, udword&
 		// Get a _new_ id for positive child
 		udword PosID = curid++;
 		// Setup box data
-		linear[boxid].mData = (uintptr_t)&linear[PosID];
+		linear[boxid].mData = (PosID - boxid) << 1;
 		// Make sure it's not marked as leaf
 		ASSERT(!(linear[boxid].mData&1));
 		// Recurse
@@ -190,7 +190,7 @@ static void _BuildNoLeafTree(AABBNoLeafNode* linear, const udword boxid, udword&
 		// Get a _new_ id for positive child
 		udword NegID = curid++;
 		// Setup box data
-		linear[boxid].mData2 = (uintptr_t)&linear[NegID];
+		linear[boxid].mData2 = (NegID - boxid) << 1;
 		// Make sure it's not marked as leaf
 		ASSERT(!(linear[boxid].mData2&1));
 		// Recurse
@@ -357,12 +357,12 @@ bool AABBNoLeafTree::Build(AABBTree* tree)
 
 #define PERFORM_QUANTIZATION														\
 	/* Quantize */																	\
-	((float*)mNodes[i].mAABB.mCenter)[0] = sword(Nodes[i].mAABB.mCenter.x * CQuantCoeff.x);	\
-	((float*)mNodes[i].mAABB.mCenter)[1] = sword(Nodes[i].mAABB.mCenter.y * CQuantCoeff.y);	\
-	((float*)mNodes[i].mAABB.mCenter)[2] = sword(Nodes[i].mAABB.mCenter.z * CQuantCoeff.z);	\
-	((float*)mNodes[i].mAABB.mExtents)[0] = uword(Nodes[i].mAABB.mExtents.x * EQuantCoeff.x);	\
-	((float*)mNodes[i].mAABB.mExtents)[1] = uword(Nodes[i].mAABB.mExtents.y * EQuantCoeff.y);	\
-	((float*)mNodes[i].mAABB.mExtents)[2] = uword(Nodes[i].mAABB.mExtents.z * EQuantCoeff.z);	\
+	mNodes[i].mAABB.mCenter[0] = sword(Nodes[i].mAABB.mCenter.x * CQuantCoeff.x);	\
+	mNodes[i].mAABB.mCenter[1] = sword(Nodes[i].mAABB.mCenter.y * CQuantCoeff.y);	\
+	mNodes[i].mAABB.mCenter[2] = sword(Nodes[i].mAABB.mCenter.z * CQuantCoeff.z);	\
+	mNodes[i].mAABB.mExtents[0] = uword(Nodes[i].mAABB.mExtents.x * EQuantCoeff.x);	\
+	mNodes[i].mAABB.mExtents[1] = uword(Nodes[i].mAABB.mExtents.y * EQuantCoeff.y);	\
+	mNodes[i].mAABB.mExtents[2] = uword(Nodes[i].mAABB.mExtents.z * EQuantCoeff.z);	\
 	/* Fix quantized boxes */														\
 	if(gFixQuantized)																\
 	{																				\
@@ -372,35 +372,27 @@ bool AABBNoLeafTree::Build(AABBTree* tree)
 		/* For each axis */															\
 		for(udword j=0;j<3;j++)														\
 		{	/* Dequantize the box center */											\
-			float qc = float(((float*)mNodes[i].mAABB.mCenter)[j]) * ((float*)mCenterCoeff)[j];			\
+			float qc = float(mNodes[i].mAABB.mCenter[j]) * ((float*)mCenterCoeff)[j];			\
 			bool FixMe=true;														\
 			do																		\
 			{	/* Dequantize the box extent */										\
-				float qe = float(((float*)mNodes[i].mAABB.mExtents)[j]) * ((float*)mExtentsCoeff)[j];	\
+				float qe = float(mNodes[i].mAABB.mExtents[j]) * ((float*)mExtentsCoeff)[j];	\
 				/* Compare real & dequantized values */								\
-				if(qc+qe<((float*)Max)[j] || qc-qe>((float*)Min)[j])	((float*)mNodes[i].mAABB.mExtents)[j]++;	\
+				if(qc+qe<((float*)Max)[j] || qc-qe>((float*)Min)[j])	mNodes[i].mAABB.mExtents[j]++;	\
 				else								FixMe=false;					\
 				/* Prevent wrapping */												\
-				if(!((float*)mNodes[i].mAABB.mExtents)[j])									\
+				if(!mNodes[i].mAABB.mExtents[j])									\
 				{																	\
-					((float*)mNodes[i].mAABB.mExtents)[j]=0xffff;								\
+					mNodes[i].mAABB.mExtents[j]=0xffff;								\
 					FixMe=false;													\
 				}																	\
 			}while(FixMe);															\
 		}																			\
 	}
 
+// The links are distances in nodes: the same in the quantized array, whatever the size of its nodes
 #define REMAP_DATA(member)											\
-	/* Fix data */													\
-	Data = Nodes[i].member;											\
-	if(!(Data&1))													\
-	{																\
-		/* Compute box number */									\
-		size_t Nb = (Data - uintptr_t(Nodes))/Nodes[i].GetNodeSize();	\
-		Data = uintptr_t(&mNodes[Nb]);									\
-	}																\
-	/* ...remapped */												\
-	mNodes[i].member = Data;
+	mNodes[i].member = Nodes[i].member;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 /**
@@ -460,7 +452,6 @@ bool AABBQuantizedTree::Build(AABBTree* tree)
 		INIT_QUANTIZATION
 
 		// Quantize
-		uintptr_t Data;
 		for (udword i = 0; i < mNbNodes; i++)
 		{
 			PERFORM_QUANTIZATION
@@ -537,7 +528,6 @@ bool AABBQuantizedNoLeafTree::Build(AABBTree* tree)
 		INIT_QUANTIZATION
 
 		// Quantize
-		uintptr_t Data;
 		for (udword i = 0; i < mNbNodes; i++)
 		{
 			PERFORM_QUANTIZATION
