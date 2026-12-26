@@ -703,16 +703,8 @@ bool CObjectSpace::BoxQuery(Fvector const& box_center,
 	return !!CObjectSpaceThreadData::xrc.r_count();
 }
 
-extern int g_fast_box;
-
 int CObjectSpace::GetNearest(xr_vector<CObject*>& q_nearest, const Fvector& point, float range, CObject* ignore_object)
 {
-	if (g_fast_box)
-	{
-		g_SpatialSpace->q_sphere_objects(q_nearest, STYPE_COLLIDEABLE, point, range, ignore_object);
-		return int(q_nearest.size());
-	}
-
 	return GetNearest(
 		CObjectSpaceThreadData::r_spatial,
 		q_nearest,
