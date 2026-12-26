@@ -135,6 +135,10 @@ I will say enemy, beyond that one no enemy, and all I do besides is write the en
 The engine then answers by itself, with the same write, until the script says that something changed: for everybody
 or for one object. Between the two distances, and after any change, the callback is asked as before. Once per frame,
 before the first such answer, the engine calls a function of the script so that it can look for changes.
+With `ai_enemy_between 1` a script may add the rules that are left between the two distances as numbers
+(`npc:enemy_answer_between`, and the night and rain factors of each frame with `enemy_answers_weather`): the engine
+then answers there too, also on the threads that judge sounds as long as no rule needs to know who sees whom (that is
+asked on the game thread only). 2: the callback answers and the engine's answer is compared, `docs/script-questions.md`.
 Without a script that does this nothing is different. Script functions: `docs/script-help.md`; the script side for
 G.A.M.M.A. is the add-on's part `enemy_zones`. `enemy_answers_given()` and `enemy_answers_asked()` count both kinds.
 

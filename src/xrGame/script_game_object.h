@@ -1375,6 +1375,7 @@ public:
 	void set_state_goal(const ::luabind::object& movement, const ::luabind::object& mental, const ::luabind::object& body);
 	xr_object_id best_enemy_id();
 	bool enemy_answer_holds(CScriptGameObject* enemy, double true_upto, double false_beyond);
+	bool enemy_answer_between(CScriptGameObject* enemy, double memory, double height, double range, double least, int weather);
 	void enemy_answers_changed();
 	xr_object_id active_item_id();
 

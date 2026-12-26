@@ -120,6 +120,12 @@ ff_slack = 1.5
 -- friendly_fire: with an engine that has npc_friend_in_line the engine looks for the friend, the same test on the same data.
 ff_engine = true
 
+-- enemy_zones, with an engine that has enemy_answers_weather: the add-on also tells the engine the rules that are left for a
+-- pair between its two distances (how far an unseen enemy counts, the height rule, the range and what night and rain leave
+-- of it), and the engine answers there too. false = the function is asked between the two distances, as before. The
+-- engine's own switch is the console variable ai_enemy_between (2 compares the two).
+enemy_between = true
+
 -- hud_markers: false = the script works out itself whether a marker is on the screen, also with an engine that can do it.
 marker_engine = true
 
