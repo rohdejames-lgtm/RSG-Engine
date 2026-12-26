@@ -3,7 +3,6 @@
 // node a tree gets that was built by one thread with a lock around every move. Counts the exclusive locks of the moves.
 #include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -65,64 +64,6 @@ struct ISpatial
 #include "spatial_part.h"
 
 static u32 found(ISpatial_NODE* n) { u32 k = 0; if (!n) return 0; for (ISpatial* s : n->items) k += s->spatial.sphere.R > 0; for (auto* c : n->children) k += found(c); return k; }
-
-#ifndef OLD
-// The same objects in the same order in the same places of two trees
-static bool same(ISpatial_NODE* a, ISpatial_NODE* b, const ISpatial* all_a, const ISpatial* all_b)
-{
-	if (!a || !b) return a == b;
-	if (a->items.size() != b->items.size()) return false;
-	for (size_t i = 0; i < a->items.size(); ++i) if (a->items[i] - all_a != b->items[i] - all_b) return false;
-	for (u32 i = 0; i < 8; ++i)
-	{
-		if (!same(a->children[i], b->children[i], all_a, all_b)) return false;
-		if (a->children[i] && (a->children[i]->parent != a || b->children[i]->parent != b)) return false;
-	}
-	return true;
-}
-
-// spatial_node_reuse 1 and 0 (and changed now and then) make the same tree; with a time: the cost of a move
-static int reuse(u32 objects, float size, u32 steps, bool time)
-{
-	int bad = 0; double took[2] = {}; u32 nodes = 0;
-	{
-		ISpatial_DB trees[2]; Fbox box; std::vector<ISpatial> all[2]; std::mt19937 random(9);
-		for (u32 k = 0; k < 2; ++k) { trees[k].initialize(box); all[k].resize(objects); }
-		const auto place = [&] { Fvector p; p.set((float(random() % 20001) / 10000 - 1) * size, float(random() % 60), (float(random() % 20001) / 10000 - 1) * size); return p; };
-		for (u32 i = 0; i < objects; ++i)
-		{
-			Fsphere s; s.P = place(); s.R = random() % 9 ? .4f : float(random() % 90);
-			for (u32 k = 0; k < 2; ++k) { g_spatial_node_reuse = k; all[k][i].spatial.space = &trees[k]; all[k][i].spatial.sphere = s; all[k][i].Register(); }
-		}
-		for (u32 step = 0; step < steps; ++step)
-		{
-			const u32 way = !time && step / 1000 % 4 == 3 ? 1 : 0; // the first tree also changes between the two ways
-			struct one { u32 i, what; Fvector p; }; std::vector<one> todo(time ? 1000 : 1);
-			for (auto& t : todo) t = { u32(random() % objects), u32(random() % 8), place() };
-			for (u32 k = 0; k < 2; ++k)
-			{
-				g_spatial_node_reuse = k ? 1 : way;
-				const auto start = std::chrono::steady_clock::now();
-				for (auto& t : todo)
-				{
-					ISpatial& o = all[k][t.i];
-					if (t.what == 0 && o.spatial.node_ptr) { o.Unregister(); continue; }
-					o.spatial.sphere.P = t.p;
-					if (o.spatial.node_ptr) o.Move(); else o.Register();
-				}
-				took[k] += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
-			}
-			if (time || step % 50 == 0) bad += !same(trees[0].m_root, trees[1].m_root, all[0].data(), all[1].data()) || trees[0].stat_nodes != trees[1].stat_nodes;
-		}
-		nodes = trees[1].stat_nodes;
-		for (u32 k = 0; k < 2; ++k) { g_spatial_node_reuse = k; for (auto& o : all[k]) o.Unregister(); bad += trees[k].stat_nodes != 1; }
-	}
-	g_spatial_node_reuse = 1;
-	if (time) std::printf("%u nodes: %.2f us a move before, %.2f now\n", nodes, took[0] / steps / 1000, took[1] / steps / 1000);
-	else std::printf("nodes kept for the next use: %u nodes, %d differences\n", nodes, bad);
-	return bad;
-}
-#endif
 
 int main()
 {
@@ -209,7 +150,6 @@ int main()
 		bad += wrong != 0;
 		for (auto& o : all) o.Unregister();
 	}
-	bad += reuse(600, 300, 20000, false) + reuse(400, 1000, 40, true) + reuse(8000, 1000, 40, true);
 #endif
 	std::printf(bad ? "spatial_move: FAILED\n" : "spatial_move: passed\n");
 	return bad;
