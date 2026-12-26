@@ -387,7 +387,8 @@ void XRay::Engine::GameThread()
 }
 
 int mt_game_thread = 0; // 1: GameThread has a thread of its own and does not wait for a free pool worker
-int mt_best_cores = -1; // -1: the engine decides, 0: Windows does, 1: main and game thread on the two best cores, the rest beside them, 2: all off the best four, 3: all on the better half
+int mt_best_cores_free = 4;
+int mt_best_cores = -1; // -1: the engine decides, 0: Windows does, 1: main and game thread on the two best cores, the rest beside them, 2: all off the best mt_best_cores_free, 3: all on the better half
 int mt_ccd = 0; // 1: main and game thread on different L3 caches (CCDs), 2: on the same one
 
 namespace
@@ -446,12 +447,12 @@ void XRay::Engine::StopGameThread()
 
 void XRay::Engine::PlaceThreads()
 {
-	if (placed == mt_ccd + 16 * mt_best_cores)
+	if (placed == mt_ccd + 16 * mt_best_cores + 256 * mt_best_cores_free)
 		return;
-	placed = mt_ccd + 16 * mt_best_cores;
+	placed = mt_ccd + 16 * mt_best_cores + 256 * mt_best_cores_free;
 	CPU::ThreadPair pair;
 	u64 others = 0;
-	const bool best = CPU::PlanBestCores(mt_best_cores < 0 && mt_ccd ? 0 : mt_best_cores, pair, others);
+	const bool best = CPU::PlanBestCores(mt_best_cores < 0 && mt_ccd ? 0 : mt_best_cores, mt_best_cores_free, pair, others);
 	if (mt_best_cores > 0 && !best)
 		Msg("* mt_best_cores %d: Windows has no ranking of the cores, or there are too few", mt_best_cores);
 	else if (mt_best_cores < 0 && !best)

@@ -30,6 +30,11 @@ int main()
 	p = PlanBestCores(r5950, 3);
 	check("5950X 3: first half", p.usable && p.others == 0xFFFF);
 	p = PlanBestCores(r5950, -1);
+	check("5950X 2, one free: off core 0", PlanBestCores(r5950, 2, 1).others == (0xFFFFFFFFull & ~0x3ull));
+	check("5950X 2, three free: off cores 0, 2, 6", PlanBestCores(r5950, 2, 3).others == (0xFFFFFFFFull & ~0x3033ull));
+	check("5950X 2, seven free: 9 cores left", bits(PlanBestCores(r5950, 2, 7).others) == 18);
+	check("8 cores, five free: says no", !PlanBestCores(make({7, 6, 5, 4, 3, 2, 1, 0}, 2, 8), 2, 5).usable);
+	p = PlanBestCores(r5950, -1);
 	check("5950X -1: the same as 2", p.usable && p.others == PlanBestCores(r5950, 2).others);
 	check("12 cores -1: nothing", !PlanBestCores(make({9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 0}, 2, 6), -1).usable);
 	check("8 cores -1: nothing", !PlanBestCores(make({7, 6, 5, 4, 3, 2, 1, 0}, 2, 8), -1).usable);

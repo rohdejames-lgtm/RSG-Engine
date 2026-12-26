@@ -278,7 +278,7 @@ static bool CpuSets(xr_vector<SYSTEM_CPU_SET_INFORMATION>& sets)
 	return !sets.empty();
 }
 
-bool CPU::PlanBestCores(int mode, ThreadPair& pair, u64& others)
+bool CPU::PlanBestCores(int mode, int free, ThreadPair& pair, u64& others)
 {
 	pair = {};
 	others = 0;
@@ -295,7 +295,7 @@ bool CPU::PlanBestCores(int mode, ThreadPair& pair, u64& others)
 		if (cpu.Group == 0 && cpu.LogicalProcessorIndex < 64 && (u64(processMask) >> cpu.LogicalProcessorIndex & 1))
 			processors.push_back({cpu.LogicalProcessorIndex, cpu.CoreIndex, cpu.LastLevelCacheIndex, cpu.EfficiencyClass, cpu.SchedulingClass});
 	}
-	const auto plan = Detail::PlanBestCores(processors, mode);
+	const auto plan = Detail::PlanBestCores(processors, mode, free);
 	pair.main = plan.main;
 	pair.game = plan.game;
 	others = plan.others;
