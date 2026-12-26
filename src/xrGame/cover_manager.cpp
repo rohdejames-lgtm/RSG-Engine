@@ -91,6 +91,8 @@ void CCoverManager::compute_static_cover()
 
 	const CLevelGraph& Graph = ai().level_graph();
 	const u32 LevelVertexCount = ai().level_graph().header().vertex_count();
+	CTimer timer;
+	timer.Start();
 
 	xr_parallel_for(0u, LevelVertexCount, [&](u32 range)
 	{
@@ -110,10 +112,30 @@ void CCoverManager::compute_static_cover()
 		m_temp[range] = false;
 	});
 
-	for (u32 i = 0; i < LevelVertexCount; ++i)
-		if (m_temp[i] && critical_cover(i))
-			m_covers->insert(xr_new<CCoverPoint>(ai().level_graph().vertex_position(ai().level_graph().vertex(i)),i));
+	const float edges_ms = timer.GetElapsed_ms_f();
+
+	// m_temp is only read from here on, so the nodes can be asked on all threads. Each block keeps its points in the
+	// order of the nodes, and the blocks are inserted one after the other: the tree and its lists are the same as
+	// those of one loop over all nodes
+	const u32 block_size = 16384;
+	const u32 block_count = LevelVertexCount / block_size + (LevelVertexCount % block_size ? 1 : 0);
+	xr_vector<PointVector> blocks(block_count);
+	xr_parallel_for(0u, block_count, [&](u32 block)
+	{
+		const u32 begin = block * block_size;
+		const u32 end = begin + _min(block_size, LevelVertexCount - begin);
+		for (u32 i = begin; i < end; ++i)
+			if (m_temp[i] && critical_cover(i))
+				blocks[block].push_back(xr_new<CCoverPoint>(Graph.vertex_position(Graph.vertex(i)), i));
+	});
+	const float points_ms = timer.GetElapsed_ms_f();
+
+	for (const PointVector& points : blocks)
+		for (CCoverPoint* point : points)
+			m_covers->insert(point);
 	m_temp.clear_and_free();
+	Msg("* cover points: %u of %u nodes; ms: edges %.1f, points %.1f, insert %.1f", u32(m_covers->size()),
+	    LevelVertexCount, edges_ms, points_ms - edges_ms, timer.GetElapsed_ms_f() - points_ms);
 
 	VERIFY					(!m_smart_covers_storage);
 	m_smart_covers_storage	= xr_new<smart_cover::storage>();
