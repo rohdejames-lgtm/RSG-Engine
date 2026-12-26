@@ -24,6 +24,7 @@
 #include "alife_registry_container.h"
 #include "xrServer_Objects_ALife_Monsters.h"
 #include "level.h"
+#include "known_info_search.h"
 
 using namespace luabind;
 
@@ -376,8 +377,7 @@ static int enemy_answers_facts(lua_State* L)
 		CSE_ALifeMonsterAbstract* const monster = smart_cast<CSE_ALifeMonsterAbstract*>(object);
 		const bool grouped = monster && (monster->m_group_id.valid());
 		const KNOWN_INFO_VECTOR* const known = alife->registry().get<CInfoPortionRegistry>().object(id, true);
-		const bool companion = known &&
-			(std::find_if(known->begin(), known->end(), CFindByIDPred(companion_info)) != known->end());
+		const bool companion = known && known_info_has(*known, companion_info);
 		const CInventoryOwner* const owner = smart_cast<CInventoryOwner*>(Level().Objects.net_Find(id));
 
 		const int first = i * 5 - 4;

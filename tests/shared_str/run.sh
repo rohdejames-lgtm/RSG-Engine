@@ -5,7 +5,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd); cd "$here/../.."; before=9bc2fb68
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT; mkdir "$out/now" "$out/old"
 cut() { # <how to read a file> <folder>
-	cp "$here"/*.cpp "$here"/*.h "$2"
+	cp "$here"/*.cpp "$here"/*.h src/xrCore/near_texts.h "$2"
 	$1 src/xrCore/xrstring.h | tr -d '\r' | sed -n '/^struct XRCORE_API str_value/,/^namespace std/p' | sed 's/xr_hash<xr_string>()(s.value)/s.hash/;$d' > "$2/string_h.inc"
 	$1 src/xrCore/xrstring.cpp | tr -d '\r' | sed -n '/^XRCORE_API .*g_pStringContainer/,/^\/\/ do nothing for now/p' > "$2/string_cpp.inc"
 	$1 src/xrCore/intrusive_ptr.h | tr -d '\r' | grep -v '_thread_types.h\|typedef object_type object_type' | sed 's/typename _intrusive_ptr::object_type/object_type/' > "$2/intrusive_ptr.h"

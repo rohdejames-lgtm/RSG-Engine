@@ -13,6 +13,7 @@
 #include "stalker_movement_manager_smart_cover.h"
 #include "script_callback_ex.h"
 #include "smart_cover.h"
+#include "script_log_text.h"
 
 bool CScriptGameObject::use_smart_covers_only() const
 {

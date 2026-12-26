@@ -10,6 +10,7 @@
 #include "alife_simulator.h"
 #include "ai_space.h"
 #include "alife_object_registry.h"
+#include "known_info_search.h"
 #include "alife_story_registry.h"
 #include "script_engine.h"
 #include "xrServer_Objects_ALife_Monsters.h"
@@ -396,13 +397,7 @@ bool has_info(const CALifeSimulator* self, const ALife::_OBJECT_ID& id, LPCSTR i
 	if (!known_info)
 		return (false);
 
-	static shared_str has_info;
-	has_info = info_id;
-
-	if (std::find_if(known_info->begin(), known_info->end(), CFindByIDPred(has_info)) == known_info->end())
-		return (false);
-
-	return (true);
+	return known_info_has(*known_info, info_id);
 }
 
 bool dont_has_info(const CALifeSimulator* self, const ALife::_OBJECT_ID& id, LPCSTR info_id)

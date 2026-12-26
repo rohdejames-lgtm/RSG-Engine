@@ -136,6 +136,7 @@ private:
 	static constexpr const u32 buffer_size = 1 << 19; // 524288 slots
 	xr_vector<xr_forward_list<str_value>> buffer;
 	xrSRWLock rwlock;
+	const str_value* search(str_c value, size_t hash, u32 len, u32 slot) const;
 
 	// Force create only on heap
 private:
@@ -148,6 +149,8 @@ public:
 	~str_container();
 
 	const str_value* dock(str_c value);
+	// The text if somebody has it, null if not. Never adds it
+	const str_value* find(str_c value);
 	// Frees the lock when the calling thread ran out of memory inside dock and will not return there
 	void unlock_failed_dock();
 	void erase(str_c value);
@@ -160,6 +163,11 @@ public:
 };
 
 XRCORE_API extern str_container* g_pStringContainer;
+
+// shared_str_near: every thread remembers the last texts it looked up in the container, see near_texts.h
+XRCORE_API extern int psSharedStrNear;
+// script_quick_calls: shorter ways inside the functions that scripts call, with the same answers
+XRCORE_API extern int psScriptQuickCalls;
 
 // Only a pointer to the text. There were two counters, one in the text and one in the container, that all threads changed
 // without a lock at every copy: the text is never freed, but the container with all texts was when its counter came to 0

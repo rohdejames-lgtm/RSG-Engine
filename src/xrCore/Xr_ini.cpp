@@ -1564,18 +1564,42 @@ bool CInifile::save_as(LPCSTR new_fname)
 	return (true);
 }
 
+int psIniTextCache = 1;
+
+static ini_text_cache<shared_str>& last_texts()
+{
+	static thread_local std::unique_ptr<ini_text_cache<shared_str>> cache;
+	if (!cache)
+		cache = std::make_unique<ini_text_cache<shared_str>>();
+	return *cache;
+}
+
 BOOL CInifile::section_exist(LPCSTR S) const
 {
-	RootCIt I = std::lower_bound(data().begin(), data().end(), S, sect_pred);
-	return (I != data().end() && xr_strcmp(*(*I).Name, S) == 0);
+	const auto search = [&]() -> const shared_str*
+	{
+		RootCIt I = std::lower_bound(data().begin(), data().end(), S, sect_pred);
+		return (I != data().end() && xr_strcmp(*(*I).Name, S) == 0) ? &I->Name : nullptr;
+	};
+	if (!psIniTextCache || !m_flags.test(eReadOnly) || !S)
+		return search() != nullptr;
+
+	// Among the answers of find_text(), under a stamp that is never one of those
+	ini_text_cache<shared_str>& cache = last_texts();
+	const u64 stamp = ~m_stamp;
+	const shared_str* name;
+	if (!cache.find(stamp, S, "", name))
+	{
+		name = search();
+		cache.keep(stamp, name);
+	}
+	return name != nullptr;
 }
 
 BOOL CInifile::line_exist(LPCSTR S, LPCSTR L) const
 {
 	return find_text(S, L) != nullptr;
 }
-
-int psIniTextCache = 1;
 
 u64 CInifile::next_stamp()
 {
@@ -1588,15 +1612,13 @@ const shared_str* CInifile::find_text(LPCSTR S, LPCSTR L) const
 	if (!psIniTextCache || !m_flags.test(eReadOnly) || !S || !L)
 		return search_text(S, L);
 
-	static thread_local std::unique_ptr<ini_text_cache<shared_str>> cache;
-	if (!cache)
-		cache = std::make_unique<ini_text_cache<shared_str>>();
+	ini_text_cache<shared_str>& cache = last_texts();
 	const u64 stamp = m_stamp;
 	const shared_str* text;
-	if (!cache->find(stamp, S, L, text))
+	if (!cache.find(stamp, S, L, text))
 	{
 		text = search_text(S, L);
-		cache->keep(stamp, text);
+		cache.keep(stamp, text);
 	}
 	return text;
 }

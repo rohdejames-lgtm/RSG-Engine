@@ -595,9 +595,23 @@ int CScriptStorage::vscript_log(ScriptStorage::ELuaMessageType tLuaMessageType, 
 	//#endif //-PRINT_CALL_STACK
 }
 
+// Without -dbg nothing of what script_log and print_stack put together is written. They still walked through all calling
+// functions and looked up their names, for every script that asks an object something it cannot answer
+static bool script_log_is_silent()
+{
+#if defined(DEBUG) || defined(NO_XRGAME_SCRIPT_ENGINE)
+	return false;
+#else
+	return psScriptQuickCalls && !Core.isDebug();
+#endif
+}
+
 //#ifdef PRINT_CALL_STACK
 void CScriptStorage::print_stack()
 {
+	if (script_log_is_silent())
+		return;
+
 #ifdef DEBUG
     if (!m_stack_is_ready)
         return;
@@ -649,6 +663,9 @@ int __cdecl CScriptStorage::script_log_no_stack(ScriptStorage::ELuaMessageType t
 
 int __cdecl CScriptStorage::script_log(ScriptStorage::ELuaMessageType tLuaMessageType, LPCSTR caFormat, ...)
 {
+	if (script_log_is_silent())
+		return (0);
+
 	va_list marker;
 	va_start(marker, caFormat);
 	int result = vscript_log(tLuaMessageType, caFormat, marker);

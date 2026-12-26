@@ -130,6 +130,15 @@ static bool cached_the_same(CInifile& ini, const std::vector<std::string>& asked
 			printf("[%.40s] %s: other answer from the cache\n", s.c_str(), l);
 			return false;
 		}
+		const int cached = psIniTextCache;
+		psIniTextCache = 0;
+		const bool there = one.section_exist(s.c_str());
+		psIniTextCache = cached;
+		if (there != !!one.section_exist(s.c_str()))
+		{
+			printf("[%.40s]: other answer from the cache\n", s.c_str());
+			return false;
+		}
 		found += got != nullptr;
 	}
 	printf("300000 questions to the cache, %d found, all the same\n", found);

@@ -1295,6 +1295,18 @@ CInventoryItem* CInventory::GetItemFromInventory(LPCSTR caItemName)
 {
 	TIItemContainer& l_list = m_all;
 
+	if (psScriptQuickCalls && caItemName)
+	{
+		// Equal names are one text: no need to read the name of every item
+		const str_value* const name = g_pStringContainer->find(caItemName);
+		if (!name)
+			return (0);
+		for (CInventoryItem* item : l_list)
+			if (item->object().cNameSect()._get() == name)
+				return (item);
+		return (0);
+	}
+
 	for (TIItemContainer::iterator l_it = l_list.begin(); l_list.end() != l_it; ++l_it)
 		if (xr_strcmp((*l_it)->object().cNameSect().c_str(), caItemName) == 0)
 			return (*l_it);

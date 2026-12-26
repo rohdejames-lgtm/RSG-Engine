@@ -44,6 +44,7 @@
 #ifdef PROJECTOR_NEW
 #include "searchlight.h"
 #endif
+#include "script_log_text.h"
 
 void CScriptGameObject::explode(u32 level_time)
 {

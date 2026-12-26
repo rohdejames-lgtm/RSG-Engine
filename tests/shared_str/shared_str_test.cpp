@@ -7,6 +7,9 @@
 #include <map>
 #include <random>
 #include <thread>
+#ifndef OLD
+#include "near_texts.h"
+#endif
 #include "string_h.inc"
 #include "string_cpp.inc"
 

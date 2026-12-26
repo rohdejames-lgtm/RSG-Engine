@@ -20,6 +20,7 @@
 #include "../xrphysics/iphworld.h"
 #include "doors_manager.h"
 #include "dead_script_objects.h"
+#include "script_log_text.h"
 
 void CScriptGameObject::SetTipText(LPCSTR tip_text)
 {

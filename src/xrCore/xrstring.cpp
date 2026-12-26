@@ -2,11 +2,17 @@
 #pragma hdrstop
 
 #include "xrstring.h"
+#include "near_texts.h"
 #include <sstream>
 
 #include "FS_impl.h"
 
 XRCORE_API str_container* g_pStringContainer = nullptr;
+XRCORE_API int psSharedStrNear = 1;
+XRCORE_API int psScriptQuickCalls = 1;
+
+// Texts are never freed, so nothing here can become stale
+static thread_local near_texts<const str_value*, 9> near_strings;
 
 str_container::str_container() {}
 str_container::str_container(str_container_constructor_key) 
@@ -51,34 +57,52 @@ char* str_container::alloc_in_pool(str_c s, u32 len)
 // Set while this thread allocates with the exclusive lock held
 static thread_local bool dock_allocates = false;
 
+const str_value* str_container::search(str_c value, size_t hash, u32 len, u32 slot) const
+{
+	for (auto& item : buffer[slot])
+	{
+		if (hash == item.hash && len == item.length && std::memcmp(value, item.value, len) == 0)
+			return &item;
+	}
+	return nullptr;
+}
+
+const str_value* str_container::find(str_c value)
+{
+	if (!value) return nullptr;
+	if (psSharedStrNear)
+		if (const str_value* const item = near_strings.find(value))
+			return item;
+
+	const size_t hash = xr_hash<std::string_view>()(value);
+	const u32 len = xr_strlen(value);
+	const str_value* item;
+	{
+		xrSRWLockGuard guard(&rwlock, true);
+		item = search(value, hash, len, u32(hash % buffer_size));
+	}
+	if (item && psSharedStrNear)
+		near_strings.keep(value, item->value, item);
+	return item;
+}
+
 const str_value* str_container::dock(str_c value)
 {
 	if (!value) return nullptr;
+	if (const str_value* const item = find(value))
+		return item;
 
 	size_t hash = xr_hash<std::string_view>()(value);
 	u32 len = xr_strlen(value);
 	u32 slot = u32(hash % buffer_size);
 
-	// Most of the time, the string already exists. Use shared lock
-	{
-		xrSRWLockGuard guard(&rwlock, true);
-		for (auto& item : buffer[slot])
-		{
-			if (hash == item.hash && len == item.length && std::memcmp(value, item.value, len) == 0)
-				return &item;
-		}
-	}
-
-	// String not found, upgrade to exclusive lock
+	// find() took only the shared lock. The string is new: exclusive lock
 	{
 		xrSRWLockGuard guard(&rwlock, false);
 
 		// Double-check: Did another thread create this while we were swapping locks?
-		for (auto& item : buffer[slot])
-		{
-			if (hash == item.hash && len == item.length && std::memcmp(value, item.value, len) == 0)
-				return &item;
-		}
+		if (const str_value* const item = search(value, hash, len, slot))
+			return item;
 
 		dock_allocates = true;
 		char* pooled_ptr = alloc_in_pool(value, len + 1);
@@ -122,6 +146,7 @@ void str_container::erase(str_c value)
 void str_container::clean()
 {
 	xrSRWLockGuard guard(&rwlock, false);
+	psSharedStrNear = 0; // the texts are gone, what the threads remember of them must not be read (debug builds only)
 	for (auto& list : buffer)
 		list.clear();
 

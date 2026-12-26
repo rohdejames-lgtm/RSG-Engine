@@ -72,6 +72,7 @@
 
 #include "Torch.h"
 #include "Flashlight.h"
+#include "script_log_text.h"
 
 namespace MemorySpace
 {
@@ -1832,10 +1833,12 @@ CScriptGameObject* CScriptGameObject::GetObjectByName(LPCSTR caObjectName) const
 	{
 		xr_vector<xr_object_id>::const_iterator I = inventory_box->m_items.begin();
 		xr_vector<xr_object_id>::const_iterator E = inventory_box->m_items.end();
+		const bool quick = !!psScriptQuickCalls; // the name is looked up once, 0 = again for every item
+		const shared_str name = quick ? shared_str(caObjectName) : shared_str();
 		for (; I != E; ++I)
 		{
 			CGameObject* GO = smart_cast<CGameObject*>(Level().Objects.net_Find(*I));
-			if (GO && GO->cNameSect() == caObjectName) {
+			if (GO && GO->cNameSect() == (quick ? name : shared_str(caObjectName))) {
 				return (GO->lua_game_object());
 			}
 		}

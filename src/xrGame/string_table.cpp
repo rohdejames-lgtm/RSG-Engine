@@ -6,10 +6,30 @@
 #include "..\..\xrEngine\x_ray.h"
 #include "MainMenu.h"
 #include "UIGameCustom.h"
+#include <atomic>
+#include <memory>
 #include <regex>
 
 STRING_TABLE_DATA* CStringTable::pData = NULL;
 BOOL CStringTable::m_bWriteErrorsToLog = FALSE;
+
+// Another number whenever a text changed
+static std::atomic<u32> string_table_state{1};
+
+// The last translations of one thread. Scripts translate the same names again and again, some in every frame, and each
+// was two searches through tens of thousands of texts
+struct last_translations
+{
+	struct entry
+	{
+		const str_value* id = nullptr;
+		u32 state = 0;
+		shared_str text;
+	};
+	entry entries[512];
+
+	entry& place(const str_value* id) { return entries[(u64(size_t(id)) * 0x9E3779B97F4A7C15ull) >> 55]; }
+};
 
 CStringTable::CStringTable()
 {
@@ -19,6 +39,7 @@ CStringTable::CStringTable()
 void CStringTable::Destroy()
 {
 	xr_delete(pData);
+	++string_table_state;
 }
 
 void CStringTable::rescan()
@@ -135,6 +156,7 @@ void CStringTable::Load(LPCSTR xml_file_full, LPCSTR lang_in)
 
 		pData->m_StringTable[string_name] = str_val;
 	}
+	++string_table_state;
 }
 
 void CStringTable::ReparseKeyBindings()
@@ -147,6 +169,7 @@ void CStringTable::ReparseKeyBindings()
 	{
 		pData->m_StringTable[it->first] = ParseLine(*it->second, *it->first, false);
 	}
+	++string_table_state;
 }
 
 void CStringTable::ReloadLanguage()
@@ -229,6 +252,23 @@ STRING_VALUE CStringTable::ParseLine(LPCSTR str, LPCSTR skey, bool bFirst)
 STRING_VALUE CStringTable::translate(const STRING_ID& str_id) const
 {
 	VERIFY(pData);
+
+	if (psScriptQuickCalls && str_id._get())
+	{
+		static thread_local std::unique_ptr<last_translations> last;
+		if (!last)
+			last = std::make_unique<last_translations>();
+		last_translations::entry& known = last->place(str_id._get());
+		const u32 state = string_table_state; // before the texts are read
+		if (known.id != str_id._get() || known.state != state)
+		{
+			const auto found = pData->m_StringTable.find(str_id);
+			known.text = found != pData->m_StringTable.end() ? found->second : str_id;
+			known.id = str_id._get();
+			known.state = state;
+		}
+		return known.text;
+	}
 
 	if (pData->m_StringTable.find(str_id) != pData->m_StringTable.end())
 		return pData->m_StringTable[str_id];

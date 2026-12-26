@@ -54,6 +54,7 @@
 #include "BottleItem.h"
 #include "WeaponKnife.h"
 #include "WeaponBinoculars.h"
+#include "script_log_text.h"
 
 class CWeapon;
 

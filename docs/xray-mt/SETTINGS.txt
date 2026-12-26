@@ -113,10 +113,27 @@ lua_near_tables         default 1          values 0, 1
 ini_text_cache          default 1          values 0, 1
   What:     the last 1024 answers from the settings files (system.ltx) are remembered for each
             thread, so a script that asks for the same setting again needs no search through all
-            sections. Files that can be written to are never remembered. 0 = as before.
+            sections. The same for the question whether a section exists. Files that can be written
+            to are never remembered. 0 = as before.
   Measured: together with lua_near_tables, see there. Outside of the game 158 nanoseconds per
             question before, 46 after.
   When:     0 to look for a fault in settings that scripts read.
+
+shared_str_near         default 1          values 0, 1
+  What:     names that scripts and engine hand to each other are looked up in one big table of all
+            texts, behind a lock. Every thread now remembers the last 512 it looked up. 0 = as before.
+  Measured: not yet in the game. Outside of it, nanoseconds per name: 36 before, 11 after with
+            20 names in use, 39 and 14 with 100, 58 and 53 with 1000.
+  When:     0 to look for a fault with names or texts.
+
+script_quick_calls      default 1          values 0, 1
+  What:     shorter ways inside functions that scripts call, with the same answers: is an info known
+            (has_info, has_alife_info), an item of an inventory or a box by its name, translated texts, values
+            of console commands; and errors of scripts that are only written with -dbg are no longer
+            put together without it. 0 = as before. Can be changed at any time.
+  Measured: not yet in the game. Outside of it, only the search for an info among 2000 known ones:
+            431 nanoseconds before, 163 after. The other parts are not measured.
+  When:     0 to look for a fault in scripts, texts or quests.
 
 r2_mt_render            default 1          values 0, 1
   What:     multi-core rendering: the lists of what to draw are built on extra threads.
@@ -256,6 +273,8 @@ one to find which it was, and tell us.
     lua_gc_pace 0
     lua_near_tables 0
     ini_text_cache 0
+    shared_str_near 0
+    script_quick_calls 0
     r2_mt_render 0
     r2_bones_used_only 0
     r2_sky_before_wait 0

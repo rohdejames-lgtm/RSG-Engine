@@ -54,6 +54,7 @@
 #include "alife_simulator.h"
 #include "alife_object_registry.h"
 #include "xrServer_Objects_ALife_Items.h"
+#include "script_log_text.h"
 
 class CScriptBinderObject;
 

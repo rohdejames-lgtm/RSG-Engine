@@ -974,6 +974,9 @@
     <ClInclude Include="hearing_scripts.h" />
     <ClInclude Include="find_remembered.h" />
     <ClInclude Include="friend_fire_line.h" />
+    <ClInclude Include="known_info_search.h" />
+    <ClInclude Include="pointer_search.h" />
+    <ClInclude Include="script_log_text.h" />
     <ClInclude Include="script_sound_filter.h" />
     <ClInclude Include="npc_evaluator_rules.h" />
     <ClInclude Include="evaluator_answers.h" />

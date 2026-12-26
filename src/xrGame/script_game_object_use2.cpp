@@ -13,6 +13,7 @@
 #include "ai/monsters/monster_home.h"
 #include "ai/monsters/control_animation_base.h"
 #include "ai/monsters/control_manager_custom.h"
+#include "script_log_text.h"
 
 //////////////////////////////////////////////////////////////////////////
 // Burer

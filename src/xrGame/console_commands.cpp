@@ -2954,6 +2954,10 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "lua_near_tables", &::luabind::detail::near_tables, 0, 1);
 	// The last answers to "what does this line of this section say" are remembered (0 = as before), see ini_text_cache.h
 	CMD4(CCC_Integer, "ini_text_cache", &psIniTextCache, 0, 1);
+	// Every thread remembers the last texts it looked up among the shared strings (0 = as before), see near_texts.h
+	CMD4(CCC_Integer, "shared_str_near", &psSharedStrNear, 0, 1);
+	// Shorter ways inside the functions scripts call: infos, items by name, translations, console values, silent errors
+	CMD4(CCC_Integer, "script_quick_calls", &psScriptQuickCalls, 0, 1);
 
 	// A script that uses a game object that is gone gets an error in Lua and that callback ends (1), or
 	// COnLuaBindFatalError saves and pauses the game and then the call goes on into nothing (0, as before)

@@ -3,6 +3,7 @@
 
 #include "stdafx.h"
 #include "XR_IOConsole.h"
+#include <atomic>
 #include "line_editor.h"
 
 #include "igame_level.h"
@@ -249,6 +250,8 @@ CConsole::~CConsole()
 	Device.seqResolutionChanged.Remove(this);
 }
 
+extern std::atomic<u32> console_commands_state; // XR_IOConsole_get.cpp
+
 void CConsole::Destroy()
 {
 	if (Debug.get_crashhandler() == &DumpConsoleVariablesOnCrash)
@@ -257,6 +260,7 @@ void CConsole::Destroy()
 	xr_delete(pFont);
 	xr_delete(pFont2);
 	Commands.clear();
+	++console_commands_state;
 }
 
 void CConsole::AddLogEntry(LPCSTR line)
@@ -280,6 +284,7 @@ void CConsole::ClearLog()
 void CConsole::AddCommand(IConsole_Command* cc)
 {
 	Commands[cc->Name()] = cc;
+	++console_commands_state;
 }
 
 void CConsole::RemoveCommand(IConsole_Command* cc)
@@ -288,6 +293,7 @@ void CConsole::RemoveCommand(IConsole_Command* cc)
 	if (Commands.end() != it)
 	{
 		Commands.erase(it);
+		++console_commands_state;
 	}
 }
 

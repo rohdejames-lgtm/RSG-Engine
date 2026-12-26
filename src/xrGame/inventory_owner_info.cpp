@@ -14,6 +14,7 @@
 #include "script_game_object.h"
 #include "level.h"
 #include "infoportion.h"
+#include "known_info_search.h"
 #include "alife_registry_wrappers.h"
 #include "script_callback_ex.h"
 #include "game_object_space.h"
@@ -123,10 +124,7 @@ bool CInventoryOwner::HasInfo(shared_str info_id) const
 	const KNOWN_INFO_VECTOR* known_info = m_known_info_registry->registry().objects_ptr();
 	if (!known_info) return false;
 
-	if (std::find_if(known_info->begin(), known_info->end(), CFindByIDPred(info_id)) == known_info->end())
-		return false;
-
-	return true;
+	return known_info_has(*known_info, info_id);
 }
 
 /*

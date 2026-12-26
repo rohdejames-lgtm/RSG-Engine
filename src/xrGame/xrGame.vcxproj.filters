@@ -5367,6 +5367,15 @@
     <ClInclude Include="friend_fire_line.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="known_info_search.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="pointer_search.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
+    <ClInclude Include="script_log_text.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="npc_act.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>

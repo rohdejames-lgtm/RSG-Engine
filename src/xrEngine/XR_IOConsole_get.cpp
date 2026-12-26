@@ -8,6 +8,11 @@
 #include "stdafx.h"
 #include "XR_IOConsole.h"
 #include "xr_ioc_cmd.h"
+#include "../xrCore/near_texts.h"
+#include <atomic>
+
+// Another number whenever a command came or went
+std::atomic<u32> console_commands_state{1};
 
 
 bool CConsole::GetBool(LPCSTR cmd) const
@@ -44,11 +49,30 @@ float CConsole::GetFloat(LPCSTR cmd, float& min, float& max) const
 
 IConsole_Command* CConsole::GetCommand(LPCSTR cmd) const
 {
+	if (!psScriptQuickCalls || !cmd)
+	{
+		vecCMD_CIT it = Commands.find(cmd);
+		return it == Commands.end() ? NULL : it->second;
+	}
+
+	// Scripts ask for the same few settings, some in every frame, and there are thousands of commands
+	static thread_local u32 state;
+	static thread_local near_texts<IConsole_Command*, 6> last;
+	const u32 now = console_commands_state; // before the commands are read
+	if (state != now)
+	{
+		last.clear();
+		state = now;
+	}
+	if (IConsole_Command* const cc = last.find(cmd))
+		return cc;
+
 	vecCMD_CIT it = Commands.find(cmd);
 	if (it == Commands.end())
 		return NULL;
-	else
-		return it->second;
+	if (it->second)
+		last.keep(cmd, it->first, it->second);
+	return it->second;
 }
 
 

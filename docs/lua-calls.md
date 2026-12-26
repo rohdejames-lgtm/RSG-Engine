@@ -62,6 +62,24 @@ each, every object is used once a frame and is cold every time.
 `tests/luabind_calls/crowd.cpp` asks 155 x 60 evaluators in turn with a cold cache, the switch flipped every round.
 The placing of the fields in `class_rep` is not under the switch.
 
+## `script_quick_calls`, `shared_str_near` (default 1, 0 = without)
+
+What the called functions themselves do, not the way to them.
+
+- **Names** (`shared_str_near`, `near_texts.h`): `str_container::dock` hashed the text, took a lock and searched. A name in a
+  script lies at one address, so each thread keeps the last answers by address and compares the text. Shared strings are
+  never freed. `find` looks a text up without adding it.
+- **Infos**: `has_info` compares sixteen pointers at a time. `CFindByIDPred` kept the wanted text in one static variable; two
+  threads could search for each other's. `disable_info` of `alife()` still removes everything behind the info, as before.
+- **`object(name)`** compares the pointers of the names instead of reading each name. Boxes looked the name up per item.
+- **`translate_string`** searched twice through all texts. The last 512 answers of a thread are kept until a text changes.
+- **Console values**: the last commands by name, until a command is added or removed.
+- **Silent errors**: `script_log` writes nothing without `-dbg`, but walked through all calling functions with
+  `lua_getinfo`, and its callers formatted the text first (`script_log_text.h`).
+- **`section_exist`** goes through `ini_text_cache`.
+
+`tests/near_texts/run.sh`: random texts at reused addresses on six threads, and the pointer search against `std::find`.
+
 ## Tests
 
 `tests/luabind_calls/run.sh`: results and errors against `same.expected` (recorded before the change).

@@ -568,6 +568,9 @@
     <ClInclude Include="xrsharedmem.h">
       <Filter>shared memory/string library</Filter>
     </ClInclude>
+    <ClInclude Include="near_texts.h">
+      <Filter>shared memory/string library</Filter>
+    </ClInclude>
     <ClInclude Include="xrstring.h">
       <Filter>shared memory/string library</Filter>
     </ClInclude>

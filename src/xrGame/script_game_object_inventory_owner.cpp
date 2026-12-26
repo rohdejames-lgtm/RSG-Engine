@@ -69,6 +69,7 @@
 
 #include "Flashlight.h"
 #include "CharacterPhysicsSupport.h"
+#include "script_log_text.h"
 
 bool CScriptGameObject::GiveInfoPortion(LPCSTR info_id)
 {
