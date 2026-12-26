@@ -11,9 +11,6 @@ static_assert(SE_SUN_FAR == 2);
 static_assert(light::DirectionalDataCount == SE_SUN_FAR + 1);
 
 float OLES_SUN_LIMIT_27_01_07 = 100.f;
-#if RENDER == R_R4
-extern int ps_r2_sun_skip_gather;
-#endif
 
 void CRender::init_cacades()
 {
@@ -49,12 +46,6 @@ void CRender::calculate_sun_cascades()
 	{
 		m_sun_cascades[cascade_ind].draw_grass = cascade_ind < grass_cascades;
 		m_sun_cascades[cascade_ind].grass_shadow_fade = grass_shadow_fade;
-#if RENDER == R_R4
-		// ssfx_cascades_delay: decided here once, render_sun_cascade() goes by the same answer
-		m_sun_cascades[cascade_ind].redraw = !o.ssfx_core || m_sun_frame[cascade_ind] == 0 ||
-			Device.dwFrame > m_sun_frame[cascade_ind];
-		m_sun_cascades[cascade_ind].gather = m_sun_cascades[cascade_ind].redraw || !ps_r2_sun_skip_gather;
-#endif
 
 		CDSGraphManagerPool::GraphContextID& context_id = m_sun_contexts[cascade_ind];
 		context_id = static_cast<CDSGraphManagerPool::GraphContextID>(
@@ -113,15 +104,7 @@ void CRender::calculate_sun_cascades()
 		sun::cascade& cascade = m_sun_cascades[cascade_ind];
 
 		dsgraph.traverse(pOutdoorSector, cascade.cull_frustum, cascade.cull_COP, cascade.cull_xform);
-		if (cascade.gather)
-			dsgraph.r_dsgraph_capture(false, true);
-		else
-		{
-			// The shadow map of an earlier frame stays, so no draws are needed. The objects are still visited:
-			// that keeps those only the sun sees updated every frame (MakeMeCrow, hom_frame, poses, held items)
-			dsgraph.no_draws = true;
-			dsgraph.r_dsgraph_capture_dynamic();
-		}
+		dsgraph.r_dsgraph_capture(false, true);
 	};
 
 	if (o.mt_calculate)
@@ -479,7 +462,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #if RENDER == R_R4
 	if (o.ssfx_core)
 	{
-		const bool update_shadow = m_sun_cascades[cascade_ind].redraw;
+		const bool update_shadow = m_sun_frame[cascade_ind] == 0 || Device.dwFrame > m_sun_frame[cascade_ind];
 		if (update_shadow)
 		{
 			m_sun_frame[cascade_ind] = Device.dwFrame + u32(ps_ssfx_sun_delay[cascade_ind]);

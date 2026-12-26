@@ -501,8 +501,7 @@ void CDSGraphManager::AddToRenderQueue(R_dsgraph::RenderQueue& queue, const R_ds
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 void CDSGraphManager::add_Dynamic(IRenderVisual* piVisual, Fmatrix* xform)
 {
-	if (no_draws) return;
-
+	
 	dxRender_Visual* pVisual = (dxRender_Visual*)piVisual;
 	if (!pVisual) return;
 
