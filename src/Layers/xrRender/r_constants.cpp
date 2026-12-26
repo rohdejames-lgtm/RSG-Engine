@@ -304,23 +304,8 @@ void R_constant_table::merge(R_constant_table* T)
 #endif	//	USE_DX10
 }
 
-#ifdef USE_DX11
-void R_constant_table::collect_bound()
-{
-	bound.clear();
-	for (auto& constant : table)
-		if (constant && constant->handler)
-			bound.push_back(&*constant);
-	bound_known = true;
-}
-#endif
-
 void R_constant_table::clear()
 {
-#ifdef USE_DX11
-	bound.clear();
-	bound_known = false;
-#endif
 	//.
 	for (u32 it = 0; it < table.size(); it++)
 		table[it] = 0; //.g_constant_allocator.destroy(table[it]);
