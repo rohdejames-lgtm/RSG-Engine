@@ -6,6 +6,32 @@
 #include "r__sector.h"
 #include "render_context_defs.h"
 #include "../../xrCore/FixedMap.h"
+// How much detail a body needs in the shadow map of a lamp (r2_lamp_caster_lod): what its size in the map shows, by the
+// rule the picture has for its own detail levels, with the map as the screen and a texel for a pixel
+struct LampCasterLod
+{
+	bool on = false;
+	Fvector axis; // the lamp looks along it
+	float axis_d;
+	float scale; // the square of the size of the map, with the opening of the lamp and r__geometry_lod
+	float lod_start, lod_end; // squares of the sizes for full and for least detail
+
+	// The level for a sphere in the world, never above the level of the picture
+	float limit(float lod, const Fvector& P, float R) const
+	{
+		// The nearest point of the sphere is the largest in the map
+		const float nearest = axis.dotproduct(P) + axis_d - R;
+		if (nearest <= 0.001f)
+			return lod;
+		const float size = R / nearest;
+		const float ssa = size * size * scale;
+		if (ssa >= lod_start)
+			return lod;
+		const float mine = ssa > lod_end ? _sqrt((ssa - lod_end) / (lod_start - lod_end)) : 0.f;
+		return mine < lod ? mine : lod;
+	}
+};
+
 // The part of a lamp's light the camera can see. What throws its shadow only elsewhere need not be in the shadow map.
 // The points a sphere can darken are light + t * (s - light) with s in the sphere and t from 1 to the end of the light.
 // The distance of such a point to a side of the view is linear in t, so the two ends decide
@@ -102,6 +128,8 @@ public:
 	bool									no_draws = false;
 	// a graph that collects for a lamp: casters without a visible shadow are not queued
 	LampView								lamp_view;
+	// set only while the moving casters of a lamp are drawn
+	LampCasterLod							lamp_lod;
 	// draws the static casters of the lamp, without those lamp_view leaves out
 	void r_dsgraph_render_lamp_static();
 	R_dsgraph::RenderQueue					lamp_static; // only within that call, kept for its memory
@@ -167,7 +195,7 @@ public:
 	static void sort_render_queue(R_dsgraph::RenderQueue& queue);
 	template<bool BusMask = false>
 	static void render_queue_range(CBackend& commands, const R_dsgraph::RenderPacket* packets, u32 count,
-		u32 phase, bool static_geometry);
+		u32 phase, bool static_geometry, const LampCasterLod* caster_lod = nullptr);
 	void AddToRenderQueue(R_dsgraph::RenderQueue& queue, const R_dsgraph::DSGraphItem<u32, false>& item, const SPass& pass);
 	template<bool BusMask = false>
 	void r_dsgraph_render_graph(R_dsgraph::RenderQueueArray& queue, u32 _priority, bool _clear = true, bool static_geometry = true);
@@ -271,6 +299,7 @@ public:
 		bus_mask_only = false;
 		no_draws = false;
 		lamp_view.on = lamp_view.culled = false;
+		lamp_lod.on = false;
 		first_object = 0;
 		val_busTag = 0;
 		renderable_ui.clear();
