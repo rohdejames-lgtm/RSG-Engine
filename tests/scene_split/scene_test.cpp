@@ -41,7 +41,7 @@ struct Line { std::string way; double frames, pass, thread, record, longest, pla
 static u32 no_list = 0; static void Msg(LPCSTR, u32 frames, u32 few, u32 soft, u32 other, u32 cold) { CHECK(frames && frames == few + soft + other + cold); no_list += frames; }
 static void Msg(LPCSTR, LPCSTR way, u32 frames, double pass, double thread, double record, double longest, double play, double draws, double lists, double maps, double kb) { lines.push_back({way, double(frames), pass, thread, record, longest, play, draws, lists, maps, kb}); }
 #include "r4_scene.h"
-int ps_r2_mt_render_static = 1, ps_r2_mt_render_dynamic = 0, ps_r2_mt_finish_lists = 0;
+int ps_r2_mt_render_static = 1, ps_r2_mt_render_dynamic = 0;
 
 static u32 lists; // command lists with moving things in the last frame
 static std::vector<Draw> frame(unsigned seed)
@@ -85,10 +85,9 @@ int main(int argc, char**)
 		ps_r2_mt_render_dynamic = 2; CHECK(frame(s) == one && !lists); ps_r2_mt_render_dynamic = 1;
 		for (int threads : {1, 2, 4, 8}) { g_threads = threads; CHECK(frame(s) == one); split += lists > 1; draws += one.size(); }
 #ifndef OLD
-		// lists closed by the workers; and without static meshes on workers
-		const u32 closed = CBackend::finished_lists; CHECK(!closed || s); ps_r2_mt_finish_lists = 1;
+		// also without static meshes on workers
 		for (int way : {0, 1}) for (int apart : {0, 1}) for (int threads : {1, 8}) { ps_r2_mt_render_dynamic = way; ps_r2_mt_render_static = apart; g_threads = threads; CHECK(frame(s) == one); alone += lists > 1 && !apart; }
-		ps_r2_mt_finish_lists = 0; ps_r2_mt_render_static = 1; g_threads = 8;
+		ps_r2_mt_render_static = 1; g_threads = 8;
 #endif
 	}
 #ifndef OLD
@@ -99,7 +98,7 @@ int main(int argc, char**)
 	CHECK(frames >= 900); if (argc == 1) for (auto& l : lines) std::printf("  log, %s: %.0f frames, %.0f draws, %.1f lists\n", l.way.c_str(), l.frames, l.draws, l.lists);
 #endif
 #ifndef OLD
-	CHECK(alone > 20 && CBackend::finished_lists > 500 && no_list); std::printf("%u lists closed where they were recorded, %zu frames in several lists without level meshes on workers\n", CBackend::finished_lists.load(), alone);
+	CHECK(alone > 20 && no_list); std::printf("%zu frames in several lists without level meshes on workers\n", alone);
 #endif
 	CHECK(split > 100); std::printf("moving things in several lists in %zu of 480 frames: %zu draws in the same order with the same light\n", split, draws);
 }

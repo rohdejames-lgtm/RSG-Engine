@@ -594,12 +594,8 @@ public:
 	void submit();
 	void discard();
 	ICF void ComputeIndirect(ID3D11Buffer* args, UINT offset);
-	// Closes the recording on the thread that made it, so that submit() only has to play it. Nothing may be
-	// recorded afterwards; stat stays for submit()
-	void finish_recording();
 #endif
 
-	ID3D11CommandList* finished_list = nullptr;
 	// Device create / destroy / frame signaling
 	void OnFrameBegin();
 	void OnFrameEnd();

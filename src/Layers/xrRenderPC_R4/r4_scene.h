@@ -5,7 +5,6 @@
 
 extern int ps_r2_mt_render_static;
 extern int ps_r2_mt_render_dynamic;
-extern int ps_r2_mt_finish_lists;
 
 // Only the first opaque pass has one packet per static visual (m_static_seen).
 // Sort once, then keep the packets alive and read-only through the last join.
@@ -198,8 +197,6 @@ class MainScenePass
 				PROF_TAG("Scene static context", commands.context_id);
 				PROF_TAG("Scene static packets", range.count);
 				Graph::render_queue_range(commands, queue.data() + range.start, range.count, CRender::PHASE_NORMAL, true);
-				if (ps_r2_mt_finish_lists)
-					commands.finish_recording();
 			});
 		}
 		PROF_TAG("Scene static workers", workers);
@@ -290,8 +287,6 @@ class MainScenePass
 			base += size;
 		}
 		PROF_TAG("Scene dynamic draws", commands.stat.calls);
-		if (ps_r2_mt_finish_lists)
-			commands.finish_recording();
 		chunk_ticks[index] = now() - start;
 	}
 

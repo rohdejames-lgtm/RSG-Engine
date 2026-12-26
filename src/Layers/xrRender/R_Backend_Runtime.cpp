@@ -29,25 +29,13 @@ void CBackend::gpu_mark_end()
 }
 
 #ifdef USE_DX11
-void CBackend::finish_recording()
-{
-	VERIFY(context_id < CHW::IMM_CTX_ID && !finished_list);
-	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &finished_list));
-	VERIFY(finished_list);
-	Invalidate();
-}
-
 void CBackend::submit()
 {
-	ID3D11CommandList* command_list = finished_list;
-	finished_list = nullptr;
-	const bool finished = command_list != nullptr;
-	if (!finished)
-	{
-		VERIFY(context_id < CHW::IMM_CTX_ID);
-		CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &command_list));
-		VERIFY(command_list);
-	}
+	VERIFY(context_id < CHW::IMM_CTX_ID);
+
+	ID3D11CommandList* command_list = nullptr;
+	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &command_list));
+	VERIFY(command_list);
 	HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(command_list, FALSE);
 	_RELEASE(command_list);
 
@@ -60,18 +48,11 @@ void CBackend::submit()
 
 	// FinishCommandList(FALSE) resets the deferred D3D context. Keep the
 	// backend mirror in the same state and make a second finalization fail.
-	if (!finished)
-		Invalidate();
+	Invalidate();
 }
 
 void CBackend::discard()
 {
-	if (finished_list)
-	{
-		_RELEASE(finished_list);
-		stat = {};
-		return;
-	}
 	VERIFY(context_id < CHW::IMM_CTX_ID);
 
 	// Finishing and releasing without execution is the D3D11 discard path.

@@ -71,10 +71,8 @@ struct CBackend
 	void set_xform_world(const Fmatrix&) {} void set_xform_view(const Fmatrix&) {} void set_xform_project(const Fmatrix&) {}
 	void set_xform_world_prev(const Fmatrix&) {} void set_xform_view_prev(const Fmatrix&) {} void set_xform_project_prev(const Fmatrix&) {}
 	void Invalidate() { light = 0; targets = 0; }
-	void draw(int visual) { CHECK(!finished); Draw d{visual, light, targets}; if (context_id == 99) screen.push_back(d); else draws.push_back(d); ++stat.calls; stat.constant_maps += 2; stat.constant_bytes += 100; }
-	bool finished = false; // closed by the thread that recorded it: nothing may be drawn or set any more
-	void finish_recording() { CHECK(!finished && context_id != 99); finished = true; ++finished_lists; Invalidate(); } inline static std::atomic<u32> finished_lists{0};
-	void submit() { finished = false; screen.insert(screen.end(), draws.begin(), draws.end()); draws.clear(); stat = {}; Invalidate(); }
+	void draw(int visual) { Draw d{visual, light, targets}; if (context_id == 99) screen.push_back(d); else draws.push_back(d); ++stat.calls; stat.constant_maps += 2; stat.constant_bytes += 100; }
+	void submit() { screen.insert(screen.end(), draws.begin(), draws.end()); draws.clear(); stat = {}; Invalidate(); }
 	void discard() { CHECK(draws.empty()); Invalidate(); }
 };
 
