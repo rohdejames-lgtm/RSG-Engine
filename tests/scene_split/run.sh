@@ -1,5 +1,5 @@
 #!/bin/sh
-# r2_mt_render_dynamic: moving things of the main view in several command lists, casters of a lamp in its own task. The
+# r2_mt_render_dynamic: moving things of the main view in several command lists; r2_mt_lamp_casters: casters of a lamp in its own task. The
 # engine's r4_scene.h and the lamp part of lights_render.cpp, against the code before and with 1 to 8 threads.
 set -e
 here=$(cd "$(dirname "$0")" && pwd); root=$here/../..; cd "$root"

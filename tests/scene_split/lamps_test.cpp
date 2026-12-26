@@ -1,4 +1,4 @@
-// r2_mt_render_dynamic with r2_mt_calculate_lights: the lamp part of lights_render.cpp, cut out by run.sh, must record the same
+// r2_mt_lamp_casters with r2_mt_calculate_lights, whatever r2_mt_render_dynamic is: the lamp part of lights_render.cpp, cut out by run.sh, must record the same
 // draws into the same place of the atlas, and leave to the render thread what belongs to it
 #include "stand_in.h"
 static std::thread::id render_thread; static std::atomic<size_t> elsewhere{0}; // draws recorded by a task
@@ -87,7 +87,7 @@ int main(int argc, char**)
 	{
 		ps_r2_mt_calculate_lights = 0; ps_r2_mt_render_dynamic = 0; const Result one = play(s);
 		ps_r2_mt_calculate_lights = 1;
-		for (int ahead : {0, 1, 2}) for (int threads : {1, 2, 8}) { ps_r2_mt_render_dynamic = ahead == 1; ps_r2_mt_lamp_casters = ahead == 2; g_threads = threads; elsewhere = 0; CHECK(play(s) == one); CHECK(ahead || !elsewhere); ahead_draws += threads == 8 ? elsewhere.load() : 0; }
+		for (int ahead : {0, 1, 2, 3}) for (int threads : {1, 2, 8}) { ps_r2_mt_render_dynamic = ahead & 1; ps_r2_mt_lamp_casters = ahead >> 1; g_threads = threads; elsewhere = 0; CHECK(play(s) == one); CHECK(ahead >= 2 || !elsewhere); ahead_draws += threads == 8 ? elsewhere.load() : 0; }
 		ps_r2_mt_lamp_casters = 0;
 		for (auto& l : one.drawn) draws += l.second.size();
 	}

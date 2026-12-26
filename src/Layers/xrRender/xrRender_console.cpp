@@ -235,8 +235,8 @@ int ps_r2_particles_direct = 1;
 int ps_r2_mt_wallmarks = 1;
 int ps_r2_mt_wallmarks_parts = 1;
 int ps_r2_wallmarks_direct = 1;
-int ps_r2_mt_render_dynamic = 0; // 0 one list, 1 up to three, 2 no list, 3 the three in turn, to compare them (mt_frame_log 1)
-int ps_r2_mt_lamp_casters = 1;
+int ps_r2_mt_render_dynamic = 1; // moving things of the main view: 0 one list, 1 up to three, 2 no list, 3 the three in turn, to compare them (mt_frame_log 1)
+int ps_r2_mt_lamp_casters = 1; // moving casters of a lamp are recorded in the task that collected them
 
 // R2-specific
 Flags32 ps_r2_ls_flags = {
