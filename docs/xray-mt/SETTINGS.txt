@@ -290,6 +290,8 @@ one to find which it was, and tell us.
     ui_xml_once 0
     ai_vertex_search 0
     cdb_direct_build 0
+    r4_skies_when_needed 0
+    r4_textures_direct 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -353,7 +355,6 @@ mt_ccd 0                   1 = main and game thread on different halves of a two
 r2_detail_shared 0         one grass buffer for the main view and the sun shadows
 r4_tex_stream 0            textures loaded in full only when needed (next level load);
                            r4_tex_stream_keep 60 = seconds an unused one stays
-r4_sky_on_demand 0         sky pictures loaded when the weather needs them
 rain_wrap 0                1 = rain drops far from the player are moved over less often
 r__framelimit_sleep 0      with r__framelimit: the wait is slept, not spun (saves power)
 snd_decode_budget 0        ms per update for unpacking starting sounds (0 = all at the start)
@@ -555,3 +556,40 @@ The log of every level load now ends with a table "* level load": begin and time
 a total. No setting. The search for shared points in level.hom and level.som, the second pass over
 the cover points and the check of the shader cache have no setting either: same result, and their
 times are in that table and in the lines "* HOM" and "* cover points".
+
+==========================================================================================
+NEW IN V1.5.0: LESS RAM FOR TEXTURES
+==========================================================================================
+
+r4_skies_when_needed    default 1          values 0, 1          (DirectX 11)
+  What:     GAMMA's weathers have about 650 pictures of skies and clouds, 4 GB, and only the few of
+            the present and the next hour are drawn. 1 = those and the ones after them are loaded,
+            beside the game and straight into video memory; one that was not used for a minute is
+            given back (after 10 seconds if the unused ones are more than 512 MB together). After a
+            sudden change of the weather the sky seen last stays for the moment the new one needs to
+            load. Behind the loading screen, and in the first 30 frames after it, the game waits for
+            the right sky instead. 0 = all of them are loaded at the start and stay in RAM until
+            they are drawn, as before. Works at once in both directions: with 1 the unused ones go
+            one by one, about ten a second, with 0 they are loaded again bit by bit.
+            In earlier versions this was r4_sky_on_demand with default 0. The game had written that
+            0 into every user.ltx, hence the new name. The old line does no harm, the log says
+            "Unknown command" once.
+  Measured: not in the game yet.
+  When:     0 if the sky, the clouds or reflections of the sky are black, wrong or change late.
+
+r4_textures_direct      default 1          values 0, 1          (DirectX 11)
+  What:     a texture that was loaded but not drawn yet waits as a copy in RAM, and its first draw has
+            to bring it to the video card in the middle of the frame. 1 = the thread that reads it
+            puts it into video memory at once, but only while there is clearly room: the game uses
+            less than 60 % of what Windows gives it, and 4 GB of that stay free. So a card with 6 GB
+            or less works nearly as with 0, one with 8 GB takes some textures, one with 12 GB most.
+            0 = every one waits in RAM, as before. For textures loaded from then on. Unused with
+            r__no_ram_textures on. The skies do not follow this setting but the one above.
+  Measured: not in the game yet. A small program alone on an RTX 3080 Ti, 20 textures of 24 MB: with
+            the copy 513 MB of RAM in use, after the first draw as well, and 3 to 4 ms per texture on
+            the thread that draws; put there directly 33 to 50 MB and 0.02 ms. The number "private
+            bytes" of Windows does not show this: it counts video memory too.
+  When:     0 if the game stutters when you turn around or video memory is full.
+
+After every level load and when a level is left, the log has a line "* textures waiting in RAM
+(staging)" with number and size of the textures that have not been drawn yet, skies and others.

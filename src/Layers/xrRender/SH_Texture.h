@@ -9,6 +9,9 @@ class ENGINE_API CAviPlayerCustom;
 class CTheoraSurface;
 class CGIFAnimationPlayer;
 class CBackend;
+#ifdef USE_DX11
+extern int ps_r4_skies_when_needed;
+#endif
 
 class ECORE_API CTexture : public xr_resource_named
 {
@@ -122,7 +125,7 @@ public: //	Public class members (must be encapsulated furthur)
 		u32 bLoading : 1;
 		u32 bUser : 1;
 		u32 seqCycles : 1;
-		u32 MemoryUsage : 27;
+		u32 MemoryUsage; // bytes; a word of its own, 27 bits were too few for a sky of 128 MB
 #if defined(USE_DX10) || defined(USE_DX11)
 		u32					bLoadedAsStaging: 1;
 #endif	//	USE_DX10
@@ -149,7 +152,15 @@ public: //	Public class members (must be encapsulated furthur)
 	bool m_is_glowing = false;	//--DSR-- SilencerOverheat
 	u8 m_mip_skip = 0; // mip levels dropped when loading (texture_lod)
 	u32 m_last_used = 0; // Device.dwTimeContinual of the last bind
-	bool m_on_demand = false; // not loaded with the level, only when used (weather sky textures, r4_sky_on_demand)
+	bool m_on_demand = false; // only the weather uses it: loaded when it does (r4_skies_when_needed)
+	bool waits_for_use() const
+	{
+#ifdef USE_DX11
+		return m_on_demand && ps_r4_skies_when_needed;
+#else
+		return false;
+#endif
+	}
 #ifdef USE_DX11
 	// Texture streaming (r4_tex_stream): loaded small with the level, whole on its first bind
 	bool m_stream_eligible = false; // a world texture (set when created)

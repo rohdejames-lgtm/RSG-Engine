@@ -580,6 +580,8 @@
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="..\xrRenderDX10\dx10EventWrapper.h" />
     <ClInclude Include="..\xrRenderDX10\dx10GpuTimeline.h" />
+    <ClInclude Include="..\xrRenderDX10\video_room.h" />
+    <ClInclude Include="..\xrRender\sky_rules.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\xrEngine\ai_script_lua_debug.cpp" />

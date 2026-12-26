@@ -7,6 +7,9 @@
 #include "../../Layers/xrRender/ResourceManager.h"
 
 #include "../../xrEngine/xr_efflensflare.h"
+#ifdef USE_DX11
+#include "sky_rules.h"
+#endif
 
 static Fmatrix mSky_prev = Fidentity;
 
@@ -168,21 +171,33 @@ void dxEnvDescriptorMixerRender::lerp(IEnvDescriptorRender* inA, IEnvDescriptorR
 }
 
 #ifdef USE_DX11
-// Weather sky textures on demand (r4_sky_on_demand): every weather and hour has its own (often uncompressed) sky,
-// sky env and clouds textures, but only two keyframes are drawn at a time. They're created unloaded and loaded in the
-// background, the next keyframe ahead of time. If a keyframe isn't loaded yet when it's drawn (forced weather change),
-// the previously shown textures are used until it is. Textures unused for 10 s are unloaded.
-int ps_r4_sky_on_demand = 0;
+// Weather skies when needed (r4_skies_when_needed): every weather and hour has its own (often uncompressed) sky, sky env
+// and clouds textures, 4 GB in GAMMA, but only two keyframes are drawn at a time. They are created unloaded; those drawn
+// now and the next ones are loaded beside the game, straight into video memory. While a wanted one is not there yet
+// (forced weather change), everything drawn last stays, with its blend. Unused ones are unloaded, see sky_rules.h.
+// 0: all are loaded with the level and stay
+int ps_r4_skies_when_needed = 1;
 extern thread_local bool g_texture_create_on_demand;
 extern xr_task_group textures_load_tasks;
 
-namespace sky_on_demand
+namespace weather_skies
 {
+	const int kinds = 3; // sky, sky env, clouds
+	const u32 grace_frames = 30;
+
 	static xr_vector<ref_texture> s_textures; // every weather texture, kept alive while the device is
 	static xr_vector<CTexture*> s_loading; // background loads asked for and not finished
-	static ref_texture s_shown[3][2]; // per list (sky, sky env, clouds) and keyframe: the last loaded texture drawn
+	static ref_texture s_held[kinds][2]; // per kind and keyframe: what was drawn last with everything there
+	static float s_held_blend = 0.f;
+	static ref_texture s_wanted[kinds][2]; // while s_holds: what the mixer asked for
+	static bool s_holds = false; // the mixer's lists have the held textures in place of the wanted ones
+	static u32 s_grace = 0; // frames after the loading screen in which a change still waits for its sky
 	static u32 s_next_sweep = 0;
-	const u32 kUnusedMs = 10000;
+
+	static bool ready(const ref_texture& T)
+	{
+		return T->flags.bLoaded && !T->flags.bLoading && !T->load_taken;
+	}
 
 	static void add(ref_texture& T)
 	{
@@ -196,57 +211,141 @@ namespace sky_on_demand
 		s_textures.push_back(T);
 	}
 
+	static void load(ref_texture& T)
+	{
+		CTexture* raw = &*T;
+		if (ready(T) || std::find(s_loading.begin(), s_loading.end(), raw) != s_loading.end())
+			return;
+		s_loading.push_back(raw);
+		textures_load_tasks.run([raw]() { raw->Load(); }); // s_textures keeps it alive
+	}
+
 	static void prefetch(ref_texture& T, u32 now)
 	{
 		if (!T)
 			return;
 		T->m_last_used = now;
-		CTexture* raw = &*T;
-		if (T->flags.bLoaded || T->flags.bLoading || std::find(s_loading.begin(), s_loading.end(), raw) != s_loading.end())
-			return;
-		s_loading.push_back(raw);
-		textures_load_tasks.run([raw]() { raw->Load(); });
+		load(T);
 	}
 
-	// The mixer's list for this frame: textures still loading are replaced by the ones drawn before
-	template <typename List>
-	static void resolve(List& list, int kind, u32 now)
+	static void load_now(ref_texture& T)
 	{
-		for (size_t i = 0; i < list.size(); i++)
+		T->Load();
+		while (!ready(T)) // Load() returns at once when another thread is at it
+			SwitchToThread();
+	}
+
+	// Paused weather: the lists have just been given new textures by hand, those are the wanted ones
+	static void lists_set() { s_holds = false; }
+
+	// What the mixer's lists show in this frame
+	static void choose(dxEnvDescriptorMixerRender& mixer, CEnvironment& env, u32 now)
+	{
+		STextureList* const lists[kinds] = {&mixer.sky_r_textures, &mixer.sky_r_textures_env, &mixer.clouds_r_textures};
+		for (STextureList* list : lists)
+			if (list->size() < 2)
+				return;
+
+		// The mixer fills its lists every frame, but not while the weather is paused
+		if (!s_holds || !env.m_paused)
 		{
-			ref_texture& T = list[i].second;
-			if (!T)
-				continue;
-			const int slot = i ? 1 : 0;
-			T->m_last_used = now;
-			if (T->flags.bLoaded && !T->flags.bLoading)
-			{
-				s_shown[kind][slot] = T;
-				continue;
-			}
-			prefetch(T, now);
-			ref_texture& shown = s_shown[kind][slot];
-			if (shown && shown->flags.bLoaded && !shown->flags.bLoading)
-			{
-				shown->m_last_used = now;
-				T = shown;
-			}
-			else
-				T->Load(); // nothing drawn before (the level's first frame): load it now, waits for a background load
+			for (int kind = 0; kind < kinds; kind++)
+				for (int i = 0; i < 2; i++)
+					s_wanted[kind][i] = (*lists[kind])[i].second;
 		}
+
+		bool wanted_ready = true, held_ready = true;
+		for (int kind = 0; kind < kinds; kind++)
+		{
+			for (int i = 0; i < 2; i++)
+			{
+				ref_texture& T = s_wanted[kind][i];
+				ref_texture& held = s_held[kind][i];
+				if (T && !ready(T))
+					wanted_ready = false;
+				if (held ? !ready(held) : !!T)
+					held_ready = false;
+				prefetch(T, now);
+			}
+		}
+
+		// The first weather of a level is set by a script in its first frames. Behind the loading screen and shortly
+		// after it, no other sky may show: there the load is waited for
+		if (Device.dwPrecacheFrame || load_screen_renderer.IsActive())
+			s_grace = grace_frames;
+		const bool covered = s_grace != 0;
+		if (s_grace)
+			s_grace--;
+
+		const sky_rules::show show = sky_rules::choose(wanted_ready, held_ready, covered);
+		s_holds = show == sky_rules::show::held;
+		for (int kind = 0; kind < kinds; kind++)
+		{
+			for (int i = 0; i < 2; i++)
+			{
+				ref_texture& T = s_wanted[kind][i];
+				ref_texture& held = s_held[kind][i];
+				if (s_holds)
+				{
+					if (held)
+						held->m_last_used = now;
+				}
+				else
+				{
+					if (T && show == sky_rules::show::wait)
+						load_now(T);
+					held = T;
+				}
+				(*lists[kind])[i].second = held;
+			}
+		}
+		if (!s_holds)
+			s_held_blend = env.CurrentEnv->weight;
 	}
 
 	static void sweep(u32 now)
 	{
 		s_loading.erase(std::remove_if(s_loading.begin(), s_loading.end(), [](CTexture* T) { return T->flags.bLoaded && !T->flags.bLoading; }), s_loading.end());
-		if (now < s_next_sweep)
+		if (int(now - s_next_sweep) < 0)
 			return;
 		s_next_sweep = now + 1000;
+
+		if (!ps_r4_skies_when_needed)
+		{
+			// Switched off in the running game: all of them come back, a few at a time
+			for (ref_texture& T : s_textures)
+			{
+				if (s_loading.size() >= 2)
+				{
+					s_next_sweep = now + 100;
+					break;
+				}
+				if (!ready(T))
+					load(T);
+			}
+			return;
+		}
+
+		// One at a time: giving back a big one costs time too
+		CTexture* oldest = nullptr;
+		u32 oldest_ms = 0;
+		u64 unused_bytes = 0;
 		for (ref_texture& T : s_textures)
 		{
-			if (T->m_on_demand && T->flags.bLoaded && !T->flags.bLoading && now - T->m_last_used > kUnusedMs &&
-				std::find(s_loading.begin(), s_loading.end(), &*T) == s_loading.end())
-				T->Unload();
+			const int unused = int(now - T->m_last_used);
+			if (!T->m_on_demand || !ready(T) || unused <= 0 || std::find(s_loading.begin(), s_loading.end(), &*T) != s_loading.end())
+				continue;
+			unused_bytes += T->flags.MemoryUsage;
+			if (!oldest || u32(unused) > oldest_ms)
+			{
+				oldest = &*T;
+				oldest_ms = u32(unused);
+			}
+		}
+		if (oldest && sky_rules::unload(oldest_ms, unused_bytes))
+		{
+			oldest->Unload();
+			s_next_sweep = now + 100;
 		}
 	}
 
@@ -254,11 +353,22 @@ namespace sky_on_demand
 	{
 		textures_load_tasks.wait();
 		s_loading.clear();
-		for (auto& kind : s_shown)
-			for (ref_texture& T : kind)
-				T = nullptr;
+		s_holds = false;
+		for (int kind = 0; kind < kinds; kind++)
+		{
+			for (int i = 0; i < 2; i++)
+			{
+				s_held[kind][i] = nullptr;
+				s_wanted[kind][i] = nullptr;
+			}
+		}
 		s_textures.clear();
 	}
+}
+
+float sky_blend(float weather)
+{
+	return weather_skies::s_holds ? weather_skies::s_held_blend : weather;
 }
 #endif
 
@@ -268,7 +378,7 @@ void dxEnvDescriptorRender::OnDeviceCreate(CEnvDescriptor& owner)
 	struct on_demand_scope
 	{
 		bool prev;
-		on_demand_scope() : prev(g_texture_create_on_demand) { g_texture_create_on_demand = ps_r4_sky_on_demand != 0; }
+		on_demand_scope() : prev(g_texture_create_on_demand) { g_texture_create_on_demand = true; }
 		~on_demand_scope() { g_texture_create_on_demand = prev; }
 	} on_demand;
 #endif
@@ -311,18 +421,20 @@ void dxEnvDescriptorRender::OnDeviceCreate(CEnvDescriptor& owner)
 	}
 
 #ifdef USE_DX11
-	sky_on_demand::add(sky_texture);
-	sky_on_demand::add(sky_texture_env);
-	sky_on_demand::add(clouds_texture);
+	weather_skies::add(sky_texture);
+	weather_skies::add(sky_texture_env);
+	weather_skies::add(clouds_texture);
+	if (g_pGamePersistent->Environment().m_paused)
+		weather_skies::lists_set();
 #endif
 }
 
 #ifdef USE_DX11
 void dxEnvDescriptorRender::residency(u32 now)
 {
-	sky_on_demand::prefetch(sky_texture, now);
-	sky_on_demand::prefetch(sky_texture_env, now);
-	sky_on_demand::prefetch(clouds_texture, now);
+	weather_skies::prefetch(sky_texture, now);
+	weather_skies::prefetch(sky_texture_env, now);
+	weather_skies::prefetch(clouds_texture, now);
 }
 #endif
 
@@ -364,8 +476,8 @@ void dxEnvironmentRender::OnFrame(CEnvironment& env)
 	}
 
 #ifdef USE_DX11
-	// Weather textures on demand: the two keyframes drawn now and the next one loading in the background, the
-	// mixer drawing what is loaded, unused ones unloaded
+	// Weather skies: the next keyframe is loaded in the background long before it is drawn, the mixer draws what is
+	// there, unused ones are unloaded
 	{
 		const u32 now = Device.dwTimeContinual;
 		for (int i = 0; i < 2; i++)
@@ -375,21 +487,20 @@ void dxEnvironmentRender::OnFrame(CEnvironment& env)
 		}
 		if (env.CurrentWeather && env.Current[1] && !env.CurrentWeather->empty())
 		{
+			// After an unforced SetWeather, Current[1] is of the old weather and the new one goes on after it
 			auto& list = *env.CurrentWeather;
-			for (size_t i = 0; i < list.size(); i++)
-			{
-				if (list[i] == env.Current[1])
-				{
-					CEnvDescriptor* next = list[(i + 1) % list.size()];
-					((dxEnvDescriptorRender*)&*next->m_pDescriptor)->residency(now);
-					break;
-				}
-			}
+			CEnvDescriptor* next = sky_rules::next(&list[0], list.size(), env.Current[1], env.Current[1]->exec_time,
+				[](const CEnvDescriptor* E) { return E->exec_time; });
+			((dxEnvDescriptorRender*)&*next->m_pDescriptor)->residency(now);
 		}
-		sky_on_demand::resolve(mixRen.sky_r_textures, 0, now);
-		sky_on_demand::resolve(mixRen.sky_r_textures_env, 1, now);
-		sky_on_demand::resolve(mixRen.clouds_r_textures, 2, now);
-		sky_on_demand::sweep(now);
+		if (env.bWFX)
+		{
+			// A blowout or psi storm goes back to these two, and a script may end it at any moment
+			for (CEnvDescriptor* E : env.WFX_end_desc)
+				((dxEnvDescriptorRender*)&*E->m_pDescriptor)->residency(now);
+		}
+		weather_skies::choose(mixRen, env, now);
+		weather_skies::sweep(now);
 	}
 #endif
 
@@ -459,7 +570,7 @@ void dxEnvironmentRender::RenderSky(CEnvironment& env, bool OnlyMV)
 
 	u32 i_offset, v_offset;
 	u32 C = color_rgba(iFloor(env.CurrentEnv->sky_color.x * 255.f), iFloor(env.CurrentEnv->sky_color.y * 255.f),
-	                   iFloor(env.CurrentEnv->sky_color.z * 255.f), iFloor(env.CurrentEnv->weight * 255.f));
+	                   iFloor(env.CurrentEnv->sky_color.z * 255.f), iFloor(sky_blend(env.CurrentEnv->weight) * 255.f));
 
 	// Fill index buffer
 	u16* pib = dxRenderDeviceRender::Instance().Index.Lock(20 * 3, i_offset);
@@ -570,7 +681,7 @@ void dxEnvironmentRender::OnDeviceCreate()
 void dxEnvironmentRender::OnDeviceDestroy()
 {
 #ifdef USE_DX11
-	sky_on_demand::clear();
+	weather_skies::clear();
 #endif
 	tsky0->surface_set(NULL);
 	tsky1->surface_set(NULL);

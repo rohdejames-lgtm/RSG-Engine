@@ -819,6 +819,12 @@
     <ClInclude Include="..\xrRenderDX10\dx10GpuTimeline.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="..\xrRenderDX10\video_room.h">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRender\sky_rules.h">
+      <Filter>Interfase implementations\EnvironmentRender</Filter>
+    </ClInclude>
     <ClInclude Include="..\xrRender\gifPlayer.h">
       <Filter>Core</Filter>
     </ClInclude>

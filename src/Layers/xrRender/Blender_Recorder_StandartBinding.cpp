@@ -15,6 +15,7 @@
 #include "../../xrEngine/shader_bus.h"
 
 #include "dxRenderDeviceRender.h"
+#include "dxEnvironmentRender.h"
 
 // matrices
 #define	BIND_DECLARE(xf)	\
@@ -521,7 +522,7 @@ class cl_amb_color : public R_constant_setup
 	virtual void setup(CBackend& cmd_list, R_constant* C)
 	{
 		CEnvDescriptorMixer& desc = *g_pGamePersistent->Environment().CurrentEnv;
-		cmd_list.set_c(C, desc.ambient.x, desc.ambient.y, desc.ambient.z, desc.weight);
+		cmd_list.set_c(C, desc.ambient.x, desc.ambient.y, desc.ambient.z, sky_blend(desc.weight));
 	}
 };
 

@@ -696,7 +696,7 @@ xr_task_group textures_load_tasks;
 #ifdef USE_DX11
 namespace tex_streaming { bool eligible(LPCSTR name); } // dx10SH_Texture.cpp
 #endif
-// Textures created on this thread while set stay unloaded until used (CTexture::m_on_demand)
+// Textures created on this thread while set are only for the weather (CTexture::m_on_demand)
 thread_local bool g_texture_create_on_demand = false;
 #ifdef USE_DX11
 // spawn_files_ahead: textures created on the thread that prepares spawns. A few jobs read them, so that a slow disk does
@@ -749,7 +749,20 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 	// ***** first pass - search already loaded texture
 	LPSTR N = LPSTR(Name);
 	map_TextureIt I = m_textures.find(N);
-	if (I != m_textures.end()) return I->second;
+	if (I != m_textures.end())
+	{
+		CTexture* T = I->second;
+#ifdef USE_DX11
+		// A shader or a script wants a sky by its name as well: from now on it is a texture like any other
+		if (T->m_on_demand && !g_texture_create_on_demand)
+		{
+			T->m_on_demand = false;
+			if (Device.b_is_Ready && !T->flags.bLoaded)
+				textures_load_tasks.run([T]() { T->Load(); });
+		}
+#endif
+		return T;
+	}
 	else
 	{
 		CTexture* T = xr_new<CTexture>();
@@ -761,11 +774,11 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 		T->m_stream_eligible = !T->m_on_demand && tex_streaming::eligible(Name);
 #endif
 #ifdef USE_DX11
-		if (Device.b_is_Ready && !T->m_on_demand && textures_ahead::current)
+		if (Device.b_is_Ready && !T->waits_for_use() && textures_ahead::current)
 			textures_ahead::add(T);
 		else
 #endif
-		if (Device.b_is_Ready && !T->m_on_demand)
+		if (Device.b_is_Ready && !T->waits_for_use())
 		{
 			static DWORD this_thread_id = 0;
 			this_thread_id = GetCurrentThreadId();

@@ -47,6 +47,14 @@ public:
 	}
 };
 
+// How far the second sky is blended over the first, for everything that draws with the two: the weather's value, but while
+// the skies drawn last stay up (r4_skies_when_needed) the value they were drawn with
+#ifdef USE_DX11
+float sky_blend(float weather);
+#else
+inline float sky_blend(float weather) { return weather; }
+#endif
+
 class dxEnvDescriptorRender : public IEnvDescriptorRender
 {
 	friend class dxEnvDescriptorMixerRender;
@@ -56,7 +64,7 @@ public:
 
 	virtual void Copy(IEnvDescriptorRender& _in);
 #ifdef USE_DX11
-	// Weather textures on demand: loads them in the background, marks them used
+	// r4_skies_when_needed: loads them in the background, marks them used
 	void residency(u32 now);
 #endif
 private:

@@ -63,6 +63,7 @@ int ps_r4_tex_stream_keep = 60;
 extern thread_local int g_texture_load_skip;
 extern thread_local int g_texture_load_max_dim;
 extern thread_local int g_texture_load_lod_normal;
+extern thread_local int g_texture_load_direct;
 
 namespace tex_streaming
 {
@@ -1072,10 +1073,14 @@ void CTexture::Load()
 #ifdef USE_DX11
 		const bool stream = m_stream_eligible && ps_r4_tex_stream;
 		g_texture_load_max_dim = stream ? tex_streaming::kSmallSize : 0;
+		// A sky loaded for the weather is finished here: its first draw would copy up to 100 MB on the render thread.
+		// With r4_skies_when_needed 0 all of them are loaded, and they stay in RAM as before
+		g_texture_load_direct = !m_on_demand ? 0 : waits_for_use() ? 1 : -1;
 #endif
 		pSurface = ::RImplementation.texture_load(*cName, mem, true);
 #ifdef USE_DX11
 		g_texture_load_max_dim = 0;
+		g_texture_load_direct = 0;
 		m_mip_skip = u8(g_texture_load_skip);
 		// Streamed when the small version is smaller than the texture would be (else it is small anyway)
 		m_stream = (stream && pSurface && g_texture_load_skip > g_texture_load_lod_normal) ? 1 : 0;
@@ -1125,6 +1130,7 @@ void CTexture::Unload()
 
 	flags.bLoaded = FALSE;
 	flags.bLoadedAsStaging = FALSE;
+	flags.MemoryUsage = 0; // the sums in the log count what is there
 	if (!seqDATA.empty())
 	{
 		for (u32 I = 0; I < seqDATA.size(); I++)

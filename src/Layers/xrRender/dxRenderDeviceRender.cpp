@@ -22,6 +22,9 @@ struct bus_texture_slot
 };
 
 extern xr_task_group textures_load_tasks;
+#ifdef USE_DX11
+extern thread_local bool g_texture_create_on_demand;
+#endif
 
 static xr_vector<bus_texture_slot> bus_texture_slots;
 static u32 bus_texture_serial = 0;
@@ -486,15 +489,30 @@ void dxRenderDeviceRender::ResourcesDeferredUnload()
 
 void dxRenderDeviceRender::ResourcesPrefetchCreateTexture(LPCSTR name)
 {
+#ifdef USE_DX11
+	// Reading a sky ahead does not mean that something other than the weather uses it (r4_skies_when_needed)
+	struct for_weather
+	{
+		const bool prev;
+		for_weather(bool sky) : prev(g_texture_create_on_demand) { g_texture_create_on_demand = prev || sky; }
+		~for_weather() { g_texture_create_on_demand = prev; }
+	} scope(!strnicmp(name, "sky\\", 4));
+#endif
 	Resources->_CreateTexture(name);
 }
 
 xrCriticalSection resources_lock;
-void dxRenderDeviceRender::ResourcesGetMemoryUsage(u32& m_base, u32& c_base, u32& m_lmaps, u32& c_lmaps)
+void dxRenderDeviceRender::ResourcesGetMemoryUsage(u64& m_base, u32& c_base, u64& m_lmaps, u32& c_lmaps)
 {
     xrCriticalSectionGuard g(resources_lock);
 	if (Resources)
 		Resources->_GetMemoryUsage(m_base, c_base, m_lmaps, c_lmaps);
+}
+
+void dxRenderDeviceRender::ResourcesLogStaging(LPCSTR when)
+{
+	if (Resources)
+		Resources->_LogStaging(when);
 }
 
 void dxRenderDeviceRender::ResourcesStoreNecessaryTextures()
