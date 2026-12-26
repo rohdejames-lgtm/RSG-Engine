@@ -64,6 +64,7 @@ ref_light precache_light = 0;
 
 BOOL mt_calc_bones = TRUE;
 ENGINE_API int mt_particles_split = 0;
+ENGINE_API int mt_game_early = 1; // 1: the game thread starts before the helper tasks of the picture, 0: after them
 BOOL psLua_ParallelGC = TRUE;
 BOOL psLua_ParallelGC_debug = FALSE;
 
@@ -465,10 +466,27 @@ void CRenderDevice::on_idle()
         PROF_EVENT("Update Particles", PROF_CAT(VFX));
         g_pGamePersistent->UpdateParticles();
     }
-    secondary_tasks.run(&XRay::Engine::PreRenderThread);
-    // Without mt_particles the particle manager updates them on this thread instead
-    if (psDeviceFlags.test(mtParticles))
-        particle_task.run(&XRay::Engine::ParticleThread);
+	// mt_game_early: the game thread starts as soon as the picture's matrices stand, before the helper tasks are
+	// handed out. Not before UpdateParticles: both use the lists of new particle systems. Read once a frame
+	const bool game_early = mt_game_early && !dwPrecacheFrame;
+	const auto start_helpers = [this]
+	{
+		secondary_tasks.run(&XRay::Engine::PreRenderThread);
+		// Without mt_particles the particle manager updates them on this thread instead
+		if (psDeviceFlags.test(mtParticles))
+			particle_task.run(&XRay::Engine::ParticleThread);
+	};
+	const auto start_game = []
+	{
+		if (frame_log::on)
+		{
+			frame_log::current.launch = CPU::QPC();
+			frame_log::current.main_cache = CPU::CurrentCache();
+		}
+		XRay::Engine::StartGameThread();
+	};
+	if (!game_early)
+		start_helpers();
 
 	// Precache
 	if (dwPrecacheFrame)
@@ -546,6 +564,15 @@ void CRenderDevice::on_idle()
 
 	STOP_PROFILE;
 
+	if (game_early)
+	{
+		Device.isRendering = true;
+		Device.LuaGCDone = false;
+		Device.LuaGCCount = 0;
+		start_game();
+		start_helpers();
+	}
+
     // TODO: Try to move this upper
     secondary_tasks.run(&XRay::Engine::PreRenderPostTransformsThread);
 	if (mt_calc_bones)
@@ -562,12 +589,8 @@ void CRenderDevice::on_idle()
         slReflexSleep(*PCL_currentFrame);
 #endif
 
-	if (frame_log::on)
-	{
-		frame_log::current.launch = CPU::QPC();
-		frame_log::current.main_cache = CPU::CurrentCache();
-	}
-	XRay::Engine::StartGameThread();
+	if (!game_early)
+		start_game();
 	
 	if (record)
 		frame_record.cap[0] = CPU::QPC();

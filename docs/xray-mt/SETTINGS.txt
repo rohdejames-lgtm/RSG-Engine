@@ -166,6 +166,12 @@ mt_game_thread          default 0          values 0, 1
   What:     1 = the game thread gets a thread of its own and never waits for a free one.
   When:     leave it at 0. No gain measured.
 
+mt_game_early           default 1          values 0, 1
+  What:     the game thread starts as soon as the matrices of the picture stand, before the helper
+            tasks of drawing are handed out. 0 = after them, as before. Same work, same order.
+  Measured: not yet. Calculated: under 0.1 ms per frame. See it with mt_frame_log 1.
+  When:     0 to look for a fault.
+
 mt_save                 default 1          values 0, 1
   What:     packing and writing of a save (quick save and the save command) beside the game. The
             files are the same as with 0. "Saved" appears when the file is on the disk; loading,
@@ -220,6 +226,7 @@ one to find which it was, and tell us.
     ai_planner_answers 0
     mt_net_update 0
     mt_game_thread 0
+    mt_game_early 0
     mt_save 0
     ui_script_dialogs_once 0
     fast_frustum 0
