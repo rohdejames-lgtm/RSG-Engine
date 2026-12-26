@@ -468,7 +468,8 @@ void CRenderDevice::on_idle()
     }
 	// mt_game_early: the game thread starts as soon as the picture's matrices stand, before the helper tasks are
 	// handed out. Not before UpdateParticles: both use the lists of new particle systems. Read once a frame
-	const bool game_early = mt_game_early && !dwPrecacheFrame;
+	// With mt_calc_bones 0 the poses are worked out here before the game thread runs: that order is kept
+	const bool game_early = mt_game_early && mt_calc_bones && !dwPrecacheFrame;
 	const auto start_helpers = [this]
 	{
 		secondary_tasks.run(&XRay::Engine::PreRenderThread);
@@ -580,9 +581,12 @@ void CRenderDevice::on_idle()
 	else
 		XRay::Engine::CalculateBonesThread();
 
-	Device.isRendering = true;
-	Device.LuaGCDone = false;
-	Device.LuaGCCount = 0;
+	if (!game_early)
+	{
+		Device.isRendering = true;
+		Device.LuaGCDone = false;
+		Device.LuaGCCount = 0;
+	}
 
 #if defined(STATIC_RENDERER_R4)
     if (PCL_currentFrame)
