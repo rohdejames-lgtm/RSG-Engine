@@ -2,6 +2,8 @@
 #include "../../xrEngine/igame_persistent.h"
 #include "../xrRender/FBasicVisual.h"
 #include "../../xrEngine/customhud.h"
+#include "../../xrEngine/environment.h"
+#include "../../xrEngine/Rain.h"
 #include "../../xrEngine/xr_object.h"
 #include "../xrRender/SkeletonCustom.h"
 #include "../../xrParticles/ParticlesAsyncManager.h"
@@ -344,6 +346,10 @@ void CRender::Render()
 	if (particle_vertices::wanted() && CParticlesAsync::Finished())
 		particle_vertices::start(GMBase);
 
+	// The camera and the drops of this frame do not change any more
+	if (auto* rain = g_pGamePersistent->Environment().eff_Rain)
+		rain->StartRender();
+
 	// full screen pass to mark msaa-edge pixels in highest stencil bit
 	if (RImplementation.o.dx10_msaa)
 	{
@@ -513,6 +519,8 @@ void CRender::Render()
 		Target->phase_combine();
 	}
 	particle_vertices::finish();
+	if (auto* rain = g_pGamePersistent->Environment().eff_Rain)
+		rain->FinishRender();
 
 #if XRCORE_PROFILER == PROFILER_OPTICK
 	// Device Begin resets these counters each frame, independently of rs_stats.

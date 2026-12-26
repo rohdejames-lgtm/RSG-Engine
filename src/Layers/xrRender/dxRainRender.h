@@ -12,6 +12,10 @@ public:
 	virtual void Copy(IRainRender& _in);
 
 	virtual void Render(CEffect_Rain& owner);
+#ifdef USE_DX11
+	virtual void Start(CEffect_Rain& owner);
+	virtual void Finish();
+#endif
 
 	virtual const Fsphere& GetDropBounds() const;
 

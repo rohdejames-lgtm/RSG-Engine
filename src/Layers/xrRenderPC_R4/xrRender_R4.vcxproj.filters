@@ -282,6 +282,9 @@
     <ClInclude Include="..\xrRender\ClaimedJobs.h">
       <Filter>Wallmarks</Filter>
     </ClInclude>
+    <ClInclude Include="..\xrRender\DirectVertices.h">
+      <Filter>Wallmarks</Filter>
+    </ClInclude>
     <ClInclude Include="..\xrRender\ParticleVertices.h">
       <Filter>Wallmarks</Filter>
     </ClInclude>

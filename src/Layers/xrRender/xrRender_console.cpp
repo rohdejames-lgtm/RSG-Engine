@@ -238,6 +238,8 @@ int ps_r2_mt_render_static = 1;
 int ps_r2_gbuffer_near_first = 1;
 int ps_r2_mt_particle_vertices = 1;
 int ps_r2_ssfx_rain_when_wet = 1;
+int ps_r2_particles_direct = 1;
+int ps_r2_mt_rain = 1;
 int ps_r2_mt_wallmarks = 1;
 int ps_r2_mt_wallmarks_parts = 1;
 int ps_r2_wallmarks_direct = 1;
@@ -1864,6 +1866,8 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_mt_wallmarks", &ps_r2_mt_wallmarks, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_wallmarks_parts", &ps_r2_mt_wallmarks_parts, 0, 1);
 	CMD4(CCC_Integer, "r2_wallmarks_direct", &ps_r2_wallmarks_direct, 0, 1);
+	CMD4(CCC_Integer, "r2_particles_direct", &ps_r2_particles_direct, 0, 1);
+	CMD4(CCC_Integer, "r2_mt_rain", &ps_r2_mt_rain, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_dynamic", &ps_r2_mt_render_dynamic, 0, 3);
 #endif
 
