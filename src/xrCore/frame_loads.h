@@ -5,9 +5,10 @@
 
 namespace frame_loads
 {
-	enum kind { object, model, motion, texture, texture_wait, sound, shader, kind_count };
+	enum kind { object, model, motion, texture, texture_wait, sound, shader, slow_file, kind_count };
 
 	extern XRCORE_API int limit_ms; // mt_log_long_frames, 0: off
+	const int slow_file_ms = 20; // slow_file: a file of any kind whose opening alone took this long
 
 	// Main thread, at the start of every frame. played: the frame that ends here was one of the running game
 	XRCORE_API void next_frame(bool played);

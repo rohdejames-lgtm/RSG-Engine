@@ -13,6 +13,7 @@
 #pragma warning(default:4995)
 
 #include "FS_internal.h"
+#include "frame_loads.h"
 #include "stream_reader.h"
 #include "file_stream_reader.h"
 #include "disk_files.h"
@@ -1483,10 +1484,17 @@ T* CLocatorAPI::r_open_impl(LPCSTR path, LPCSTR _fname)
 	}
 
 	// OK, analyse
+	const u64 opening = frame_loads::limit_ms ? CPU::QPC() : 0;
 	if (0xffffffff == data.desc.vfs)
 		file_from_cache(R, fname, sizeof(fname), data.desc, source_name);
 	else
 		file_from_archive(R, fname, data);
+	if (opening)
+	{
+		const u64 took = CPU::QPC() - opening;
+		if (took * 1000 >= CPU::qpc_freq * frame_loads::slow_file_ms)
+			frame_loads::add(frame_loads::slow_file, fname, took);
+	}
 
 #ifdef DEBUG
     if (R && m_Flags.is(flBuildCopy | flReady))

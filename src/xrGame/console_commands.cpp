@@ -1,4 +1,5 @@
 #include "pch_script.h"
+#include "../xrCore/anim_files.h"
 #include "../xrCore/frame_loads.h"
 #include "../xrEngine/xr_ioconsole.h"
 #include "../xrEngine/xr_ioc_cmd.h"
@@ -3540,6 +3541,7 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "spawn_antifreeze_debug", &spawn_antifreeze_debug, 0, 1);
 	CMD4(CCC_Float, "spawn_antifreeze_budget_ms", &spawn_antifreeze_budget_ms, 0.f, 50.f);
 	CMD4(CCC_Integer, "spawn_files_ahead", &spawn_files_ahead, 0, 1);
+	CMD4(CCC_Integer, "anims_in_memory", &anim_files::in_memory, 0, 1);
 
 	CMD4(CCC_Float, "ik_calc_dist", &IK_CALC_DIST, 50, 150);
 	CMD4(CCC_Float, "ik_calc_ssa", &IK_CALC_SSA, 0.001f, 0.02f);

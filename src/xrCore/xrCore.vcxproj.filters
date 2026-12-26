@@ -231,6 +231,9 @@
     <ClCompile Include="rare_costs.cpp">
       <Filter>Kernel</Filter>
     </ClCompile>
+    <ClCompile Include="anim_files.cpp">
+      <Filter>Kernel</Filter>
+    </ClCompile>
     <ClCompile Include="frame_loads.cpp">
       <Filter>Kernel</Filter>
     </ClCompile>
@@ -313,6 +316,9 @@
       <Filter>Kernel</Filter>
     </ClInclude>
     <ClInclude Include="rare_costs.h">
+      <Filter>Kernel</Filter>
+    </ClInclude>
+    <ClInclude Include="anim_files.h">
       <Filter>Kernel</Filter>
     </ClInclude>
     <ClInclude Include="frame_loads.h">

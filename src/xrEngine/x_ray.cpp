@@ -6,6 +6,7 @@
 // AlexMX - Alexander Maksimchuk
 //-----------------------------------------------------------------------------
 #include "stdafx.h"
+#include "../xrCore/anim_files.h"
 #include "igame_level.h"
 #include "igame_persistent.h"
 
@@ -671,9 +672,11 @@ void Startup()
 
 	// Main cycle
 	Msg("* [x-ray]: Starting Main Loop");
+	anim_files::start_reading();
 	//Memory.mem_usage();
 
 	Device.Run();
+	anim_files::stop();
 
 	// Discord
 	clearDiscordPresence();

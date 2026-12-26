@@ -11,8 +11,8 @@ int limit_ms = 250;
 
 namespace
 {
-	const LPCSTR names[kind_count] = {"objects", "models", "motions", "textures", "waits for textures", "sounds", "shaders"};
-	const LPCSTR one[kind_count] = {"object", "model", "motions", "texture", "wait for", "sound", "shader"};
+	const LPCSTR names[kind_count] = {"objects", "models", "motions", "textures", "waits for textures", "sounds", "shaders", "files slow to open"};
+	const LPCSTR one[kind_count] = {"object", "model", "motions", "texture", "wait for", "sound", "shader", "file"};
 	const u32 max_longest = 8;
 
 	struct entry

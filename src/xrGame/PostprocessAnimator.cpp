@@ -3,6 +3,9 @@
 
 #include "postprocessanimator.h"
 #ifndef _PP_EDITOR_
+#include "../xrCore/anim_files.h"
+#endif
+#ifndef _PP_EDITOR_
 #include "ActorEffector.h"
 #endif
 
@@ -88,7 +91,11 @@ void CPostprocessAnimator::Load(LPCSTR name)
 	{
 		if (!xr_strcmp(ext,POSTPROCESS_FILE_EXTENSION))
 		{
+#ifndef _PP_EDITOR_
+			IReader* F = anim_files::open(full_path);
+#else
 			IReader* F = FS.r_open(full_path);
+#endif
 			u32 dwVersion = F->r_u32();
 			//.       VERIFY (dwVersion == POSTPROCESS_FILE_VERSION);
 			//load base color

@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "motion.h"
+#include "../xrCore/anim_files.h"
 #include "envelope.h"
 
 #define EOBJ_OMOTION 0x1100
@@ -104,7 +105,7 @@ void COMotion::SaveMotion(const char* buf)
 
 bool COMotion::LoadMotion(const char* buf)
 {
-	destructor<IReader> F(FS.r_open(buf));
+	destructor<IReader> F(anim_files::open(buf));
 	R_ASSERT(F().find_chunk(EOBJ_OMOTION));
 	return Load(F());
 }
