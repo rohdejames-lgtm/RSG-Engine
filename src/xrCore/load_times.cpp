@@ -17,8 +17,16 @@ namespace
 		bool aside; // not on the thread the load began on
 	};
 
+	struct total
+	{
+		const char* name;
+		u32 count;
+		u64 ticks;
+	};
+
 	std::mutex guard; // the lines, the start and the number of the load
 	xr_vector<entry> entries;
+	xr_vector<total> sums;
 	u64 load_start = 0;
 	DWORD load_thread = 0;
 	u32 loads = 0;
@@ -32,6 +40,7 @@ void begin()
 {
 	std::lock_guard<std::mutex> lock(guard);
 	entries.clear();
+	sums.clear();
 	load_thread = GetCurrentThreadId();
 	load_start = CPU::QPC();
 	current = ++loads;
@@ -59,9 +68,29 @@ void end()
 		Msg("* level load %9.1f %9.1f  %*s%s%s", ms(load_start, E.start), ms(E.start, E.end), int(E.depth * 2), "",
 		    E.aside ? "+ " : "", E.name);
 	}
+	for (const auto& S : sums)
+		Msg("* level load, somewhere in these: %u x %s, %.1f ms", S.count, S.name, ms(0, S.ticks));
 	const double total = ms(load_start, now);
 	Msg("* level load total %.1f ms, of it %.1f outside of these steps", total, std::max(0., total - in_steps));
 	entries.clear();
+}
+
+u32 running() { return current; }
+
+void sum(const char* name, u64 ticks)
+{
+	std::lock_guard<std::mutex> lock(guard);
+	if (!current)
+		return;
+	for (total& S : sums)
+	{
+		if (S.name != name)
+			continue;
+		++S.count;
+		S.ticks += ticks;
+		return;
+	}
+	sums.push_back({name, 1, ticks});
 }
 
 step::step(const char* name) : m_name(name), m_start(CPU::QPC()), m_load(current), m_depth(open_steps++)

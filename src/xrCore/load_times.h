@@ -6,6 +6,9 @@ namespace load_times
 {
 	XRCORE_API void begin(); // CApplication::LoadBegin
 	XRCORE_API void end(); // CApplication::LoadEnd, writes the lines
+	XRCORE_API u32 running(); // number of the load that runs, 0: none
+	// For what happens many times: number and time of all of them in this load, in a line at the end
+	XRCORE_API void sum(const char* name, u64 ticks);
 
 	class XRCORE_API step
 	{
