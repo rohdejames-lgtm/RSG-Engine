@@ -288,53 +288,18 @@ bool CPU::PlanBestCores(int mode, ThreadPair& pair, u64& others)
 		!GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask) || !CpuSets(sets))
 		return false;
 
-	struct core
-	{
-		int number, cache, rank;
-		u64 mask;
-	};
-	xr_vector<core> cores;
-	u64 all = 0;
+	std::vector<Detail::RankedProcessor> processors;
 	for (const auto& set : sets)
 	{
 		const auto& cpu = set.CpuSet;
-		const u64 bit = cpu.LogicalProcessorIndex < 64 ? u64(1) << cpu.LogicalProcessorIndex : 0;
-		if (cpu.Group != 0 || !(bit & processMask))
-			continue;
-		all |= bit;
-		auto it = std::find_if(cores.begin(), cores.end(), [&](const core& c) { return c.number == cpu.CoreIndex; });
-		if (it == cores.end())
-			cores.push_back({cpu.CoreIndex, cpu.LastLevelCacheIndex, cpu.EfficiencyClass * 256 + cpu.SchedulingClass, bit});
-		else
-			it->mask |= bit;
+		if (cpu.Group == 0 && cpu.LogicalProcessorIndex < 64 && (u64(processMask) >> cpu.LogicalProcessorIndex & 1))
+			processors.push_back({cpu.LogicalProcessorIndex, cpu.CoreIndex, cpu.LastLevelCacheIndex, cpu.EfficiencyClass, cpu.SchedulingClass});
 	}
-	if (cores.size() < 6)
-		return false;
-	std::stable_sort(cores.begin(), cores.end(), [](const core& a, const core& b) { return a.rank > b.rank; });
-	if (cores.front().rank == cores.back().rank)
-		return false;
-
-	if (mode == 1)
-	{
-		// The second one from the same L3 cache: these two threads share the most data
-		const auto second = std::find_if(cores.begin() + 1, cores.end(), [&](const core& c) { return c.cache == cores[0].cache; });
-		if (second == cores.end())
-			return false;
-		pair.main = cores[0].mask;
-		pair.game = second->mask;
-		others = all & ~(pair.main | pair.game);
-	}
-	else if (mode == 3)
-	{
-		for (const core& c : cores)
-			if (c.cache == cores[0].cache)
-				others |= c.mask;
-		if (others == all)
-			return false;
-	}
-	else
-		others = all & ~(cores[0].mask | cores[1].mask | cores[2].mask | cores[3].mask);
-	return true;
+	const auto plan = Detail::PlanBestCores(processors, mode);
+	pair.main = plan.main;
+	pair.game = plan.game;
+	others = plan.others;
+	return plan.usable;
 }
 
 void CPU::PlaceOthers(u64 mask)

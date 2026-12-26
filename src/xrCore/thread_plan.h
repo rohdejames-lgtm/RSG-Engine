@@ -24,6 +24,88 @@ inline unsigned BitCount(KAFFINITY mask)
 	return count;
 }
 
+struct RankedProcessor // a logical processor the game may use
+{
+	int index, core, cache; // index 0..63
+	int efficiency, scheduling; // as Windows ranks it, higher is faster
+};
+
+struct BestCoresPlan
+{
+	unsigned long long main = 0, game = 0, others = 0;
+	bool usable = false; // false: leave everything to Windows
+};
+
+// See thread_placement.h. Works for any processor by saying no where there is nothing to gain: no ranking, too few cores,
+// a half that is too small for the whole game. Slow cores (E-cores) never get the main or the game thread
+inline BestCoresPlan PlanBestCores(const std::vector<RankedProcessor>& processors, int mode)
+{
+	struct core
+	{
+		int number, cache, efficiency, scheduling;
+		unsigned long long mask;
+	};
+	BestCoresPlan plan;
+	std::vector<core> cores;
+	unsigned long long all = 0;
+	for (const auto& cpu : processors)
+	{
+		if (cpu.index < 0 || cpu.index > 63)
+			return plan;
+		const unsigned long long bit = 1ull << cpu.index;
+		all |= bit;
+		auto it = std::find_if(cores.begin(), cores.end(), [&](const core& c) { return c.number == cpu.core; });
+		if (it == cores.end())
+			cores.push_back({cpu.core, cpu.cache, cpu.efficiency, cpu.scheduling, bit});
+		else
+			it->mask |= bit;
+	}
+	std::stable_sort(cores.begin(), cores.end(), [](const core& a, const core& b)
+	{
+		return a.efficiency != b.efficiency ? a.efficiency > b.efficiency : a.scheduling > b.scheduling;
+	});
+	size_t fast = 0; // cores of the fastest kind, all in front
+	while (fast < cores.size() && cores[fast].efficiency == cores[0].efficiency)
+		++fast;
+	if (mode <= 0 || cores.size() < 6 || fast < 2)
+		return plan;
+	if (cores.front().efficiency == cores.back().efficiency && cores.front().scheduling == cores.back().scheduling)
+		return plan;
+
+	if (mode == 1)
+	{
+		// The second one from the same L3 cache: these two threads share the most data
+		size_t second = 1;
+		while (second < fast && cores[second].cache != cores[0].cache)
+			++second;
+		if (second == fast)
+			return plan;
+		plan.main = cores[0].mask;
+		plan.game = cores[second].mask;
+		plan.others = all & ~(plan.main | plan.game);
+	}
+	else if (mode == 3)
+	{
+		size_t count = 0;
+		for (const core& c : cores)
+			if (c.cache == cores[0].cache)
+			{
+				plan.others |= c.mask;
+				count += c.efficiency == cores[0].efficiency;
+			}
+		if (count < 8 || plan.others == all)
+			return BestCoresPlan();
+	}
+	else
+	{
+		if (cores.size() < 8)
+			return plan;
+		plan.others = all & ~(cores[0].mask | cores[1].mask | cores[2].mask | cores[3].mask);
+	}
+	plan.usable = true;
+	return plan;
+}
+
 // mode 1: two different L3 caches, 2: the same one. "allowed" is the process mask in processor group 0.
 // A processor that has only one usable cache gets both threads there
 inline ThreadPairPlan PlanThreadPair(const HybridDetect::PROCESSOR_INFO& info, KAFFINITY allowed, int mode)
