@@ -568,7 +568,7 @@ r2_sun_box_once         default 1          values 0, 1
   When:     0 if sunlight is missing in a part of the picture.
 
 r2_lamp_caster_lod      default 1          values 0, 1
-  What:     a body whose model has detail levels is drawn into the shadow map of a lamp with
+  What:     an animated model with detail levels (people, mutants, things) is drawn into the shadow map of a lamp with
             the level that its size in that map shows, never with more than the picture uses for
             it. The rule is the one of the picture (r__ssa_glod_start, r__ssa_glod_end,
             r__geometry_lod), with the shadow map as the screen. Models without detail levels,

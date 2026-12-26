@@ -221,6 +221,14 @@ const Fvector* CRenderTarget::spot_mask_vertices(const light& L, u32& count) con
 		return du_cone_vertices;
 	}
 
+	// Mods have a mask shader that moves vertices near the camera for cones of about 53 degrees: the whole cone there
+	const float distance = L.position.distance_to(Device.vCameraPosition);
+	if (_abs(2.f * tanf(L.cone * .5f) - 1.f) <= .02f && distance > L.range - .5f && distance < L.range + 1.5f)
+	{
+		count = DU_CONE_NUMVERTEX;
+		return du_cone_vertices;
+	}
+
 	count = ReachVertices;
 	return &m_spot_reach[u32(_min(angle, ReachLastAngle) - ReachFirstAngle) * ReachVertices];
 }
