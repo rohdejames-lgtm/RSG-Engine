@@ -3679,6 +3679,9 @@ void CCC_RegisterCommands()
 	// The per-frame state of all online objects goes to their server entities on up to this many threads (0 = through packets on one, as before; 64 = all)
 	extern int g_mt_net_update;
 	CMD4(CCC_Integer, "mt_net_update", &g_mt_net_update, 0, 64);
+	// The same on up to 8 threads whenever there are many objects online, with mt_net_update 0 (0 = never)
+	extern int g_mt_net_update_crowd;
+	CMD4(CCC_Integer, "mt_net_update_crowd", &g_mt_net_update_crowd, 0, 1);
 	// Vision of all NPCs due this frame as one batch on all cores, joined before their updates (0 = inside each update, as before)
 	CMD4(CCC_Integer, "ai_sense_batch", &SchedulerSenseBatch, 0, 1);
 	// The same switch under the name of the whole phase: what NPC updates only read (now: vision) is done for all NPCs due
@@ -3727,6 +3730,9 @@ void CCC_RegisterCommands()
 	// A new plan of an NPC takes the answers of the check that asked for it instead of asking the scripts twice (0 = off,
 	// 1 = on, 2 = asked twice and compared, differences go to the log; numbers with ai_counters 1)
 	CMD4(CCC_Integer, "ai_planner_answers", &planner_answers::setting, 0, 2);
+	// The add-on's look at everyone it has told zones about ("is this my enemy") leaves out the dead (0 = looks at them every frame)
+	extern int g_ai_answers_leave_dead;
+	CMD4(CCC_Integer, "ai_answers_leave_dead", &g_ai_answers_leave_dead, 0, 1);
 	// How much more an NPC sees of an object in a look: worked out by the engine where the script add-on allows it (0 = off, the
 	// script is called; 1 = on; 2 = the script is asked, too, and decides, differences go to the log; numbers with ai_counters 1)
 	CMD4(CCC_Integer, "ai_visible_native", &visible_rules::setting, 0, 2);

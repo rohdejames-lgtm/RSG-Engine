@@ -176,12 +176,31 @@ ai_planner_answers      default 1          values 0, 1, 2
   When:     0 to look for a fault. Test mode showed 0 different answers; no gain was visible
             for it alone.
 
+ai_answers_leave_dead   default 1          values 0, 1
+  What:     for "is this my enemy" the mod looks once per frame at every NPC it has given rules
+            for, to see whether something about it has changed. 1 = the dead are left out of that
+            look within 16 frames; no rule is ever used for a dead one. 0 = bodies are looked at
+            as long as they lie there, as before. Needs the mod of the same version; an older one
+            does as with 0. Switched to 0 in a fight, the bodies come back into the look.
+  Measured: not measured yet. In a fight with 155 NPCs and over 400 bodies the look took 0.87 ms
+            of the game thread per frame; calculated, 0.4 to 0.6 ms of it were for the dead, if
+            most of them had fought before they died.
+  When:     0 if NPCs treat an NPC wrongly as friend or enemy.
+
 mt_net_update           default 0          values 0, 1 to 64
   What:     the state of all nearby objects is written to the game's records on this many
             threads (0 = on one, through packets; 64 = all). Objects whose class is made by a
             script stay on the game thread, in their old order.
   Measured: no gain, by fps in running fights.
   When:     leave it at 0. V1.3.3 had 8 here: if your user.ltx says 8, type 0 or delete the line.
+
+mt_net_update_crowd     default 1          values 0, 1
+  What:     what mt_net_update does, on up to 8 threads, but only while 768 or more objects are
+            near (items in bags and on bodies counted in): big fights and heaps of bodies.
+            Below that, and with 0, everything is as mt_net_update says.
+  Measured: not measured yet. In a fight with 155 NPCs and over 400 bodies this work was 0.94 ms
+            of the game thread per frame; calculated, 0.6 to 0.7 ms of it go to other threads.
+  When:     0 to look for a fault: wrong ammunition, condition or place of things after loading.
 
 mt_game_thread          default 0          values 0, 1
   What:     1 = the game thread gets a thread of its own and never waits for a free one.
@@ -239,7 +258,9 @@ one to find which it was, and tell us.
     sight_rays 0
     ai_visible_native 0
     ai_planner_answers 0
+    ai_answers_leave_dead 0
     mt_net_update 0
+    mt_net_update_crowd 0
     mt_game_thread 0
     mt_save 0
     ui_script_dialogs_once 0

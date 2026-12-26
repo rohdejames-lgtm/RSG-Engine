@@ -21,6 +21,8 @@
 #include "../xrNetServer/NET_AuthCheck.h"
 #include "script_attachment_manager.h"
 #include "ai_counters.h"
+#include "net_update_split.h"
+#include "../xrCore/thread_placement.h"
 #include "../xrphysics/physicscommon.h"
 extern ENGINE_API bool g_dedicated_server;
 
@@ -196,6 +198,7 @@ void CLevel::net_Stop()
 
 
 extern int g_mt_net_update;
+extern int g_mt_net_update_crowd;
 extern int g_Dump_Update_Read;
 
 void CLevel::ClientSend()
@@ -244,10 +247,13 @@ void CLevel::ClientSend()
 	}
 	//-------------------------------------------------
 	ai_counters::scope counter(ai_counters::net_update);
-	if (g_mt_net_update && Server && game_configured && GameID() == eGameIDSingle &&
+	// mt_net_update_crowd: below this many objects waking the threads costs as much as they take over
+	const u32 threads = g_mt_net_update ? u32(g_mt_net_update)
+		: ((g_mt_net_update_crowd && (Objects.o_count() >= net_update_split::crowd)) ? CPU::ParallelThreads(net_update_split::crowd_threads) : 0);
+	if (threads && Server && game_configured && GameID() == eGameIDSingle &&
 		!IsDemoPlayStarted() && !IsDemoPlayFinished() && !g_Dump_Update_Read)
 	{
-		Server->Update_from_objects(u32(g_mt_net_update));
+		Server->Update_from_objects(threads);
 		return;
 	}
 	while (1)

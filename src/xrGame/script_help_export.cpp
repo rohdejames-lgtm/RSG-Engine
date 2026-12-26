@@ -328,7 +328,9 @@ static bool enemy_answers_counting() { return ai_counters::enabled != 0; }
 // fields each, for ids[i] from facts[i * 5 - 4] on:
 //   alife():object(id) is there; its group_id, false for none (65535) or no such field; alife():object(group_id) is there;
 //   alife():has_info(id, "npcx_is_companion"); object:character_community() of the object online, false without one.
+// Second result: whether the dead may be left out from now on (console variable ai_answers_leave_dead)
 // Returns false, and writes nothing, without a simulator
+int g_ai_answers_leave_dead = 1;
 static int enemy_answers_facts(lua_State* L)
 {
 	luaL_checktype(L, 1, LUA_TTABLE);
@@ -374,7 +376,8 @@ static int enemy_answers_facts(lua_State* L)
 		lua_rawseti(L, 3, first + 4);
 	}
 	lua_pushboolean(L, 1);
-	return (1);
+	lua_pushboolean(L, g_ai_answers_leave_dead != 0);
+	return (2);
 }
 
 static u32 level_frame()

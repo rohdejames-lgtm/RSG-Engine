@@ -377,6 +377,9 @@ local zone_ok = false			-- zones may be claimed in this frame
 local watched = {}				-- [id] = what was true for this object at the last look
 local watched_ids, watched_n = {}, 0	-- the ids in watched, as a list
 local server_facts = {}			-- of the frame, five for each of the list: enemy_answers_facts of newer engines
+local leave_dead = false			-- console variable ai_answers_leave_dead, told by enemy_answers_facts
+local left = {}					-- [id] = true: dead, and not looked at any more
+local look_turn = 0
 local noted = {}				-- [id] = the storage table the engine was told about
 local guards_listen, phantom_squads	-- set by install_listeners
 local known_enemy_callback		-- xr_combat_ignore's, a known version
@@ -491,7 +494,25 @@ local function zone_frame()
 	local storage = db.storage
 	local ids = watched_ids
 	local ask = rawget(_G, "enemy_answers_facts")
-	local filled = ask and watched_n > 0 and ask(ids, watched_n, server_facts)
+	local filled, leave
+	if ask then filled, leave = ask(ids, watched_n, server_facts) end
+	filled = filled and watched_n > 0
+	leave_dead = leave or false
+	if not leave_dead and next(left) ~= nil then
+		-- switched off: those left are looked at again. Without facts they count as changed at the first look
+		for id in pairs(left) do
+			left[id] = nil
+			if not watched[id] and storage[id] and storage[id].object then
+				watched[id] = {}
+				watched_n = watched_n + 1
+				ids[watched_n] = id
+			end
+		end
+		filled = false
+	end
+	-- Nobody has zones with a dead one, neither here nor in the engine, so its facts are of no use to anyone; it would be
+	-- looked at every frame as long as the body lies there. Each is asked every 16th frame whether it is alive
+	look_turn = (look_turn + 1) % 16
 	local kept = 0
 	for i = 1, watched_n do
 		local id = ids[i]
@@ -500,6 +521,11 @@ local function zone_frame()
 		local obj = st and st.object
 		if not obj then
 			watched[id] = nil
+		elseif leave_dead and id % 16 == look_turn and not obj:alive() then
+			-- what the engine still holds about it ends here: if it ever lives again, the script is asked first, and watches it
+			watched[id] = nil
+			left[id] = true
+			obj:enemy_answers_changed()
 		else
 			kept = kept + 1
 			ids[kept] = id
@@ -554,6 +580,7 @@ local function claim_zones(npc, enemy, c, result)
 	if ene_id == actor_id and not result == not not xr_combat_ignore.fighting_with_actor_npcs[id] then not_quiet() end
 	if not zone_ok or c ~= zone_config then return refuse(zone_why or "settings") end
 	if ene_id == actor_id or id == actor_id then return refuse("player") end
+	if leave_dead and not result and not (npc:alive() and enemy:alive()) then return refuse("dead") end
 	local storage = db.storage
 	local st, ene_st = storage[id], storage[ene_id]
 	if not (st and ene_st and noted[id] == st) then return refuse("no callback table") end
@@ -1023,6 +1050,7 @@ local function install_zones()
 		for id in pairs(watched) do watched[id] = nil end
 		for i = 1, watched_n do watched_ids[i] = nil end
 		watched_n = 0
+		for id in pairs(left) do left[id] = nil end
 		if on then
 			enemy_answers_frame(zone_frame)
 		else

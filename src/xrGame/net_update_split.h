@@ -11,6 +11,8 @@ class net_update_split
 {
 public:
 	static constexpr uint32_t chunk = 16; // objects a thread takes at a time
+	static constexpr uint32_t crowd = 768; // online objects, items in bags and on bodies counted in: mt_net_update_crowd
+	static constexpr uint32_t crowd_threads = 8;
 
 	// Before the threads start
 	void start(uint32_t count)
