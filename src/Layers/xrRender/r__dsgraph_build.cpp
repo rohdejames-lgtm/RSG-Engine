@@ -345,64 +345,9 @@ void CDSGraphManager::r_dsgraph_insert_dynamic(dxRender_Visual *pVisual, Fmatrix
 
 extern float ps_r__ssaDISCARD_exp;
 extern float ps_r__ssaDISCARD_fade_k;
-extern int ps_r2_static_reject_first;
-
-// Too small to be drawn. The answer depends on the visual and the frame alone, so every visit of a visual gets the same one
-static bool static_too_small(dxRender_Visual* pVisual, float SSA)
-{
-	// demonized: Replace hard cutoff with gradient cutoff
-	// Smaller objects that fail the SSA test will still render depending on how much smaller they are than the discard limit.
-	// Reduces the "rendering radius" effect and makes pop-in less noticeable
-	// Allows to increase the discard limit for better performance without making pop-in much worse
-	// Define where the "thinning" begins. 
-	// E.g., objects 4x the size of the discard limit start fading.
-	const float fade_start = r_ssaDISCARD * ps_r__ssaDISCARD_fade_k;
-	if (SSA >= r_ssaDISCARD && SSA >= fade_start)
-		return false;
-
-	const ShaderElement* sh_d = &*pVisual->shader->E[4];
-	if (pVisual->flags.test(IRenderVisualFlags::eIgnoreOptimization) || (sh_d && sh_d->flags.bEmissive))
-		return false;
-
-	if (SSA < r_ssaDISCARD)
-		return true;
-
-	// The Gradient Zone
-	// Calculate a linear survival probability between 0.0 and 1.0
-	float survival_chance = (SSA - r_ssaDISCARD) / (fade_start - r_ssaDISCARD);
-
-	// Convert the 32-bit hash to a float between 0.0 and 1.0
-	// Multiplying by 1.0 / 2^32 is faster than float division
-	u32 hash = GetFvectorHash(pVisual->vis.sphere.P);
-	constexpr float hash_to_float = 1.0f / 4294967296.0f;
-	float val = hash * hash_to_float;
-
-	// If the object's hash value is higher than its survival chance, cull it
-	return val > _powf(survival_chance, ps_r__ssaDISCARD_exp);
-}
-
-// Before HOM.visible(vis): no occlusion test for a mesh that is dropped for its size right after it.
-// While the test is not due (hom_frame) it costs nothing, and the size is left to r_dsgraph_insert_static
-static bool static_reject_before_hom(dxRender_Visual* pVisual)
-{
-	if (!ps_r2_static_reject_first || Device.dwFrame < pVisual->vis.hom_frame ||
-		pVisual->Type == MT_HIERRARHY || pVisual->Type == MT_LOD)
-		return false;
-	float distSQ;
-	return static_too_small(pVisual, CalcSSA(distSQ, pVisual->vis.sphere.P, pVisual));
-}
-
 void CDSGraphManager::r_dsgraph_insert_static(dxRender_Visual *pVisual)
 {
-	// Size first: the small ones are many, and the set is memory all over the place. A visual that comes again
-	// (another portal, another sector) pays only the size for it, and is found in the set if it was drawn
-	float distSQ;
-	const float SSA = CalcSSA(distSQ, pVisual->vis.sphere.P, pVisual);
-	const bool reject_first = ps_r2_static_reject_first != 0;
-	if (reject_first && static_too_small(pVisual, SSA))
-		return;
-
-	if (!m_static_seen.insert(pVisual).second)
+	if (m_static_seen.find(pVisual) != m_static_seen.end())
 	{
 		if (PortalTraverseDbg_Enabled())
 		{
@@ -416,6 +361,7 @@ void CDSGraphManager::r_dsgraph_insert_static(dxRender_Visual *pVisual)
 		}
 		return;
 	}
+	m_static_seen.insert(pVisual);
 	if (PortalTraverseDbg_Enabled())
 	{
 		PortalTraverseDebugStats& dbg = PortalTraverseDbg_Get();
@@ -427,10 +373,40 @@ void CDSGraphManager::r_dsgraph_insert_static(dxRender_Visual *pVisual)
 			++dbg.static_dedup_seen_noopt;
 	}
 
-	if (!reject_first && static_too_small(pVisual, SSA))
-		return;
+	float distSQ;
+	float SSA = CalcSSA(distSQ, pVisual->vis.sphere.P, pVisual);
+    Flags16& flags = pVisual->flags;
+    ShaderElement* sh_d = &*pVisual->shader->E[4];
+    if (!(flags.test(IRenderVisualFlags::eIgnoreOptimization) || (sh_d && sh_d->flags.bEmissive)))
+    {
+        if (SSA < r_ssaDISCARD)
+            return;
 
-	ShaderElement* sh_d = &*pVisual->shader->E[4];
+        // demonized: Replace hard cutoff with gradient cutoff
+        // Smaller objects that fail the SSA test will still render depending on how much smaller they are than the discard limit.
+        // Reduces the "rendering radius" effect and makes pop-in less noticeable
+        // Allows to increase the discard limit for better performance without making pop-in much worse
+        // Define where the "thinning" begins. 
+        // E.g., objects 4x the size of the discard limit start fading.
+        float fade_start = r_ssaDISCARD * ps_r__ssaDISCARD_fade_k;
+
+        // The Gradient Zone
+        if (SSA < fade_start)
+        {
+            // Calculate a linear survival probability between 0.0 and 1.0
+            float survival_chance = (SSA - r_ssaDISCARD) / (fade_start - r_ssaDISCARD);
+
+            // Convert the 32-bit hash to a float between 0.0 and 1.0
+            // Multiplying by 1.0 / 2^32 is faster than float division
+            u32 hash = GetFvectorHash(pVisual->vis.sphere.P);
+            constexpr float hash_to_float = 1.0f / 4294967296.0f;
+            float val = hash * hash_to_float;
+
+            // If the object's hash value is higher than its survival chance, cull it
+            if (val > _powf(survival_chance, ps_r__ssaDISCARD_exp))
+                return;
+        }
+    }
 
 	// Distortive geometry should be marked and R2 special-cases it
 	// a) Allow to optimize RT order
@@ -713,7 +689,7 @@ void CDSGraphManager::add_Static(IRenderVisual* piVisual, CFrustum& frustum, u32
 #if RENDER!=R_R1
 	if (i_mask[CDSGraphManager::fl_normal])//phase normal
 #endif
-		if (static_reject_before_hom(pVisual) || !RImplementation.HOM.visible(vis))
+		if (!RImplementation.HOM.visible(vis))
 			return;
 
 	// If we get here visual is visible or partially visible
@@ -829,7 +805,7 @@ void CDSGraphManager::add_Static_MultiFrustum(IRenderVisual* piVisual, const xr_
 #if RENDER!=R_R1
 	if (i_mask[CDSGraphManager::fl_normal])//phase normal
 #endif
-		if (static_reject_before_hom(pVisual) || !RImplementation.HOM.visible(vis))
+		if (!RImplementation.HOM.visible(vis))
 			return;
 
 	// If we get here visual is visible in at least one frustum
@@ -888,7 +864,7 @@ void CDSGraphManager::add_leaf_Static(dxRender_Visual* pVisual)
 #if RENDER!=R_R1
 	if (i_mask[CDSGraphManager::fl_normal])//phase normal
 #endif
-		if (static_reject_before_hom(pVisual) || !RImplementation.HOM.visible(pVisual->vis))
+		if (!RImplementation.HOM.visible(pVisual->vis))
 			return;
 
 	// Visual is 100% visible - simply add it
