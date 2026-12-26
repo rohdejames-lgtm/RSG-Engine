@@ -118,6 +118,7 @@ IC void dx10ConstantBuffer::seta(R_constant* C, R_constant_load& L, u32 e, const
 	//	TEST
 	//return;
 	VERIFY(RC_float == C->type);
+	m_uiUnusedCount = 0;
 	u32 base;
 	Fvector4* it;
 	switch (L.cls)
@@ -171,6 +172,7 @@ IC void dx10ConstantBuffer::seta(R_constant* C, R_constant_load& L, u32 e, const
 	VERIFY(RC_float == C->type);
 	VERIFY(RC_1x4 == L.cls || RC_1x3 == L.cls || RC_1x2 == L.cls);
 
+	m_uiUnusedCount = 0;
 	static const u16 lineSize = 4 * sizeof(float);
 	u32 base = (u32)L.index + lineSize * e;
 	Fvector4* it = Access((u16)base);
@@ -182,7 +184,7 @@ IC void dx10ConstantBuffer::seta(R_constant* C, R_constant_load& L, u32 e, const
 	//c_f.dirty	(base,base+1);
 }
 
-IC void dx10ConstantBuffer::seta_rows(R_constant* C, R_constant_load& L, const Fvector4* rows, u32 count)
+IC void dx10ConstantBuffer::seta_rows(R_constant* C, R_constant_load& L, const Fvector4* rows, u32 count, bool rest_unused)
 {
 	if (!count)
 		return;
@@ -190,11 +192,50 @@ IC void dx10ConstantBuffer::seta_rows(R_constant* C, R_constant_load& L, const F
 	VERIFY(RC_1x4 == L.cls || RC_1x3 == L.cls || RC_1x2 == L.cls);
 	VERIFY((u32)L.index + count * lineSize <= m_uiBufferSize);
 	CopyMemory(Access(L.index), rows, count * lineSize);
+
+	const u32 begin = (u32)L.index + count * lineSize;
+	const u32 end = (u32)L.index + L.size;
+	// What was said about this array before no longer holds
+	for (u32 i = 0; i < m_uiUnusedCount;)
+	{
+		if (m_Unused[i].end == end)
+			m_Unused[i] = m_Unused[--m_uiUnusedCount];
+		else
+			++i;
+	}
+	if (rest_unused && begin < end && end <= m_uiBufferSize && m_uiUnusedCount < MaxUnusedParts)
+		m_Unused[m_uiUnusedCount++] = {begin, end};
+}
+
+// Everything but the unused parts. Returns the bytes copied
+IC u32 dx10ConstantBuffer::CopyUsed(BYTE* to)
+{
+	const BYTE* from = (const BYTE*)m_pBufferData;
+	if (m_uiUnusedCount == 2 && m_Unused[1].begin < m_Unused[0].begin)
+	{
+		const UnusedPart first = m_Unused[1];
+		m_Unused[1] = m_Unused[0];
+		m_Unused[0] = first;
+	}
+	u32 at = 0;
+	u32 copied = 0;
+	for (u32 i = 0; i < m_uiUnusedCount; ++i)
+	{
+		CopyMemory(to + at, from + at, m_Unused[i].begin - at);
+		copied += m_Unused[i].begin - at;
+		at = m_Unused[i].end;
+	}
+	CopyMemory(to + at, from + at, m_uiBufferSize - at);
+	copied += m_uiBufferSize - at;
+	m_bPartSent = m_uiUnusedCount != 0;
+	m_uiUnusedCount = 0;
+	return copied;
 }
 
 IC void dx10ConstantBuffer::set_bytes(R_constant_load& L, const void* data, u32 bytes)
 {
 	VERIFY((u32)L.index + L.size <= m_uiBufferSize);
+	m_uiUnusedCount = 0;
 	BYTE* it = (BYTE*)Access(L.index);
 	const u32 copied = _min(bytes, L.size);
 	CopyMemory(it, data, copied);
@@ -211,6 +252,7 @@ IC void* dx10ConstantBuffer::AccessDirect(R_constant_load& L, u32 DataSize)
 	if ((u32)L.index + DataSize <= m_uiBufferSize)
 	{
 		m_bChanged = true;
+		m_uiUnusedCount = 0;
 		return res;
 	}
 	else return 0;

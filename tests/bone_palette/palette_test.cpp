@@ -1,6 +1,7 @@
 #include "stand_in.h"
 #include <xmmintrin.h>
 static LPCSTR c_sbase = "s_base";
+int ps_r2_bones_used_only = 1;
 namespace before
 {
 #include "model.inc"

@@ -109,15 +109,15 @@ public:
 	}
 
 	// The first count elements of an array of float4
-	ICF void seta_rows(R_constant* C, const Fvector4* rows, u32 count)
+	ICF void seta_rows(R_constant* C, const Fvector4* rows, u32 count, bool rest_unused = false)
 	{
-		if (C->destination & RC_dest_pixel) { GetCBuffer(C, BT_PixelBuffer).seta_rows(C, C->ps, rows, count); }
-		if (C->destination & RC_dest_vertex) { GetCBuffer(C, BT_VertexBuffer).seta_rows(C, C->vs, rows, count); }
-		if (C->destination & RC_dest_geometry) { GetCBuffer(C, BT_GeometryBuffer).seta_rows(C, C->gs, rows, count); }
+		if (C->destination & RC_dest_pixel) { GetCBuffer(C, BT_PixelBuffer).seta_rows(C, C->ps, rows, count, rest_unused); }
+		if (C->destination & RC_dest_vertex) { GetCBuffer(C, BT_VertexBuffer).seta_rows(C, C->vs, rows, count, rest_unused); }
+		if (C->destination & RC_dest_geometry) { GetCBuffer(C, BT_GeometryBuffer).seta_rows(C, C->gs, rows, count, rest_unused); }
 #ifdef USE_DX11
-		if (C->destination & RC_dest_hull) { GetCBuffer(C, BT_HullBuffer).seta_rows(C, C->hs, rows, count); }
-		if (C->destination & RC_dest_domain) { GetCBuffer(C, BT_DomainBuffer).seta_rows(C, C->ds, rows, count); }
-		if (C->destination & RC_dest_compute) { GetCBuffer(C, BT_Compute).seta_rows(C, C->cs, rows, count); }
+		if (C->destination & RC_dest_hull) { GetCBuffer(C, BT_HullBuffer).seta_rows(C, C->hs, rows, count, rest_unused); }
+		if (C->destination & RC_dest_domain) { GetCBuffer(C, BT_DomainBuffer).seta_rows(C, C->ds, rows, count, rest_unused); }
+		if (C->destination & RC_dest_compute) { GetCBuffer(C, BT_Compute).seta_rows(C, C->cs, rows, count, rest_unused); }
 #endif
 	}
 

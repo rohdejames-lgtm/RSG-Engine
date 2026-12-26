@@ -6,7 +6,9 @@ public:
 	void set(R_constant* C, R_constant_load& L, const Fmatrix& A); void set(R_constant* C, R_constant_load& L, const Fvector4& A);
 	void set(R_constant* C, R_constant_load& L, float A); void set(R_constant* C, R_constant_load& L, int A);
 	void seta(R_constant* C, R_constant_load& L, u32 e, const Fmatrix& A); void seta(R_constant* C, R_constant_load& L, u32 e, const Fvector4& A);
-	void seta_rows(R_constant* C, R_constant_load& L, const Fvector4* rows, u32 count);
+	void seta_rows(R_constant* C, R_constant_load& L, const Fvector4* rows, u32 count, bool rest_unused = false);
+	struct UnusedPart { u32 begin, end; }; static const u32 MaxUnusedParts = 2; UnusedPart m_Unused[MaxUnusedParts]; u32 m_uiUnusedCount = 0; bool m_bPartSent = false;
+	u32 CopyUsed(BYTE* to);
 	void set_bytes(R_constant_load& L, const void* data, u32 bytes); void* AccessDirect(R_constant_load& L, u32 DataSize);
 };
 
@@ -36,7 +38,15 @@ public:
 	void set_c(LPCSTR n, const Fmatrix& A) { shared_str s(n); set_c(get_c(s), A); }
 	void set_ca(R_constant* C, u32 e, float x, float y, float z, float w) { if (C) { Fvector4 d; d.set(x, y, z, w); ctable->buffer.seta(C, C->vs, e, d); } }
 #ifdef NOW
-	void set_ca_rows(R_constant* C, const Fvector4* rows, u32 count) { if (C) ctable->buffer.seta_rows(C, C->vs, rows, count); }
+	// What the driver gets: garbage where the engine says that nothing is read, the same bytes everywhere else
+	void flush()
+	{
+		dx10ConstantBuffer& b = ctable->buffer; if (!b.m_bChanged && !b.m_bPartSent) return;
+		std::vector<u8> sent(b.m_uiBufferSize, 0xCD), expected = ctable->memory; u32 bytes = b.m_uiBufferSize;
+		for (u32 i = 0; i < b.m_uiUnusedCount; ++i) { const auto& part = b.m_Unused[i]; std::fill(expected.begin() + part.begin, expected.begin() + part.end, 0xCD); bytes -= part.end - part.begin; }
+		CHECK(b.CopyUsed(sent.data()) == bytes); CHECK(sent == expected); b.m_bChanged = false;
+	}
+	void set_ca_rows(R_constant* C, const Fvector4* rows, u32 count, bool rest_unused = false) { if (C) ctable->buffer.seta_rows(C, C->vs, rows, count, rest_unused); }
 	struct SkinnedConstants { R_constant *wvp_prev, *bones, *bones_prev; };
 	const SkinnedConstants& skinned_constants(); R_constant* base_texture_constant();
 	SkinnedConstants m_skinned_constants; R_constant* m_base_texture_constant; bool m_skinned_known = false, m_base_texture_known = false;
@@ -45,10 +55,11 @@ public:
 	void bind(Table* t) { set_Constants(t); }
 #else
 	void bind(Table* t) { ctable = t; }
+	void flush() {}
 #endif
 	void set_Geometry(ref_geom& g) { geom = g; }
 	void set_xform_world(const Fmatrix& M) { xforms.m_w = M; }
-	void Render(int, u32, u32, u32 v, u32 first, u32 count) { if (log) log->push_back({ctable->memory, xforms.m_w, geom, first, count}); }
+	void Render(int, u32, u32, u32 v, u32 first, u32 count) { flush(); if (log) log->push_back({ctable->memory, xforms.m_w, geom, first, count}); }
 };
 
 struct CBoneInstance

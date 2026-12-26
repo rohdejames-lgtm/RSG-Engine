@@ -224,6 +224,7 @@ int ps_r2_mt_calculate = 1;
 int ps_r2_static_reject_first = 1;
 int ps_r2_mt_calculate_lights = 1;
 int ps_r2_static_stack_masks = 1;
+int ps_r2_bones_used_only = 1;
 int ps_r2_mt_render = 1;
 int ps_r2_mt_render_sun_task = 1;
 int ps_r2_sun_skip_gather = 1;
@@ -1840,6 +1841,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_static_reject_first", &ps_r2_static_reject_first, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_calculate_lights", &ps_r2_mt_calculate_lights, 0, 1);
 	CMD4(CCC_Integer, "r2_static_stack_masks", &ps_r2_static_stack_masks, 0, 1);
+	CMD4(CCC_Integer, "r2_bones_used_only", &ps_r2_bones_used_only, 0, 1);
 #if RENDER == R_R4
 	CMD4(CCC_Integer, "r2_mt_render", &ps_r2_mt_render, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_sun_task", &ps_r2_mt_render_sun_task, 0, 1);
