@@ -83,7 +83,6 @@ private:
 	spatial_ray_answers objects;
 	States state;
 	xrCriticalSection rainCS;
-	std::atomic<u32> updated_frame{ u32(-1) }; // the frame of the last finished UpdateItems
 
 	// Particles
 	xr_vector<Particle> particle_pool;
@@ -122,9 +121,6 @@ public:
 	~CEffect_Rain();
 
 	void Render();
-	// Render thread, before Render(): the drops can be prepared once this frame's UpdateItems is over
-	void StartRender();
-	void FinishRender() { m_pRender->Finish(); }
 	void OnFrame();
 
 	void InvalidateState()

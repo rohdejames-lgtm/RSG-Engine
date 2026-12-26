@@ -232,7 +232,6 @@ int ps_r2_lamp_skip_offscreen = 1;
 int ps_r2_mt_render_static = 1;
 int ps_r2_mt_particle_vertices = 1;
 int ps_r2_particles_direct = 1;
-int ps_r2_mt_rain = 1;
 int ps_r2_mt_wallmarks = 1;
 int ps_r2_mt_wallmarks_parts = 1;
 int ps_r2_wallmarks_direct = 1;

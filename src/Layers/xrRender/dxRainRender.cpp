@@ -1,13 +1,7 @@
 #include "stdafx.h"
 #include "dxRainRender.h"
-#include "../../xrEngine/iGame_persistent.h"
-#include "../../xrEngine/environment.h"
 
 #include "../../xrEngine/Rain.h"
-#ifdef USE_DX11
-#include "ClaimedJobs.h"
-#include "DirectVertices.h"
-#endif
 
 //	Warning: duplicated in rain.cpp
 static const int max_desired_items = 2500;
@@ -30,160 +24,6 @@ const float particles_time = .3f;
 xr_atomic_u32 current_items;
 extern float r_rain_exp;
 extern float r_rain_k;
-
-// How the falling drops look in this frame
-struct DropLook
-{
-	u32 desired = 0; // drops the weather asks for
-	u32 limit = 0; // so many are drawn at most
-	float length;
-	float width;
-	u32 color;
-	Fvector eye;
-	CFrustum view;
-};
-
-// The drops in view, four vertices each. verts may be memory that is slow to read. Returns the end of what was written
-template <typename Item>
-static FVF::LIT* write_drops(FVF::LIT* verts, const Item* items, u32 count, const DropLook& look)
-{
-	static const Fvector2 UV[2][4] = {
-		{{0, 1}, {0, 0}, {1, 1}, {1, 0}},
-		{{1, 0}, {1, 1}, {0, 0}, {0, 1}}
-	};
-	const Fvector& vEye = look.eye;
-	u32 rendered_items = 0;
-	for (u32 n = 0; n < count; ++n)
-	{
-		// Build line
-		const Item& one = items[n];
-		const Fvector& pos_head = one.P;
-		Fvector pos_trail;
-		pos_trail.mad(pos_head, one.D, -look.length);
-
-		// Culling
-		Fvector sC, lineD;
-		float sR;
-		sC.sub(pos_head, pos_trail);
-		lineD.normalize(sC);
-		sC.mul(.5f);
-		sR = sC.magnitude();
-		sC.add(pos_trail);
-		if (!look.view.testSphere_dirty(sC, sR)) continue;
-
-		// Everything OK - build vertices
-		Fvector P, lineTop, camDir;
-		camDir.sub(sC, vEye);
-		camDir.normalize();
-		lineTop.crossproduct(camDir, lineD);
-		const float w = look.width;
-		const u32 s = one.uv_set;
-		P.mad(pos_trail, lineTop, -w);
-		verts->set(P, look.color, UV[s][0].x, UV[s][0].y);
-		verts++;
-		P.mad(pos_trail, lineTop, w);
-		verts->set(P, look.color, UV[s][1].x, UV[s][1].y);
-		verts++;
-		P.mad(pos_head, lineTop, -w);
-		verts->set(P, look.color, UV[s][2].x, UV[s][2].y);
-		verts++;
-		P.mad(pos_head, lineTop, w);
-		verts->set(P, look.color, UV[s][3].x, UV[s][3].y);
-		verts++;
-
-		if (++rendered_items >= look.limit)
-			break;
-	}
-	return verts;
-}
-
-// False: no rain to draw
-static bool drop_look(DropLook& look, u32 items)
-{
-	const CEnvDescriptor& weather = *g_pGamePersistent->Environment().CurrentEnv;
-	float factor = weather.rain_density;
-	if (factor < EPS_L) return false;
-	factor = _powf(factor, r_rain_exp);
-
-	look.length = drop_length;
-	look.width = drop_width;
-	int rain_max_particles = max_desired_items;
-#if defined(USE_DX11)
-	// SSS Rain shader is available
-	if (RImplementation.o.ssfx_rain)
-	{
-		look.length = ps_ssfx_rain_1.x;
-		look.width = ps_ssfx_rain_1.y;
-		rain_max_particles = ps_ssfx_rain_drops_setup.x;
-	}
-#endif
-	look.desired = iFloor(0.01f * (1.f + factor * r_rain_k) * float(rain_max_particles));
-	look.limit = _min(look.desired, items);
-	if (!look.limit)
-		return false;
-
-	const float factor_visual = factor / 2.f + .5f;
-	look.length *= factor_visual;
-	const Fvector3& color = weather.rain_color;
-	look.color = color_rgba_f(color.x, color.y, color.z, factor_visual);
-	look.eye = Device.vCameraPosition;
-	look.view = ::Render->ViewBase;
-	return true;
-}
-
-#ifdef USE_DX11
-extern int ps_r2_mt_rain;
-
-// r2_mt_rain: a worker writes the drops into their own buffer while the render thread draws the scene
-static struct
-{
-	DirectVertices buffer;
-	ClaimedJobs job;
-	xr_task_group task;
-	DropLook look;
-	FVF::LIT* verts = nullptr;
-	u32 written = 0; // vertices
-	bool active = false;
-} ahead;
-
-constexpr u32 MinDropsAhead = 256; // fewer are written faster than handed out
-
-template <typename Item>
-static void write_ahead(const Item* items, u32 count)
-{
-	PROF_EVENT("Rain: write drops", PROF_CAT(VFX));
-	ahead.written = u32(write_drops(ahead.verts, items, count, ahead.look) - ahead.verts);
-}
-
-// The drops stay as they are until the next frame moves them
-void dxRainRender::Start(CEffect_Rain& owner)
-{
-	Finish();
-	const u32 count = u32(owner.items.size());
-	if (!ps_r2_mt_rain || !drop_look(ahead.look, count) || ahead.look.limit < MinDropsAhead)
-		return;
-	ahead.verts = ahead.buffer.map(ahead.look.limit * 4);
-	if (!ahead.verts)
-		return;
-	ahead.active = true;
-	ahead.job.reset(1);
-	ahead.task.run([items = owner.items.data(), count, caller = GetCurrentThreadId()]
-	{
-		if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-		ahead.job.work([=](u32) { write_ahead(items, count); });
-	});
-}
-
-void dxRainRender::Finish()
-{
-	if (!ahead.active)
-		return;
-	ahead.task.wait();
-	ahead.buffer.unmap();
-	ahead.active = false;
-}
-#endif
-
 dxRainRender::dxRainRender()
 {
 	current_items = 0;
@@ -208,10 +48,6 @@ dxRainRender::dxRainRender()
 
 dxRainRender::~dxRainRender()
 {
-#ifdef USE_DX11
-	Finish();
-	ahead.buffer.release();
-#endif
 	::RImplementation.model_Delete(DM_Drop);
 }
 
@@ -220,50 +56,107 @@ void dxRainRender::Copy(IRainRender& _in)
 	*this = *(dxRainRender*)&_in;
 }
 
+#include "../../xrEngine/iGame_persistent.h"
+
 void dxRainRender::Render(CEffect_Rain& owner)
 {
-	DropLook look;
-	if (!drop_look(look, u32(owner.items.size())))
-		return;
-	const u32 u_rain_color = look.color;
+	float factor = g_pGamePersistent->Environment().CurrentEnv->rain_density;
+	if (factor < EPS_L) return;
+    factor = _powf(factor, r_rain_exp);
+
+	float _drop_len = drop_length;
+	float _drop_width = drop_width;
+	float _drop_speed = 1.0f;
 	ref_shader& _splash_SH = DM_Drop->shader;
 	static shared_str s_shader_setup = "ssfx_rain_setup";
+
+	int rain_max_particles = max_desired_items;
+	float rain_radius = source_radius;
+
+	// SSS Rain shader is available
 #if defined(USE_DX11)
 	if (RImplementation.o.ssfx_rain)
+	{
+		_drop_len = ps_ssfx_rain_1.x;
+		_drop_width = ps_ssfx_rain_1.y;
+		_drop_speed = ps_ssfx_rain_1.z;
 		_splash_SH = SH_Splash;
+		rain_max_particles = ps_ssfx_rain_drops_setup.x;
+		rain_radius = ps_ssfx_rain_drops_setup.y;
+	}
 #endif
+
+	u32 desired_items = iFloor(0.01f * (1.f + factor * r_rain_k) * float(rain_max_particles));
+	u32 render_items = _min(desired_items, (u32)owner.items.size());
+	if (!render_items)
+		return;
 
 	// Get to the desired items
 	u32 local_current = current_items.load(std::memory_order_relaxed);
-	if (local_current < look.desired)
+	if (local_current < desired_items)
 	{
-		u32 delta = look.desired - local_current;
+		u32 delta = desired_items - local_current;
 		current_items.fetch_add(delta, std::memory_order_relaxed);
 	}	
 
-	u32 vOffset = 0, vCount;
-	ref_geom* geom = &hGeom_Rain;
-#ifdef USE_DX11
-	if (ahead.active)
+	// visual
+	float factor_visual = factor / 2.f + .5f;
+	Fvector3 f_rain_color = g_pGamePersistent->Environment().CurrentEnv->rain_color;
+	u32 u_rain_color = color_rgba_f(f_rain_color.x, f_rain_color.y, f_rain_color.z, factor_visual);
+
+	// perform update
+	u32 vOffset;
+	FVF::LIT* verts = (FVF::LIT *)dxRenderDeviceRender::Instance().Vertex.Lock(render_items * 4, hGeom_Rain->vb_stride, vOffset);
+	FVF::LIT* start = verts;
+	const Fvector& vEye = Device.vCameraPosition;
+	u32 rendered_items = 0;
+	for (CEffect_Rain::Item& one : owner.items)
 	{
-		if (ahead.job.claim(0)) // not begun by a worker yet
-		{
-			write_ahead(owner.items.data(), u32(owner.items.size()));
-			ahead.job.finish(0);
-		}
-		else
-			ahead.job.wait(0);
-		ahead.buffer.unmap();
-		vCount = ahead.written;
-		geom = &ahead.buffer.geom();
+		// Build line
+		Fvector& pos_head = one.P;
+		Fvector pos_trail;
+		pos_trail.mad(pos_head, one.D, -_drop_len * factor_visual);
+
+		// Culling
+		Fvector sC, lineD;
+		float sR;
+		sC.sub(pos_head, pos_trail);
+		lineD.normalize(sC);
+		sC.mul(.5f);
+		sR = sC.magnitude();
+		sC.add(pos_trail);
+		if (!::Render->ViewBase.testSphere_dirty(sC, sR)) continue;
+
+		static Fvector2 UV[2][4] = {
+			{{0, 1}, {0, 0}, {1, 1}, {1, 0}},
+			{{1, 0}, {1, 1}, {0, 0}, {0, 1}}
+		};
+
+		// Everything OK - build vertices
+		Fvector P, lineTop, camDir;
+		camDir.sub(sC, vEye);
+		camDir.normalize();
+		lineTop.crossproduct(camDir, lineD);
+		float w = _drop_width;
+		u32 s = one.uv_set;
+		P.mad(pos_trail, lineTop, -w);
+		verts->set(P, u_rain_color, UV[s][0].x, UV[s][0].y);
+		verts++;
+		P.mad(pos_trail, lineTop, w);
+		verts->set(P, u_rain_color, UV[s][1].x, UV[s][1].y);
+		verts++;
+		P.mad(pos_head, lineTop, -w);
+		verts->set(P, u_rain_color, UV[s][2].x, UV[s][2].y);
+		verts++;
+		P.mad(pos_head, lineTop, w);
+		verts->set(P, u_rain_color, UV[s][3].x, UV[s][3].y);
+		verts++;
+
+		if (++rendered_items >= render_items)
+			break;
 	}
-	else
-#endif
-	{
-		FVF::LIT* verts = (FVF::LIT *)dxRenderDeviceRender::Instance().Vertex.Lock(look.limit * 4, hGeom_Rain->vb_stride, vOffset);
-		vCount = u32(write_drops(verts, owner.items.data(), u32(owner.items.size()), look) - verts);
-		dxRenderDeviceRender::Instance().Vertex.Unlock(vCount, hGeom_Rain->vb_stride);
-	}
+	u32 vCount = (u32)(verts - start);
+	dxRenderDeviceRender::Instance().Vertex.Unlock(vCount, hGeom_Rain->vb_stride);
 
 	// Render if needed
 	if (vCount)
@@ -272,7 +165,7 @@ void dxRainRender::Render(CEffect_Rain& owner)
 		RCache.set_CullMode(CULL_NONE);
 		RCache.set_xform_world(Fidentity);
 		RCache.set_Shader(SH_Rain);
-		RCache.set_Geometry(*geom);
+		RCache.set_Geometry(hGeom_Rain);
 		RCache.Render(D3DPT_TRIANGLELIST, vOffset, 0, vCount, 0, vCount / 2);
 		//HW.pDevice->SetRenderState	(D3DRS_CULLMODE,D3DCULL_CCW);
 		RCache.set_CullMode(CULL_CCW);

@@ -44,5 +44,5 @@ struct rain_sound
 };
 typedef rain_sound ref_sound;
 class CEffect_Rain;
-class IRainRender { public: Fsphere bounds{{0, 0, 0}, .1f}; const Fsphere& GetDropBounds() const { return bounds; } void Render(CEffect_Rain&) {} void Start(CEffect_Rain&) {} void Finish() {} };
+class IRainRender { public: Fsphere bounds{{0, 0, 0}, .1f}; const Fsphere& GetDropBounds() const { return bounds; } void Render(CEffect_Rain&) {} };
 template <> class FactoryPtr<IRainRender> { public: IRainRender r; IRainRender* operator->() { return &r; } const IRainRender* operator->() const { return &r; } };

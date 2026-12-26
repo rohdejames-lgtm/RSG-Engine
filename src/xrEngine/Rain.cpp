@@ -389,7 +389,6 @@ void CEffect_Rain::UpdateItems()
 			one.invalidate(); // need born
 	}
 	Cast();
-	updated_frame.store(Device.dwFrame, std::memory_order_release);
 }
 
 // The rays of all drops in falls. A drop that is new and moved at once has two places, but only the second one counts
@@ -446,13 +445,6 @@ void CEffect_Rain::Cast()
 		}
 	}
 	objects.clear();
-}
-
-void CEffect_Rain::StartRender()
-{
-	// Not yet updated: Render() does it all, it waits for the update if there is one
-	if (g_pGameLevel && updated_frame.load(std::memory_order_acquire) == Device.dwFrame)
-		m_pRender->Start(*this);
 }
 
 void CEffect_Rain::Render()
