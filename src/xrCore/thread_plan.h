@@ -38,7 +38,7 @@ struct BestCoresPlan
 
 // See thread_placement.h. Works for any processor by saying no where there is nothing to gain: no ranking, too few cores,
 // a half that is too small for the whole game. Slow cores (E-cores) never get the main or the game thread
-inline BestCoresPlan PlanBestCores(const std::vector<RankedProcessor>& processors, int mode, int free = 4)
+inline BestCoresPlan PlanBestCores(const std::vector<RankedProcessor>& processors, int mode, int free = 2)
 {
 	struct core
 	{

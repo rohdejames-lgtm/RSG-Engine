@@ -25,11 +25,12 @@ int main()
 	const cpu r5950 = make({14, 11, 13, 9, 12, 10, 14, 8, 7, 4, 2, 5, 6, 0, 3, 1}, 2, 8);
 	auto p = PlanBestCores(r5950, 1);
 	check("5950X 1: main on core 0, game on core 6, the rest elsewhere", p.usable && p.main == 0x3 && p.game == 0x3000 && p.others == 0xFFFFCFFCull);
-	p = PlanBestCores(r5950, 2);
-	check("5950X 2: off cores 0, 2, 4, 6", p.usable && !p.main && !p.game && p.others == (0xFFFFFFFFull & ~0x3333ull));
+	p = PlanBestCores(r5950, 2, 4);
+	check("5950X 2, four free: off cores 0, 2, 4, 6", p.usable && !p.main && !p.game && p.others == (0xFFFFFFFFull & ~0x3333ull));
 	p = PlanBestCores(r5950, 3);
 	check("5950X 3: first half", p.usable && p.others == 0xFFFF);
 	p = PlanBestCores(r5950, -1);
+	check("5950X 2, by default two free: off cores 0, 6", PlanBestCores(r5950, 2).others == (0xFFFFFFFFull & ~0x3003ull));
 	check("5950X 2, one free: off core 0", PlanBestCores(r5950, 2, 1).others == (0xFFFFFFFFull & ~0x3ull));
 	check("5950X 2, three free: off cores 0, 2, 6", PlanBestCores(r5950, 2, 3).others == (0xFFFFFFFFull & ~0x3033ull));
 	check("5950X 2, seven free: 9 cores left", bits(PlanBestCores(r5950, 2, 7).others) == 18);

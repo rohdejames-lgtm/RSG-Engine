@@ -355,8 +355,8 @@ bullet_update_lookup_once 0    the bullet script is looked up once per pass
 mt_particles_split 0       particle effects updated on several threads
 mt_ccd 0                   1 = main and game thread on different halves of a two-part
                            processor (Ryzen 9), 2 = on the same half
-mt_best_cores -1           Windows ranks the cores of a processor and likes to use the best ones for everything.
-                           2 = the game stays off the best ones, mt_best_cores_free 4 = how many; 1 = main and game thread on the best two of the
+mt_best_cores -1           Windows ranks the cores of a processor.
+                           2 = the game stays off the best ones, mt_best_cores_free 2 = how many; 1 = main and game thread on the best two of the
                            same half, all other threads beside them; 3 = all threads on the half with the best
                            core; 0 = Windows decides; -1 = the engine decides: 2 with 16 or more equal cores,
                            else 0. Measured on one processor only, a Ryzen 9 5950X (16 cores), about 150 NPCs:
