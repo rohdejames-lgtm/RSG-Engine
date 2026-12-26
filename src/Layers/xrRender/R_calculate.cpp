@@ -21,8 +21,6 @@ extern int ps_r2_mt_calculate;
 extern int ps_r2_mt_render;
 #if RENDER == R_R4
 extern int ps_r2_mt_render_sun_task;
-extern int ps_r2_help_poses;
-extern ENGINE_API int mt_bones_no_wait;
 #endif
 
 void CRender::calculate_main()
@@ -37,32 +35,8 @@ void CRender::calculate_main()
 	Device.Statistic->RenderCALC.End();
 }
 
-#if RENDER == R_R4
-void CRender::help_main_poses()
-{
-	PROF_EVENT("Main: help with poses", PROF_CAT(Animation));
-	for (u32 spin = 0;; ++spin)
-	{
-		const u32 state = main_poses.load(std::memory_order_acquire);
-		if (state == PosesListed)
-			break;
-		// Closed: the task has not begun. The wait that follows does it on this thread
-		if (state != PosesComing)
-			return;
-		if (spin < 2000)
-			_mm_pause();
-		else
-			SwitchToThread();
-	}
-	main_pose_jobs.work([this](u32 i) { GMBase.lstVisible[i].renderable->renderable_TryPose(false); });
-}
-#endif
-
 void CRender::wait_main_calculation()
 {
-#if RENDER == R_R4
-	help_main_poses();
-#endif
 	main_calculate_task.wait();
 }
 
@@ -245,23 +219,10 @@ void CRender::Calculate()
     {
         static DWORD this_thread_id = 0;
         this_thread_id = GetCurrentThreadId();
-#if RENDER == R_R4
-        main_poses.store(PosesClosed, std::memory_order_relaxed);
-        main_calculate_task.run([this, help = ps_r2_help_poses != 0 && mt_bones_no_wait != 0]
-#else
         main_calculate_task.run([this]
-#endif
         {
             if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-#if RENDER == R_R4
-            if (help)
-                main_poses.store(PosesComing, std::memory_order_release);
             calculate_main();
-            if (help)
-                main_poses.store(PosesOver, std::memory_order_release);
-#else
-            calculate_main();
-#endif
         });
     }	
 	else

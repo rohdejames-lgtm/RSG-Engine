@@ -244,16 +244,6 @@ public:
 	CDSGraphManager& GMBase = DSGraphPool.get_immediate_context();
 
 	xr_task_group main_calculate_task;
-	// r2_help_poses: the poses main_calculate_task is missing. The render thread takes some while it waits for that task
-	enum MainPoses : u32
-	{
-		PosesClosed, // the task has not begun, or nobody is to help
-		PosesComing, // the task is at work and has not listed the bodies yet
-		PosesListed, // GMBase.lstVisible is complete and stays until every claimed pose is done
-		PosesOver,
-	};
-	std::atomic<u32> main_poses{ PosesClosed };
-	ClaimedJobs main_pose_jobs;
 	// Each shadow worker can record its pass immediately after calculation.
 	xr_task_group sun_calculate_task;
 	xr_task_group rain_calculate_task;
@@ -297,7 +287,6 @@ public:
 	void render_lights(CBackend& cmd_list, light_Package& LP);
 	void calculate_main();
 	void wait_main_calculation();
-	void help_main_poses();
 	void wait_sun_calculation();
 	void wait_rain_calculation();
 	void wait_calculation_tasks();

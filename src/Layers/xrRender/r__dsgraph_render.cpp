@@ -1426,19 +1426,6 @@ void CDSGraphManager::r_dsgraph_capture_dynamic(CObject* O)
 			{
 				{
 					PROF_EVENT("Capture: poses", PROF_CAT(Animation));
-#if RENDER == R_R4
-					if (this == &RImplementation.GMBase && RImplementation.main_poses.load(std::memory_order_relaxed) == CRender::PosesComing)
-					{
-						// The render thread has nothing to do until this capture is done, so it takes poses from the same list
-						ClaimedJobs& jobs = RImplementation.main_pose_jobs;
-						jobs.reset(u32(lstVisible.size()));
-						RImplementation.main_poses.store(CRender::PosesListed, std::memory_order_release);
-						jobs.work([this](u32 i) { lstVisible[i].renderable->renderable_TryPose(false); });
-						for (u32 i = 0; i < jobs.size(); ++i)
-							jobs.wait(i);
-					}
-					else
-#endif
 					for (const VisibleObject& object : lstVisible)
 						object.renderable->renderable_TryPose(false);
 				}
