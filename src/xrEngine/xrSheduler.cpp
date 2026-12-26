@@ -88,9 +88,13 @@ void CSheduler::internal_Registration()
 		final_states[R.Object] = it;
 	}
 
-	for (const auto& [object, it] : final_states)
+	// In the order of registration: the order of the map depends on the addresses of the objects, so those that came
+	// in one frame got their first turns in another order each time
+	for (u32 it = 0; it < Registration.size(); it++)
 	{
 		ItemReg& R = Registration[it];
+		if (final_states[R.Object] != it)
+			continue;
 		if (R.OP)
 			internal_Register(R.Object, R.RT);
 		else

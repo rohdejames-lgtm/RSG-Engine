@@ -54,7 +54,9 @@ struct Npc : ISheduled
 		if (stamp.wanted(turn, Device.dwFrame) && (ai_sense_stamp::rays(turn) || can_query))
 		{
 			work();
-			std::this_thread::sleep_for(std::chrono::microseconds(50));
+			// busy, not asleep: a sleep that short is none at all with MinGW, and one thread does it all
+			const auto end = std::chrono::steady_clock::now() + std::chrono::microseconds(300);
+			while (std::chrono::steady_clock::now() < end) {}
 			stamp.mark(turn, Device.dwFrame);
 		}
 		--g_sensing;
