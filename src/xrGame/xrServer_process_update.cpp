@@ -60,7 +60,7 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 #endif // #ifndef MASTER_GOLD
 }
 
-int g_mt_net_update = 8; // console variable: threads for Update_from_objects, 0 = packets, as before
+int g_mt_net_update = 0; // console variable: threads for Update_from_objects, 0 = packets, as before
 
 // Every object writes its state and its own server entity reads it, as CObjectList::net_Export and
 // Process_update do one after the other. An object only reads itself (a torch also its owner), an
