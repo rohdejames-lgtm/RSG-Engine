@@ -790,18 +790,21 @@ void CWallmarksEngine::StartGather()
 	{
 		if (caller != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 		PROF_EVENT("Wallmarks: gather", PROF_CAT(VFX));
-		gather_job.work([this](u32)
+		bool planned = false;
+		gather_job.work([this, &planned](u32)
 		{
 			if (gather_in_parts)
 			{
 				plan_parts();
+				planned = true;
 				return;
 			}
 			MemorySink sink(*this);
 			write_visible(sink);
 		});
-		// The list of parts is there once the job above is done, whoever did it
-		if (gather_in_parts)
+		// Only the thread that made the list goes on with it: if the main thread is making it, part_jobs may
+		// just be reset, and the main thread calls helpers of its own
+		if (planned)
 			work_parts();
 	});
 }
