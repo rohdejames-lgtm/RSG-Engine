@@ -51,6 +51,15 @@ IC CGameLevelCrossTable::CGameLevelCrossTable(const void* buffer)
 {
 }
 
+IC CGameLevelCrossTable::CGameLevelCrossTable(const void* buffer, const u32* vertex_map, const u32 vertex_map_size, const xrGUID& game_guid)
+	: CGameLevelCrossTable(buffer)
+{
+	m_tCrossTableHeader.dwVersion = XRAI_WIDE_VERSION; // m_wide keeps the form of the cells
+	m_tCrossTableHeader.m_game_guid = game_guid;
+	m_vertex_map = vertex_map;
+	m_vertex_map_size = vertex_map_size;
+}
+
 IC CGameLevelCrossTable::~CGameLevelCrossTable()
 {
 };
@@ -58,10 +67,18 @@ IC CGameLevelCrossTable::~CGameLevelCrossTable()
 IC CGameLevelCrossTable::CCell CGameLevelCrossTable::vertex(u32 level_vertex_id) const
 {
 	VERIFY(level_vertex_id < header().level_vertex_count());
+	CCell result;
 	if (m_wide)
-		return (static_cast<const CCell*>(m_tpaCrossTable)[level_vertex_id]);
-	const SCell10& cell = static_cast<const SCell10*>(m_tpaCrossTable)[level_vertex_id];
-	return (CCell(cell.tGraphIndex, cell.fDistance));
+		result = static_cast<const CCell*>(m_tpaCrossTable)[level_vertex_id];
+	else
+	{
+		const SCell10& cell = static_cast<const SCell10*>(m_tpaCrossTable)[level_vertex_id];
+		result = CCell(cell.tGraphIndex, cell.fDistance);
+	}
+	// every cell was checked when the pack was joined; the size only guards against a node number outside of the level
+	if (m_vertex_map && result.game_vertex_id() < m_vertex_map_size)
+		result = CCell(m_vertex_map[result.game_vertex_id()], result.distance());
+	return (result);
 }
 
 IC u32 CGameLevelCrossTable::CHeader::version() const

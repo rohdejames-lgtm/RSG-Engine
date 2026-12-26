@@ -8,9 +8,13 @@
 #include "game_graph_builder.h"
 #include "../xrCore/block_ranges.h"
 
+int psPackTableInFile = 1;
+
 namespace
 {
 	const u32 CELL_BLOCK = 128 * 1024;
+	const u32 PAGE_BYTES = 4096;
+	const u32 PAGE_BLOCK = 256;
 
 	// A pack level whose cells passed validate_cross_table
 	struct SCheckedTable
@@ -738,6 +742,31 @@ const void* CGameGraph::joined_level_table(const u32 index, void*& buffer) const
 {
 	const SLevelTable& table = m_level_tables[index];
 	return table.vertex_map.empty() ? table.data : CGameGraphBuilder::remap_cross_table(table.data, table.vertex_map, header().guid(), buffer);
+}
+
+CGameLevelCrossTable* CGameGraph::level_table_in_file(const u32 index) const
+{
+	const SLevelTable& table = m_level_tables[index];
+	if (!psPackTableInFile || table.vertex_map.empty())
+		return nullptr;
+
+	// The copy read the whole file here, in the loading screen. That stays so: otherwise the first question about a node
+	// would wait for the disk in the middle of a frame. The pages belong to the file, so Windows can drop them at any time
+	const u8* const bytes = static_cast<const u8*>(table.data);
+	const u32 size = *static_cast<const u32*>(table.data);
+	xr_for_blocks((size - 1) / PAGE_BYTES + 1, PAGE_BLOCK, [&](const u32 begin, const u32 end)
+	{
+		for (u32 i = begin; i < end; ++i)
+		{
+			const u8 seen = *static_cast<const volatile u8*>(bytes + size_t(i) * PAGE_BYTES);
+			(void)seen;
+		}
+	});
+
+	const CGameLevelCrossTable::CHeader* const table_header = cross_table_header(table.data);
+	Msg("* cross table: %u nodes read in the file of the level pack, %u MB not copied", table_header->level_vertex_count(),
+	    u32(u64(table_header->level_vertex_count()) * sizeof(CGameLevelCrossTable::CCell) >> 20));
+	return xr_new<CGameLevelCrossTable>(table_header, table.vertex_map.data(), u32(table.vertex_map.size()), header().guid());
 }
 
 void CGameGraph::save_joined_tables(IWriter& stream) const

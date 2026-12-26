@@ -13,6 +13,9 @@
 #include "game_level_cross_table.h"
 #include <memory>
 
+// 1: the cross table of a level from a pack is read in the file of the pack, 0: written anew into memory (as before)
+extern int psPackTableInFile;
+
 class CGameGraph
 {
 private:
@@ -90,6 +93,8 @@ private:
 	void open_level_table(const SLevel& level);
 	// Entry index of m_level_tables in the ids of this graph. A remapped one is made in buffer (xr_free)
 	const void* joined_level_table(u32 index, void*& buffer) const;
+	// The same table read where it is, without a copy. nullptr when the entry needs no other ids or the setting is 0
+	CGameLevelCrossTable* level_table_in_file(u32 index) const;
 	void save_joined_tables(IWriter& stream) const;
 
 public:

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "path_stamps.h"
+
 // Builds the level and detail paths of several NPCs at once, on several cores.
 //
 // A search normally uses the one graph engine and marks closed vertices in the level graph's one access mask.
@@ -12,7 +14,7 @@ class CLevelPathBuilder;
 struct CPathContext
 {
 	CGraphEngine* engine;
-	xr_vector<u32> stamps; // vertex is closed if its stamp is the current epoch
+	CPathStamps stamps; // vertex is closed if its stamp is the current epoch
 	u32 epoch;
 
 	IC bool masked(u32 vertex_id) const { return stamps[vertex_id] == epoch; }
@@ -23,7 +25,7 @@ struct CPathContext
 	{
 		if (++epoch)
 			return;
-		stamps.assign(stamps.size(), 0);
+		stamps.clear();
 		epoch = 1;
 	}
 };

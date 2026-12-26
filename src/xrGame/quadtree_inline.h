@@ -53,6 +53,12 @@ IC size_t CSQuadTree::size() const
 }
 
 TEMPLATE_SPECIALIZATION
+IC size_t CSQuadTree::memory() const
+{
+	return (m_nodes->memory() + m_list_items->memory());
+}
+
+TEMPLATE_SPECIALIZATION
 IC bool CSQuadTree::empty() const
 {
 	return (!size());

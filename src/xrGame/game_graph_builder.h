@@ -118,7 +118,7 @@ public:
 
 	// Lays vertices, edges and death points out into buffer (xr_malloc, caller owns) and returns a graph
 	// over it. Without appended levels the graph keeps using the base cross tables. With them it notes where each
-	// level's table is, in the base or in a pack file it keeps open, and makes the remapped table (wide form, the
-	// base graph GUID) of the current level only.
+	// level's table is, in the base or in a pack file it keeps open. The current level alone gets a table with the ids
+	// of the new graph and the base graph GUID: read in the file, or with psPackTableInFile 0 remapped into memory.
 	CGameGraph* build(void*& buffer) const;
 };
