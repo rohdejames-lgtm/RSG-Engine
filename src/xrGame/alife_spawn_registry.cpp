@@ -15,6 +15,7 @@
 #include "level_graph.h"
 #include "spawn_overlays.h"
 #include "patrol_path_storage.h"
+#include "../xrCore/load_times.h"
 
 #pragma warning(push)
 #pragma warning(disable:4995)
@@ -132,6 +133,7 @@ void CALifeSpawnRegistry::load(IReader& file_stream, LPCSTR game_name)
 void CALifeSpawnRegistry::load(LPCSTR spawn_name)
 {
 	PROF_EVENT("CALifeSpawnRegistry::load", PROF_CAT(Scene));
+	load_times::step time("spawns and game graph");
 	Msg("* Loading spawn registry...");
 	m_spawn_name = spawn_name;
 	string_path file_name;

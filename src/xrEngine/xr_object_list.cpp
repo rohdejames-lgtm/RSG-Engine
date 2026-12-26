@@ -8,6 +8,7 @@
 
 #include "xr_object.h"
 #include "../xrCore/net_utils.h"
+#include "../xrCore/rare_costs.h"
 
 #include "CustomHUD.h"
 
@@ -286,14 +287,22 @@ void CObjectList::ProcessDestroyQueueImpl(Objects& queue)
     if (!queue.empty())
     {
         PROF_EVENT("CObjectList::Update/destroy_queue", PROF_CAT(GameLogic));
+        const bool measure = rare_costs::on;
+        const u64 start = measure ? CPU::QPC() : 0;
+        const u32 removed = queue.size();
+        u64 relcase = 0;
         for (int it = queue.size() - 1; it >= 0; it--)
         {
             auto obj = queue[it];
+            const u64 relcase_start = measure ? CPU::QPC() : 0;
             for (const auto oit : objects_active)
                 oit->net_Relcase(obj);
 
             for (const auto oit : objects_sleeping)
                 oit->net_Relcase(obj);
+
+            if (measure)
+                relcase += CPU::QPC() - relcase_start;
 
             if (Sound)
                 Sound->object_relcase(obj);
@@ -319,6 +328,12 @@ void CObjectList::ProcessDestroyQueueImpl(Objects& queue)
         }
 
         queue.clear();
+
+        if (measure)
+        {
+            rare_costs::add(rare_costs::destroy_queue, CPU::QPC() - start, removed);
+            rare_costs::add(rare_costs::destroy_relcase, relcase, removed);
+        }
     }
 }
 

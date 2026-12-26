@@ -4,6 +4,7 @@
 #include "../xrengine/xr_object.h"
 #include "../xrengine/xrLevel.h"
 #include "../xrengine/xr_collide_form.h"
+#include "../xrCore/load_times.h"
 
 using namespace collide;
 
@@ -162,6 +163,7 @@ void CObjectSpace::Load(IReader* F, CDB::build_callback build_callback, LPCSTR t
 	{
 		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 		PROF_EVENT("Async cform tree build", PROF_CAT(Scene));
+		load_times::step time("collision tree");
 		if (cache_file.empty())
 			Static.build_tree();
 		else

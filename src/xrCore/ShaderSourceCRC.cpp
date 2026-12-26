@@ -1,8 +1,20 @@
 #include "stdafx.h"
 #include "ShaderSourceCRC.h"
+#include "load_times.h"
+#include <map>
+#include <mutex>
 
 namespace
 {
+typedef xr_vector<xr_string> IncludeNames;
+
+struct ShaderInclude
+{
+	bool found = false;
+	xr_vector<char> text;
+	IncludeNames includes; // in the order of the text
+};
+
 // The includes that are being read, the innermost first
 struct OpenInclude
 {
@@ -10,7 +22,11 @@ struct OpenInclude
 	const OpenInclude* outer;
 };
 
-void addShaderSourceCrc32(const void* sourceData, u32 sourceSize, LPCSTR shaderPath, const OpenInclude* open, u32& crc);
+// Nearly all shaders of a level include the same few files. While a level loads they stay here; else only for the
+// one shader that is asked for, so that a file changed between two loads is seen
+std::mutex includesGuard;
+std::map<xr_string, ShaderInclude> includes;
+u32 includesLoad = 0;
 
 IReader* openShaderInclude(LPCSTR shaderPath, LPCSTR includeName)
 {
@@ -40,26 +56,7 @@ bool getIncludeName(LPCSTR sourceLine, string_path& includeName)
 	return true;
 }
 
-void addIncludedShaderCrc32(LPCSTR shaderPath, LPCSTR includeName, const OpenInclude* open, u32& crc)
-{
-	// A file that includes itself, directly or through others, is already in the sum
-	for (const OpenInclude* include = open; include; include = include->outer)
-		if (!xr_strcmp(include->name, includeName))
-			return;
-
-    IReader* includeReader = openShaderInclude(shaderPath, includeName);
-    if (!includeReader)
-    {
-        Msg("! Shader source CRC: can't find include '%s', skipping it for cache validation", includeName);
-        return;
-    }
-
-    const OpenInclude self = {includeName, open};
-    addShaderSourceCrc32(includeReader->pointer(), includeReader->length(), shaderPath, &self, crc);
-    FS.r_close(includeReader);
-}
-
-void parseShaderIncludes(const char* sourceData, u32 sourceSize, LPCSTR shaderPath, const OpenInclude* open, u32& crc)
+void findShaderIncludes(const char* sourceData, u32 sourceSize, IncludeNames& names)
 {
 	const char* cursor = sourceData;
 	const char* const sourceEnd = sourceData + sourceSize;
@@ -84,20 +81,72 @@ void parseShaderIncludes(const char* sourceData, u32 sourceSize, LPCSTR shaderPa
 
 		string_path includeName;
 		if (getIncludeName(line, includeName))
-			addIncludedShaderCrc32(shaderPath, includeName, open, crc);
+			names.push_back(includeName);
 	}
 }
 
-void addShaderSourceCrc32(const void* sourceData, u32 sourceSize, LPCSTR shaderPath, const OpenInclude* open, u32& crc)
+const ShaderInclude& getShaderInclude(LPCSTR shaderPath, LPCSTR includeName)
 {
-	crc = crc32(sourceData, sourceSize, crc);
-	parseShaderIncludes(static_cast<const char*>(sourceData), sourceSize, shaderPath, open, crc);
+	xr_string key = shaderPath ? shaderPath : "";
+	key += '|';
+	key += includeName;
+	const auto known = includes.find(key);
+	if (known != includes.end())
+		return known->second;
+
+	ShaderInclude& include = includes[key];
+	if (IReader* reader = openShaderInclude(shaderPath, includeName))
+	{
+		const char* const text = static_cast<const char*>(reader->pointer());
+		include.found = true;
+		include.text.assign(text, text + u32(reader->length()));
+		FS.r_close(reader);
+		findShaderIncludes(include.text.data(), u32(include.text.size()), include.includes);
+	}
+	return include;
+}
+
+void addShaderIncludesCrc32(const IncludeNames& names, LPCSTR shaderPath, const OpenInclude* open, u32& crc)
+{
+	for (const xr_string& name : names)
+	{
+		// A file that includes itself, directly or through others, is already in the sum
+		bool isOpen = false;
+		for (const OpenInclude* include = open; include && !isOpen; include = include->outer)
+			isOpen = !xr_strcmp(include->name, name.c_str());
+		if (isOpen)
+			continue;
+
+		const ShaderInclude& include = getShaderInclude(shaderPath, name.c_str());
+		if (!include.found)
+		{
+			Msg("! Shader source CRC: can't find include '%s', skipping it for cache validation", name.c_str());
+			continue;
+		}
+
+		const OpenInclude self = {name.c_str(), open};
+		crc = crc32(include.text.data(), u32(include.text.size()), crc);
+		addShaderIncludesCrc32(include.includes, shaderPath, &self, crc);
+	}
 }
 } // namespace
 
 u32 getShaderSourceCrc32(const void* sourceData, u32 sourceSize, LPCSTR shaderPath)
 {
+	const u64 start = CPU::QPC();
 	u32 crc = 0;
-	addShaderSourceCrc32(sourceData, sourceSize, shaderPath, nullptr, crc);
+	{
+		std::lock_guard<std::mutex> guard(includesGuard);
+		const u32 load = load_times::running();
+		if (!load || load != includesLoad)
+			includes.clear();
+		includesLoad = load;
+
+		IncludeNames names;
+		crc = crc32(sourceData, sourceSize, crc);
+		findShaderIncludes(static_cast<const char*>(sourceData), sourceSize, names);
+		addShaderIncludesCrc32(names, shaderPath, nullptr, crc);
+	}
+	load_times::sum("shader source compared with the cache", CPU::QPC() - start);
 	return crc;
 }

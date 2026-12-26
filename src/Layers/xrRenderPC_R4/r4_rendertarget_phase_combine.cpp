@@ -33,6 +33,7 @@ void CRenderTarget::DoAsyncScreenshot()
 		hr = HW.m_pSwapChain->GetBuffer(0, __uuidof( ID3D10Texture2D), (LPVOID*)&pBuffer);
 		// TODO: this won't work in DX11 with HDR due to texture format incompat
 		HW.get_context(CHW::IMM_CTX_ID)->CopyResource(t_ss_async, pBuffer);
+		_RELEASE(pBuffer);
 
 
 		RImplementation.m_bMakeAsyncSS = false;
@@ -349,9 +350,9 @@ void CRenderTarget::phase_combine()
 	{
 		PIX_EVENT(copy_generic_temp);
 		if (!RImplementation.o.dx10_msaa)
-			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_temp->pTexture->surface_get(), rt_Generic_0->pTexture->surface_get());
+			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_temp->pTexture->surface_borrow(), rt_Generic_0->pTexture->surface_borrow());
 		else
-			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_temp->pTexture->surface_get(), rt_Generic_0_r->pTexture->surface_get());
+			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_temp->pTexture->surface_borrow(), rt_Generic_0_r->pTexture->surface_borrow());
 	}
 
 	if (RImplementation.o.ssfx_ssr && !Device.m_SecondViewport.IsSVPFrame())
@@ -388,7 +389,7 @@ void CRenderTarget::phase_combine()
 		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 
 		// Save Frame
-		HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_water->pTexture->surface_get(), rt_ssfx_temp->pTexture->surface_get());
+		HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_water->pTexture->surface_borrow(), rt_ssfx_temp->pTexture->surface_borrow());
 
         phase_ssfx_rain_ripples();
 
@@ -451,16 +452,16 @@ void CRenderTarget::phase_combine()
 	}
 
 	/*if (ssfx_PrevPos_Requiered)
-		HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_prevPos->pTexture->surface_get(), rt_Position->pTexture->surface_get());*/
+		HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_prevPos->pTexture->surface_borrow(), rt_Position->pTexture->surface_borrow());*/
 
 	// Update rt_Generic_temp ( rain and water )
 	if (RImplementation.o.ssfx_glass)
 	{
 		PIX_EVENT(copy_glass);
 		if (!RImplementation.o.dx10_msaa)
-			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_temp->pTexture->surface_get(), rt_Generic_0->pTexture->surface_get());
+			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_temp->pTexture->surface_borrow(), rt_Generic_0->pTexture->surface_borrow());
 		else
-			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_temp->pTexture->surface_get(), rt_Generic_0_r->pTexture->surface_get());
+			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_temp->pTexture->surface_borrow(), rt_Generic_0_r->pTexture->surface_borrow());
 	}
 
 	// Forward rendering
@@ -503,10 +504,10 @@ void CRenderTarget::phase_combine()
 	{
 		PIX_EVENT(resolve_msaa);
 		// we need to resolve rt_Generic_1 into rt_Generic_1_r
-		HW.get_context(CHW::IMM_CTX_ID)->ResolveSubresource(rt_Generic_1->pTexture->surface_get(), 0,
-		                                rt_Generic_1_r->pTexture->surface_get(), 0, DXGI_FORMAT_R8G8B8A8_UNORM);
-		HW.get_context(CHW::IMM_CTX_ID)->ResolveSubresource(rt_Generic_0->pTexture->surface_get(), 0,
-		                                rt_Generic_0_r->pTexture->surface_get(), 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+		HW.get_context(CHW::IMM_CTX_ID)->ResolveSubresource(rt_Generic_1->pTexture->surface_borrow(), 0,
+		                                rt_Generic_1_r->pTexture->surface_borrow(), 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+		HW.get_context(CHW::IMM_CTX_ID)->ResolveSubresource(rt_Generic_0->pTexture->surface_borrow(), 0,
+		                                rt_Generic_0_r->pTexture->surface_borrow(), 0, DXGI_FORMAT_R8G8B8A8_UNORM);
 	}
 
 	phase_bus(ShaderBus::stage_scene);
@@ -556,7 +557,7 @@ void CRenderTarget::phase_combine()
 	   {
 	      // we need to resolve rt_Generic_1 into rt_Generic_1_r
 	      if( bDistort )
-	         HW.pDevice->ResolveSubresource( rt_Generic_1_r->pTexture->surface_get(), 0, rt_Generic_1->pTexture->surface_get(), 0, DXGI_FORMAT_R8G8B8A8_UNORM );
+	         HW.pDevice->ResolveSubresource( rt_Generic_1_r->pTexture->surface_borrow(), 0, rt_Generic_1->pTexture->surface_borrow(), 0, DXGI_FORMAT_R8G8B8A8_UNORM );
 	   }
 	   */
 	RCache.set_Stencil(FALSE);
@@ -760,7 +761,7 @@ void CRenderTarget::phase_combine()
         if (ssfx_PrevPos_Requiered)
         {
             PIX_EVENT(copy_prev_pos);
-            HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_prevPos->pTexture->surface_get(), rt_Position->pTexture->surface_get());
+            HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_prevPos->pTexture->surface_borrow(), rt_Position->pTexture->surface_borrow());
         }
 
         // Render stuff after upscaling
@@ -957,12 +958,12 @@ void CRenderTarget::phase_combine()
 		// TODO: we should be able to avoid a copy if both are enabled
 		if (ps_r4_hdr10_bloom_on) {
 			PIX_EVENT(phase_hdr10_bloom);
-			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_0->pTexture->surface_get(), rt_Color->pTexture->surface_get());
+			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_0->pTexture->surface_borrow(), rt_Color->pTexture->surface_borrow());
 			phase_hdr10_bloom(); // samples from rt_Generic_0, writes to rt_Color
 		}
 		if (ps_r4_hdr10_flare_on) {
 			PIX_EVENT(phase_hdr10_lens_flare);
-			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_0->pTexture->surface_get(), rt_Color->pTexture->surface_get());
+			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_0->pTexture->surface_borrow(), rt_Color->pTexture->surface_borrow());
 			phase_hdr10_lens_flare(); // samples from rt_Generic_0, writes to rt_Color
 		}
 	}

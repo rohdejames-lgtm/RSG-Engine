@@ -7,6 +7,7 @@
 #include "../../xrEngine/x_ray.h"
 #include "../../xrEngine/IGame_Persistent.h"
 #include "../../xrCore/stream_reader.h"
+#include "../../xrCore/load_times.h"
 
 #include "../xrRender/dxRenderDeviceRender.h"
 
@@ -36,6 +37,7 @@ void CRender::level_Load(IReader* fs)
 	//	g_pGamePersistent->LoadTitle		("st_loading_shaders");
 	g_pGamePersistent->LoadTitle();
 	{
+		load_times::step time("shaders of the level");
 		chunk = fs->open_chunk(fsL_SHADERS);
 		R_ASSERT2(chunk, "Level doesn't builded correctly.");
 		u32 count = chunk->r_u32();
@@ -65,6 +67,7 @@ void CRender::level_Load(IReader* fs)
 		//		g_pGamePersistent->LoadTitle("st_loading_geometry");
 		g_pGamePersistent->LoadTitle();
 		{
+			load_times::step time("geometry (level.geom)");
 			CStreamReader* geom = FS.rs_open("$level$", "level.geom");
 			R_ASSERT2(geom, "level.geom");
 			LoadBuffers(geom,FALSE);
@@ -93,6 +96,7 @@ void CRender::level_Load(IReader* fs)
 
 		//...and alternate/fast geometry
 		{
+			load_times::step time("fast geometry (level.geomx)");
 			CStreamReader* geom = FS.rs_open("$level$", "level.geomx");
 			R_ASSERT2(geom, "level.geomX");
 			LoadBuffers(geom,TRUE);
@@ -117,14 +121,20 @@ void CRender::level_Load(IReader* fs)
 		// Visuals
 		//		g_pGamePersistent->LoadTitle("st_loading_spatial_db");
 		g_pGamePersistent->LoadTitle();
-		chunk = fs->open_chunk(fsL_VISUALS);
-		LoadVisuals(chunk);
-		chunk->close();
+		{
+			load_times::step time("visuals");
+			chunk = fs->open_chunk(fsL_VISUALS);
+			LoadVisuals(chunk);
+			chunk->close();
+		}
 
 		// Details
 		//		g_pGamePersistent->LoadTitle("st_loading_details");
 		g_pGamePersistent->LoadTitle();
-		Details->Load();
+		{
+			load_times::step time("grass (level.details)");
+			Details->Load();
+		}
 
 		// Create Water Shader & Terrain height data
         if (RImplementation.o.ssfx_water)
@@ -140,17 +150,29 @@ void CRender::level_Load(IReader* fs)
 	// Sectors
 	//	g_pGamePersistent->LoadTitle("st_loading_sectors_portals");
 	g_pGamePersistent->LoadTitle();
-	LoadSectors(fs);
+	{
+		load_times::step time("sectors and portals");
+		LoadSectors(fs);
+	}
 
 	// 3D Fluid
-	Load3DFluid();
+	{
+		load_times::step time("3D fluid");
+		Load3DFluid();
+	}
 
 	// HOM
-	HOM.Load();
+	{
+		load_times::step time("occlusion (level.hom)");
+		HOM.Load();
+	}
 
 	// Lights
 	// pApp->LoadTitle			("Loading lights...");
-	LoadLights(fs);
+	{
+		load_times::step time("lights");
+		LoadLights(fs);
+	}
 
 	// End
 	pApp->LoadEnd();

@@ -19,6 +19,7 @@
 
 #include "../xrCore/profiler.h"
 #include "../xrCore/thread_placement.h"
+#include "../xrCore/load_times.h"
 
 //#include "securom_api.h"
 
@@ -388,6 +389,7 @@ bool IGame_Level::Load(u32 dwNum)
 	PROF_EVENT("IGame_Level::Load", PROF_CAT(Scene));
 	xrCriticalSectionGuard guard(&lloadcs);
 	if (bReady) return TRUE;
+	load_times::step load_time("level");
 	extern xr_task_group prefetch_task;
 #if XRCORE_PROFILER == PROFILER_OPTICK
 	{
@@ -395,7 +397,10 @@ bool IGame_Level::Load(u32 dwNum)
 		prefetch_task.wait();
 	}
 #else
-	prefetch_task.wait();
+	{
+		load_times::step time("wait for the prefetch of models");
+		prefetch_task.wait();
+	}
 #endif
 	//SECUROM_MARKER_PERFORMANCE_ON(10)
 
@@ -420,7 +425,10 @@ bool IGame_Level::Load(u32 dwNum)
 	// CForms
 	// g_pGamePersistent->LoadTitle ("st_loading_cform");
 	g_pGamePersistent->LoadTitle();
-	ObjectSpace.Load( [](Fvector* V, int Vcnt, CDB::TRI* T, int Tcnt, void* params){g_pGameLevel->Load_GameSpecific_CFORM(T, Tcnt);});
+	{
+		load_times::step time("collision geometry (level.cform)");
+		ObjectSpace.Load( [](Fvector* V, int Vcnt, CDB::TRI* T, int Tcnt, void* params){g_pGameLevel->Load_GameSpecific_CFORM(T, Tcnt);});
+	}
 	//Sound->set_geometry_occ ( &Static );
 	Sound->set_geometry_occ(ObjectSpace.GetStaticModel());
 	Sound->set_handler(_sound_event);
@@ -433,14 +441,20 @@ bool IGame_Level::Load(u32 dwNum)
 		g_hud = (CCustomHUD*)NEW_INSTANCE(CLSID_HUDMANAGER);
 
 	// Render-level Load
-	Render->level_Load(LL_Stream);
+	{
+		load_times::step time("renderer");
+		Render->level_Load(LL_Stream);
+	}
 	// tscreate.FrameEnd ();
 	// Msg ("* S-CREATE: %f ms, %d times",tscreate.result,tscreate.count);
 
 	// Objects
-	g_pGamePersistent->Environment().mods_load();
-	R_ASSERT(Load_GameSpecific_Before());
-	Objects.Load();
+	{
+		load_times::step time("weather mods, AI map if not there yet, object list");
+		g_pGamePersistent->Environment().mods_load();
+		R_ASSERT(Load_GameSpecific_Before());
+		Objects.Load();
+	}
 	//. ANDY R_ASSERT (Load_GameSpecific_After ());
 
 	// Done

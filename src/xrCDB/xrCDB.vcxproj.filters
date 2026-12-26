@@ -272,6 +272,9 @@
     <ClInclude Include="cdb_tree_cache.h">
       <Filter>engine</Filter>
     </ClInclude>
+    <ClInclude Include="vertex_grid.h">
+      <Filter>engine</Filter>
+    </ClInclude>
     <ClInclude Include="xr_collide_defs.h">
       <Filter>engine</Filter>
     </ClInclude>

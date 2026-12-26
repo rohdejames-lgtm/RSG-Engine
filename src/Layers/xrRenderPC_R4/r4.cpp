@@ -18,6 +18,7 @@
 
 #include "../../xrCore/profiler.h"
 #include "../../xrCore/ShaderSourceCRC.h"
+#include "../../xrCore/load_times.h"
 
 #include "D3DX10Core.h"
 
@@ -2145,6 +2146,7 @@ HRESULT CRender::shader_compile(
 		includer Includer;
 		LPD3DBLOB pShaderBuf = NULL;
 		LPD3DBLOB pErrorBuf = NULL;
+		const u64 compile_start = CPU::QPC();
 		_result =
 			D3DCompile(
 				pSrcData,
@@ -2156,6 +2158,7 @@ HRESULT CRender::shader_compile(
 				&pShaderBuf,
 				&pErrorBuf
 			);
+		load_times::sum("shader compiled", CPU::QPC() - compile_start);
 
 		if (SUCCEEDED(_result))
 		{

@@ -22,6 +22,8 @@
 #endif
 
 #include "../xrCore/profiler.h"
+#include "../xrCore/load_times.h"
+#include "vertex_grid.h"
 
 // forward declarations
 class CFrustum;
@@ -98,6 +100,7 @@ namespace CDB
 			{
 				Log ("! WARNING: syncronized CDB::query");
 				PROF_EVENT("CDB::MODEL::syncronize", PROF_CAT(Wait));
+				load_times::step time("wait for a collision tree");
 				async_cform_load.wait();
 			}
 		}
@@ -237,6 +240,36 @@ namespace CDB
 		{
 			verts.clear();
 			faces.clear();
+		}
+	};
+
+	// For many faces: finds shared vertices in a grid instead of by going through all of them. Same vertices, same faces
+	class GridCollector : public Collector
+	{
+		vertex_grid<Fvector> grid;
+
+		u32 pack(const Fvector& V)
+		{
+			const u32 found = grid.find(verts, V);
+			if (found == verts.size())
+			{
+				verts.push_back(V);
+				grid.added(verts);
+			}
+			return found;
+		}
+
+	public:
+		explicit GridCollector(float eps) : grid(eps) {}
+
+		void add_face_packed_D(const Fvector& v0, const Fvector& v1, const Fvector& v2, u32 dummy)
+		{
+			TRI T;
+			T.verts[0] = pack(v0);
+			T.verts[1] = pack(v1);
+			T.verts[2] = pack(v2);
+			T.dummy = dummy;
+			faces.push_back(T);
 		}
 	};
 

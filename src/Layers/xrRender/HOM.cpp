@@ -92,13 +92,17 @@ void CHOM::Load()
 	IReader* S = fs->open_chunk(1);
 
 	// Load tris and merge them
-	CDB::Collector CL;
+	CDB::GridCollector CL(0.01f);
+	CTimer timer;
+	timer.Start();
 	while (!S->eof())
 	{
 		HOM_poly P;
 		S->r(&P, sizeof(P));
-		CL.add_face_packed_D(P.v1, P.v2, P.v3, P.flags, 0.01f);
+		CL.add_face_packed_D(P.v1, P.v2, P.v3, P.flags);
 	}
+	Msg("* HOM: %u triangles, %u vertices, shared ones found in %.1f ms", u32(CL.getTS()), u32(CL.getVS()),
+	    timer.GetElapsed_ms_f());
 
 	// Determine adjacency
 	xr_vector<u32> adjacency;

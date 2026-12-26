@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "frame_log.h"
+#include "../xrCore/rare_costs.h"
 
 namespace frame_log
 {
@@ -24,9 +25,11 @@ void begin()
 	{
 		rows.write([](const char* line) { Msg("%s", line); });
 		rows.clear();
+		rare_costs::write();
 		written = now;
 	}
 	on = enabled != 0;
+	rare_costs::on = on;
 	ZeroMemory(&current, sizeof(current));
 	current.main_cache = current.game_cache = -1;
 	// After the log was written, so that its time is in no frame

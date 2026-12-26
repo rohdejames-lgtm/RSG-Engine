@@ -19,6 +19,7 @@
 #include "specific_character.h"
 #include "npc_snapshot.h"
 #include "script_workers.h"
+#include "ui/UIXmlInit.h"
 
 #ifdef DEBUG
 #	include "moving_objects.h"
@@ -31,6 +32,7 @@ extern void destroy_lua_wpn_params();
 void restart_all()
 {
 	PROF_EVENT("restart_all", PROF_CAT(Scene));
+	UIXmlForget();
 	if (Core.ParamsData.test(ECoreParams::keep_lua))
 		return;
 

@@ -19,6 +19,10 @@
 #include "graph_engine_space.h"
 #include "profiler.h"
 #include "path_batch.h"
+#include "../xrCore/rare_costs.h"
+#include <type_traits>
+
+class CGameGraph;
 
 #ifndef AI_COMPILER
 #	include "operator_condition.h"
@@ -106,6 +110,14 @@ public:
 	CSolverAlgorithm* m_solver_algorithm;
 	CStringAlgorithm* m_string_algorithm;
 #endif // AI_COMPILER
+
+private:
+	// The search itself; those on the game graph are counted with mt_frame_log 1
+	template <
+		typename _Graph,
+		typename _PathManager
+	>
+	IC bool find(_PathManager& path_manager);
 
 public:
 

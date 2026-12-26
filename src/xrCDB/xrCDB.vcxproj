@@ -547,6 +547,7 @@
     <ClInclude Include="sse_intersect.h" />
     <ClInclude Include="StdAfx.h" />
     <ClInclude Include="cdb_tree_cache.h" />
+    <ClInclude Include="vertex_grid.h" />
     <ClInclude Include="xrCDB.h" />
     <ClInclude Include="xrXRC.h" />
     <ClInclude Include="ray_prefetch.h" />

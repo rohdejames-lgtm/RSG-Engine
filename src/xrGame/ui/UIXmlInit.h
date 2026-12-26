@@ -99,3 +99,8 @@ public:
 private:
 	static ColorDefs* m_pColorDefs;
 };
+
+// A file of gamedata\configs\ui that many windows of one kind read. With ui_xml_once it is parsed once, scripts'
+// changes included, and kept until the next load of a game; else, and while a game loads, it is read into "own"
+CUIXml& UIXmlOnce(CUIXml& own, LPCSTR file);
+void UIXmlForget();

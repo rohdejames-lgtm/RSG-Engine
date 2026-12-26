@@ -16,6 +16,7 @@
 #include "xr_input.h"
 #include "xr_ioconsole.h"
 #include "x_ray.h"
+#include "../xrCore/load_times.h"
 #include "std_classes.h"
 #include "GameFont.h"
 #include "resource.h"
@@ -1478,6 +1479,7 @@ void CApplication::OnEvent(EVENT E, u64 P1, u64 P2)
 
 		if (g_pGameLevel)
 		{
+			load_times::step time("old level removed");
 			Console->Hide();
 			g_pGameLevel->net_Stop();
 			DEL_INSTANCE(g_pGameLevel);
@@ -1551,6 +1553,7 @@ void CApplication::LoadBegin()
 			m_pRender->setLevelLogo(m_loading_logo);
 #endif
 		phase_timer.Start();
+		load_times::begin();
 		load_stage = 0;
 	}
 }
@@ -1561,6 +1564,7 @@ void CApplication::LoadEnd()
 	if (0 == ll_dwReference)
 	{
 		Msg("* phase time: %d ms", phase_timer.GetElapsed_ms());
+		load_times::end();
 		if (Core.isDebug())
 		{
 			Msg("* phase cmem: %lld K", Memory.mem_usage() / 1024);
