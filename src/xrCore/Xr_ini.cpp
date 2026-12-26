@@ -11,6 +11,9 @@
 #include <algorithm>
 #include <sstream>
 #include "mezz_stringbuffer.h"
+#include <atomic>
+#include <memory>
+#include "ini_text_cache.h"
 
 XRCORE_API CInifile const* pSettings = NULL;
 XRCORE_API CInifile const* pSettingsAuth = NULL;
@@ -1572,7 +1575,33 @@ BOOL CInifile::line_exist(LPCSTR S, LPCSTR L) const
 	return find_text(S, L) != nullptr;
 }
 
+int psIniTextCache = 1;
+
+u64 CInifile::next_stamp()
+{
+	static std::atomic<u64> last{0};
+	return ++last;
+}
+
 const shared_str* CInifile::find_text(LPCSTR S, LPCSTR L) const
+{
+	if (!psIniTextCache || !m_flags.test(eReadOnly) || !S || !L)
+		return search_text(S, L);
+
+	static thread_local std::unique_ptr<ini_text_cache<shared_str>> cache;
+	if (!cache)
+		cache = std::make_unique<ini_text_cache<shared_str>>();
+	const u64 stamp = m_stamp;
+	const shared_str* text;
+	if (!cache->find(stamp, S, L, text))
+	{
+		text = search_text(S, L);
+		cache->keep(stamp, text);
+	}
+	return text;
+}
+
+const shared_str* CInifile::search_text(LPCSTR S, LPCSTR L) const
 {
 	// section_exist() and r_section() each searched all sections for the same name. Every READ_IF_EXISTS
 	// and every script r_*_ex call comes through here, so the section found by the first search is kept.
@@ -1635,6 +1664,12 @@ LPCSTR CInifile::r_string(LPCSTR S, LPCSTR L) const
 	if (!S || !L || !strlen(S) || !strlen(L)) //--#SM+#-- [fix for one of "xrDebug - Invalid handler" error log]
 	{
 		Msg("!![ERROR] CInifile::r_string: S = [%s], L = [%s]", S, L);
+	}
+	else if (psIniTextCache)
+	{
+		// Null as well if only the lower-cased name of the section is there: that is looked up below
+		if (const shared_str* text = find_text(S, L))
+			return **text;
 	}
 
 	Sect const& I = r_section(S);
