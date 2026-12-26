@@ -767,9 +767,7 @@ void CDSGraphManager::add_Static(IRenderVisual* piVisual, CFrustum& frustum, u32
 	}
 }
 
-extern int ps_r2_static_stack_masks;
-// masks: one for every frustum
-void CDSGraphManager::add_Static_MultiFrustum(IRenderVisual* piVisual, const xr_vector<CFrustum>& frustums, const u32* masks)
+void CDSGraphManager::add_Static_MultiFrustum(IRenderVisual* piVisual, const xr_vector<CFrustum>& frustums, const xr_vector<u32>& masks)
 {
 	constexpr u32 FULLY_VISIBLE_MASK = u32(-1);
 
@@ -784,27 +782,11 @@ void CDSGraphManager::add_Static_MultiFrustum(IRenderVisual* piVisual, const xr_
 	vis_data& vis = pVisual->vis;
 	bool anyVisible = false;
 	bool hasFullyVisibleFrustum = false;
-	// The masks for the children are on the stack: this runs for every visual of the sector
-	const u32 count = u32(frustums.size());
-	const bool on_stack = ps_r2_static_stack_masks != 0;
-	constexpr u32 StackMasks = 16;
-	u32 stackMasks[StackMasks];
-	xr_vector<u32> heapMasks;
-	u32* childMasks = stackMasks;
-	if (!on_stack || count > StackMasks)
-	{
-		heapMasks.resize(count);
-		childMasks = heapMasks.data();
-	}
-	// Only a hierarchy that no frustum sees whole hands masks on. For the others the first frustum that sees them will do
-	const bool masks_needed = !on_stack || pVisual->Type == MT_HIERRARHY;
+	xr_vector<u32> childMasks;
+	childMasks.resize(masks.size(), 0);
 
-	for (u32 i = 0; i < count; ++i)
+	for (u32 i = 0; i < masks.size(); ++i)
 	{
-		if (on_stack && (hasFullyVisibleFrustum || (anyVisible && !masks_needed)))
-			break;
-
-		childMasks[i] = 0;
 		u32 planeMask = masks[i];
 		if (!planeMask)
 			continue;
