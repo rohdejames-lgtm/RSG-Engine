@@ -85,8 +85,8 @@ void CRenderTarget::phase_dof()
 	//Resolve RT
 #if defined(USE_DX10) || defined(USE_DX11)
     if (RImplementation.o.ssfx_core)
-        HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_sceneAA->pTexture->surface_get(), rt_sceneFinal->pTexture->surface_get());
+        HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_sceneAA->pTexture->surface_borrow(), rt_sceneFinal->pTexture->surface_borrow());
     else
-        HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
+        HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_Generic_0->pTexture->surface_borrow(), dest_rt->pTexture->surface_borrow());
 #endif
 };

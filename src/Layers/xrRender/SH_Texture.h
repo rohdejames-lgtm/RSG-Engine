@@ -50,7 +50,15 @@ public:
 	//	void								Apply			(u32 dwStage);
 
 	void surface_set(ID3DBaseTexture* surf);
+	// Adds a reference, which the caller has to release
 	ID3DBaseTexture* surface_get();
+	// Adds none: for a call that needs the surface only while it runs, like a copy
+	IC ID3DBaseTexture* surface_borrow()
+	{
+		ID3DBaseTexture* const surface = surface_get();
+		if (surface) surface->Release(); // the texture keeps its own
+		return surface;
+	}
 
 	IC BOOL isUser() { return flags.bUser; }
 	// The size of the whole texture: a streamed one is loaded whole for good first (callers may rely on it)
