@@ -1,0 +1,340 @@
+Older play tests on the Linux PC: 68 runs of the builds before final10, and of the engine that comes with GAMMA (gamma).
+Runs of builds that never became a public version; most faults seen here were repaired in later builds, see REPORT.md. "lane2" = the second test lane.
+Made from the logs of the runs: how each ended, its FAIL lines, and its frame times where the test recorded them.
+A run without an end was stopped by hand, ended early or crashed; crashes are named where the game left a crash file.
+
+runs: 47 clean, 9 fail, 9 crash, 3 no end
+  final1  1 crash
+  final2  1 fail, 1 clean
+  final5  2 fail, 3 clean, 1 crash
+  final6  3 fail, 6 clean, 2 crash
+  final7  17 clean
+  final8  10 clean, 2 fail, 1 no end, 2 crash
+  final9  4 clean, 1 crash
+  gamma   2 no end, 6 clean, 2 crash, 1 fail
+
+################ probe-1224-155315
+== final1-play-full
+end: CRASH
+  74.7 CRASH FATAL ERROR
+  88.8 END CRASH
+################ walk-1224-162315
+== final2-play-full
+end: no end: the run was stopped, or the game ended early
+  218.8 FAIL [wait 2] the player died although protected
+################ fight-1224-163254
+== final2-play-full
+end: FINISHED fight fails 0 warns 1
+  374.3 FRAMES level l01_escape: 62146 frames, mean 206.1 fps, over 100 ms: 4, worst: 522 ms (wait 3), 379 ms (wait 2), 142 ms (wait 3), 120 ms (wait 3), 95 ms (after key 3), 68 ms (help a wounded NPC), 52 ms (wait 2), 46 ms (wait 3)
+################ fight-1224-165544
+== final5-play-full
+end: FINISHED fight fails 1 warns 0, dead
+  117.0 FAIL [fight bandits] the player died although protected
+################ fight-1224-170156
+== final5-play-full
+end: FINISHED fight fails 0 warns 1
+  352.2 FRAMES level l01_escape: 87855 frames, mean 291.4 fps, over 100 ms: 1, worst: 212 ms (wait 3), 78 ms (wait 3), 75 ms (fight bandits), 74 ms (fight bandits, to the end), 63 ms (wait 0.8), 57 ms (fight bandits, to the end), 57 ms (wait 2), 57 ms (wait 3)
+################ fight-1224-171111
+== final5-lane2-play-full
+end: FINISHED fight fails 0 warns 4
+  408.2 FRAMES level l01_escape: 13589 frames, mean 45.0 fps, over 100 ms: 4, worst: 412 ms (fight giant and bloodsucker), 257 ms (wait 2), 194 ms (wait 3), 158 ms (wait 3), 93 ms (wait 3), 85 ms (picture taken), 83 ms (fight bandits), 76 ms (fight mutants)
+################ saves-1224-171238
+== final5-play-full
+end: CRASH
+  258.9 CRASH stack trace:
+  272.9 END CRASH
+################ levels-1224-172208
+== final5-play-full
+end: FINISHED levels fails 0 warns 0
+  102.2 FRAMES level l02_garbage: 4985 frames, mean 273.7 fps, over 100 ms: 0, worst:
+  131.2 FRAMES level l03_agroprom: 4322 frames, mean 237.3 fps, over 100 ms: 0, worst:
+  159.3 FRAMES level l03u_agr_underground: 5982 frames, mean 319.7 fps, over 100 ms: 0, worst:
+  207.1 FRAMES level l04_darkvalley: 9584 frames, mean 264.7 fps, over 100 ms: 1, worst: 133 ms (fight on l04_darkvalley)
+  237.3 FRAMES level l05_bar: 3948 frames, mean 216.7 fps, over 100 ms: 0, worst:
+  266.0 FRAMES level l08_yantar: 5542 frames, mean 304.3 fps, over 100 ms: 0, worst:
+  312.9 FRAMES level l02_garbage: 9095 frames, mean 251.1 fps, over 100 ms: 0, worst: 55 ms (fight on l02_garbage)
+  344.6 FRAMES level l01_escape: 4804 frames, mean 263.7 fps, over 100 ms: 0, worst:
+  344.6 FRAMES level l01_escape: 0 frames, mean 0.0 fps, over 100 ms: 0, worst:
+################ deadload-1224-172259
+== final5-lane2-play-full
+end: no end: the run was stopped, or the game ended early
+  247.9 FAIL [menu closed again 2] still paused after the menu, death 2
+  398.2 FAIL [death 3: lastsave space, save of l02_garbage] still here 134 s after: death 3: lastsave space, save of l02_garbage
+################ deadload-1224-174327
+== final6-play-full
+end: FINISHED deadload fails 1 warns 0
+  302.4 FAIL [after death 6] on l02_garbage after loadmenu Escape, save of l01_escape
+  352.8 FRAMES level l01_escape: 639 frames, mean 276.1 fps, over 100 ms: 0, worst:
+################ emission-1224-175322
+== final6-play-full
+end: FINISHED emission fails 0 warns 0
+  341.0 FRAMES level l01_escape: 82581 frames, mean 283.5 fps, over 100 ms: 1, worst: 208 ms (wait 2), 46 ms (wait 5)
+################ deadload-1224-175324
+== final6-lane2-play-full
+end: FINISHED deadload fails 0 warns 0
+  484.6 FRAMES level l01_escape: 117 frames, mean 49.2 fps, over 100 ms: 0, worst:
+################ crowd-1224-180322
+== final6-play-full
+end: FINISHED crowd fails 0 warns 0
+  63.6 FRAMES level l01_escape: 5448 frames, mean 262.9 fps, over 100 ms: 2, worst: 691 ms (wait 8), 247 ms (wait 4), 57 ms (wait 2), 44 ms (wait 8)
+  363.3 FRAMES level l01_escape: 12278 frames, mean 40.9 fps, over 100 ms: 29, worst: 401 ms (fight with newcomers, 5 minutes), 166 ms (fight with newcomers, 5 minutes), 165 ms (fight with newcomers, 5 minutes), 155 ms (fight with newcomers, 5 minutes), 150 ms (fight with newcomers, 5 minutes), 136 ms (fight with newcomers, 5 minutes), 135 ms (fight with newcomers, 5 minutes), 129 ms (fight with new
+################ fight-1224-180409
+== final6-lane2-play-full
+end: FINISHED fight fails 0 warns 1
+  360.4 FRAMES level l01_escape: 13444 frames, mean 44.5 fps, over 100 ms: 3, worst: 381 ms (wait 3), 264 ms (wait 2), 108 ms (fight giant and bloodsucker), 74 ms (wait 3), 62 ms (wait 2), 60 ms (wait 2), 51 ms (after key f), 50 ms (fight bandits)
+################ marks-1224-181245
+== final6-play-full
+end: CRASH
+  100.2 CRASH FATAL ERROR
+  114.2 END CRASH
+################ windows-1224-181247
+== final6-lane2-play-full
+end: FINISHED windows fails 1 warns 4, dead
+  165.0 FAIL [fight between the windows] the player died although protected
+################ system-1224-181812
+== final6-lane2-play-full
+end: FINISHED system fails 1 warns 0, dead
+  138.1 FAIL [restart] the player died although protected
+################ levels-1224-181909
+== final6-play-full
+end: CRASH
+  99.0 FRAMES level l02_garbage: 5449 frames, mean 299.1 fps, over 100 ms: 1, worst: 206 ms (walk on l02_garbage 14 s), 59 ms (walk on l02_garbage 14 s), 52 ms (wait 6)
+  127.3 FRAMES level l03_agroprom: 5435 frames, mean 298.4 fps, over 100 ms: 0, worst:
+  154.8 FRAMES level l03u_agr_underground: 6175 frames, mean 330.0 fps, over 100 ms: 0, worst:
+  202.1 FRAMES level l04_darkvalley: 10349 frames, mean 285.8 fps, over 100 ms: 0, worst: 83 ms (fight on l04_darkvalley)
+  231.9 FRAMES level l05_bar: 4478 frames, mean 245.8 fps, over 100 ms: 0, worst:
+  239.3 CRASH stack trace:
+  253.3 END CRASH
+################ saves-1224-182600
+== final6-lane2-play-full
+end: FINISHED saves fails 0 warns 0
+  326.8 FRAMES level l02_garbage: 439 frames, mean 47.5 fps, over 100 ms: 0, worst: 42 ms (walk at the end 10 s), 42 ms (walk at the end 10 s), 42 ms (walk at the end 10 s), 42 ms (walk at the end 10 s)
+################ walk-1224-182600
+== final6-play-full
+end: FINISHED walk fails 0 warns 0
+  263.2 FRAMES level l01_escape: 60275 frames, mean 299.0 fps, over 100 ms: 0, worst: 88 ms (walk at night with the torch 25 s), 72 ms (walk in the fog at dawn 15 s), 71 ms (walk in the storm 20 s), 65 ms (walk running 20 s)
+################ windows-1224-184233
+== final7-lane2-play-full
+end: FINISHED windows fails 0 warns 0
+  250.0 FRAMES level l01_escape: 5516 frames, mean 44.8 fps, over 100 ms: 3, worst: 394 ms (wait 6), 238 ms (wait 2), 149 ms (wait 2.5), 99 ms (awake again), 81 ms (picture taken), 69 ms (picture taken), 68 ms (awake again), 62 ms (picture taken)
+################ levels-1224-184240
+== final7-play-full
+end: FINISHED levels fails 0 warns 0
+  143.2 FRAMES level l02_garbage: 4777 frames, mean 262.3 fps, over 100 ms: 0, worst:
+  171.9 FRAMES level l03_agroprom: 5277 frames, mean 289.7 fps, over 100 ms: 0, worst:
+  199.9 FRAMES level l03u_agr_underground: 5958 frames, mean 318.5 fps, over 100 ms: 0, worst:
+  248.2 FRAMES level l04_darkvalley: 8764 frames, mean 242.0 fps, over 100 ms: 2, worst: 158 ms (fight on l04_darkvalley), 108 ms (fight on l04_darkvalley)
+  277.9 FRAMES level l05_bar: 4318 frames, mean 237.1 fps, over 100 ms: 0, worst:
+  306.5 FRAMES level l08_yantar: 5912 frames, mean 324.7 fps, over 100 ms: 0, worst:
+  352.5 FRAMES level l02_garbage: 9172 frames, mean 253.3 fps, over 100 ms: 0, worst:
+  383.8 FRAMES level l01_escape: 4980 frames, mean 273.4 fps, over 100 ms: 0, worst:
+  383.8 FRAMES level l01_escape: 0 frames, mean 0.0 fps, over 100 ms: 0, worst:
+################ system-1224-185147
+== final7-lane2-play-full
+end: FINISHED system fails 0 warns 0
+  413.5 FRAMES level l01_escape: 5014 frames, mean 45.4 fps, over 100 ms: 5, worst: 284 ms (wait 3), 279 ms (fight after snd_restart), 277 ms (wait 2), 227 ms (fight before the sound changes), 108 ms (restart), 83 ms (picture taken), 80 ms (picture taken), 77 ms (picture taken)
+################ levels-1224-185153
+== final7-play-full
+end: FINISHED levels fails 0 warns 0
+  97.8 FRAMES level l02_garbage: 5237 frames, mean 287.4 fps, over 100 ms: 0, worst:
+  126.0 FRAMES level l03_agroprom: 5538 frames, mean 304.1 fps, over 100 ms: 0, worst:
+  153.6 FRAMES level l03u_agr_underground: 6202 frames, mean 331.5 fps, over 100 ms: 0, worst:
+  201.3 FRAMES level l04_darkvalley: 9343 frames, mean 258.0 fps, over 100 ms: 0, worst:
+  231.2 FRAMES level l05_bar: 4524 frames, mean 248.4 fps, over 100 ms: 0, worst:
+  260.0 FRAMES level l08_yantar: 6046 frames, mean 331.9 fps, over 100 ms: 0, worst:
+  306.4 FRAMES level l02_garbage: 8443 frames, mean 233.1 fps, over 100 ms: 0, worst: 96 ms (fight on l02_garbage)
+  337.7 FRAMES level l01_escape: 4913 frames, mean 269.7 fps, over 100 ms: 0, worst:
+  337.7 FRAMES level l01_escape: 0 frames, mean 0.0 fps, over 100 ms: 0, worst:
+################ zone-1224-190122
+== final7-lane2-play-full
+end: FINISHED zone fails 0 warns 2
+  185.7 FRAMES level l01_escape: 5724 frames, mean 45.4 fps, over 100 ms: 2, worst: 241 ms (wait 12), 103 ms (after key 6), 83 ms (picture taken), 59 ms (wait 2), 58 ms (picture taken), 55 ms (holding w), 51 ms (walk among anomalies 30 s), 50 ms (holding w)
+################ deadload-1224-190129
+== final7-play-full
+end: FINISHED deadload fails 0 warns 0
+  254.5 FRAMES level l01_escape: 819 frames, mean 354.5 fps, over 100 ms: 0, worst:
+################ saves-1224-190907
+== final7-play-full
+end: FINISHED saves fails 0 warns 0
+  301.9 FRAMES level l02_garbage: 2906 frames, mean 315.6 fps, over 100 ms: 0, worst:
+################ fight-1224-190908
+== final7-lane2-play-full
+end: FINISHED fight fails 0 warns 3
+  353.8 FRAMES level l01_escape: 13909 frames, mean 46.0 fps, over 100 ms: 4, worst: 285 ms (wait 3), 161 ms (wait 3), 108 ms (wait 3), 107 ms (fight giant and bloodsucker), 78 ms (wait 2), 75 ms (wait 2), 55 ms (fight bandits), 48 ms (fight bandits)
+################ marks-1224-191741
+== final7-play-full
+end: FINISHED marks fails 0 warns 0
+  135.1 FRAMES level l01_escape: 28407 frames, mean 336.2 fps, over 100 ms: 0, worst: 99 ms (after key l), 76 ms (wait 4)
+################ emission-1224-191742
+== final7-lane2-play-full
+end: FINISHED emission fails 0 warns 0
+  345.0 FRAMES level l01_escape: 14043 frames, mean 48.1 fps, over 100 ms: 0, worst: 93 ms (middle of the emission), 88 ms (wait 2), 80 ms (picture taken), 50 ms (walk under the emission 25 s), 49 ms (walk under the emission 25 s), 49 ms (walk under the emission 25 s), 49 ms (walk under the emission 25 s), 49 ms (walk under the emission 25 s)
+################ walk-1224-192617
+== final7-play-full
+end: FINISHED walk fails 0 warns 0
+  264.1 FRAMES level l01_escape: 59098 frames, mean 291.7 fps, over 100 ms: 2, worst: 218 ms (walk at night with the torch 25 s), 157 ms (wait 3), 85 ms (walk at night with the torch 25 s)
+################ crowd-1224-193324
+== final7-play-full
+end: FINISHED crowd fails 0 warns 0
+  66.3 FRAMES level l01_escape: 4568 frames, mean 215.2 fps, over 100 ms: 1, worst: 541 ms (wait 8), 66 ms (wait 2)
+  363.8 FRAMES level l01_escape: 12753 frames, mean 42.5 fps, over 100 ms: 49, worst: 366 ms (fight with newcomers, 5 minutes), 196 ms (fight with newcomers, 5 minutes), 182 ms (fight with newcomers, 5 minutes), 163 ms (fight with newcomers, 5 minutes), 161 ms (fight with newcomers, 5 minutes), 157 ms (fight with newcomers, 5 minutes), 157 ms (fight with newcomers, 5 minutes), 153 ms (fight with new
+################ emission-1224-212724
+== final7-lane2-play-full
+end: FINISHED emission fails 0 warns 2
+  405.0 FRAMES level l01_escape: 16120 frames, mean 45.8 fps, over 100 ms: 1, worst: 386 ms (emission ends), 99 ms (emission ends), 75 ms (wait 2), 57 ms (walk under the emission 25 s), 51 ms (wait 5), 50 ms (walk in the psi storm 20 s), 49 ms (walk under the emission 25 s), 49 ms (walk in the psi storm 20 s)
+################ oldsave-1224-192607-long
+== final7-lane2-play-full
+end: FINISHED oldsave fails 0 warns 1
+  187.0 FRAMES level l02_garbage: 335 frames, mean 41.6 fps, over 100 ms: 0, worst: 45 ms (walk at the end 8 s), 45 ms (walk at the end 8 s), 45 ms (walk at the end 8 s), 45 ms (walk at the end 8 s), 44 ms (walk at the end 8 s), 44 ms (walk at the end 8 s), 44 ms (walk at the end 8 s), 44 ms (walk at the end 8 s)
+################ oldsave-1224-193322-gamma
+== final7-lane2-play-full
+end: FINISHED oldsave fails 0 warns 1
+  186.7 FRAMES level l02_garbage: 339 frames, mean 42.0 fps, over 100 ms: 0, worst: 52 ms (walk at the end 8 s), 47 ms (walk at the end 8 s), 45 ms (walk at the end 8 s), 45 ms (walk at the end 8 s), 44 ms (walk at the end 8 s), 44 ms (walk at the end 8 s)
+################ surgeend-1224-204836-save7
+== final7-lane2-play-full
+end: FINISHED surgeend fails 0 warns 0
+  40.4 FRAMES level l01_escape: 50 frames, mean 48.1 fps, over 100 ms: 0, worst:
+################ surgeend-1224-204836-save8
+== final7-play-full
+end: FINISHED surgeend fails 0 warns 0
+  39.1 FRAMES level l01_escape: 341 frames, mean 335.3 fps, over 100 ms: 0, worst:
+################ fight-1224-200226
+== final8-lane2-play-full
+end: FINISHED fight fails 0 warns 1
+  397.4 FRAMES level l01_escape: 13659 frames, mean 45.3 fps, over 100 ms: 4, worst: 364 ms (wait 3), 283 ms (wait 2), 126 ms (wait 3), 125 ms (holding f), 88 ms (picture taken), 85 ms (picture taken), 81 ms (picture taken), 78 ms (wait 2)
+################ levels-1224-200226
+== final8-play-full
+end: FINISHED levels fails 0 warns 0
+  142.6 FRAMES level l02_garbage: 4766 frames, mean 261.7 fps, over 100 ms: 0, worst:
+  171.6 FRAMES level l03_agroprom: 4986 frames, mean 273.8 fps, over 100 ms: 0, worst:
+  199.7 FRAMES level l03u_agr_underground: 5423 frames, mean 289.9 fps, over 100 ms: 0, worst:
+  247.3 FRAMES level l04_darkvalley: 8508 frames, mean 234.9 fps, over 100 ms: 0, worst: 42 ms (fight on l04_darkvalley)
+  277.6 FRAMES level l05_bar: 4170 frames, mean 229.0 fps, over 100 ms: 0, worst:
+  306.8 FRAMES level l08_yantar: 5968 frames, mean 327.7 fps, over 100 ms: 0, worst:
+  353.7 FRAMES level l02_garbage: 7984 frames, mean 220.4 fps, over 100 ms: 0, worst:
+  385.4 FRAMES level l01_escape: 4560 frames, mean 250.4 fps, over 100 ms: 0, worst:
+  385.4 FRAMES level l01_escape: 0 frames, mean 0.0 fps, over 100 ms: 0, worst:
+################ walk-1224-201226
+== final8-play-full
+end: FINISHED walk fails 0 warns 2
+  323.3 FRAMES level l01_escape: 73860 frames, mean 281.3 fps, over 100 ms: 0, worst: 94 ms (walk at noon 25 s), 83 ms (wait 3), 79 ms (walk in the storm 20 s), 76 ms (walk at night with the torch 25 s), 52 ms (walk at night with the torch 25 s)
+################ emission-1224-201228
+== final8-lane2-play-full
+end: FINISHED emission fails 0 warns 2
+  404.3 FRAMES level l01_escape: 16178 frames, mean 46.0 fps, over 100 ms: 0, worst: 84 ms (picture taken), 80 ms (wait 25), 80 ms (picture taken), 78 ms (wait 2), 70 ms (psi storm ends), 67 ms (wait 8), 61 ms (emission ends), 57 ms (picture taken)
+################ saves-1224-202148
+== final8-play-full
+end: FINISHED saves fails 1 warns 0, dead
+  200.0 FAIL [wait 2] the player died although protected
+################ zone-1224-202149
+== final8-lane2-play-full
+end: no end: the run was stopped, or the game ended early
+################ deadload-1224-202835
+== final8-lane2-play-full
+end: FINISHED deadload fails 1 warns 0
+  218.7 FAIL [after death 6] on l02_garbage after loadmenu Escape, save of l01_escape
+  270.2 FRAMES level l01_escape: 118 frames, mean 50.1 fps, over 100 ms: 0, worst:
+################ marks-1224-202845
+== final8-play-full
+end: FINISHED marks fails 0 warns 0
+  137.4 FRAMES level l01_escape: 28362 frames, mean 334.0 fps, over 100 ms: 1, worst: 198 ms (after key l), 94 ms (the light settles), 86 ms (wait 4)
+################ car-1224-203541
+== final8-play-full
+end: FINISHED car fails 0 warns 0
+  110.5 FRAMES level l01_escape: 22714 frames, mean 337.8 fps, over 100 ms: 0, worst:
+################ crowd-1224-204035
+== final8-play-full
+end: FINISHED crowd fails 0 warns 0
+  62.6 FRAMES level l01_escape: 5293 frames, mean 249.4 fps, over 100 ms: 1, worst: 762 ms (wait 8), 58 ms (wait 2)
+  362.6 FRAMES level l01_escape: 13372 frames, mean 44.6 fps, over 100 ms: 72, worst: 369 ms (fight with newcomers, 5 minutes), 270 ms (fight with newcomers, 5 minutes), 169 ms (fight with newcomers, 5 minutes), 157 ms (fight with newcomers, 5 minutes), 154 ms (fight with newcomers, 5 minutes), 149 ms (fight with newcomers, 5 minutes), 148 ms (fight with newcomers, 5 minutes), 146 ms (fight with new
+################ windows-1224-204036
+== final8-lane2-play-full
+end: FINISHED windows fails 0 warns 0
+  205.7 FRAMES level l01_escape: 5445 frames, mean 43.5 fps, over 100 ms: 3, worst: 439 ms (wait 6), 359 ms (awake again), 127 ms (wait 2.5), 98 ms (awake again), 77 ms (wait 2), 70 ms (wait 1.5), 61 ms (wait 2.5), 54 ms (awake again)
+################ carstress-1224-204921
+== final8-lane2-play-full
+end: CRASH
+  54.7 CRASH stack trace:
+  68.7 END CRASH
+################ carstress-1224-204921
+== final8-play-full
+end: CRASH
+  55.4 CRASH stack trace:
+  69.5 END CRASH
+################ surgeend-1224-203457-save8
+== final8-play-full
+end: FINISHED surgeend fails 0 warns 0
+  37.8 FRAMES level l01_escape: 367 frames, mean 362.3 fps, over 100 ms: 0, worst:
+################ surgeend-1224-203458-save7
+== final8-lane2-play-full
+end: FINISHED surgeend fails 0 warns 0
+  39.5 FRAMES level l01_escape: 48 frames, mean 45.6 fps, over 100 ms: 1, worst: 104 ms (wait 2)
+################ carstress-1224-211052
+== final9-play-full
+end: FINISHED carstress fails 0 warns 0
+  331.2 FRAMES level l01_escape: 8929 frames, mean 37.2 fps, over 100 ms: 768, worst: 2025 ms (in and out), 1392 ms (in and out), 1352 ms (in and out), 1251 ms (in and out), 1140 ms (in and out), 1119 ms (in and out), 1085 ms (in and out), 1065 ms (in and out)
+################ carstress-1224-211819
+== final9-lane2-play-full
+end: FINISHED carstress fails 0 warns 0
+  337.8 FRAMES level l01_escape: 2480 frames, mean 10.3 fps, over 100 ms: 729, worst: 2861 ms (in and out), 2501 ms (in and out), 1679 ms (in and out), 1538 ms (in and out), 1268 ms (in and out), 1209 ms (in and out), 1178 ms (in and out), 1177 ms (in and out)
+################ saves-1224-211948
+== final9-play-full
+end: FINISHED saves fails 0 warns 0
+  297.6 FRAMES level l02_garbage: 3124 frames, mean 339.3 fps, over 100 ms: 0, worst:
+################ levels-1224-212728
+== final9-play-full
+end: CRASH
+  97.8 FRAMES level l02_garbage: 5552 frames, mean 304.8 fps, over 100 ms: 0, worst:
+  126.6 FRAMES level l03_agroprom: 5435 frames, mean 298.3 fps, over 100 ms: 0, worst:
+  154.4 FRAMES level l03u_agr_underground: 4618 frames, mean 246.7 fps, over 100 ms: 0, worst:
+  162.3 CRASH stack trace:
+  176.3 END CRASH
+################ crowd-1224-213113
+== final9-play-full
+end: FINISHED crowd fails 0 warns 0
+  64.2 FRAMES level l01_escape: 4830 frames, mean 227.4 fps, over 100 ms: 1, worst: 589 ms (wait 8), 64 ms (wait 2), 57 ms (wait 8)
+  364.2 FRAMES level l01_escape: 9657 frames, mean 32.2 fps, over 100 ms: 131, worst: 447 ms (fight with newcomers, 5 minutes), 253 ms (fight with newcomers, 5 minutes), 190 ms (fight with newcomers, 5 minutes), 184 ms (fight with newcomers, 5 minutes), 183 ms (fight with newcomers, 5 minutes), 175 ms (fight with newcomers, 5 minutes), 173 ms (fight with newcomers, 5 minutes), 161 ms (fight with new
+################ probe-1224-155608
+== gamma-play-full
+end: no end: the run was stopped, or the game ended early
+################ probe-1224-160151
+== gamma-play-full
+end: FINISHED probe fails 0 warns 0
+  213.6 FRAMES level l01_escape: 11672 frames, mean 85.5 fps, over 100 ms: 1, worst: 327 ms (wait 2), 81 ms (after key r), 77 ms (after key i), 58 ms (wait 1)
+################ walk-1224-160631
+== gamma-play-full
+end: FINISHED walk fails 0 warns 0
+  267.8 FRAMES level l01_escape: 38211 frames, mean 210.4 fps, over 100 ms: 1, worst: 110 ms (walk at noon 25 s), 97 ms (walk at night with the torch 25 s), 78 ms (walk at noon 25 s), 65 ms (walk in the fog at dawn 15 s), 64 ms (walk at night with the torch 25 s), 60 ms (walk at dusk 12 s), 59 ms (walk at noon 25 s), 54 ms (walk in the fog at dawn 15 s)
+################ fight-1224-161559
+== gamma-play-full
+end: no end: the run was stopped, or the game ended early
+################ saves-1224-164129
+== gamma-play-full
+end: CRASH
+  339.7 CRASH stack trace:
+  353.7 END CRASH
+################ deadload-1224-174326
+== gamma-play-full
+end: CRASH
+  379.5 CRASH stack trace:
+  393.6 END CRASH
+################ car-1224-203543
+== gamma-play-full
+end: FINISHED car fails 0 warns 0
+  134.1 FRAMES level l01_escape: 3136 frames, mean 46.5 fps, over 100 ms: 0, worst: 97 ms (walk after the car 2 5 s), 82 ms (picture taken), 50 ms (walk after the car 1 5 s), 49 ms (holding w), 47 ms (holding w), 44 ms (holding w), 44 ms (holding w), 44 ms (walk after the car 1 5 s)
+################ system-1224-205313
+== gamma-play-full
+end: FINISHED system fails 0 warns 0
+  408.1 FRAMES level l01_escape: 5574 frames, mean 48.3 fps, over 100 ms: 4, worst: 303 ms (fight after snd_restart), 275 ms (wait 3), 274 ms (wait 2), 127 ms (wait 2), 87 ms (fight before the sound changes), 83 ms (wait 3), 82 ms (wait 1.5), 80 ms (wait 3)
+################ marks-1224-211032
+== gamma-play-full
+end: FINISHED marks fails 0 warns 0
+  161.7 FRAMES level l01_escape: 4169 frames, mean 46.9 fps, over 100 ms: 1, worst: 112 ms (after key r), 91 ms (the light settles), 86 ms (picture taken), 85 ms (picture taken), 71 ms (after key l), 68 ms (wait 1.5), 58 ms (the light settles), 53 ms (wait 4)
+################ emission-1224-214543
+== gamma-play-full
+end: FINISHED emission fails 0 warns 2
+  424.1 FRAMES level l01_escape: 17542 frames, mean 49.8 fps, over 100 ms: 1, worst: 162 ms (wait 2), 75 ms (psi storm ends), 49 ms (walk under the emission 25 s), 49 ms (NPC in a script animation), 46 ms (walk under the emission 25 s), 45 ms (after key r), 45 ms (walk under the emission 25 s), 45 ms (after key 3)
+################ resolution-1224-231946
+== gamma-play-full
+end: no end: the run was stopped, or the game ended early
+  81.4 FAIL [the old display 1] the old display is gone, its name is now 'nil'
