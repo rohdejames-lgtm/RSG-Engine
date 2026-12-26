@@ -24,6 +24,11 @@ int main(int argc, char** argv)
 	planner_answers::setting = argc > 1 ? std::atoi(argv[1]) : 0;
 #endif
 	moody = argc > 2 ? std::atoi(argv[2]) : -1;
+	// mt_npc_act 2: 1 = the answers are asked ahead of solve(); 2 = ahead of the changes of the world too, with the compare mode
+	const int ahead = argc > 3 ? std::atoi(argv[3]) : 0;
+#ifndef OLD
+	planner_ahead::compare = ahead == 2;
+#endif
 	std::mt19937 random(3);
 	for (int round = 0; round < 300; ++round)
 	{
@@ -39,7 +44,13 @@ int main(int argc, char** argv)
 		p.set_target_state(goal);
 		for (int step = 0; step < 30; ++step)
 		{
+#ifndef OLD
+			if (ahead == 2) p.answers_ahead();
+#endif
 			for (u32 i = 0; i < properties; ++i) if (random() % 12 == 0) world[i] = !world[i];
+#ifndef OLD
+			if (ahead == 1) p.answers_ahead();
+#endif
 			p.solve();
 			std::printf("%d.%d:", round, step);
 			for (u32 e : p.solution()) std::printf(" %u", e);
@@ -49,6 +60,7 @@ int main(int argc, char** argv)
 	}
 #ifndef OLD
 	std::fprintf(stderr, "ai_planner_answers %d: %ld questions, %u known, %u different\n", planner_answers::setting, asked, planner_answers::known, planner_answers::different);
+	if (ahead) std::fprintf(stderr, "ahead %d: %u answers used, %u changed\n", ahead, planner_ahead::used.load(), planner_ahead::different.load());
 #else
 	std::fprintf(stderr, "before: %ld questions\n", asked);
 #endif
