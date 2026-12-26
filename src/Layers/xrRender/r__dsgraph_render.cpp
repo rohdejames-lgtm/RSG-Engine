@@ -32,6 +32,9 @@ extern float r_ssaDISCARD;
 extern float r_ssaDONTSORT;
 extern float r_ssaHZBvsTEX;
 extern float r_ssaGLOD_start, r_ssaGLOD_end;
+#if RENDER == R_R4
+extern int ps_r2_shadow_depth_only;
+#endif
 
 ICF bool R4FullDetailRejectSpatial(ISpatial* spatial, bool normalPhase)
 {
@@ -147,12 +150,15 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 {
 	PROF_EVENT("r_dsgraph_submit", PROF_CAT(Rendering));
 #if RENDER == R_R4
+	// r2_shadow_depth_only: a shadow map has no colour target, so a pixel shader that only writes colours is left out
+	const bool depth_only = !BusMask && phase == CRender::PHASE_SMAP && ps_r2_shadow_depth_only &&
+		!render_backend.get_RT(0) && !render_backend.get_RT(1) && !render_backend.get_RT(2) && !render_backend.get_RT(3);
 	// Shadow queues and scene ranges can share a backend. The local cache
 	// starts null, so clear optional stages absent on the first draw.
 	if constexpr (!BusMask)
 	{
 		const auto& first = packets[0];
-		if (!first.pPS) render_backend.set_PS(nullptr);
+		if (!first.pPS || (depth_only && first.item.ps_colours_only)) render_backend.set_PS(nullptr);
 		if (!first.pGS) render_backend.set_GS(nullptr);
 		if (!first.pHS) render_backend.set_HS(nullptr);
 		if (!first.pDS) render_backend.set_DS(nullptr);
@@ -232,9 +238,14 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 
 		if constexpr (!BusMask)
 		{
-			if (packet.pPS != pPS)
+			ps_type packet_ps = packet.pPS;
+#if RENDER == R_R4
+			if (depth_only && packet.item.ps_colours_only)
+				packet_ps = nullptr;
+#endif
+			if (packet_ps != pPS)
 			{
-				pPS = packet.pPS;
+				pPS = packet_ps;
 				render_backend.set_PS(pPS);
 			}
 		}

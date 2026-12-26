@@ -49,6 +49,8 @@ struct ECORE_API SPS : public xr_resource_named
 	// the slots of s_base and smp_base
 	u8 bus_base_t = 0;
 	u8 bus_base_s = 0;
+	// all it does is write colours, so a pass without a colour target gets the same depth without it
+	bool colours_only = false;
 	~SPS();
 };
 

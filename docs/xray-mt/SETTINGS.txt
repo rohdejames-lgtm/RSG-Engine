@@ -272,6 +272,8 @@ one to find which it was, and tell us.
     r2_mt_render_dynamic 0
     r2_mt_lamps_ahead 0
     r2_lamp_casters_in_view 0
+    r2_shadow_depth_only 0
+    r2_sun_box_once 0
     mt_wallmarks 0
     mt_bones_no_wait 0
     sight_rays 0
@@ -531,6 +533,23 @@ r2_lamp_casters_in_view default 1          values 0, 1
             body as before. 0 = everything in the light of the lamp is drawn.
   Measured: the same way as r2_mt_lamps_ahead: 68.2 fps with 0, 73.1 with 1.
   When:     0 if a shadow of a lamp is missing at the edge of the picture.
+
+r2_shadow_depth_only    default 1          values 0, 1
+  What:     a shadow map keeps only distances, no colours. A body or wall without holes in its
+            texture is drawn into it without a pixel shader when that shader could only write a
+            colour. The engine reads this from the compiled shader, so shaders of mods are safe:
+            one that cuts holes stays in use. For the shadows of the sun, of lamps and of rain.
+            0 = the shader runs always.
+  Measured: not yet.
+  When:     0 if shadows are missing or have a wrong shape.
+
+r2_sun_box_once         default 1          values 0, 1
+  What:     the sun lights the picture in three boxes around the camera, near to far. When the camera
+            stood outside such a box, the pixels behind it were calculated twice with the same result;
+            with 1 only once. How often that happens depends on where the camera looks.
+            0 = as before. Does nothing for the far box with r2_shadow_cascede_zcul on.
+  Measured: not yet.
+  When:     0 if sunlight is missing in a part of the picture.
 
 Taken out again in V1.3.4, because no gain could be shown: fast_box, spatial_node_reuse, snd_idle_skip,
 mt_game_early, r2_sun_skip_gather, r2_static_reject_first, r2_static_stack_masks, r2_help_poses,

@@ -78,6 +78,7 @@ namespace R_dsgraph
 		Fmatrix* pMatrix = nullptr;
 		ShaderElement* pSE = nullptr;
 		bool b_hud_mode = false;
+		bool ps_colours_only = false; // SPS::colours_only of the pass, set by RenderPacket
 		float fov = 0.f;
 		u32 bus_tag = 0;
 
@@ -178,6 +179,7 @@ namespace R_dsgraph
 #endif
 
             pPS = pass.ps->ps;
+            item.ps_colours_only = pass.ps->colours_only;
 
 #ifdef USE_DX11
             pHS = pass.hs->sh;
