@@ -529,6 +529,7 @@
     <ClInclude Include="..\xrRender\BonePalette.h" />
     <ClInclude Include="..\xrRender\ClaimedJobs.h" />
     <ClInclude Include="..\xrRender\DirectVertices.h" />
+    <ClInclude Include="..\xrRender\matrix_columns.h" />
     <ClInclude Include="..\xrRender\ParticleVertices.h" />
     <ClInclude Include="..\xrRender\xrD3DDefs.h" />
     <ClInclude Include="..\xrRender\xrRender_console.h" />

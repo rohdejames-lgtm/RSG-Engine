@@ -82,6 +82,18 @@ void R_constants::flush_cache()
 		cmd_list.stat.constant_bytes += bytes;
 #endif
 	};
+#ifdef USE_DX11
+	if (ps_r2_fast_constants)
+	{
+		ref_cbuffer* const bound[] = {nullptr, cmd_list.m_aPixelConstants, cmd_list.m_aVertexConstants, cmd_list.m_aGeometryConstants,
+			cmd_list.m_aHullConstants, cmd_list.m_aDomainConstants, cmd_list.m_aComputeConstants};
+		for (u32 type = 1; type < sizeof(bound) / sizeof(bound[0]); ++type)
+			for (u32 slot = 0, slots = cmd_list.m_cbuffers_used[type]; slots; ++slot, slots >>= 1)
+				if ((slots & 1) && bound[type][slot])
+					sent(bound[type][slot]->Flush(cmd_list.context_id));
+		return;
+	}
+#endif
 	for (int i = 0; i < CBackend::MaxCBuffers; ++i)
 	{
 		if (cmd_list.m_aVertexConstants[i])
