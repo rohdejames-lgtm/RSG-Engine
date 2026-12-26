@@ -31,7 +31,7 @@ Until version 1.0.1 it was called **X-Ray MT**. This is a fork of [xray-monolith
 |---|---|
 | Version | **V1.5.1** |
 | Made for | GAMMA 0.9.5.1 on Anomaly 1.5.3, DirectX 11, processor with AVX |
-| State | Three full test rounds on Windows without a crash or a failure (two with V1.3.5, one with V1.3.6, see [how it was tested](#how-it-was-tested)). Rare single long frames are left, see [Known faults](#known-faults) |
+| State | No crash and no failure in the tests before the release on Windows: V1.5.0 passed a full round of 24 tests, V1.5.1 is V1.5.0 with one repair and passed a short round, see [how it was tested](#how-it-was-tested). Rare single long frames are left, see [Known faults](#known-faults) |
 
 ## What is new in V1.5.1
 
@@ -178,7 +178,28 @@ A program plays the game with real key presses and mouse movements and checks th
 | Save tests, also killing the game while it saves | 72 checks good, 0 bad |
 | Small program tests | 76 of 76 passed |
 
-| Windows, three full rounds: two with V1.3.5, one with V1.3.6 | Result |
+| Windows, V1.5.0 and V1.5.1, 26 December 2026 | Result |
+|---|---|
+| **V1.5.0, full round:** 13 different play tests and 8 save tests, 24 runs in all | all passed, no crash; 142 save checks good, 0 bad |
+| **V1.5.1, short round:** walking, 8 level changes, fight, crowd battle, new NPCs with new voices (twice), saving and loading, 2 save tests | all passed, no crash; 54 save checks good, 0 bad |
+
+V1.5.1 is V1.5.0 with one repair, so it was only tested where the repair matters, and in the basics.
+
+| Average fps, longest frame | V1.5.0 | V1.5.1 |
+|---|---|---|
+| Walking | 330 fps, under 100 ms | 300 fps, under 100 ms |
+| Fight | 272, 301, 313 and 316 fps, 103, 135, 177 and 116 ms | 283 fps, 84 ms |
+| Anomalies | 359 fps, under 100 ms | not repeated |
+| Emission | 316 fps, 53 ms | not repeated |
+| Saving and loading | 352 fps, under 100 ms | 331 fps |
+| Crowd battle, new NPCs for 5 minutes | 64 fps, 278 ms (366 ms while the crowd was made) | 56 fps, 235 ms (364 ms while the crowd was made) |
+| Car test with hundreds of bodies | 83 fps, 89 ms | not repeated |
+
+In the crowd battle V1.5.1 had 12 frames over 100 ms, V1.5.0 had 1. The battles differ this much with one and the same engine: V1.3.5 had 1 in one round and 13 in the other.
+
+Outside of the round, one long test of V1.5.0 for the sky did not end in time because its clock did not run fast, a mistake of the test. The second one showed the freeze of 789 ms that V1.5.1 repairs.
+
+| Windows, three full rounds before that: two with V1.3.5, one with V1.3.6 | Result |
 |---|---|
 | 13 different play tests: walking, fights, crowd battle, 8 level changes, saving and loading, anomalies, emission, car with hundreds of bodies, resolution, sound, windows | all passed, no crash |
 | Save tests, also killing the game while it saves | 142 checks good, 0 bad in each round |
@@ -220,6 +241,7 @@ Older versions and failed runs are listed in the same file. Some runs did not co
 ## Known faults
 
 - **Rare long frames.** Single frames of about 0.25 to 0.4 seconds happen when hundreds of NPCs and things appear at once. The frame of 535 ms in a fight of V1.3.5 happened without the recorder. A second one of 450 ms was recorded, and its cause is repaired in V1.3.6 (see above); that both had the same cause is likely but not proven. If your game stands still for a moment, please send us the `* long frame` line of your log.
+- **A dead body sometimes does not open with F.** Seen in some fight tests, a second try or another body works. The same happens with GAMMA's own engine: 3, 2 and 0 times in three fights.
 - **Many bodies in one spot are still work.** At the end of a crowd battle with several hundred bodies the frame rate fell to about 35 to 42 fps.
 - **A car that is hit too often explodes** and is removed after about 50 seconds. That is how the original game works too; the extreme car test wears its car out.
 - **True fullscreen stayed black** on our Windows PC. Borderless works: put `rs_screenmode borderless` into `appdata\user.ltx`. Not explained yet.
