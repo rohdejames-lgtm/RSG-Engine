@@ -1104,6 +1104,11 @@ void CKinematics::ClearWallmarks()
 	//	for (SkeletonWMVecIt it=wallmarks.begin(); it!=wallmarks.end(); it++)
 	//		xr_delete	(*it);
 	wallmarks.clear();
+#if RENDER == R_R4
+	// A mark that was replaced a moment ago is not in drawn_wallmarks and can still be written
+	if (::RImplementation.Wallmarks)
+		::RImplementation.Wallmarks->FinishParts();
+#endif
 	// CWallmarksEngine draws the others with bones that go away now or get another owner
 	for (const intrusive_ptr<CSkeletonWallmark>& wm : drawn_wallmarks)
 		if (wm->intrusive_ref_count() > 1)

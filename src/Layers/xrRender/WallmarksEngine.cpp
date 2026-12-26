@@ -873,6 +873,12 @@ void CWallmarksEngine::finish_parts()
 		part_jobs.wait(i);
 }
 
+void CWallmarksEngine::FinishParts()
+{
+	xrCriticalSectionGuard g(lock);
+	finish_parts();
+}
+
 void CWallmarksEngine::draw_gathered()
 {
 	for (Batch& batch : batches)

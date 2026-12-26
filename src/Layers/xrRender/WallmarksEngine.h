@@ -145,6 +145,8 @@ public:
 	// Render thread, once the visible objects are known: a worker culls and writes the marks for Render()
 	void StartGather();
 	void FinishGather();
+	// Any thread: the marks of this frame are written when this returns
+	void FinishParts();
 #endif
 	void Render();
 
