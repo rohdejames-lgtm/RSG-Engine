@@ -65,9 +65,9 @@ OK 'sc_d' loaded: the scripts' part has mark 6 (the last that was reported, repo
    log: ! [script] save_state: the listener ...est-final10-sc-full\gamedata\scripts\zz_savecheck.script:149 stopped at a removed object (see above). What it saves may be older than the rest
    log: ! [script] save_state: the listener ...est-final10-sc-full\gamedata\scripts\zz_savecheck.script:149 stopped at a removed object (see above). What it saves may be older than the rest
    log: ! [script] save_state: the listener ...est-final10-sc-full\gamedata\scripts\zz_savecheck.script:149 stopped at a removed object (see above). What it saves may be older than the rest
-   log: ! Game sc_d2.scop is NOT saved, file 'x:/ai-development/xray-mt/game/test-final10-sc-full\appdata\savedgames\sc_d2.scop': a script failed before the scripts' part of it was written, see the error abov
-   log: ! Game sc_d3.scop is NOT saved, file 'x:/ai-development/xray-mt/game/test-final10-sc-full\appdata\savedgames\sc_d3.scop': a script failed before the scripts' part of it was written, see the error abov
-   log: ! Game Player - autosave.scop is NOT saved, file 'x:/ai-development/xray-mt/game/test-final10-sc-full\appdata\savedgames\player - autosave.scop': a script failed before the scripts' part of it was wri
+   log: ! Game sc_d2.scop is NOT saved, file '<game folder>/test-final10-sc-full\appdata\savedgames\sc_d2.scop': a script failed before the scripts' part of it was written, see the error abov
+   log: ! Game sc_d3.scop is NOT saved, file '<game folder>/test-final10-sc-full\appdata\savedgames\sc_d3.scop': a script failed before the scripts' part of it was written, see the error abov
+   log: ! Game Player - autosave.scop is NOT saved, file '<game folder>/test-final10-sc-full\appdata\savedgames\player - autosave.scop': a script failed before the scripts' part of it was wri
    log: ! [script] save_state: the listener ...est-final10-sc-full\gamedata\scripts\zz_savecheck.script:149 stopped at a removed object (see above). What it saves may be older than the rest
 OK dead: ended by itself after 90 s
 OK the log names the listener, and the reason of the save that failed
@@ -127,7 +127,7 @@ OK 'sc_k' loaded: the scripts' part has mark 9 (the last that was reported, repo
 OK files of 'sc_k': mark 9, wanted 9, both there: True, left over: nothing
 OK save 'sc_k' mark 11: it says it is there
 OK files of 'sc_k': mark 11, wanted 11, both there: True, left over: nothing
-   log: ! The game ended while it was saving over 'x:/ai-development/xray-mt/game/test-final10-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
+   log: ! The game ended while it was saving over '<game folder>/test-final10-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
 OK killed at "scripts", 0.031 s after the plan was ready; on the disk now: mark 12, ['sc_k.scoc.f466c7d01974fb72.old']
 -- final10-sc2-full kill from sc_k
 -- plan kill, step 1, level l01_escape
@@ -135,7 +135,7 @@ OK 'sc_k' loaded: the scripts' part has mark 11 (the last that was reported, rep
 OK files of 'sc_k': mark 11, wanted 11, both there: True, left over: nothing
 OK save 'sc_k' mark 13: it says it is there
 OK files of 'sc_k': mark 13, wanted 13, both there: True, left over: nothing
-   log: ! The game ended while it was saving over 'x:/ai-development/xray-mt/game/test-final10-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
+   log: ! The game ended while it was saving over '<game folder>/test-final10-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
 OK killed at "tmp", 0.059 s after the plan was ready; on the disk now: mark 14, ['sc_k.scoc.fe61ee0404a67435.old', 'sc_k.scop.tmp']
 -- final10-sc2-full kill from sc_k
 -- plan kill, step 1, level l01_escape
@@ -143,7 +143,7 @@ OK 'sc_k' loaded: the scripts' part has mark 13 (the last that was reported, rep
 OK files of 'sc_k': mark 13, wanted 13, both there: True, left over: ['sc_k.scop.tmp']
 OK save 'sc_k' mark 15: it says it is there
 OK files of 'sc_k': mark 15, wanted 15, both there: True, left over: nothing
-   log: ! The game ended while it was saving over 'x:/ai-development/xray-mt/game/test-final10-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
+   log: ! The game ended while it was saving over '<game folder>/test-final10-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
 OK killed at "moved", 0.070 s after the plan was ready; on the disk now: mark 16, ['sc_k.scoc.9c4c3dde5e72c971.old']
 -- final10-sc2-full kill from sc_k
 -- plan kill, step 1, level l01_escape
@@ -241,7 +241,7 @@ OK 'sc_k' loaded: the scripts' part has mark 2 (the last that was reported, repo
 OK files of 'sc_k': mark 2, wanted 2, both there: True, left over: nothing
 OK save 'sc_k' mark 4: it says it is there
 OK files of 'sc_k': mark 4, wanted 4, both there: True, left over: nothing
-   log: ! The game ended while it was saving over 'x:/ai-development/xray-mt/game/test-final11-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
+   log: ! The game ended while it was saving over '<game folder>/test-final11-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
 OK killed at "scripts", 0.044 s after the plan was ready; on the disk now: mark 5, ['sc_k.scoc.bdaa8f520c7e21fd.old']
 -- final11-sc2-full kill from sc_k
 -- plan kill, step 1, level l01_escape
@@ -249,7 +249,7 @@ OK 'sc_k' loaded: the scripts' part has mark 4 (the last that was reported, repo
 OK files of 'sc_k': mark 4, wanted 4, both there: True, left over: nothing
 OK save 'sc_k' mark 6: it says it is there
 OK files of 'sc_k': mark 6, wanted 6, both there: True, left over: nothing
-   log: ! The game ended while it was saving over 'x:/ai-development/xray-mt/game/test-final11-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
+   log: ! The game ended while it was saving over '<game folder>/test-final11-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
 OK killed at "tmp", 0.072 s after the plan was ready; on the disk now: mark 7, ['sc_k.scoc.425d6ec2e6acdda0.old', 'sc_k.scop.tmp']
 -- final11-sc2-full kill from sc_k
 -- plan kill, step 1, level l01_escape
@@ -257,7 +257,7 @@ OK 'sc_k' loaded: the scripts' part has mark 6 (the last that was reported, repo
 OK files of 'sc_k': mark 6, wanted 6, both there: True, left over: ['sc_k.scop.tmp']
 OK save 'sc_k' mark 8: it says it is there
 OK files of 'sc_k': mark 8, wanted 8, both there: True, left over: nothing
-   log: ! The game ended while it was saving over 'x:/ai-development/xray-mt/game/test-final11-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
+   log: ! The game ended while it was saving over '<game folder>/test-final11-sc2-full\appdata\savedgames\sc_k.scop': the scripts' part of the older save is back
 OK killed at "moved", 0.073 s after the plan was ready; on the disk now: mark 9, ['sc_k.scoc.7f5bee38f5bbaecb.old']
 -- final11-sc2-full kill from sc_k
 -- plan kill, step 1, level l01_escape

@@ -1,4 +1,4 @@
-X-RAY MT, version 1.0.1: SETTINGS
+RSG ENGINE, version V1.3.6: SETTINGS
 
 You need none of these to play: the engine starts with the values under "default".
 This file is for when you want to try something, or when you look for the cause of a fault.
@@ -182,9 +182,8 @@ ai_answers_leave_dead   default 1          values 0, 1
             look within 16 frames; no rule is ever used for a dead one. 0 = bodies are looked at
             as long as they lie there, as before. Needs the mod of the same version; an older one
             does as with 0. Switched to 0 in a fight, the bodies come back into the look.
-  Measured: not measured yet. In a fight with 155 NPCs and over 400 bodies the look took 0.87 ms
-            of the game thread per frame; calculated, 0.4 to 0.6 ms of it were for the dead, if
-            most of them had fought before they died.
+  Measured: together with mt_net_update_crowd, switched off and on in turns in the same crowd battle with
+            hundreds of bodies on the ground: 38.3 fps with 0, 42.4 with 1.
   When:     0 if NPCs treat an NPC wrongly as friend or enemy.
 
 mt_net_update           default 0          values 0, 1 to 64
@@ -198,8 +197,7 @@ mt_net_update_crowd     default 1          values 0, 1
   What:     what mt_net_update does, on up to 8 threads, but only while 768 or more objects are
             near (items in bags and on bodies counted in): big fights and heaps of bodies.
             Below that, and with 0, everything is as mt_net_update says.
-  Measured: not measured yet. In a fight with 155 NPCs and over 400 bodies this work was 0.94 ms
-            of the game thread per frame; calculated, 0.6 to 0.7 ms of it go to other threads.
+  Measured: together with ai_answers_leave_dead, see there.
   When:     0 to look for a fault: wrong ammunition, condition or place of things after loading.
 
 mt_game_thread          default 0          values 0, 1
@@ -268,6 +266,10 @@ one to find which it was, and tell us.
     ph_islands_parallel 0
     ph_heap_wake_speed 0
     spawn_files_ahead 0
+    anims_in_memory 0
+    ui_xml_once 0
+    ai_vertex_search 0
+    cdb_direct_build 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -342,6 +344,11 @@ scheduler_budget_mode 0    fixed time budget for NPC updates (older than ai_prio
                            with scheduler_budget_ms 6, scheduler_heavy_us 1750, scheduler_max_heavy 3
 scheduler_target_min 3, scheduler_target_max 66    limits of GAMMA's own budget, in ms
 
+New in V1.2.0, on by default (0 = no limit)
+ph_step_budget 15          most ms per frame for the physics steps a slow frame has to catch up
+                           on. In a very big heap, bodies may fall a little slower for a moment
+ph_activate_budget 15      most ms per frame for finding room for new bodies
+
 On by default, same results as before (0 = old way)
 mt_wallmarks 1             marks of bullets on bodies worked out on several threads, after all hits
 ui_script_dialogs_once 1   script windows (markers) updated once a frame, not twice
@@ -349,8 +356,8 @@ ui_script_dialogs_once 1   script windows (markers) updated once a frame, not tw
 fast_frustum 1             faster test of what is inside a field of view
 r2_mt_calculate 1          what is visible is worked out beside the main thread
 
-On by default, physics of many bodies. NOT MEASURED YET: built for the fight with 155 NPCs and
-400 dead bodies, where the physics steps took 3.3 ms of the game thread's 13.6 ms per frame
+On by default, physics of many bodies. Measured both together, switched off and on in turns in the
+same crowd battle with hundreds of bodies on the ground: 37.2 fps with 0, 44.8 with 1
 ph_islands_parallel 1      groups of physics objects that do not touch each other (every walking
                            NPC is one, every heap of bodies that touch is one) are solved on up
                            to 8 threads, not one after the other. Collisions and everything a
@@ -462,8 +469,8 @@ r2_mt_lamps_ahead       default 1          values 0, 1
             waits for each and draws a lamp that is alone in its texture by itself.
             Needs two lamps, r2_mt_render 1 and r2_mt_calculate_lights 1. Replaces
             r2_mt_lamp_casters and r2_mt_render_lights while it is on. Not used with r2_gi on.
-            Measured: not yet. Meant for fights at night: there the main thread spent 12 of 21 ms
-            on lamps, more than half of it waiting or drawing what others can draw.
+  Measured: at night, about 150 NPCs with lamps, off and on in turns in the same fight:
+            48.6 fps with 0, 74.2 with 1. Pictures of both ways showed the same shadows.
             With mt_frame_log 1 the log gets a line "* lamps ahead" every 900 passes.
   When:     0 if shadows of lamps flicker or are missing, or the game crashes at night.
 
@@ -471,7 +478,7 @@ r2_lamp_casters_in_view default 1          values 0, 1
   What:     a body, tree or wall whose shadow in the light of a lamp falls only where the camera
             does not look is not drawn into the shadow map of that lamp. The game still handles the
             body as before. 0 = everything in the light of the lamp is drawn.
-            Measured: not yet.
+  Measured: the same way as r2_mt_lamps_ahead: 68.2 fps with 0, 73.1 with 1.
   When:     0 if a shadow of a lamp is missing at the edge of the picture.
 
 Taken out again in V1.3.4, because no gain could be shown: fast_box, spatial_node_reuse, snd_idle_skip,
@@ -494,20 +501,34 @@ spawn_files_ahead       default 1          values 0, 1
             for textures and sounds, counted from the moment the game wants it; its models are always
             read to the end, however long that takes, as with 0. What is in memory already (a thrown
             bolt or grenade, one more item of a kind that is there) does not wait for the files of
-            others, except behind something for the same owner. 0 = as before: they appear as soon as the models are read; the picture then waits for the textures
-            and the game thread for the sounds. That is the likely cause of two freezes of 3 seconds
-            in our walks, both when nothing of a new group was in the memory of Windows yet.
+            others, except behind something for the same owner. 0 = as before: they
+            appear as soon as the models are read; the picture then waits for the textures and the game
+            thread for the sounds.
             Nothing is kept that the game would not have loaded anyway. Works with spawn_antifreeze 1
             (the default) and in DirectX 11. What scripts attach later is not read ahead.
-            Not measured yet.
+  Measured: 4 short walks with nothing in the memory of Windows. With 1: longest frames 117 and
+            235 ms. With 0: 208 and 174 ms, and one of 278 ms that read the voices of new NPCs. A
+            freeze of 3 seconds seen before in two walks did not come back with 0 either, so this
+            is not proven to be its cure.
   When:     0 if NPCs or items appear too late, or to compare.
+
+anims_in_memory         default 1          values 0, 1
+  What:     the small files of camera movements (.anm, every time a weapon moves the camera) and of
+            screen effects (.ppe, when a script starts one, after a hit for example) are read once,
+            on a thread beside the game when it starts, and stay in memory: 8 MB in GAMMA. 0 = the
+            file is opened on the disk again each time, in the middle of the frame, as before.
+  Why:      Windows normally opens a file in no time, but not always. In a fight recorded with the
+            profiler one such opening took 445 ms, and the game stood still for that long.
+  When:     0 while you edit such files with the game running, and leave it at 0 until the next start:
+            the copies in memory are only given up when a file is wanted while it is 0.
 
 mt_log_long_frames      default 250        values 0 to 10000
   What:     a frame of the running game that took longer than this many milliseconds gets one line in
             the log, "* long frame": the number and time of the objects made, of the models, motions,
-            textures, sounds and shaders loaded and of the waits for textures, first those of the main
+            textures, sounds and shaders loaded, of the waits for textures, and of
+            any file whose opening alone took 20 ms or more, first those of the main
             and the game thread, then those beside them, and the eight longest by name. The times of
-            one part can lie in another (an object loads its model). 0 = no line. Not measured yet.
+            one part can lie in another (an object loads its model). 0 = no line.
   When:     raise it if the log gets too long. Send us the line if the game freezes for a moment.
 
 The log of every level load now ends with a table "* level load": begin and time of each step, and

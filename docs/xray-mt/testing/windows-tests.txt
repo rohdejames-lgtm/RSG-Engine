@@ -1,4 +1,4 @@
-Tests on the Windows PC, 25 December 2026, local time. One line per finished test, in order. Copied from the test queue, shortened.
+Tests on the Windows PC, 25 and 26 December 2026, local time. One line per finished test, in order. Copied from the test queue, shortened.
 Engine ff29582b = version 1.0 (final11), e7a57931 = version 1.0.1 (final12). The test tool compares the program's MD5 before each start.
 The game copy lay on a slow hard disk, and other programs used up to about 7 processor threads during the first runs.
 
@@ -37,4 +37,404 @@ VERSION 1.0.1
                         Not repaired yet. The same test passed once with version 1.0 on this PC and 3 times on Linux (final10, final11).
 08:36  play carstress   passed, no crash: 114 exits from a car, 530 killed. But 53.2 fps on average, 706 frames over 100 ms, longest 1799 ms
 
-State of this list: 08:36. Not run yet on Windows: 160 and 200 NPCs, emission, anomalies, walking, crowd, bullet marks.
+LATER VERSIONS
+Made from the test queue and the result folders. First the day of December and the time of the end, then the test, then the
+result. "over 100 ms" = number of frames that took longer. * = started by hand, outside of the queue. ab: = a fight in which new
+parts are switched off and on every few seconds, the table at the end has the results. compare: = GAMMA's own engine.
+From 12:45 on 25 December the game lay on an SSD.
+
+1.0.1
+25 08:40  play:deadload               passed. 315.6 fps, over 100 ms: 0
+25 08:48  play:levels                 passed. 250.8 fps, over 100 ms: 0 / 234.6 fps, over 100 ms: 0 / 288.1 fps, over 100 ms: 0
+25 08:55  play:levels                 1 FAIL. 206.5 fps, over 100 ms: 0 / 260.6 fps, over 100 ms: 0, longest 67 ms / 99.9 fps, over 100 ms: 2, longest 196 ms (the pressed keys moved the player only 2 m in 14 s)
+25 09:00  play:levels                 passed. 315.7 fps, over 100 ms: 0 / 282.2 fps, over 100 ms: 0 / 284.9 fps, over 100 ms: 4, longest 1092 ms
+25 09:01  play:carstress*             finished. 61.8 fps, over 100 ms: 334, longest 1249 ms
+
+GAMMA's own engine
+25 09:06  compare:play:carstress      CRASH after about 74 s: a script error (can_switch_online)
+
+1.0.2
+25 09:15  smoke                       49 NPCs: 174.6 fps, slowest 1 % 8 ms, longest 13 ms
+25 09:19  play:carstress              passed. 59.1 fps, over 100 ms: 142, longest 464 ms
+25 09:20  play:carstress*             finished. 79.6 fps, over 100 ms: 79, longest 136 ms
+
+1.0.4
+25 09:35  smoke                       50 NPCs: 209.0 fps, slowest 1 % 7 ms, longest 12 ms
+25 09:41  play:carstress              passed. 54.3 fps, over 100 ms: 218, longest 3640 ms
+25 09:45  play:carstress              passed. 64.7 fps, over 100 ms: 224, longest 680 ms
+25 09:52  play:levels                 passed. 221.7 fps, over 100 ms: 0 / 280.2 fps, over 100 ms: 2, longest 1482 ms / 239.2 fps, over 100 ms: 1, longest 220 ms
+25 09:57  play:levels                 1 FAIL. 334.2 fps, over 100 ms: 0 / 334.5 fps, over 100 ms: 0 / 271.0 fps, over 100 ms: 4, longest 233 ms (the pressed keys moved the player only 9 m in 12 s)
+25 10:03  play:levels                 passed. 348.0 fps, over 100 ms: 0 / 329.3 fps, over 100 ms: 0 / 297.8 fps, over 100 ms: 3, longest 888 ms
+
+1.0.5
+25 10:05  smoke                       48 NPCs: 279.5 fps, slowest 1 % 5 ms, longest 10 ms
+25 10:11  play:carstress              passed. 63.0 fps, over 100 ms: 8, longest 110 ms
+25 10:12  a whole batch                  did not start: mistake of the test tool, no result
+
+1.0.5
+25 10:16  play:carstress              passed. 66.4 fps, over 100 ms: 6, longest 382 ms
+25 10:20  play:carstress              1 FAIL. 106.1 fps, over 100 ms: 1, longest 148 ms (the car was worn out and had exploded)
+25 10:26  play:levels                 passed. 324.7 fps, over 100 ms: 0 / 316.3 fps, over 100 ms: 0 / 336.4 fps, over 100 ms: 0, longest 73 ms
+25 10:26  play:carstress*             finished. 63.6 fps, over 100 ms: 6, longest 110 ms
+
+1.0.1
+25 10:31  play:carstress*             finished. 58.1 fps, over 100 ms: 727, longest 1835 ms
+
+1.0.6
+25 10:39  play:carstress*             1 FAIL. 120.5 fps, over 100 ms: 1, longest 753 ms (the car was worn out and had exploded)
+25 10:43  play:carstress*             finished. 66.4 fps, over 100 ms: 11, longest 357 ms
+25 10:48  play:carstress*             finished. 69.0 fps, over 100 ms: 6, longest 108 ms
+
+1.0.1
+25 10:53  play:carstress*             finished. 52.7 fps, over 100 ms: 650, longest 2267 ms
+
+1.0.6
+25 10:58  play:carstress*             finished. 68.3 fps, over 100 ms: 3, longest 112 ms
+
+1.0.1
+25 11:03  play:carstress*             finished. 38.8 fps, over 100 ms: 715, longest 2560 ms
+
+1.0.6
+25 11:07  play:carstress*             finished. 54.9 fps, over 100 ms: 231, longest 239 ms
+
+1.0.1
+25 11:13  play:carstress*             finished. 50.9 fps, over 100 ms: 686, longest 2584 ms
+
+Several versions in one batch
+25 11:18  play:carstress*             stopped by us, no crash in the log
+
+V1.2.0 (first build)
+25 11:24  smoke                       49 NPCs: 278.2 fps, slowest 1 % 5 ms, longest 10 ms
+
+V1.2.0
+25 11:31  smoke                       51 NPCs: 241.9 fps, slowest 1 % 6 ms, longest 11 ms
+25 11:38  play:walk                   passed, 2 warnings. 289.0 fps, over 100 ms: 16, longest 3003 ms
+25 11:41  play:saves                  stopped by us, no crash in the log
+25 12:49  play:walk                   passed, 2 warnings. 202.4 fps, over 100 ms: 7, longest 673 ms
+25 12:52  play:saves                  stopped by us, no crash in the log
+25 14:03  play:walk                   passed, 2 warnings. 322.5 fps, over 100 ms: 5, longest 353 ms
+
+GAMMA's own engine
+25 14:09  compare:play:walk           passed, 2 warnings. 235.4 fps, over 100 ms: 4, longest 2239 ms
+
+V1.2.0
+25 14:13  play:saves                  passed. 391.0 fps, over 100 ms: 0
+25 14:19  play:levels                 passed. 291.1 fps, over 100 ms: 0 / 321.5 fps, over 100 ms: 0 / 323.1 fps, over 100 ms: 0
+25 14:23  play:system                 passed. 336.8 fps, over 100 ms: 1, longest 209 ms
+25 14:28  play:fight                  passed, 2 warnings. 304.6 fps, over 100 ms: 4, longest 195 ms
+25 14:31  play:zone                   passed. 359.7 fps, over 100 ms: 0
+25 14:38  play:emission               passed, 2 warnings. 297.8 fps, over 100 ms: 0, longest 54 ms
+25 14:39  play:marks                  stopped by us, no crash in the log
+
+V1.3.0
+25 14:44  smoke                       50 NPCs: 266.9 fps, slowest 1 % 6 ms, longest 10 ms
+25 14:46  four tests                     did not start: mistake of the test tool, no result
+
+V1.3.0
+25 14:51  play:saves                  passed. 367.1 fps, over 100 ms: 0
+25 14:53  play:levels                 stopped by us, no crash in the log. 221.3 fps, over 100 ms: 0
+
+V1.3.2
+25 15:13  smoke                       49 NPCs: 303.3 fps, slowest 1 % 5 ms, longest 8 ms
+25 15:19  play:levels                 passed. 345.6 fps, over 100 ms: 0 / 283.9 fps, over 100 ms: 0 / 347.6 fps, over 100 ms: 0
+25 15:23  ab:120:40:several           148 NPCs: 122.0 fps, slowest 1 % 11 ms, longest 25 ms
+25 15:26  ab:120:40:several           147 NPCs: 95.1 fps, slowest 1 % 14 ms, longest 18 ms
+25 15:30  ab:120:40:several           149 NPCs: 117.3 fps, slowest 1 % 12 ms, longest 17 ms
+25 15:33  ab:120:40:several           152 NPCs: 103.4 fps, slowest 1 % 13 ms, longest 30 ms
+25 15:37  ab:120:40:several           152 NPCs: 105.7 fps, slowest 1 % 12 ms, longest 20 ms
+25 15:40  ab:120:40:several           149 NPCs: 100.8 fps, slowest 1 % 13 ms, longest 211 ms
+25 15:44  ab:120:40:several           146 NPCs: 131.1 fps, slowest 1 % 11 ms, longest 360 ms
+25 15:47  ab:120:40:several           150 NPCs: 120.6 fps, slowest 1 % 11 ms, longest 29 ms
+25 15:50  ab:120:40:several           155 NPCs: 96.9 fps, slowest 1 % 14 ms, longest 27 ms
+25 15:54  ab:120:40:several           148 NPCs: 114.5 fps, slowest 1 % 13 ms, longest 17 ms
+25 15:57  ab:120:40:several           149 NPCs: 107.4 fps, slowest 1 % 12 ms, longest 31 ms
+25 15:59  fight:120:40                155 NPCs: 109.2 fps, slowest 1 % 12 ms, longest 19 ms
+25 16:01  save:saves                  18 good, 0 bad
+25 16:03  save:exchange               12 good, 0 bad
+25 16:06  save:kill                   36 good, 0 bad
+25 16:07  save:crash                  4 good, 0 bad
+25 16:08  save:dead                   32 good, 0 bad
+25 16:09  save:protect                19 good, 0 bad
+25 16:10  save:change                 12 good, 0 bad
+25 16:11  save:rename                 9 good, 0 bad
+
+V1.3.3
+25 16:40  smoke                       50 NPCs: 323.9 fps, slowest 1 % 4 ms, longest 10 ms
+25 16:47  play:levels                 passed. 280.0 fps, over 100 ms: 0 / 318.4 fps, over 100 ms: 0 / 313.4 fps, over 100 ms: 0
+25 16:48  save:saves                  18 good, 0 bad
+25 16:52  ab:120:40:new133            150 NPCs: 140.3 fps, slowest 1 % 11 ms, longest 15 ms
+25 16:56  ab:120:40:draw133           150 NPCs: 129.5 fps, slowest 1 % 11 ms, longest 18 ms
+25 16:59  ab:120:40:lua133            148 NPCs: 152.3 fps, slowest 1 % 9 ms, longest 15 ms
+25 17:02  ab:120:40:npc133            150 NPCs: 168.8 fps, slowest 1 % 9 ms, longest 19 ms
+25 17:06  ab:120:40:new133            148 NPCs: 117.2 fps, slowest 1 % 13 ms, longest 24 ms
+25 17:09  ab:120:40:npc133            150 NPCs: 136.6 fps, slowest 1 % 10 ms, longest 18 ms
+25 17:12  ab:120:40:lua133            150 NPCs: 137.2 fps, slowest 1 % 10 ms, longest 37 ms
+25 17:16  ab:120:40:draw133           147 NPCs: 119.5 fps, slowest 1 % 13 ms, longest 32 ms
+25 17:19  ab:120:40:new133            152 NPCs: 117.6 fps, slowest 1 % 13 ms, longest 22 ms
+25 17:23  ab:120:40:draw133           149 NPCs: 109.3 fps, slowest 1 % 14 ms, longest 37 ms
+25 17:26  ab:120:40:lua133            154 NPCs: 112.6 fps, slowest 1 % 12 ms, longest 26 ms
+25 17:29  ab:120:40:npc133            148 NPCs: 139.9 fps, slowest 1 % 10 ms, longest 20 ms
+25 17:33  ab:120:40:new133            150 NPCs: 113.0 fps, slowest 1 % 13 ms, longest 16 ms
+25 17:36  ab:120:40:npc133            150 NPCs: 126.5 fps, slowest 1 % 11 ms, longest 29 ms
+25 17:40  ab:120:40:lua133            152 NPCs: 124.2 fps, slowest 1 % 11 ms, longest 34 ms
+25 17:43  ab:120:40:draw133           152 NPCs: 100.5 fps, slowest 1 % 15 ms, longest 57 ms
+25 17:45  fight:120:40                156 NPCs: 115.1 fps, slowest 1 % 12 ms, longest 19 ms
+25 17:47  fight:120:0                 114 NPCs: 264.4 fps, slowest 1 % 5 ms, longest 13 ms
+25 17:49  play:walkprof               passed. 320.5 fps, over 100 ms: 0, longest 74 ms
+25 17:53  ab:120:40:marks             149 NPCs: 110.1 fps, slowest 1 % 13 ms, longest 52 ms
+25 17:57  ab:120:40:lists             150 NPCs: 124.5 fps, slowest 1 % 11 ms, longest 27 ms
+25 18:00  ab:120:40:poses             150 NPCs: 131.9 fps, slowest 1 % 10 ms, longest 42 ms
+25 18:04  ab:120:40:const             152 NPCs: 134.7 fps, slowest 1 % 11 ms, longest 31 ms
+25 18:07  ab:120:40:partic            151 NPCs: 111.7 fps, slowest 1 % 12 ms, longest 28 ms
+25 18:10  ab:120:40:bones             151 NPCs: 124.2 fps, slowest 1 % 11 ms, longest 20 ms
+25 18:14  ab:120:40:sky               153 NPCs: 139.3 fps, slowest 1 % 10 ms, longest 33 ms
+25 18:17  ab:120:40:rdyn              149 NPCs: 166.6 fps, slowest 1 % 9 ms, longest 15 ms
+25 18:21  ab:120:40:think             157 NPCs: 130.9 fps, slowest 1 % 11 ms, longest 16 ms
+25 18:24  ab:120:40:think             151 NPCs: 128.6 fps, slowest 1 % 11 ms, longest 18 ms
+25 18:27  ab:120:40:rdyn              155 NPCs: 158.1 fps, slowest 1 % 10 ms, longest 31 ms
+25 18:31  ab:120:40:sky               150 NPCs: 130.5 fps, slowest 1 % 10 ms, longest 28 ms
+25 18:34  ab:120:40:bones             143 NPCs: 138.4 fps, slowest 1 % 10 ms, longest 24 ms
+25 18:38  ab:120:40:partic            148 NPCs: 125.4 fps, slowest 1 % 11 ms, longest 34 ms
+25 18:41  ab:120:40:const             150 NPCs: 160.8 fps, slowest 1 % 9 ms, longest 13 ms
+25 18:44  ab:120:40:poses             152 NPCs: 137.2 fps, slowest 1 % 10 ms, longest 18 ms
+25 18:48  ab:120:40:lists             149 NPCs: 114.2 fps, slowest 1 % 12 ms, longest 38 ms
+25 18:51  ab:120:40:marks             149 NPCs: 127.2 fps, slowest 1 % 11 ms, longest 25 ms
+25 18:55  ab:120:40:lists             150 NPCs: 116.2 fps, slowest 1 % 12 ms, longest 22 ms
+25 18:58  ab:120:40:poses             151 NPCs: 145.6 fps, slowest 1 % 10 ms, longest 17 ms
+25 19:02  ab:120:40:const             154 NPCs: 153.4 fps, slowest 1 % 10 ms, longest 39 ms
+25 19:05  ab:120:40:bones             151 NPCs: 127.6 fps, slowest 1 % 11 ms, longest 20 ms
+25 19:08  ab:120:40:rdyn              155 NPCs: 115.0 fps, slowest 1 % 12 ms, longest 22 ms
+25 19:12  ab:120:40:rdyn              149 NPCs: 129.0 fps, slowest 1 % 11 ms, longest 20 ms
+25 19:15  ab:120:40:bones             151 NPCs: 158.3 fps, slowest 1 % 10 ms, longest 37 ms
+25 19:19  ab:120:40:const             153 NPCs: 127.0 fps, slowest 1 % 11 ms, longest 42 ms
+25 19:22  ab:120:40:poses             147 NPCs: 151.8 fps, slowest 1 % 9 ms, longest 39 ms
+25 19:25  ab:120:40:lists             153 NPCs: 137.8 fps, slowest 1 % 10 ms, longest 17 ms
+25 19:29  ab:120:40:lists             152 NPCs: 131.7 fps, slowest 1 % 11 ms, longest 27 ms
+25 19:32  ab:120:40:poses             149 NPCs: 112.6 fps, slowest 1 % 12 ms, longest 23 ms
+25 19:36  ab:120:40:const             155 NPCs: 107.9 fps, slowest 1 % 13 ms, longest 20 ms
+25 19:39  ab:120:40:bones             151 NPCs: 133.5 fps, slowest 1 % 10 ms, longest 19 ms
+25 19:42  ab:120:40:rdyn              145 NPCs: 159.5 fps, slowest 1 % 10 ms, longest 29 ms
+25 19:44  play:markpics               passed. 333.5 fps, over 100 ms: 1, longest 353 ms
+25 19:46  play:markpics               passed. 336.1 fps, over 100 ms: 1, longest 165 ms
+25 19:47  play:markpics               passed. 250.2 fps, over 100 ms: 1, longest 171 ms
+25 19:51  ab:120:40:listsdyn          150 NPCs: 138.9 fps, slowest 1 % 10 ms, longest 19 ms
+25 19:54  ab:120:40:listsdyn          149 NPCs: 118.5 fps, slowest 1 % 11 ms, longest 20 ms
+25 19:57  ab:120:40:listsdyn          149 NPCs: 143.2 fps, slowest 1 % 10 ms, longest 22 ms
+25 20:01  ab:120:40:listsdyn          150 NPCs: 143.4 fps, slowest 1 % 10 ms, longest 18 ms
+25 20:04  ab:120:40:lamps             148 NPCs: 50.6 fps, slowest 1 % 32 ms, longest 37 ms
+25 20:08  ab:120:40:lampoff           152 NPCs: 45.3 fps, slowest 1 % 27 ms, longest 38 ms
+25 20:11  ab:120:40:lampoff           151 NPCs: 41.7 fps, slowest 1 % 29 ms, longest 37 ms
+25 20:14  ab:120:40:lamps             153 NPCs: 37.6 fps, slowest 1 % 35 ms, longest 46 ms
+25 20:18  ab:120:40:lamps             145 NPCs: 42.7 fps, slowest 1 % 30 ms, longest 36 ms
+25 20:21  ab:120:40:lampoff           154 NPCs: 53.6 fps, slowest 1 % 24 ms, longest 28 ms
+25 20:25  ab:120:40:rain              151 NPCs: 126.6 fps, slowest 1 % 11 ms, longest 25 ms
+25 20:28  ab:120:40:rain              152 NPCs: 128.0 fps, slowest 1 % 11 ms, longest 23 ms
+25 20:31  ab:120:40:rain              146 NPCs: 135.5 fps, slowest 1 % 10 ms, longest 17 ms
+25 20:35  ab:120:40:oldcpu            150 NPCs: 138.7 fps, slowest 1 % 11 ms, longest 20 ms
+25 20:38  ab:120:40:oldgfx            147 NPCs: 131.2 fps, slowest 1 % 11 ms, longest 17 ms
+25 20:41  ab:120:40:oldgfx            149 NPCs: 135.0 fps, slowest 1 % 11 ms, longest 18 ms
+25 20:45  ab:120:40:oldcpu            150 NPCs: 119.1 fps, slowest 1 % 13 ms, longest 18 ms
+25 20:48  ab:120:40:oldcpu            146 NPCs: 135.3 fps, slowest 1 % 10 ms, longest 28 ms
+25 20:52  ab:120:40:oldgfx            149 NPCs: 121.9 fps, slowest 1 % 11 ms, longest 18 ms
+25 20:53  play:markpics               passed. 339.8 fps, over 100 ms: 1, longest 246 ms
+25 20:55  fight:120:40                156 NPCs: 47.2 fps, slowest 1 % 26 ms, longest 52 ms
+25 20:58  ab:120:40:lampoff           153 NPCs: 45.6 fps, slowest 1 % 27 ms, longest 61 ms
+25 21:02  ab:120:40:lampoff           150 NPCs: 52.3 fps, slowest 1 % 25 ms, longest 33 ms
+25 21:05  ab:120:40:lampoff           146 NPCs: 40.7 fps, slowest 1 % 33 ms, longest 46 ms
+
+V1.3.4
+25 21:38  smoke                       48 NPCs: 320.1 fps, slowest 1 % 4 ms, longest 9 ms
+25 21:45  play:levels                 passed. 303.2 fps, over 100 ms: 0 / 323.4 fps, over 100 ms: 0 / 337.9 fps, over 100 ms: 0
+25 21:48  ab:120:40:night             152 NPCs: 51.7 fps, slowest 1 % 34 ms, longest 39 ms
+25 21:52  ab:120:40:ahead             148 NPCs: 63.9 fps, slowest 1 % 25 ms, longest 30 ms
+25 21:55  ab:120:40:inview            150 NPCs: 76.4 fps, slowest 1 % 18 ms, longest 25 ms
+25 21:58  ab:120:40:inview            154 NPCs: 65.4 fps, slowest 1 % 21 ms, longest 28 ms
+25 22:02  ab:120:40:ahead             153 NPCs: 58.8 fps, slowest 1 % 28 ms, longest 33 ms
+25 22:05  ab:120:40:night             155 NPCs: 54.7 fps, slowest 1 % 34 ms, longest 40 ms
+25 22:07  play:nightpics              passed. 228.9 fps, over 100 ms: 1, longest 271 ms
+25 22:12  play:walk                   passed, 2 warnings. 333.6 fps, over 100 ms: 0, longest 92 ms
+25 22:17  play:saves                  passed. 346.0 fps, over 100 ms: 0
+25 22:21  play:system                 passed. 333.5 fps, over 100 ms: 2, longest 123 ms
+25 22:27  play:fight                  passed, 1 warning. 300.8 fps, over 100 ms: 2, longest 171 ms
+25 22:30  play:zone                   passed. 360.3 fps, over 100 ms: 0
+25 22:36  play:emission               passed, 2 warnings. 318.7 fps, over 100 ms: 0, longest 46 ms
+25 22:38  play:marks                  passed. 361.3 fps, over 100 ms: 0, longest 53 ms
+25 22:41  play:windows                passed. 328.0 fps, over 100 ms: 1, longest 165 ms
+25 22:45  play:deadload               passed. 354.6 fps, over 100 ms: 0
+25 22:48  play:resolution             passed. 316.2 fps, over 100 ms: 0, longest 59 ms
+25 22:54  play:crowd                  passed. 285.1 fps, over 100 ms: 1, longest 619 ms / 55.2 fps, over 100 ms: 5, longest 255 ms
+25 22:59  play:levels                 passed. 328.1 fps, over 100 ms: 0 / 302.3 fps, over 100 ms: 0 / 337.4 fps, over 100 ms: 0
+25 23:00  save:saves                  18 good, 0 bad
+25 23:02  save:exchange               12 good, 0 bad
+25 23:05  save:kill                   36 good, 0 bad
+25 23:06  save:crash                  4 good, 0 bad
+25 23:07  save:dead                   32 good, 0 bad
+25 23:08  save:protect                19 good, 0 bad
+25 23:09  save:change                 12 good, 0 bad
+25 23:10  save:rename                 9 good, 0 bad
+26 01:34  play:walk                   passed, 2 warnings. 321.4 fps, over 100 ms: 8, longest 3052 ms
+26 01:39  play:saves                  passed. 331.7 fps, over 100 ms: 0
+26 01:43  play:system                 passed. 316.8 fps, over 100 ms: 2, longest 134 ms
+26 01:48  play:fight                  passed. 289.2 fps, over 100 ms: 3, longest 252 ms
+26 01:51  play:zone                   passed. 360.3 fps, over 100 ms: 0
+26 01:58  play:emission               passed, 2 warnings. 294.5 fps, over 100 ms: 0, longest 44 ms
+26 02:00  play:marks                  passed. 340.9 fps, over 100 ms: 1, longest 159 ms
+26 02:03  play:windows                passed. 316.3 fps, over 100 ms: 3, longest 212 ms
+26 02:07  play:deadload               passed. 346.9 fps, over 100 ms: 0
+26 02:09  play:resolution             passed. 343.3 fps, over 100 ms: 0, longest 44 ms
+26 02:16  play:crowd                  passed. 279.0 fps, over 100 ms: 1, longest 827 ms / 26.5 fps, over 100 ms: 29, longest 262 ms
+26 02:21  play:levels                 passed. 339.1 fps, over 100 ms: 0 / 315.3 fps, over 100 ms: 0 / 329.8 fps, over 100 ms: 0
+26 02:22  save:saves                  18 good, 0 bad
+26 02:24  save:exchange               12 good, 0 bad
+26 02:27  save:kill                   36 good, 0 bad
+26 02:28  save:crash                  4 good, 0 bad
+26 02:29  save:dead                   32 good, 0 bad
+26 02:30  save:protect                19 good, 0 bad
+26 02:31  save:change                 12 good, 0 bad
+26 02:31  save:rename                 9 good, 0 bad
+26 02:38  play:crowdsun               passed. 258.4 fps, over 100 ms: 1, longest 509 ms / 51.5 fps, over 100 ms: 4, longest 257 ms / 29.7 fps, over 100 ms: 0, longest 56 ms
+26 02:44  play:crowddull              passed. 277.4 fps, over 100 ms: 1, longest 514 ms / 61.5 fps, over 100 ms: 5, longest 419 ms / 34.3 fps, over 100 ms: 0, longest 52 ms
+
+GAMMA's own engine
+26 02:51  compare:play:crowdsun       passed. 189.5 fps, over 100 ms: 9, longest 564 ms / 4.4 fps, over 100 ms: 1258, longest 741 ms / 5.3 fps, over 100 ms: 27, longest 327 ms
+
+V1.3.4
+26 02:55  play:crowdsun               passed. 293.7 fps, over 100 ms: 1, longest 543 ms / 81.6 fps, over 100 ms: 3, longest 292 ms / 53.4 fps, over 100 ms: 1, longest 185 ms
+26 02:59  play:crowddull              passed. 256.7 fps, over 100 ms: 1, longest 532 ms / 79.9 fps, over 100 ms: 1, longest 302 ms / 53.3 fps, over 100 ms: 0, longest 91 ms
+
+GAMMA's own engine
+26 03:04  compare:play:crowdsun       passed. 199.9 fps, over 100 ms: 9, longest 746 ms / 3.7 fps, over 100 ms: 436, longest 719 ms / 3.2 fps, over 100 ms: 143, longest 684 ms
+
+V1.3.5
+26 03:32  smoke                       48 NPCs: 290.4 fps, slowest 1 % 5 ms, longest 9 ms
+26 03:38  play:levels                 passed. 288.1 fps, over 100 ms: 0 / 311.2 fps, over 100 ms: 0 / 338.7 fps, over 100 ms: 0
+26 03:41  play:coldwalk               passed. 317.9 fps, over 100 ms: 1, longest 117 ms
+26 03:44  play:coldwalk               passed. 352.8 fps, over 100 ms: 1, longest 208 ms
+26 03:47  play:coldwalk               passed. 331.6 fps, over 100 ms: 3, longest 174 ms
+26 03:49  play:coldwalk               passed. 350.0 fps, over 100 ms: 2, longest 235 ms
+26 03:55  play:crowdall               passed. 284.4 fps, over 100 ms: 3, longest 471 ms / 56.5 fps, over 100 ms: 3, longest 911 ms
+26 04:01  play:crowdphys              passed. 267.3 fps, over 100 ms: 1, longest 514 ms / 49.1 fps, over 100 ms: 1, longest 302 ms
+26 04:07  play:crowdai                passed. 287.4 fps, over 100 ms: 1, longest 345 ms / 55.4 fps, over 100 ms: 10, longest 278 ms
+26 04:14  play:crowdall               passed. 272.9 fps, over 100 ms: 1, longest 356 ms / 55.0 fps, over 100 ms: 8, longest 270 ms
+26 04:20  play:walk                   passed, 2 warnings. 325.9 fps, over 100 ms: 1, longest 112 ms
+26 04:25  play:saves                  passed. 370.8 fps, over 100 ms: 0
+26 04:29  play:system                 passed. 317.7 fps, over 100 ms: 1, longest 107 ms
+26 04:34  play:fight                  passed, 2 warnings. 287.1 fps, over 100 ms: 1, longest 135 ms
+26 04:38  play:zone                   passed. 356.3 fps, over 100 ms: 0
+26 04:44  play:emission               passed, 2 warnings. 318.0 fps, over 100 ms: 0, longest 50 ms
+26 04:46  play:marks                  passed. 350.1 fps, over 100 ms: 0, longest 45 ms
+26 04:49  play:windows                passed. 333.1 fps, over 100 ms: 2, longest 184 ms
+26 04:53  play:deadload               passed. 351.9 fps, over 100 ms: 0
+26 04:56  play:resolution             passed. 303.3 fps, over 100 ms: 0, longest 44 ms
+26 05:02  play:crowd                  passed. 253.4 fps, over 100 ms: 1, longest 394 ms / 67.9 fps, over 100 ms: 1, longest 278 ms
+26 05:07  play:levels                 passed. 310.2 fps, over 100 ms: 0 / 319.4 fps, over 100 ms: 0 / 325.9 fps, over 100 ms: 0
+26 05:08  save:saves                  18 good, 0 bad
+26 05:10  save:exchange               12 good, 0 bad
+26 05:13  save:kill                   36 good, 0 bad
+26 05:14  save:crash                  4 good, 0 bad
+26 05:15  save:dead                   32 good, 0 bad
+26 05:16  save:protect                19 good, 0 bad
+26 05:16  save:change                 12 good, 0 bad
+26 05:17  save:rename                 9 good, 0 bad
+26 05:22  play:carstress              passed. 121.4 fps, over 100 ms: 0, longest 88 ms
+26 05:28  play:walk                   passed, 2 warnings. 310.9 fps, over 100 ms: 3, longest 210 ms
+26 05:34  play:walk                   passed, 2 warnings. 311.1 fps, over 100 ms: 0, longest 71 ms
+26 05:39  play:saves                  passed. 347.5 fps, over 100 ms: 0
+26 05:43  play:system                 passed. 371.6 fps, over 100 ms: 0, longest 86 ms
+26 05:48  play:fight                  passed. 321.6 fps, over 100 ms: 3, longest 535 ms
+26 05:51  play:zone                   passed. 361.1 fps, over 100 ms: 0
+26 05:58  play:emission               passed, 2 warnings. 319.8 fps, over 100 ms: 0, longest 45 ms
+26 06:00  play:marks                  passed. 339.3 fps, over 100 ms: 0, longest 47 ms
+26 06:03  play:windows                passed. 341.2 fps, over 100 ms: 2, longest 135 ms
+26 06:07  play:deadload               passed. 356.4 fps, over 100 ms: 0
+26 06:10  play:resolution             passed. 335.1 fps, over 100 ms: 0, longest 52 ms
+26 06:16  play:crowd                  passed. 312.4 fps, over 100 ms: 1, longest 381 ms / 49.0 fps, over 100 ms: 13, longest 273 ms
+26 06:21  play:levels                 passed. 344.3 fps, over 100 ms: 0 / 305.1 fps, over 100 ms: 0 / 326.5 fps, over 100 ms: 0
+26 06:22  save:saves                  18 good, 0 bad
+26 06:23  save:exchange               12 good, 0 bad
+26 06:26  save:kill                   36 good, 0 bad
+26 06:27  save:crash                  4 good, 0 bad
+26 06:29  save:dead                   32 good, 0 bad
+26 06:29  save:protect                19 good, 0 bad
+26 06:30  save:change                 12 good, 0 bad
+26 06:31  save:rename                 9 good, 0 bad
+26 06:36  play:carstress              passed. 90.4 fps, over 100 ms: 2, longest 160 ms
+26 06:43  play:fighthunt              passed, 5 warnings. 297.4 fps, over 100 ms: 1, longest 113 ms
+26 06:48  play:fighthunt              passed, 2 warnings. 282.6 fps, over 100 ms: 2, longest 450 ms
+26 06:54  play:fighthunt              passed, 3 warnings. 275.8 fps, over 100 ms: 1, longest 154 ms
+26 07:00  play:fighthunt              passed, 5 warnings. 304.2 fps, over 100 ms: 1, longest 124 ms
+26 07:06  play:fighthunt              passed, 4 warnings. 288.8 fps, over 100 ms: 1, longest 108 ms
+26 07:08  fight:40:12                 49 NPCs: 302.7 fps, slowest 1 % 5 ms, longest 14 ms
+
+GAMMA's own engine
+26 07:10  compare:fight:40:12         48 NPCs: 22.1 fps, slowest 1 % 87 ms, longest 103 ms
+
+V1.3.5
+26 07:12  fight:120:40                155 NPCs: 136.9 fps, slowest 1 % 10 ms, longest 15 ms
+
+GAMMA's own engine
+26 07:14  compare:fight:120:40        151 NPCs: 4.9 fps, slowest 1 % 393 ms, longest 433 ms
+
+V1.3.5
+26 07:16  fight:150:50                198 NPCs: 85.5 fps, slowest 1 % 16 ms, longest 21 ms
+
+GAMMA's own engine
+26 07:18  compare:fight:150:50        196 NPCs: 4.5 fps, slowest 1 % 598 ms, longest 615 ms
+
+V1.3.6
+26 07:24  smoke                       51 NPCs: 295.6 fps, slowest 1 % 5 ms, longest 19 ms
+26 07:32  play:walk                   passed, 2 warnings. 325.7 fps, over 100 ms: 2, longest 145 ms
+26 07:37  play:levels                 passed. 341.2 fps, over 100 ms: 0 / 300.0 fps, over 100 ms: 0 / 346.4 fps, over 100 ms: 0
+26 07:43  play:fighthunt              passed, 2 warnings. 281.3 fps, over 100 ms: 1, longest 170 ms
+26 07:48  play:fighthunt              passed. 281.6 fps, over 100 ms: 1, longest 218 ms
+26 07:54  play:fighthunt              passed, 1 warning. 321.7 fps, over 100 ms: 1, longest 140 ms
+26 07:59  play:fighthunt              passed, 2 warnings. 272.9 fps, over 100 ms: 1, longest 162 ms
+26 08:04  play:saves                  passed. 341.8 fps, over 100 ms: 0
+26 08:08  play:system                 passed. 346.2 fps, over 100 ms: 1, longest 110 ms
+26 08:11  play:zone                   passed. 360.1 fps, over 100 ms: 0
+26 08:18  play:emission               passed, 2 warnings. 314.2 fps, over 100 ms: 1, longest 190 ms
+26 08:20  play:marks                  passed. 335.3 fps, over 100 ms: 0, longest 53 ms
+26 08:23  play:windows                passed. 310.3 fps, over 100 ms: 1, longest 198 ms
+26 08:27  play:deadload               passed. 338.7 fps, over 100 ms: 0
+26 08:30  play:resolution             passed. 344.4 fps, over 100 ms: 0, longest 46 ms
+26 08:35  play:crowd                  passed. 281.4 fps, over 100 ms: 1, longest 369 ms / 67.1 fps, over 100 ms: 1, longest 232 ms
+26 08:37  save:saves                  18 good, 0 bad
+26 08:38  save:exchange               12 good, 0 bad
+26 08:41  save:kill                   36 good, 0 bad
+26 08:42  save:crash                  4 good, 0 bad
+26 08:43  save:dead                   32 good, 0 bad
+26 08:44  save:protect                19 good, 0 bad
+26 08:45  save:change                 12 good, 0 bad
+26 08:46  save:rename                 9 good, 0 bad
+26 08:50  play:carstress              passed. 92.4 fps, over 100 ms: 0, longest 97 ms
+336
+
+SWITCHED OFF AND ON INSIDE THE SAME FIGHT
+  about 150 NPCs, Windows PC                                                             off     on   ms per frame  fights
+  fight at night: lamp shadows prepared ahead + shadows outside the picture left out    38.9   67.9  -11.06 +-0.78   2
+    of these: prepared ahead (r2_mt_lamps_ahead)                                        48.6   74.2   -7.13 +-0.62   2
+    of these: left out (r2_lamp_casters_in_view)                                        68.2   73.1   -0.96 +-0.49   2
+  bullet and blood marks                                                               106.8  130.8   -1.92 +-0.55   2
+  moving characters on more threads (r2_mt_render_dynamic)                             143.2  148.2   -0.25 +-0.12   5
+  lamp shadows on several threads, at night                                             39.3   48.2   -4.75 +-0.75   3
+  particles written straight to the graphics card                                      116.5  120.0   -0.26 +-0.23   2
+  only the bones a body part has                                                       134.6  137.9   -0.18 +-0.12   5
+  sky drawn while waiting                                                              132.9  136.3   -0.19 +-0.17   2
+  shadows of lamps outside the view left out, at night                                  45.8   47.2   -0.64 +-0.33   6
+  scripts: shorter ways, both parts                                                    129.9  133.5   -0.22 +-0.15   4
+  all new switches of V1.3.3 together                                                  107.0  138.0   -2.26 +-0.36   4
+    of these: the drawing part                                                          99.1  130.8   -2.59 +-0.37   4
+    of these: the NPC part (taken out)                                                 143.1  143.0   -0.01 +-0.13   4
+  drawing lists finished on threads (taken out)                                        128.8  130.6   -0.12 +-0.10   9
+  the same with moving characters (taken out)                                          134.7  137.0   -0.13 +-0.15   4
+  less work per drawn thing (taken out)                                                135.6  137.8   -0.10 +-0.13   5
+  help with body poses (taken out)                                                     136.6  135.1   +0.09 +-0.12   5
+  rain on several threads (taken out)                                                  130.5  129.3   +0.09 +-0.16   3
+  older small switches, processor (taken out)                                          129.5  133.0   -0.19 +-0.27   3
+  older small switches, graphics (taken out)                                           128.8  130.0   -0.08 +-0.16   3
+  ten older small switches together (nine taken out)                                   109.7  110.7   -0.09 +-0.14  11
+  think: another order of NPC work (never on)                                          133.0  126.2   +0.40 +-0.23   2
+  crowd battle, all four changes, battle 1                                              33.7   48.6   -9.10 +-2.70   1
+  crowd battle, all four changes, battle 2                                              37.1   49.3   -6.70 +-2.80   1
+    of these: only the physics of the bodies                                            37.2   44.8   -4.50 +-1.70   1
+    of these: only the NPC part                                                         38.3   42.4   -2.60 +-1.40   1

@@ -1,21 +1,27 @@
-X-RAY MT for S.T.A.L.K.E.R. Anomaly / GAMMA, version 1.0.1
-Engine 6e689514, script add-on fa94dee
+RSG ENGINE for S.T.A.L.K.E.R. Anomaly / GAMMA, version V1.3.6 (until 1.0.1: X-Ray MT)
+Engine be499a44, script add-on a58b5a8
 
 WHAT THIS IS
 An engine that spreads the work of big NPC fights over the cores of your processor, and a mod
 that makes GAMMA's busiest scripts cheaper. Made for GAMMA 0.9.5.1 on Anomaly 1.5.3.
 No mod of GAMMA is changed. In the Anomaly folder one program and 20 game files are replaced
 and 20 files are added (step 2); that is why you make a backup first.
-Tested on Linux (Proton); version 1.0 also on one Windows PC. Numbers: TEST-RESULTS.txt.
+Version 1.0 was tested on Linux (Proton), V1.3.6 on one Windows PC. Numbers: TEST-RESULTS.txt.
 
-NEW IN 1.0.1
-The engine shows its own name, version and build, so that you can see which engine runs:
-  X-RAY MT 1.0.1  build 6e689514
-- on the loading screen, at the top in the middle
-- on the debug screen, first line (console command: rs_stats 1, off again: rs_stats 0)
-- in the menu bar of the engine's own debug menu, and in the log
-Nothing else was changed. The mod and all game files are the same as in 1.0: whoever has 1.0 only
-needs the two files in 1-engine\bin.
+NEW IN V1.3.6 (compared with X-Ray MT 1.0.1, the last public version)
+- Faster: fights at night with many lamps, bullet and blood marks, battles with hundreds of bodies.
+  The numbers of every change are in TEST-RESULTS.txt.
+- Repaired: a crash that could happen while a new level was loading.
+- Repaired: freezes of one to two seconds when many bodies lay in one heap.
+- Quick saves are packed and written beside the game.
+- Larger levels: up to 67 million AI nodes, level files over 2 GB.
+- A frame of more than 250 ms leaves a line "* long frame" in the log with what was loaded in it.
+- New name. The loading screen (top, middle) and the debug screen (first line; console command
+  rs_stats 1, off again: rs_stats 0) show "RSG Engine V1.3.6" and a funny line, another one at
+  every start. The build number stands in the log.
+Whoever has 1.0 or 1.0.1: do steps 2 to 4 again, the mod is new too. Delete the lines that start
+with mt_save and r2_mt_render_dynamic from Anomaly\appdata\user.ltx if they are there: the game
+keeps old values, and these two are on by default now.
 
 WHAT IS IN HERE
 1-engine      bin: the game program AnomalyDX11AVX.exe (DirectX 11, processor with AVX) and its
@@ -42,7 +48,7 @@ INSTALL (try it on a copy of your GAMMA first)
    makes the folder again; the first start and the first load take longer.
 5. Start the game as always from Mod Organizer, with "Anomaly (DX11-AVX)". The other programs in
    Anomaly\bin (DirectX 8, 9, 10, and DirectX 11 without AVX) are still GAMMA's own engine.
-6. Look at the loading screen: "X-RAY MT 1.0.1  build 6e689514" must stand at the top. If it is
+6. Look at the loading screen: "RSG Engine V1.3.6" must stand at the top. If it is
    missing, another engine runs. More is in the log (Anomaly\appdata\logs, the file
    xray_<your name>.log). Near its top stands
    "Modded Exes MT version" with the date of this build; GAMMA's own engine writes "MT-TEST
@@ -94,6 +100,7 @@ BACK TO THE OLD ENGINE
    just copy the backup over them: 19 added shader files would stay, two of them grass shaders
    that only this engine understands.
 3. Delete Anomaly\appdata\shaders_cache again.
+4. If GAMMA was updated after you made the backup, run the update or repair of GAMMA's launcher now.
 Settings: the new settings stay as lines in user.ltx; put your backup of user.ltx back if the
 old engine complains about them.
 Saves: in our test, one save of this engine opened in GAMMA's own engine, was saved there and
@@ -115,6 +122,7 @@ CHECK SUMS
 SHA256.txt lists every file. In Windows: certutil -hashfile <file> SHA256
 
 LICENCE AND THANKS
+RSG Engine was created and is led by rohdejames-lgtm (github.com/rohdejames-lgtm).
 Based on X-Ray Monolith ("modded exes") by themrdemonized and contributors, on GSC Game World's
 X-Ray engine. For non-commercial use only, see 3-source\License.txt. With changes by
 TheLostInPlace, vacwave, DissidentEast, Ozicom23, DarkSunRise, Devin Horowitz and others; every
