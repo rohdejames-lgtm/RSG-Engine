@@ -146,7 +146,7 @@ void CDSGraphManager::sort_render_queue(RenderQueue& queue)
 
 template<bool BusMask>
 void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderPacket* packets, u32 count,
-	u32 phase, bool static_geometry)
+	u32 phase, bool static_geometry, const LampCasterLod* caster_lod)
 {
 	PROF_EVENT("r_dsgraph_submit", PROF_CAT(Rendering));
 #if RENDER == R_R4
@@ -281,6 +281,13 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 		if constexpr (BusMask)
 			bus_mask_apply(render_backend, value);
 #endif
+		// The shader keeps the level of the picture, only the progressive mesh of a body follows the lamp
+		if (caster_lod && item.pVisual->Type == MT_SKELETON_GEOMDEF_PM && item.fov == 0.f && !item.b_hud_mode)
+		{
+			Fvector center;
+			item.pMatrix->transform_tiny(center, item.pVisual->vis.sphere.P);
+			LOD = caster_lod->limit(LOD, center, item.pVisual->vis.sphere.R);
+		}
 		item.pVisual->Render(render_backend, LOD, phase);
 	}
 }
@@ -296,7 +303,8 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 			continue;
 		if constexpr (!BusMask)
 			sort_render_queue(queue);
-		render_queue_range<BusMask>(cmd_list, queue.data(), u32(queue.size()), i_phase, static_geometry);
+		render_queue_range<BusMask>(cmd_list, queue.data(), u32(queue.size()), i_phase, static_geometry,
+			!static_geometry && lamp_lod.on ? &lamp_lod : nullptr);
 		if (_clear)
 			queue.clear();
 	}
@@ -1629,7 +1637,7 @@ bool CDSGraphManager::can_record_async() const
 	return true;
 }
 
-template void CDSGraphManager::render_queue_range<false>(CBackend&, const RenderPacket*, u32, u32, bool);
+template void CDSGraphManager::render_queue_range<false>(CBackend&, const RenderPacket*, u32, u32, bool, const LampCasterLod*);
 #endif
 template void CDSGraphManager::r_dsgraph_render_graph<false>(RenderQueueArray&, u32, bool, bool);
 #if defined(USE_DX10) || defined(USE_DX11)

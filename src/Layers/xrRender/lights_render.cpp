@@ -14,6 +14,7 @@ extern int ps_r2_mt_lamp_casters;
 #if RENDER == R_R4
 extern int ps_r2_lamp_skip_offscreen;
 extern int ps_r2_lamp_casters_in_view;
+extern int ps_r2_lamp_caster_lod;
 #endif
 
 static constexpr u32 StaticCacheWarmupFrames = 32;
@@ -117,6 +118,31 @@ void begin_lamp_view(LampView& lamp, const light& L, const CFrustum& view)
 	}
 	lamp.n[4].invert(Device.vCameraDirection);
 	lamp.d[4] = -lamp.n[4].dotproduct(Device.vCameraPosition);
+}
+
+// The moving casters of the lamp get the detail their size in its map shows. The rule is the one of the picture
+// (r__ssa_glod_start, r__ssa_glod_end, r__geometry_lod), with the map as the screen
+void begin_lamp_caster_lod(LampCasterLod& lod, const light& L, bool decorative)
+{
+	lod.on = false;
+	// Lamps of the hands are drawn with another projection
+	if (!ps_r2_lamp_caster_lod || decorative || L.flags.bHudMode || L.flags.bOrtho)
+		return;
+	const float cot = L.X.S.project._22; // of half the opening
+	if (!(cot > 0.01f))
+		return;
+	const float opening = 2.f * atanf(1.f / cot);
+	const float size = float(L.X.S.size) * PI_DIV_2 / opening;
+	lod.scale = size * size * (EPS_S + ps_r__LOD);
+	lod.lod_start = _sqr(ps_r__GLOD_ssa_start / 3);
+	lod.lod_end = _sqr(ps_r__GLOD_ssa_end / 3);
+	if (!(lod.lod_start > lod.lod_end))
+		return;
+	// The depth of a point in the view of the lamp
+	const Fmatrix& view = L.X.S.view;
+	lod.axis.set(view._13, view._23, view._33);
+	lod.axis_d = view._43;
+	lod.on = true;
 }
 #endif
 
@@ -362,7 +388,11 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				dsgraph.cmd_list.set_xform_project(L->X.S.project);
 				if (!entry.static_recorded)
 					dsgraph.r_dsgraph_render_lamp_static();
+#if RENDER == R_R4
+				begin_lamp_caster_lod(dsgraph.lamp_lod, *L, entry.decorative);
+#endif
 				dsgraph.r_dsgraph_render_dynamic(0, true);
+				dsgraph.lamp_lod.on = false;
 
 				if (bGrassShadows && ahead)
 					entry.grass_left = true;
