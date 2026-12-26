@@ -198,6 +198,8 @@ public:
 	virtual void load(IReader& input_packet);
 
 	virtual BOOL net_Relevant() { return getLocal(); } // send messages only if active and local
+	// mt_net_update: true if net_Export is a call into the scripts (a client class made in Lua); then on the game thread only
+	virtual bool net_Export_scripted() const { return false; }
 	virtual void spatial_move();
 	virtual BOOL Ready() { return getReady(); } // update only if active and fully initialized by/for network
 	//	virtual float			renderable_Ambient	();

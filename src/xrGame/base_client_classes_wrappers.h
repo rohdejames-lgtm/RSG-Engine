@@ -229,6 +229,8 @@ public:
 		self->CGameObject::net_Import(*packet);
 	}
 
+	virtual bool net_Export_scripted() const { return true; }
+
 	virtual void net_Export(NET_Packet& packet)
 	{
 		call<void>("net_Export", &packet);

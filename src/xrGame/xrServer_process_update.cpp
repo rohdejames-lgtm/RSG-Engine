@@ -2,6 +2,7 @@
 #include "xrServer.h"
 #include "xrServer_Objects.h"
 #include "Level.h"
+#include "GameObject.h"
 #include "net_update_split.h"
 
 int g_Dump_Update_Read = 0;
@@ -59,12 +60,13 @@ void xrServer::Process_update(NET_Packet& P, ClientID sender)
 #endif // #ifndef MASTER_GOLD
 }
 
-int g_mt_net_update = 0; // console variable: threads for Update_from_objects, 0 = packets, as before
+int g_mt_net_update = 8; // console variable: threads for Update_from_objects, 0 = packets, as before
 
 // Every object writes its state and its own server entity reads it, as CObjectList::net_Export and
 // Process_update do one after the other. An object only reads itself (a torch also its owner), an
 // entity only writes itself, and nothing else runs on the game thread meanwhile. An entity that is not
-// an ALife object may be a script class with UPDATE_Read in Lua: those are done by this thread at the end.
+// an ALife object may be a script class with UPDATE_Read in Lua, and an object may be a client class made in Lua whose
+// net_Export asks the scripts: those are done by this thread at the end.
 void xrServer::Update_from_objects(u32 threads)
 {
 	static net_update_split split; // game thread only
@@ -79,8 +81,15 @@ void xrServer::Update_from_objects(u32 threads)
 		CSE_Abstract* E = ID_to_entity(O->ID());
 		if (!E)
 			return true;
-		if (on_worker && !E->cast_alife_object())
-			return false;
+		if (on_worker)
+		{
+			if (!E->cast_alife_object())
+				return false;
+			// A client class made in Lua asks the scripts what to write
+			CGameObject* const game_object = O->cast_game_object();
+			if (!game_object || game_object->net_Export_scripted())
+				return false;
+		}
 
 		P.write_start();
 		P.r_pos = 0;

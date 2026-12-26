@@ -162,10 +162,13 @@ ai_planner_answers      default 1          values 0, 1, 2
   When:     0 to look for a fault. Test mode showed 0 different answers; no gain was visible
             for it alone.
 
-mt_net_update           default 0          values 0, 1 to 64
+mt_net_update           default 8          values 0, 1 to 64
   What:     the state of all nearby objects is written to the game's records on this many
-            threads (0 = on one, as before; 64 = all).
-  When:     leave it at 0. No gain measured.
+            threads (0 = on one, through packets, as before; 64 = all). Objects whose class is
+            made by a script stay on the game thread, in their old order.
+  Measured: not yet. In a fight of 155 NPCs this work was 0.34 ms of the game thread per frame
+            with 0; calculated 0.2 to 0.25 ms less with 8. Earlier "no gain" was by fps only.
+  When:     0 to look for a fault, or if the profile shows no gain.
 
 mt_game_thread          default 0          values 0, 1
   What:     1 = the game thread gets a thread of its own and never waits for a free one.
