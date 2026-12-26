@@ -3,6 +3,7 @@
 #pragma hdrstop
 
 #include 	"SkeletonAnimated.h"
+#include	"../../xrCore/frame_loads.h"
 
 #include	"AnimationKeyCalculate.h"
 #include	"SkeletonX.h"
@@ -906,6 +907,7 @@ void CKinematicsAnimated::Load(const char* N, IReader* data, u32 dwFlags)
 		bool create_res = true;
 		if (!g_pMotionsContainer->has(_path)) //optimize fs operations
 		{
+			frame_loads::scope loads(frame_loads::motion, _path);
 			IReader* MS = FS.r_open(fn);
 			create_res = m_Motions.back().motions.create(_path, MS, bones);
 			FS.r_close(MS);

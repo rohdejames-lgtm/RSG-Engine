@@ -5454,6 +5454,9 @@
     <ClInclude Include="GamePersistent.h">
       <Filter>Core\Client\Game Persistent</Filter>
     </ClInclude>
+    <ClInclude Include="spawn_split.h">
+      <Filter>Core\Client\Level</Filter>
+    </ClInclude>
     <ClInclude Include="Level.h">
       <Filter>Core\Client\Level</Filter>
     </ClInclude>

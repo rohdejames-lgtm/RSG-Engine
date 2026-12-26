@@ -36,6 +36,9 @@
 #define R_ASSERT3(x, t, u) R_ASSERT(x)
 #define FATAL(x) do { fprintf(stderr, "FATAL %s\n", x); abort(); } while (0)
 #define PROF_EVENT(...)
+// Measuring only: src/xrCore/rare_costs.h, frame_loads.h
+namespace rare_costs { enum kind { sound_first_use }; const bool on = false; inline void add(...) {} }
+namespace frame_loads { enum kind { sound }; struct scope { scope(kind, const char*) {} ~scope() {} }; }
 #define PROF_CAT(...)
 #define PROF_TAG(...)
 #define DEFINE_VECTOR(T, N, I) typedef xr_vector<T> N; typedef typename N::iterator I;

@@ -21,6 +21,7 @@
 
 #include "../xrRender/ShaderResourceTraits.h"
 #include "../../xrEngine/shader_bus.h"
+#include "../../xrCore/load_batch.h"
 
 #ifdef USE_DX11
 SHS* CResourceManager::_CreateHS(LPCSTR Name)
@@ -697,6 +698,43 @@ namespace tex_streaming { bool eligible(LPCSTR name); } // dx10SH_Texture.cpp
 #endif
 // Textures created on this thread while set stay unloaded until used (CTexture::m_on_demand)
 thread_local bool g_texture_create_on_demand = false;
+#ifdef USE_DX11
+// spawn_files_ahead: textures created on the thread that prepares spawns. A few jobs read them, so that a slow disk does
+// not hold all workers of the pool, and the thread knows when they are there. All jobs are in textures_load_tasks as well.
+namespace textures_ahead
+{
+	typedef load_batch<ref_texture> batch;
+	const u32 max_jobs = 6;
+	thread_local u32 current = 0; // group of the textures created now, 0: not read ahead
+	thread_local std::shared_ptr<batch> files;
+
+	void begin(u32 group) { current = group; }
+
+	void add(CTexture* T)
+	{
+		if (!files)
+			files = std::make_shared<batch>(max_jobs, [](const ref_texture& T)
+			{
+				T->Load();
+				// Returns at once when another thread is at it
+				while (T->flags.bLoading || T->load_taken)
+					Sleep(1);
+				// Not used yet: r__tex_evict_enabled must not take it for one that nobody used for long
+				T->dwLastUsedFrame.store(Device.dwFrame, std::memory_order_relaxed);
+			});
+		files->add(current, ref_texture(T), [](const auto& job) { textures_load_tasks.run(job); });
+	}
+
+	bool done(u32 group) { return !files || files->done(group); }
+
+	void cancel()
+	{
+		if (files)
+			files->cancel();
+		files.reset();
+	}
+}
+#endif
 CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 {
 	PROF_EVENT("_CreateTexture", PROF_CAT(Streaming));
@@ -721,6 +759,11 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 		T->m_on_demand = g_texture_create_on_demand;
 #ifdef USE_DX11
 		T->m_stream_eligible = !T->m_on_demand && tex_streaming::eligible(Name);
+#endif
+#ifdef USE_DX11
+		if (Device.b_is_Ready && !T->m_on_demand && textures_ahead::current)
+			textures_ahead::add(T);
+		else
 #endif
 		if (Device.b_is_Ready && !T->m_on_demand)
 		{

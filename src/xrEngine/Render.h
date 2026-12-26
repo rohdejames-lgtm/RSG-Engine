@@ -422,6 +422,11 @@ public:
 	virtual void model_Logging(BOOL bEnable) = 0;
 	virtual void models_Prefetch() = 0;
 	virtual void models_PrefetchOne(LPCSTR name, bool assert = true) = 0;
+	// Textures of the models this thread creates from now on are read by a few jobs and belong to this group; 0: no longer.
+	// Done: are all of the group read? Cancel: no texture more, and no job is left when it returns. All on one thread
+	virtual void models_PrefetchBegin(u32 group) {}
+	virtual bool models_PrefetchDone(u32 group) { return true; }
+	virtual void models_PrefetchCancel() {}
 	virtual void models_Clear(BOOL b_complete) = 0; 
 	virtual bool models_Exists(LPCSTR name, bool no_prefetch = false) = 0;
 	

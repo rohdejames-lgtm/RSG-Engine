@@ -19,6 +19,7 @@
 #include "../../xrCore/profiler.h"
 #include "../../xrCore/ShaderSourceCRC.h"
 #include "../../xrCore/load_times.h"
+#include "../../xrCore/frame_loads.h"
 
 #include "D3DX10Core.h"
 
@@ -807,6 +808,15 @@ IRenderVisual* CRender::model_CreateParticles(LPCSTR name)
 
 void CRender::models_Prefetch() { Models->Prefetch(); }
 void CRender::models_PrefetchOne(LPCSTR name, bool assert) { Models->Prefetch_One(name, assert); }
+namespace textures_ahead // dx10ResourceManager_Resources.cpp
+{
+	void begin(u32 group);
+	bool done(u32 group);
+	void cancel();
+}
+void CRender::models_PrefetchBegin(u32 group) { textures_ahead::begin(group); }
+bool CRender::models_PrefetchDone(u32 group) { return textures_ahead::done(group); }
+void CRender::models_PrefetchCancel() { textures_ahead::cancel(); }
 void CRender::models_Clear(BOOL b_complete)
 {
 	// A partial clear in remove_objects() drains the pool but keeps zero-ref bases.
@@ -1336,6 +1346,7 @@ HRESULT CRender::shader_compile(
 	DWORD Flags,
 	void*& result)
 {
+	frame_loads::scope loads(frame_loads::shader, name);
 	D3D_SHADER_MACRO defines [128];
 	int def_it = 0;
 	char c_smapsize [32];

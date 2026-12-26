@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #pragma hdrstop
+#include "../../xrCore/frame_loads.h"
 
 #pragma warning(disable:4995)
 #include <d3dx9.h>
@@ -560,6 +561,7 @@ thread_local int g_texture_load_lod_normal = 0;
 
 ID3DBaseTexture* CRender::texture_load(LPCSTR fRName, u32& ret_msize, bool bStaging)
 {
+	frame_loads::scope loads(frame_loads::texture, fRName);
 	g_texture_load_skip = 0;
 	g_texture_load_lod_normal = 0;
 	//	Moved here just to avoid warning

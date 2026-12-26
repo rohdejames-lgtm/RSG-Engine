@@ -17,6 +17,7 @@ void fix_texture_name(LPSTR fn);
 #include "../xrRender/dxRenderDeviceRender.h"
 
 #include "StateManager/dx10ShaderResourceStateCache.h"
+#include "../../xrCore/frame_loads.h"
 
 #define		PRIORITY_HIGH	12
 #define		PRIORITY_NORMAL	8
@@ -34,6 +35,16 @@ void fix_texture_name(LPSTR fn);
 #else
 #define		PROF_WAIT_LOADING()
 #endif
+
+// The calling thread stands still until the file is read and the texture made
+static void wait_until_loaded(const CTexture& T)
+{
+	if (!T.flags.bLoading)
+		return;
+	frame_loads::scope waited(frame_loads::texture_wait, *T.cName);
+	while (T.flags.bLoading)
+		SwitchToThread();
+}
 
 // Background PPL task group used to (re)load textures off the calling thread.
 // Defined in dx10ResourceManager_Resources.cpp; CResourceManager::_CreateTexture
@@ -461,10 +472,7 @@ ID3DBaseTexture* CTexture::surface_get()
 	if (m_stream)
 		stream_whole_now();
 #endif
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_until_loaded(*this);
 	if (flags.bLoadedAsStaging)
 		ProcessStaging();
 
@@ -618,10 +626,7 @@ void CTexture::Apply(CBackend& cmd_list, u32 dwStage)
 #ifdef USE_DX11
 	m_last_used = Device.dwTimeContinual;
 #endif
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_until_loaded(*this);
 	dwLastUsedFrame.store(RDEVICE.dwFrame, std::memory_order_relaxed);
 
 	if (flags.bLoadedAsStaging)
@@ -801,10 +806,7 @@ void CTexture::apply_gif(CBackend& cmd_list, u32 dwStage)
 void CTexture::apply_normal(CBackend& cmd_list, u32 dwStage)
 {
 	PROF_WAIT_LOADING()
-	while (flags.bLoading)
-	{
-		SwitchToThread();
-	}
+	wait_until_loaded(*this);
 	//CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
 	Apply(cmd_list, dwStage);
 };

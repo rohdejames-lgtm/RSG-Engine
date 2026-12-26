@@ -4,6 +4,7 @@
 #include "frame_log.h"
 #include "job_thread.h"
 #include "../xrCore/thread_placement.h"
+#include "../xrCore/frame_loads.h"
 #include <atomic>
 #include "CustomHUD.h"
 #include "IGame_Persistent.h"
@@ -266,6 +267,7 @@ void XRay::Engine::GameThread()
 	PROF_THREAD("Secondary Task 2")
 	task_stamp stamp(CRenderDevice::FrameRecord::task_game);
 	prof_sampler::game_scope sampled;
+	frame_loads::game_scope loads;
 	using frame_log::stamps;
 	auto& marks = frame_log::current.game;
 	frame_log::mark(marks[stamps::game_begin]);

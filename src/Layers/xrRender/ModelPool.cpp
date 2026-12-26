@@ -2,6 +2,7 @@
 #pragma hdrstop
 
 #include "ModelPool.h"
+#include "../../xrCore/frame_loads.h"
 
 // The spawn prefetch thread creates and releases models while the main thread does the same. These two
 // flags describe the call in progress, so each thread needs its own; and the pool, the registry and the
@@ -110,6 +111,7 @@ dxRender_Visual* CModelPool::Instance_Duplicate(dxRender_Visual* V, bool add_ref
 
 dxRender_Visual* CModelPool::Instance_Load(const char* N, BOOL allow_register, bool assert)
 {
+	frame_loads::scope loads(frame_loads::model, N);
 	dxRender_Visual* V;
 	string_path fn;
 	string_path name;

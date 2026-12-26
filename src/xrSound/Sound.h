@@ -414,6 +414,8 @@ public:
 	virtual void switch_device(LPCSTR device_name) = 0;
 
 	virtual void create(ref_sound& S, LPCSTR fName, esound_type sound_type, int game_type) = 0;
+	// Reads the head of a file that create will want soon. From any thread
+	virtual void prefetch_file(LPCSTR fName) {}
 	virtual void attach_tail(ref_sound& S, LPCSTR fName) = 0;
 	virtual void clone(ref_sound& S, const ref_sound& from, esound_type sound_type, int game_type) = 0;
 	virtual void destroy(ref_sound& S) = 0;

@@ -267,6 +267,7 @@ one to find which it was, and tell us.
     fast_frustum 0
     ph_islands_parallel 0
     ph_heap_wake_speed 0
+    spawn_files_ahead 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -485,6 +486,29 @@ ui_xml_once             default 1          values 0, 1
             for every single one of them, as before. Not measured yet.
   When:     0 if you edit these files while the game runs, or if a mod gives another answer to
             on_xml_read for them during play.
+
+spawn_files_ahead       default 1          values 0, 1
+  What:     when NPCs, monsters or items come near, a thread beside the game reads their models before
+            they appear. 1 = it also reads the textures of these models and the sounds of their voices
+            and weapons, and they appear when all of it is there. No object waits longer than 5 seconds
+            for textures and sounds, counted from the moment the game wants it; its models are always
+            read to the end, however long that takes, as with 0. What is in memory already (a thrown
+            bolt or grenade, one more item of a kind that is there) does not wait for the files of
+            others, except behind something for the same owner. 0 = as before: they appear as soon as the models are read; the picture then waits for the textures
+            and the game thread for the sounds. That is the likely cause of two freezes of 3 seconds
+            in our walks, both when nothing of a new group was in the memory of Windows yet.
+            Nothing is kept that the game would not have loaded anyway. Works with spawn_antifreeze 1
+            (the default) and in DirectX 11. What scripts attach later is not read ahead.
+            Not measured yet.
+  When:     0 if NPCs or items appear too late, or to compare.
+
+mt_log_long_frames      default 250        values 0 to 10000
+  What:     a frame of the running game that took longer than this many milliseconds gets one line in
+            the log, "* long frame": the number and time of the objects made, of the models, motions,
+            textures, sounds and shaders loaded and of the waits for textures, first those of the main
+            and the game thread, then those beside them, and the eight longest by name. The times of
+            one part can lie in another (an object loads its model). 0 = no line. Not measured yet.
+  When:     raise it if the log gets too long. Send us the line if the game freezes for a moment.
 
 The log of every level load now ends with a table "* level load": begin and time of each step, and
 a total. No setting. The search for shared points in level.hom and level.som, the second pass over

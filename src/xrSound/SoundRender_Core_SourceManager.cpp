@@ -5,31 +5,46 @@
 #include "SoundRender_Source.h"
 #include "../xrCore/ScopeLock.hpp"
 #include "../xrCore/rare_costs.h"
+#include "../xrCore/frame_loads.h"
 
-CSoundRender_Source* CSoundRender_Core::i_create_source(LPCSTR name)
+CSoundRender_Source* CSoundRender_Core::i_create_source(LPCSTR name, bool ahead)
 {
-	// snd_mt_update: the sound task looks up the next source of a sound with a tail
-	xrCriticalSectionGuard guard(&m_sources_lock);
-
 	// Search
 	string256 id;
 	xr_strcpy(id, name);
 	strlwr(id);
 	if (strext(id)) *strext(id) = 0;
-	auto it = s_sources.find(id);
-	if (it != s_sources.end())
 	{
-		return it->second;
+		// snd_mt_update: the sound task looks up the next source of a sound with a tail
+		xrCriticalSectionGuard guard(&m_sources_lock);
+		auto it = s_sources.find(id);
+		if (it != s_sources.end())
+		{
+			return it->second;
+		}
 	}
 
-	// Load a _new one
+	// Load a _new one. Without the lock, so that nobody waits for a file he does not want
+	frame_loads::scope loads(frame_loads::sound, id);
 	const u64 start = rare_costs::on ? CPU::QPC() : 0;
 	CSoundRender_Source* S = xr_new<CSoundRender_Source>();
-	S->load(id);
+	// Ahead: a faulty file is no error, the game may never ask for it
+	if (!S->load(id, ahead) && ahead)
+	{
+		xr_delete(S);
+		return nullptr;
+	}
 	if (start)
 		rare_costs::add(rare_costs::sound_first_use, CPU::QPC() - start, 1, id);
-	s_sources.insert({id, S});
-	return S;
+	CSoundRender_Source* first;
+	{
+		xrCriticalSectionGuard guard(&m_sources_lock);
+		first = s_sources.insert({id, S}).first->second;
+	}
+	// Another thread was faster with the same file
+	if (first != S)
+		xr_delete(S);
+	return first;
 }
 
 void CSoundRender_Core::i_destroy_source(CSoundRender_Source* S)

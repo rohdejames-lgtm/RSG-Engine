@@ -28,6 +28,12 @@
 #include "client_spawn_manager.h"
 #include "autosave_manager.h"
 #include "ClimableObject.h"
+#include "xrServer_Objects_ALife_Monsters.h"
+#include "specific_character.h"
+#include "ai/monsters/monster_sound_defs.h"
+#include "../xrCore/load_batch.h"
+#include "spawn_split.h"
+#include <list>
 #include "level_graph.h"
 #include "mt_config.h"
 #include "phcommander.h"
@@ -90,6 +96,9 @@ BOOL spawn_antifreeze = TRUE;
 BOOL spawn_antifreeze_debug = FALSE;
 // ms a frame for starting postponed spawns, 0 = all at once (from NextRay)
 float spawn_antifreeze_budget_ms = 0.f;
+// A postponed spawn also waits for the textures of its models and the sounds of its section, not only for the models
+int spawn_files_ahead = 1;
+static const u32 spawn_files_ahead_ms = 5000; // so long at most after it was queued, then it appears as with 0
 static HANDLE prefetch_thread_signal;
 // set by the prefetch thread when it has left, so the level can wait for it before freeing what it uses
 static HANDLE prefetch_thread_done = nullptr;
@@ -154,6 +163,72 @@ xr_object_id	GetSpawnInfo(NET_Packet& P, xr_object_id& parent_id, shared_str& se
 
     P.r_pos = 0;
     return id;
+}
+
+// Names of the sounds that the object opens when it is created: the lines snd_... of items (HudSound.cpp) and
+// sound_... of NPCs and monsters (sound_player.cpp), those of an NPC with its voice in front. The files are looked for
+// later, a name without one costs nothing.
+static void gather_spawn_sounds(const shared_str& section, CSE_ALifeDynamicObject* object, models_set& known, prefetch_event& E)
+{
+    if (!pSettings->section_exist(section))
+        return;
+
+    const bool creature = object && smart_cast<CSE_ALifeCreatureAbstract*>(object) != nullptr;
+    CSpecificCharacter character;
+    LPCSTR voice = "";
+    u32 numbered = DEFAULT_SAMPLE_COUNT;
+    if (object && smart_cast<CSE_ALifeHumanAbstract*>(object))
+    {
+        CSE_ALifeTraderAbstract* trader = smart_cast<CSE_ALifeTraderAbstract*>(object);
+        if (!trader || !trader->m_SpecificCharacter.size())
+            return;
+        character.Load(trader->m_SpecificCharacter);
+        voice = character.sound_voice_prefix();
+        numbered = 100; // CAI_Stalker::LoadSounds
+    }
+
+    xr_string key = section.c_str();
+    key += '|';
+    key += voice;
+    E.voice = key;
+    if (!known.insert(key).second)
+        return;
+    auto& sounds = E.sounds;
+
+    for (const auto& line : pSettings->r_section(section).Data)
+    {
+        LPCSTR name = *line.first;
+        LPCSTR value = *line.second;
+        if (!name || !value || !value[0])
+            continue;
+
+        string_path item;
+        if (creature && !strnicmp(name, "sound_", 6))
+        {
+            for (int i = 0, n = _GetItemCount(value); i < n; ++i)
+                sounds.push_back({xr_string(voice) + _GetItem(value, i, item), numbered});
+        }
+        else if (!strnicmp(name, "snd_", 4))
+        {
+            _GetItem(value, 0, item);
+            if (!item[0])
+                continue;
+            if (!pSettings->section_exist(item))
+            {
+                sounds.push_back({item, 0});
+                continue;
+            }
+            // Sounds in layers have a section of their own
+            for (const auto& layer : pSettings->r_section(item).Data)
+            {
+                LPCSTR layer_name = *layer.first;
+                LPCSTR layer_value = *layer.second;
+                string_path file;
+                if (layer_name && layer_value && !strnicmp(layer_name, "snd_", 4) && _GetItem(layer_value, 0, file)[0])
+                    sounds.push_back({file, 0});
+            }
+        }
+    }
 }
 #endif
 //-AVO
@@ -592,76 +667,224 @@ void CLevel::ProcessPrefetchEvents(void* args)
     auto closeSignal = events->closeSignal;
     auto prefetch_lock = events->prefetch_lock;
 
+    // Spawns that were taken from the queue together and wait for files
+    struct waiting_group
+    {
+        u32 number;
+        prefetch_event_queue events;
+        bool files_ahead; // spawn_files_ahead when they were taken
+        std::chrono::steady_clock::time_point until; // no longer for textures and sounds
+        xr_vector<xr_string> to_read; // models, the last one first
+        // What a later spawn may have in common with these. It then waits until they are gone
+        xr_unordered_set<xr_object_id> ids;
+        models_set models;
+        models_set voices;
+        xr_vector<u32> after; // groups that have to go before this one
+    };
+    std::list<waiting_group> groups; // oldest first
+    u32 last_number = 0;
+
+    xr_task_group sound_tasks;
+    const auto sound_files = std::make_shared<load_batch<xr_string>>(3, [](const xr_string& name)
+    {
+        if (::Sound)
+            ::Sound->prefetch_file(name.c_str());
+    });
+    const auto closing = [closeSignal]() { return *const_cast<const volatile bool*>(closeSignal); };
+
+    const auto read_sound = [&](u32 group, LPCSTR name)
+    {
+        string_path fn, file;
+        xr_strcpy(file, name);
+        if (strext(file)) *strext(file) = 0;
+        if (FS.exist(fn, "$game_sounds$", file, ".ogg"))
+            sound_files->add(group, xr_string(file), [&](const auto& job) { sound_tasks.run(job); });
+    };
+
+    const auto is_prefetched = [&](const xr_string& model)
+    {
+        xrSRWLockGuard g(prefetch_lock, true);
+        return prefetched_models->find(model) != prefetched_models->end();
+    };
+
+    const auto release = [&](prefetch_event_queue& ready)
+    {
+        if (ready.empty())
+            return;
+        xrSRWLockGuard g(prefetch_lock);
+        for (auto& E : ready)
+        {
+            E.sounds.clear();
+            spawn_events->insert(E.p); // reinsert the event to spawn_events queue for further processing
+            spawn_events_data->emplace(E.id, E); // store the prefetch event data for later use in ProcessSpawnEvents
+        }
+        if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] released %d, spawn_events queue size %d", ready.size(), spawn_events->queue.size());
+    };
+
+    // A model that has to be read, or that a waiting group has begun to read
+    const auto is_new_model = [&](const xr_string& model)
+    {
+        for (const auto& group : groups)
+            if (group.models.find(model) != group.models.end())
+                return true;
+        return !is_prefetched(model) && !::Render->models_Exists(model.c_str(), true);
+    };
+
+    const auto waits = [&](const prefetch_event& E)
+    {
+        if (!E.sounds.empty())
+            return true;
+        for (const auto& group : groups)
+        {
+            if (group.ids.count(E.id) || E.parent != 0xffff && group.ids.count(E.parent) || group.voices.count(E.voice))
+                return true;
+        }
+        for (const auto& model : E.models)
+            if (is_new_model(model))
+                return true;
+        return false;
+    };
+
+    const auto take = [&](prefetch_event_queue& events)
+    {
+        const bool files_ahead = spawn_files_ahead != 0;
+        if (files_ahead)
+        {
+            // Whatever is in memory already does not wait for the files of others: a thrown bolt, an item for the player
+            prefetch_event_queue ready;
+            split_ready_spawns(events, ready, xr_object_id(0xffff), waits);
+            release(ready);
+            if (events.empty())
+                return;
+        }
+
+        waiting_group group;
+        group.number = ++last_number;
+        group.files_ahead = files_ahead;
+        group.until = events.front().queued + std::chrono::milliseconds(spawn_files_ahead_ms);
+        for (const auto& E : events)
+        {
+            group.ids.insert(E.id);
+            if (E.parent != 0xffff)
+                group.ids.insert(E.parent);
+            if (!E.voice.empty())
+                group.voices.insert(E.voice);
+            for (const auto& model : E.models)
+            {
+                if (is_prefetched(model))
+                    continue;
+                if (std::find(group.to_read.begin(), group.to_read.end(), model) == group.to_read.end())
+                    group.to_read.push_back(model);
+                if (!::Render->models_Exists(model.c_str(), true))
+                    group.models.insert(model);
+            }
+        }
+        std::reverse(group.to_read.begin(), group.to_read.end());
+
+        const auto common = [](const auto& a, const auto& b)
+        {
+            return std::any_of(a.begin(), a.end(), [&b](const auto& x) { return b.find(x) != b.end(); });
+        };
+        for (const auto& older : groups)
+        {
+            bool first = !files_ahead || common(group.ids, older.ids) || common(group.voices, older.voices);
+            for (auto E = events.begin(); !first && E != events.end(); ++E)
+                first = common(E->models, older.models);
+            if (first)
+                group.after.push_back(older.number);
+        }
+
+        for (const auto& E : events)
+        {
+            for (const auto& sound : E.sounds)
+            {
+                if (closing())
+                    break;
+                read_sound(group.number, sound.name.c_str());
+                for (u32 i = 0; i < sound.numbered; ++i)
+                {
+                    string_path name;
+                    xr_sprintf(name, "%s%d", sound.name.c_str(), i);
+                    read_sound(group.number, name);
+                }
+            }
+        }
+        group.events.swap(events);
+        groups.push_back(std::move(group));
+    };
+
     while (true)
     {
-        WaitForSingleObject(prefetch_thread_signal, 200); // wait for prefetch queue event to be signaled; wakes regularly so a close signal is never missed
+        // wait for prefetch queue event to be signaled; wakes regularly so a close signal is never missed
+        const bool reading = std::any_of(groups.begin(), groups.end(), [](const waiting_group& group) { return !group.to_read.empty(); });
+        WaitForSingleObject(prefetch_thread_signal, reading ? 0 : groups.empty() ? 200 : 5);
 
-        if (*closeSignal == true)
+        if (closing())
         {
             if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] closeSignal received, destroying thread");
+            // Nothing this thread began may still run when the level is gone
+            sound_files->cancel();
+            sound_tasks.wait();
+            ::Render->models_PrefetchCancel();
             closePrefetchThreadSignal();
             delete events;
             SetEvent(prefetch_thread_done);
             return;
         }
 
-        {
-            xrSRWLockGuard g(prefetch_lock, true);
-            if (prefetch_events->empty())
-            {
-                if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] called, but prefetch_events queue is empty");
-                pausePrefetchThreadSignal();
-                continue;
-            }
-        }
-
         PROF_EVENT("ProcessPrefetchEvents", PROF_CAT(Streaming))
-            prefetch_event_queue saved_prefetch_events;
+
+        prefetch_event_queue taken;
         {
             xrSRWLockGuard g(prefetch_lock);
-            if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] started, queue size %d", prefetch_events->size());
-            saved_prefetch_events.swap(*prefetch_events); // move the events to temp queue, so we can continue processing prefetch_events in the main thread
+            taken.swap(*prefetch_events); // move the events to temp queue, so we can continue processing prefetch_events in the main thread
             pausePrefetchThreadSignal();
         }
-
-        for (const auto& E : saved_prefetch_events)
+        if (!taken.empty())
         {
-            for (const auto& model : E.models)
-            {
-                if (*closeSignal)
-                    break; // the level is closing, load nothing more
-                bool not_prefetched = false;
-
-                {
-                    xrSRWLockGuard g(prefetch_lock, true);
-                    not_prefetched = prefetched_models->find(model) == prefetched_models->end();
-                }
-
-                if (not_prefetched)
-                {
-                    if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] Prefetching model '%s' for spawn event", model.c_str());
-                    ::Render->models_PrefetchOne(model.c_str(), false);
-
-                    {
-                        xrSRWLockGuard g(prefetch_lock);
-                        prefetched_models->insert(model); // add model to prefetched models set to avoid double prefetching
-                    }
-                }
-            }
+            if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] started, queue size %d", taken.size());
+            take(taken);
         }
 
-        if (*closeSignal)
-            continue; // back to the top, which sees the close signal (it stays set) and leaves
-
+        // One model, then a look at the queue again
+        for (auto& group : groups)
         {
-            xrSRWLockGuard g(prefetch_lock);
-            for (auto& E : saved_prefetch_events)
+            if (group.to_read.empty())
+                continue;
+            const xr_string model = group.to_read.back();
+            group.to_read.pop_back();
+            if (!is_prefetched(model))
             {
-                spawn_events->insert(E.p); // reinsert the event to spawn_events queue for further processing
-                spawn_events_data->emplace(E.id, E); // store the prefetch event data for later use in ProcessSpawnEvents
-            }
+                if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] Prefetching model '%s' for spawn event", model.c_str());
+                if (group.files_ahead)
+                    ::Render->models_PrefetchBegin(group.number);
+                ::Render->models_PrefetchOne(model.c_str(), false);
+                ::Render->models_PrefetchBegin(0);
 
-            if (spawn_antifreeze_debug) Msg("[ProcessPrefetchEvents] finished, spawn_events queue size %d", spawn_events->queue.size());
+                xrSRWLockGuard g(prefetch_lock);
+                prefetched_models->insert(model); // add model to prefetched models set to avoid double prefetching
+            }
+            break;
+        }
+
+        // Also without a group: lets go of what was read after its group had gone
+        sound_files->done(0);
+        ::Render->models_PrefetchDone(0);
+
+        for (auto group = groups.begin(); group != groups.end();)
+        {
+            bool ready = group->to_read.empty();
+            for (auto older = groups.begin(); ready && older != group; ++older)
+                ready = std::find(group->after.begin(), group->after.end(), older->number) == group->after.end();
+            if (ready && group->files_ahead && std::chrono::steady_clock::now() < group->until)
+                ready = sound_files->done(group->number) && ::Render->models_PrefetchDone(group->number);
+            if (!ready)
+            {
+                ++group;
+                continue;
+            }
+            release(group->events);
+            group = groups.erase(group);
         }
     }
 }
@@ -943,6 +1166,15 @@ void CLevel::ProcessGameEvents()
 							E.p = P;
 							E.models = models;
                             E.id = obj_id;
+                            E.parent = parent_id;
+                            E.queued = std::chrono::steady_clock::now();
+							if (spawn_files_ahead)
+							{
+								// What a thrown bolt or grenade opens is in memory: the one in the hand has the same section
+								CObject* parent = parent_id != 0xffff ? Objects.net_Find(parent_id) : nullptr;
+								if (!parent || parent->cNameSect() != section)
+									gather_spawn_sounds(section, obj, spawn_sounds_known, E);
+							}
                             E.hasAlifeObject = obj != nullptr;
 
 							events_to_prefetch.push_back(E);
@@ -959,6 +1191,8 @@ void CLevel::ProcessGameEvents()
 						auto& E = data->E;
 						E.p = P;
 						E.id = obj_id;
+						E.parent = parent_id;
+						E.queued = std::chrono::steady_clock::now();
 						E.hasAlifeObject = ai().alife().objects().object(obj_id, true) != nullptr;
 
 						events_to_prefetch.push_back(E);

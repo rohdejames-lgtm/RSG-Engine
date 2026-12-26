@@ -40,6 +40,7 @@
 #include "prof_sampler.h"
 #include "frame_log.h"
 #include "../xrCore/thread_placement.h"
+#include "../xrCore/frame_loads.h"
 #include "IGame_Level.h"
 
 #include "Rain.h"
@@ -404,6 +405,7 @@ void CRenderDevice::on_idle()
 		// Loads lower the perf hub's gate, so the hub skips the frames they span
 		frame_record_on = false;
 		frame_log::drop();
+		frame_loads::next_frame(false);
 		{
 			PROF_EVENT("Loading...", PROF_CAT(UI));
 			if (g_loading_events.front()())
@@ -415,6 +417,13 @@ void CRenderDevice::on_idle()
 	}
 
 	frame_log::begin();
+	{
+		// A frame counts when the game was played in it from its start to its end
+		static bool played = false;
+		const bool plays = g_pGameLevel && g_pGameLevel->bReady && !dwPrecacheFrame && b_is_Active && !Paused();
+		frame_loads::next_frame(played && plays);
+		played = plays;
+	}
 	XRay::Engine::PlaceThreads();
 
 	if (!Device.dwPrecacheFrame && !g_SASH.IsBenchmarkRunning() && g_bLoaded)

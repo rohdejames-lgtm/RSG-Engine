@@ -1,4 +1,5 @@
 #include "pch_script.h"
+#include "../xrCore/frame_loads.h"
 #include "../xrEngine/xr_ioconsole.h"
 #include "../xrEngine/xr_ioc_cmd.h"
 #include "../xrEngine/customhud.h"
@@ -232,6 +233,7 @@ extern BOOL duplicate_story_id_crash;
 extern BOOL spawn_antifreeze;
 extern BOOL spawn_antifreeze_debug;
 extern float spawn_antifreeze_budget_ms;
+extern int spawn_files_ahead;
 
 extern float IK_CALC_DIST;
 extern float IK_CALC_SSA;
@@ -3523,6 +3525,7 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "mt_ccd", &mt_ccd, 0, 2);
 	CMD4(CCC_Integer, "mt_save", &g_mt_save, 0, 1); // the save command: packing and writing beside the game
 	CMD4(CCC_Integer, "mt_frame_log", &frame_log::enabled, 0, 1);
+	CMD4(CCC_Integer, "mt_log_long_frames", &frame_loads::limit_ms, 0, 10000);
 
 	CMD4(CCC_Integer, "scheduler_batch_size", &SchedulerBatchSize, 32, 65536);
 	CMD4(CCC_Integer, "scheduler_log", &SchedulerLog, 0, 1);
@@ -3536,6 +3539,7 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Integer, "spawn_antifreeze", &spawn_antifreeze, 0, 1);
 	CMD4(CCC_Integer, "spawn_antifreeze_debug", &spawn_antifreeze_debug, 0, 1);
 	CMD4(CCC_Float, "spawn_antifreeze_budget_ms", &spawn_antifreeze_budget_ms, 0.f, 50.f);
+	CMD4(CCC_Integer, "spawn_files_ahead", &spawn_files_ahead, 0, 1);
 
 	CMD4(CCC_Float, "ik_calc_dist", &IK_CALC_DIST, 50, 150);
 	CMD4(CCC_Float, "ik_calc_ssa", &IK_CALC_SSA, 0.001f, 0.02f);

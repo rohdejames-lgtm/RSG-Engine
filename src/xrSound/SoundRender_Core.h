@@ -160,7 +160,8 @@ public:
     virtual void						set_environment_size	(CSound_environment* src_env, CSound_environment** dst_env);
 #endif
 public:
-	CSoundRender_Source* i_create_source(LPCSTR name);
+	CSoundRender_Source* i_create_source(LPCSTR name, bool ahead = false);
+	virtual void prefetch_file(LPCSTR fName) { if (bPresent) i_create_source(fName, true); }
 	void i_destroy_source(CSoundRender_Source* S);
 	CSoundRender_Emitter* i_play(ref_sound* S, BOOL _loop, float delay);
 	void i_start(CSoundRender_Emitter* E);

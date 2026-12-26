@@ -231,6 +231,9 @@
     <ClCompile Include="rare_costs.cpp">
       <Filter>Kernel</Filter>
     </ClCompile>
+    <ClCompile Include="frame_loads.cpp">
+      <Filter>Kernel</Filter>
+    </ClCompile>
     <ClCompile Include="crc32.cpp">
       <Filter>shared memory/string library</Filter>
     </ClCompile>
@@ -310,6 +313,12 @@
       <Filter>Kernel</Filter>
     </ClInclude>
     <ClInclude Include="rare_costs.h">
+      <Filter>Kernel</Filter>
+    </ClInclude>
+    <ClInclude Include="frame_loads.h">
+      <Filter>Kernel</Filter>
+    </ClInclude>
+    <ClInclude Include="load_batch.h">
       <Filter>Kernel</Filter>
     </ClInclude>
     <ClInclude Include="FTimer.h">

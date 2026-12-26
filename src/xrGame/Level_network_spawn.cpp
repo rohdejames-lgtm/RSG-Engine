@@ -9,6 +9,7 @@
 #include "client_spawn_manager.h"
 #include "../xrEngine/xr_object.h"
 #include "../xrEngine/IGame_Persistent.h"
+#include "../xrCore/frame_loads.h"
 
 void CLevel::cl_Process_Spawn(NET_Packet& P)
 {
@@ -16,6 +17,7 @@ void CLevel::cl_Process_Spawn(NET_Packet& P)
 	shared_str s_name;
 	P.r_stringZ(s_name);
 	PROF_EVENT("CLevel::cl_Process_Spawn", PROF_CAT(GameLogic));
+	frame_loads::scope loads(frame_loads::object, s_name.c_str());
 
 	//Msg("cl_Process_Spawn spawning %s", s_name.c_str());
 

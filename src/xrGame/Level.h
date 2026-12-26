@@ -43,6 +43,8 @@ extern float g_fov;
 const int maxRP = 64;
 const int maxTeams = 32;
 
+#include <chrono>
+
 class CFogOfWarMngr;
 class CBulletManager;
 class CMapManager;
@@ -53,11 +55,21 @@ namespace file_transfer
 }
 
 using models_set = xr_unordered_set<xr_string>;
+struct spawn_sound
+{
+	xr_string name;
+	u32 numbered; // 0: this file, else also name0, name1 and so on up to this many
+};
 struct prefetch_event  
 {  
     NET_Packet p;  
 	models_set models;
+	// spawn_files_ahead
+	xr_vector<spawn_sound> sounds; // to be read for this spawn
+	xr_string voice; // section and voice they belong to, also when an earlier spawn has them
+	std::chrono::steady_clock::time_point queued;
     xr_object_id id;
+    xr_object_id parent; // 0xffff: none
     bool hasAlifeObject;
 };
 using prefetch_event_queue = xr_vector<prefetch_event>;
@@ -267,6 +279,7 @@ public:
 	prefetch_event_queue* prefetch_events = nullptr;
 	models_set* prefetched_models = nullptr;
 	xrSRWLock prefetch_lock;
+	models_set spawn_sounds_known; // sections and voices whose sounds were read ahead; ProcessGameEvents only
     bool PostponedSpawn(xr_object_id id);
 	void ProcessSpawnEvents();
 	static void ProcessPrefetchEvents(void* args);
