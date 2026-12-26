@@ -53,10 +53,10 @@ void CBackend::submit()
 
 void CBackend::take_recording(Recording& recording)
 {
-	VERIFY(!recording.list);
-	finish_recording();
-	recording.list = finished_list;
-	finished_list = nullptr;
+	VERIFY(context_id < CHW::IMM_CTX_ID && !recording.list);
+	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &recording.list));
+	VERIFY(recording.list);
+	Invalidate(); // the finished context starts empty, and so does what the backend remembers of it
 	recording.stat = stat;
 	stat = {};
 	// Nothing drawn means no constants sent either, so nothing is lost
