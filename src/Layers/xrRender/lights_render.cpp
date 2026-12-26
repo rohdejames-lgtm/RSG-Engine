@@ -132,7 +132,6 @@ struct ShadowLightBatchEntry
 	bool recorded = false; // by record_light
 	bool casts = false; // record_light found something to draw
 	bool grass_left = false; // its grass is still to be drawn, by the render thread
-	bool again = false; // collected before on another thread: the static part is up to date
 };
 }
 
@@ -303,7 +302,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			dsgraph.traverse((CSector*)L->SpatialComponent->spatial.sector,
 				L->X.S.frustum, L->position, L->X.S.combine);
 
-			if (!entry.static_recorded && !entry.again && L->m_moving_frames < StaticCacheWarmupFrames)
+			if (!entry.static_recorded && L->m_moving_frames < StaticCacheWarmupFrames)
 			{
 				L->GMLight.RGraph.clear_static<false>();
 				dsgraph.r_dsgraph_capture_static();
@@ -503,18 +502,36 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 		if (ps_r2_mt_lamps_ahead && parallel_calculation && o.mt_render && LP.v_shadowed.size() > 1 &&
 			!ps_r2_ls_flags.test(R2FLAG_GI))
 		{
-			static xr_vector<LampsAhead::Lamp> lamps;
+			static LampsAhead::Line lamps;
 			lamps.clear();
 			for (auto it = LP.v_shadowed.rbegin(); it != LP.v_shadowed.rend(); ++it)
-				lamps.push_back({ *it });
+				lamps.emplace_back().source = *it;
 			LP.v_shadowed.clear();
 
-			const auto draw_lamp = [&calculate_light, &record_light](LampsAhead::Lamp& lamp, CDSGraphManagerPool::GraphContextID id, bool ahead)
+			const auto draw_lamp = [this, &calculate_light, &record_light](LampsAhead::Lamp& lamp, CDSGraphManagerPool::GraphContextID id, bool ahead)
 			{
 				ShadowLightBatchEntry entry{ lamp.source, id, false };
-				entry.again = !ahead;
-				calculate_light(entry);
+				CDSGraphManager& dsgraph = DSGraphPool.get_context(id);
+				if (ahead)
+					calculate_light(entry);
+				else
+				{
+					// Collected by the recorder that left the lamp to the render thread
+					light* L = lamp.source;
+					entry.decorative = lamp.decorative;
+					// The grass asks the graph whether the lamp reaches the outdoor sector
+					if (!entry.decorative)
+						dsgraph.traverse((CSector*)L->SpatialComponent->spatial.sector, L->X.S.frustum, L->position, L->X.S.combine);
+					dsgraph.swap_casters(*lamp.casters);
+					lamp.casters.reset();
+				}
 				record_light(entry, ahead, true);
+				if (!entry.recorded)
+				{
+					lamp.decorative = entry.decorative;
+					lamp.casters = std::make_unique<CDSGraphManager::Casters>();
+					dsgraph.swap_casters(*lamp.casters);
+				}
 				lamp.casts = entry.casts;
 				lamp.grass_left = entry.grass_left;
 				return entry.recorded;

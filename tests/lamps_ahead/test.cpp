@@ -57,7 +57,7 @@ struct CBackend
 		played.insert(played.end(), r.list->lamps.begin(), r.list->lamps.end()); delete r.list; r.list = nullptr;
 	}
 };
-struct CDSGraphManager { CBackend cmd_list; u32 first_object = 0; bool dirty = false; std::atomic<int> users{0}; void clear_scene() { dirty = false; first_object = 0; } };
+struct CDSGraphManager { struct Casters { int lamp; }; CBackend cmd_list; u32 first_object = 0; bool dirty = false; std::atomic<int> users{0}; void clear_scene() { dirty = false; first_object = 0; } };
 struct CDSGraphManagerPool
 {
 	enum GraphContextID : u32 { ContextImmediate, ContextSunCascade0, ContextSunCascade1, ContextSunCascade2, ContextAuxiliary, ContextLamp0,
@@ -96,6 +96,9 @@ static void line()
 			auto& c = r.DSGraphPool.get_context(graph); CHECK(c.users.fetch_add(1) == 0 && !c.dirty); c.dirty = true;
 			volatile int work = 0; for (int i = lamp.source->id * 37 % 900; i > 0; --i) work = work + i;
 			const bool can = !lamp.source->cold || !ahead;
+			// What the recorder collected for a late lamp reaches the render thread, once
+			if (!can) { CHECK(!lamp.casters); lamp.casters.reset(new CDSGraphManager::Casters{lamp.source->id}); }
+			if (!ahead) { CHECK(lamp.casters && lamp.casters->lamp == lamp.source->id); lamp.casters.reset(); }
 			if (!ahead) CHECK(std::this_thread::get_id() == render_thread);
 			if (can && !lamp.source->empty) c.cmd_list.draw(lamp.source->id);
 			lamp.casts = can && !lamp.source->empty; lamp.grass_left = can && ahead && lamp.source->grass && lamp.casts;

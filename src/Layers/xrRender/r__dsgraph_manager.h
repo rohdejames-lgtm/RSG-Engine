@@ -234,6 +234,22 @@ public:
 	void r_dsgraph_capture_static();
 	void r_dsgraph_capture_dynamic(CObject* O = nullptr);
 
+	// What was collected for a lamp, apart from the graph, which can then take the next lamp
+	struct Casters
+	{
+		R_dsgraph::DynamicSceneRgraph graph;
+		xr_list<Fmatrix> transforms;
+		xr_vector<IRenderable*> ui;
+		LampView view;
+	};
+	void swap_casters(Casters& other)
+	{
+		std::swap(RGraph, other.graph);
+		owned_transforms.swap(other.transforms); // the graph points into it, its elements stay where they are
+		renderable_ui.swap(other.ui);
+		std::swap(lamp_view, other.view);
+	}
+
 	void clear()
 	{
 		clear_scene();

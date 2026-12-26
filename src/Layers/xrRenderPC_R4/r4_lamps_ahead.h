@@ -34,7 +34,10 @@ public:
 		bool casts = false;
 		bool late = false; // the recorder left it to the render thread
 		bool grass_left = false; // the recorder drew all but the grass, which only the render thread draws
+		bool decorative = false; // with casters: they are the objects tied to the lamp
+		std::unique_ptr<CDSGraphManager::Casters> casters; // of a late lamp, collected by the recorder
 	};
+	using Line = std::vector<Lamp>; // xr_vector copies its elements, a lamp can only be moved
 
 private:
 	struct Part
@@ -52,7 +55,7 @@ private:
 	inline static Log log = {};
 
 	CRender& renderer;
-	xr_vector<Lamp>& lamps;
+	Line& lamps;
 	std::unique_ptr<Part[]> parts;
 	u32 part_count = 0;
 	u32 played = 0;
@@ -90,7 +93,7 @@ private:
 		return graph;
 	}
 
-	// draw(lamp, graph id, true): collects and records, false if the render thread has to do it
+	// draw(lamp, graph id, true): collects and records. False if the render thread has to record what was collected
 	template <typename Draw>
 	bool record_next(u32 recorder, const Draw& draw)
 	{
@@ -117,7 +120,7 @@ private:
 
 public:
 	// line: the lamps in the order they are drawn, those of one atlas side by side
-	LampsAhead(CRender& owner, xr_vector<Lamp>& line) : renderer(owner), lamps(line) {}
+	LampsAhead(CRender& owner, Line& line) : renderer(owner), lamps(line) {}
 	LampsAhead(const LampsAhead&) = delete;
 	LampsAhead& operator=(const LampsAhead&) = delete;
 
