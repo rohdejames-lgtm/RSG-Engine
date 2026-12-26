@@ -16,14 +16,6 @@ public:
 	R_constant* c_c_bias;
 	R_constant* c_c_sun;
 
-	// Looked up by name at the first tree drawn with a constant table (FTreeVisual::Render), known until the table changes
-	bool named_known;
-	R_constant* c_prev_wave;
-	R_constant* c_prev_wind;
-	R_constant* c_benders_setup;
-	R_constant* c_benders_pos;
-	R_constant* c_benders_prevpos;
-
 public:
 	explicit R_tree(CBackend& cmd_list_in);
 	void unmap();

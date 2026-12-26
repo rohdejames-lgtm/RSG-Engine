@@ -228,7 +228,6 @@ int ps_r2_mt_render_sun_task = 1;
 int ps_r2_sky_before_wait = 1;
 int ps_r2_sun_skip_gather = 1;
 int ps_r2_mt_render_details = 1;
-int ps_r2_tree_constant_cache = 1;
 int ps_r2_mt_render_lights = 1;
 int ps_r2_lamp_skip_offscreen = 1;
 int ps_r2_mt_render_static = 1;
@@ -1849,7 +1848,6 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_sky_before_wait", &ps_r2_sky_before_wait, 0, 1);
 	CMD4(CCC_Integer, "r2_sun_skip_gather", &ps_r2_sun_skip_gather, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_details", &ps_r2_mt_render_details, 0, 1);
-	CMD4(CCC_Integer, "r2_tree_constant_cache", &ps_r2_tree_constant_cache, 0, 1);
 	CMD4(CCC_Integer, "r2_detail_shared", &ps_r2_detail_shared, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_lights", &ps_r2_mt_render_lights, 0, 1);
 	CMD4(CCC_Integer, "r2_lamp_skip_offscreen", &ps_r2_lamp_skip_offscreen, 0, 1);
