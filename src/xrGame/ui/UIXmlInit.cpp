@@ -45,6 +45,44 @@ extern int keyname_to_dik(LPCSTR);
 
 //////////////////////////////////////////////////////////////////////////
 
+int g_ui_xml_once = 1; // console command ui_xml_once
+extern ENGINE_API BOOL g_bootComplete;
+
+// By the name the file has at this shape of the screen
+static xr_map<xr_string, CUIXml*> kept_xmls;
+
+void UIXmlForget()
+{
+	for (auto& kept : kept_xmls)
+		xr_delete(kept.second);
+	kept_xmls.clear();
+}
+
+CUIXml& UIXmlOnce(CUIXml& own, LPCSTR file)
+{
+	if (!g_ui_xml_once || !g_bootComplete)
+	{
+		UIXmlForget();
+		own.Load(CONFIG_PATH, UI_PATH, file);
+		return own;
+	}
+
+	const xr_string name = *own.correct_file_name(UI_PATH, file);
+	const auto found = kept_xmls.find(name);
+	if (found != kept_xmls.end())
+	{
+		found->second->SetLocalRoot(NULL); // as after reading it
+		return *found->second;
+	}
+
+	CUIXml* const xml = xr_new<CUIXml>();
+	xml->Load(CONFIG_PATH, UI_PATH, file);
+	kept_xmls.insert(mk_pair(name, xml));
+	return *xml;
+}
+
+//////////////////////////////////////////////////////////////////////////
+
 const char* const COLOR_DEFINITIONS = "color_defs.xml";
 CUIXmlInit::ColorDefs* CUIXmlInit::m_pColorDefs = NULL;
 

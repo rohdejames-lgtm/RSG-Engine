@@ -397,3 +397,10 @@ r2_lamp_skip_offscreen  default 1          values 0, 1
   When:     0 if light is missing at the edge of the picture.
 
 The settings above that name no reason for 0 only save work: same picture. None is measured yet.
+
+ui_xml_once             default 1          values 0, 1
+  What:     item cells with a condition bar, news messages and scroll bars take their look from a
+            file. 1 = each of these files is read once per loaded game and kept. 0 = read again
+            for every single one of them, as before. Not measured yet.
+  When:     0 if you edit these files while the game runs, or if a mod gives another answer to
+            on_xml_read for them during play.
