@@ -215,14 +215,14 @@ namespace
 					out.mData = (PrimitiveIndex << 1) | 1;
 				}
 				else
-					out.mData = (uintptr_t)&linear[id + 1];
+					out.mData = 1 << 1; // the next node
 				if (neg == 1)
 				{
 					udword PrimitiveIndex = primitives[pos];
 					out.mData2 = (PrimitiveIndex << 1) | 1;
 				}
 				else
-					out.mData2 = (uintptr_t)&linear[id + pos];
+					out.mData2 = pos << 1;
 
 				const job first = {id + 1, primitives, pos}, second = {id + pos, primitives + pos, neg};
 				const job& lesser = (pos < neg) ? first : second;

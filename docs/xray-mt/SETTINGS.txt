@@ -291,6 +291,7 @@ one to find which it was, and tell us.
     ai_vertex_search 0
     cdb_direct_build 0
     ai_pack_table_in_file 0
+    snd_cache_on_demand 0        (then snd_restart)
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -561,6 +562,25 @@ mt_log_long_frames      default 250        values 0 to 10000
             and the game thread, then those beside them, and the eight longest by name. The times of
             one part can lie in another (an object loads its model). 0 = no line.
   When:     raise it if the log gets too long. Send us the line if the game freezes for a moment.
+
+snd_cache_on_demand     default 1          values 0, 1          works after  snd_restart
+  What:     memory for sounds that are already unpacked. 1 = as many MB as snd_cache_size says, and
+            memory is taken in steps of 1 MB as sounds are played for the first time. 0 = twice as
+            much as snd_cache_size says, all of it when the game starts, as before.
+  Measured: not in the game yet. By calculation with snd_cache_size 256: 512 MB at the start with
+            0; with 1 next to nothing at the start and never more than 256 MB. What does not fit is
+            unpacked again when it is played again.
+  When:     0 to compare. If the log shows many more misses with 1, raise snd_cache_size.
+            The log says at every level how much is in use: "* sound : cache: ... lines used". The
+            same numbers are in the statistics on the screen (rs_stats 1, "CACHE" under SOUND).
+
+snd_cache_size          default 256        values 8 to 1024     works after  snd_restart
+  What:     the size of that memory in MB. The largest value was 256, which took 512 MB. With
+            snd_cache_on_demand 1 the number is what you get: 512 is the size the game had before.
+
+The collision tree of levels and models takes 32 bytes per triangle, not 40: about 23 MB less on
+Cordon. No setting: same answers to every question. The files in the folder cdb_cache (start option
+-cdb_cache) are written anew once, at the first load of each level.
 
 The log of every level load now ends with a table "* level load": begin and time of each step, and
 a total. No setting. The search for shared points in level.hom and level.som, the second pass over

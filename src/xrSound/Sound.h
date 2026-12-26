@@ -48,6 +48,7 @@ XRSOUND_API extern int psSoundTargets;
 XRSOUND_API extern float snd_efx_environment_change_time;
 XRSOUND_API extern float psSpeedOfSound;
 XRSOUND_API extern int psSoundCacheSizeMB;
+XRSOUND_API extern int psSoundCacheOnDemand;
 XRSOUND_API extern xr_token* snd_devices_token;
 XRSOUND_API extern xr_string snd_device_name;
 
@@ -356,6 +357,9 @@ public:
 	u32 _simulated;
 	u32 _cache_hits;
 	u32 _cache_misses;
+	u32 _cache_misses_all; // since the start of the sound
+	u32 _cache_lines_used;
+	u32 _cache_lines;
 	u32 _events;
 };
 

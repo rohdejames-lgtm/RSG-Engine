@@ -82,6 +82,7 @@ inline void strlwr(char* s) { for (; *s; ++s) *s = char(tolower(*s)); }
 inline void strconcat(int, char* d, LPCSTR a, LPCSTR b) { sprintf(d, "%s%s", a, b); }
 inline void Msg(LPCSTR, ...) {}
 inline void Log(LPCSTR, LPCSTR) {}
+#include "virtual_memory.h"
 #define CopyMemory memcpy
 #define ZeroMemory(p, n) memset(p, 0, n)
 
@@ -251,6 +252,7 @@ namespace CDB
 		void add_face_packed_D(Fvector, Fvector, Fvector, u32, float) {}
 		Fvector* getV() { return nullptr; } TRI* getT() { return nullptr; } int getVS() { return 0; } int getTS() { return 0; }
 	};
+	struct GridCollector : Collector { GridCollector(float) {} void add_face_packed_D(Fvector, Fvector, Fvector, u32) {} };
 	inline bool TestRayTri(const Fvector&, const Fvector&, Fvector*, float&, float&, float&, bool) { return false; }
 }
 enum { SOUND_TYPE_WORLD_AMBIENT = 77 };

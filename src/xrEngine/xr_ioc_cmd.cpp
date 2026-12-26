@@ -1280,7 +1280,8 @@ void CCC_Register()
 	CMD3(CCC_Mask, "snd_efx", &psSoundFlags, ss_EFX);
 	CMD4(CCC_Float, "snd_efx_environment_change_time", &snd_efx_environment_change_time, 0.f, 3.f);
 	CMD4(CCC_Integer, "snd_targets", &psSoundTargets, 32, 1024);
-	CMD4(CCC_Integer, "snd_cache_size", &psSoundCacheSizeMB, 8, 256);
+	CMD4(CCC_Integer, "snd_cache_size", &psSoundCacheSizeMB, 8, 1024); // MB, with snd_restart
+	CMD4(CCC_Integer, "snd_cache_on_demand", &psSoundCacheOnDemand, 0, 1); // with snd_restart, see SoundRender_Cache.cpp
 	CMD4(CCC_Integer, "snd_occlusion_budget", &psSoundOcclusionBudget, 0, 1);
 	CMD4(CCC_Integer, "snd_decode_budget", &psSoundDecodeBudget, 0, 10);
 	CMD4(CCC_Integer, "snd_mt_update", &psSoundMTUpdate, 0, 1); // the sound update as a task beside the game thread

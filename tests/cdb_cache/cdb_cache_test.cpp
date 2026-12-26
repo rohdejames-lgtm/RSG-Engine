@@ -15,8 +15,8 @@ struct Node
 	Node() : mData(0), mData2(0) {}
 	~Node() {}
 	float center[3], extents[3];
-	uintptr_t mData;
-	uintptr_t mData2;
+	u32 mData;
+	u32 mData2;
 };
 
 // Like the engine's checksum with SSE4.2: continuing in pieces does not give the checksum of the whole
@@ -46,29 +46,22 @@ static void build(Node* linear, u32 box, u32& current, u32 first, u32 count, con
 	const u32 left = 1 + rng() % (count - 1), right = count - left;
 
 	if (left == 1)
-		linear[box].mData = (uintptr_t(order[first]) << 1) | 1;
+		linear[box].mData = (order[first] << 1) | 1;
 	else
 	{
 		const u32 id = current++;
-		linear[box].mData = uintptr_t(&linear[id]);
+		linear[box].mData = (id - box) << 1;
 		build(linear, id, current, first, left, order);
 	}
 
 	if (right == 1)
-		linear[box].mData2 = (uintptr_t(order[first + left]) << 1) | 1;
+		linear[box].mData2 = (order[first + left] << 1) | 1;
 	else
 	{
 		const u32 id = current++;
-		linear[box].mData2 = uintptr_t(&linear[id]);
+		linear[box].mData2 = (id - box) << 1;
 		build(linear, id, current, first + left, right, order);
 	}
-}
-
-static bool same_link(uintptr_t a, const Node* base_a, uintptr_t b, const Node* base_b)
-{
-	if ((a & 1) || (b & 1))
-		return a == b;
-	return ((const Node*)a - base_a) == ((const Node*)b - base_b);
 }
 
 static bool same_tree(const Node* a, const Node* b, u32 count)
@@ -77,7 +70,7 @@ static bool same_tree(const Node* a, const Node* b, u32 count)
 	{
 		if (memcmp(a[i].center, b[i].center, sizeof(a[i].center)) || memcmp(a[i].extents, b[i].extents, sizeof(a[i].extents)))
 			return false;
-		if (!same_link(a[i].mData, a, b[i].mData, b) || !same_link(a[i].mData2, a, b[i].mData2, b))
+		if (a[i].mData != b[i].mData || a[i].mData2 != b[i].mData2)
 			return false;
 	}
 	return true;
@@ -185,13 +178,13 @@ int main(int argc, char** argv)
 			Node* stored = (Node*)malloc(count * sizeof(Node)); // the nodes in the file are not aligned
 			memcpy((void*)stored, bad.data() + sizeof(H), count * sizeof(Node));
 			const u32 victim = rng() % count;
-			uintptr_t& link = (rng() & 1) ? stored[victim].mData : stored[victim].mData2;
+			u32& link = (rng() & 1) ? stored[victim].mData : stored[victim].mData2;
 			switch (i % 4)
 			{
-			case 0: link = uintptr_t(rng() % (victim + 1)) << 1; break; // itself or an earlier node: a loop
-			case 1: link = uintptr_t(count + rng() % 5) << 1; break; // past the last node
-			case 2: link = (uintptr_t(tris + rng() % 5) << 1) | 1; break; // triangle that does not exist
-			default: link = (uintptr_t(1) << 40) | (link & 1); break; // far out of range
+			case 0: link = (0u - rng() % (victim + 1)) << 1; break; // itself or an earlier node: a loop
+			case 1: link = (count - victim + rng() % 5) << 1; break; // past the last node
+			case 2: link = ((tris + rng() % 5) << 1) | 1; break; // triangle that does not exist
+			default: link = (u32(1) << 31) | (link & 1); break; // far out of range
 			}
 			u32 sum = 0;
 			for (u32 done = 0; done < count;)

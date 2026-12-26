@@ -197,11 +197,11 @@ int main(int argc, char** argv)
 	}
 	t0 = now_us();
 	std::vector<node> nodes(count);
-	auto link = [&](uintptr_t d) { return d & 1 ? u32(d >> 1) | 0x80000000u : u32((Opcode::AABBNoLeafNode*)d - first); };
+	auto link = [&](u32 d, u32 self) { return d & 1 ? (d >> 1) | 0x80000000u : self + (d >> 1); };
 	for (u32 i = 0; i < count; ++i)
 	{
 		const Fvector &c = (Fvector&)first[i].mAABB.mCenter, &e = (Fvector&)first[i].mAABB.mExtents;
-		nodes[i].lo.sub(c, e); nodes[i].hi.add(c, e); nodes[i].first = link(first[i].mData); nodes[i].second = link(first[i].mData2);
+		nodes[i].lo.sub(c, e); nodes[i].hi.add(c, e); nodes[i].first = link(first[i].mData, i); nodes[i].second = link(first[i].mData2, i);
 	}
 	std::vector<u32> flat(size_t(h[2]) * 4);
 	for (u32 i = 0; i < h[2]; ++i) { memcpy(&flat[i * 4], tris[i].verts, 12); flat[i * 4 + 3] = tris[i].material; }
