@@ -42,6 +42,9 @@ namespace luabind
 		// be popped)
 		LUABIND_API void do_call_member_selection(lua_State* L, char const* name);
 
+		// The same with the self reference left above the function; false: not done, the self reference is still there
+		LUABIND_API bool select_member_near(lua_State* L, char const* name);
+
 		// A number below 32 for the name of a virtual function, 32 if there are none left
 		LUABIND_API unsigned virtual_slot(const char* name);
 	}
@@ -68,9 +71,12 @@ namespace luabind
 			lua_State* L = m_self.state();
 			m_self.get(L);
             assert(!lua_isnil(L, -1));
-			detail::do_call_member_selection(L, name);
+			if (!detail::select_member_near(L, name))
+			{
+				detail::do_call_member_selection(L, name);
 
-			m_self.get(L);
+				m_self.get(L);
+			}
 
 			return proxy_type(L, std::make_tuple(&args...));
 		}

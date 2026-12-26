@@ -2949,6 +2949,12 @@ void CCC_RegisterCommands()
 	// Tables with objects as keys and fields set on objects then behave differently, see luabind/userdata_slot.hpp
 	CMD4(CCC_Integer, "lua_object_cache", &::luabind::userdata_slot::enabled, 0, 1);
 
+	// Lookups between scripts and engine go straight to the tables instead of through Lua's registry, library calls and C
+	// functions (0 = as before), see docs/lua-calls.md. Same results
+	CMD4(CCC_Integer, "lua_near_tables", &::luabind::detail::near_tables, 0, 1);
+	// The last answers to "what does this line of this section say" are remembered (0 = as before), see ini_text_cache.h
+	CMD4(CCC_Integer, "ini_text_cache", &psIniTextCache, 0, 1);
+
 	// A script that uses a game object that is gone gets an error in Lua and that callback ends (1), or
 	// COnLuaBindFatalError saves and pauses the game and then the call goes on into nothing (0, as before)
 	CMD4(CCC_Integer, "lua_dead_object_error", &::luabind::dead_objects::raise, 0, 1);

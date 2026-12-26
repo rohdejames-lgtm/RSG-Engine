@@ -1328,6 +1328,12 @@ TRef lj_record_idx(jit_State *J, RecordIndex *ix)
 	  lj_trace_err_info(J, LJ_TRERR_NYICF);
 	}
       }
+      if (ix->val && lj_meta_isfastnewindex(J2G(J), funcV(&ix->mobjv))) {
+	/* The interpreter may not call it either, see lj_meta_tset(): no frame for it here. */
+	lj_trace_hoststop(J, funcV(&ix->mobjv), tvisstr(&ix->keyv) ? strV(&ix->keyv) : NULL);
+	setfuncV(J->L, &J->errinfo, funcV(&ix->mobjv));
+	lj_trace_err_info(J, LJ_TRERR_NYICF);
+      }
       func = rec_mm_prep(J, ix->val ? lj_cont_nop : lj_cont_ra);
       base = J->base + func;
       tv = J->L->base + func;

@@ -63,6 +63,10 @@ namespace luabind { namespace detail
 
 		detail::lua_reference& get_lua_table() { return m_lua_table_ref; }
 		detail::lua_reference const& get_lua_table() const { return m_lua_table_ref; }
+		// The own table itself: lua_topointer of what get_lua_table refers to, null if there is none
+		const void* near_table() const { return reinterpret_cast<const void*>(static_cast<size_t>(m_near_table)); }
+		// After get_lua_table was set for the first time
+		void find_near_table(lua_State* L);
 
 		void remove_ownership();
 		void set_destructor(void(*ptr)(void*));
@@ -100,6 +104,7 @@ namespace luabind { namespace detail
 									// c++ base or 0.
 		class_rep* m_classrep; // the class information about this object's type
 		int m_flags;
+		unsigned m_near_table = 0; // in what would be a gap; Lua's memory lies below 4 GB (else it stays 0)
 #pragma warning(push)
 #pragma warning(disable:4251)
 		detail::lua_reference m_lua_table_ref; // reference to lua table if this is a lua class

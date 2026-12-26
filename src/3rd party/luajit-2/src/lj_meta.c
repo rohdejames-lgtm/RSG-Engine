@@ -122,6 +122,36 @@ static TValue *mmcall(lua_State *L, ASMFunction cont, cTValue *mo,
 
 /* -- C helpers for some instructions, called from assembler VM ----------- */
 
+/* Whether to take the shorter ways, see luaJIT_setdirect(). */
+static const int direct_on = 1;
+static const int *luaJIT_direct = &direct_on;
+
+LUA_API void luaJIT_setdirect(const int *on)
+{
+  luaJIT_direct = on;
+}
+
+/* lj_tab_getstr(), as part of the caller. */
+static LJ_AINLINE cTValue *index_getstr(GCtab *t, GCstr *key)
+{
+  Node *n = &noderef(t->node)[key->hash & t->hmask];
+  do {
+    if (tvisstr(&n->key) && strV(&n->key) == key)
+      return &n->val;
+  } while ((n = nextnode(n)));
+  return NULL;
+}
+
+/* A table of a plan: directly or from the registry. */
+static LJ_AINLINE GCtab *index_table(lua_State *L, const void *near_table, int ref)
+{
+  cTValue *t;
+  if (near_table)
+    return (GCtab *)near_table;
+  t = lj_tab_getint(tabV(registry(L)), ref);
+  return t && tvistab(t) ? tabV(t) : NULL;
+}
+
 /* Do the work of a registered __index function, see luaJIT_setindex().
 ** Returns the value or NULL if *mo has to be called. That can be another function than before (a getter).
 */
@@ -135,32 +165,33 @@ static cTValue *meta_fastindex(lua_State *L, cTValue *o, cTValue *k, cTValue **m
     return NULL;
   if (g->fastindex[slot].find == NULL) {
     if (tvistab(o) && fn->c.nupvalues > 0 && tvistab(&fn->c.upvalue[0])) {
-      cTValue *tv = lj_tab_getstr(tabV(&fn->c.upvalue[0]), strV(k));
+      cTValue *tv = index_getstr(tabV(&fn->c.upvalue[0]), strV(k));
       if (tv && !tvisnil(tv))
 	return niltv(L);
     }
     return NULL;
   }
+  plan.near_ref[0] = plan.near_ref[1] = plan.near_ref[2] = plan.near_getters = NULL;  /* 'find' may not know them. */
   if (!tvisudata(o) ||
       !g->fastindex[slot].find(uddata(udataV(o)), strVdata(k), strV(k)->len, &plan))
     return NULL;
   for (i = 0; i < plan.nref; i++) {
-    cTValue *t = lj_tab_getint(tabV(registry(L)), plan.ref[i]);
+    GCtab *t = index_table(L, plan.near_ref[i], plan.ref[i]);
     cTValue *tv;
-    if (!t || !tvistab(t))
+    if (!t)
       return NULL;
-    tv = lj_tab_getstr(tabV(t), strV(k));
+    tv = index_getstr(t, strV(k));
     if (tv && !tvisnil(tv))
       return tv;
-    if (tabref(tabV(t)->metatable))
+    if (tabref(t->metatable))
       return NULL;
   }
   if (plan.getters) {
-    cTValue *t = lj_tab_getint(tabV(registry(L)), plan.getters);
+    GCtab *t = index_table(L, plan.near_getters, plan.getters);
     cTValue *tv;
-    if (!t || !tvistab(t))
+    if (!t)
       return NULL;
-    tv = lj_tab_getstr(tabV(t), strV(k));
+    tv = index_getstr(t, strV(k));
     if (tv && !tvisnil(tv)) {
       if (tvisfunc(tv))
 	*mo = tv;
@@ -176,8 +207,28 @@ static cTValue *meta_fastindex(lua_State *L, cTValue *o, cTValue *k, cTValue **m
 /* Helper for TGET*. __index chain and metamethod. */
 cTValue *lj_meta_tget(lua_State *L, cTValue *o, cTValue *k)
 {
-  int loop;
-  for (loop = 0; loop < LJ_MAX_IDXCHAIN; loop++) {
+  int loop = 0;
+  if (*luaJIT_direct && LJ_LIKELY(tvistab(o) && tvisstr(k))) {
+    /* The usual case, a global name in a script with a table of its own for its globals: that table does not have it,
+    ** and its __index is the table of all globals. The loop below does the same with a call for each step. */
+    GCstr *name = strV(k), *index = mmname_str(G(L), MM_index);
+    GCtab *t = tabV(o);
+    for (; loop < LJ_MAX_IDXCHAIN; loop++) {
+      cTValue *tv = index_getstr(t, name);
+      GCtab *mt;
+      if (tv && !tvisnil(tv))
+	return tv;
+      mt = tabref(t->metatable);
+      if (!mt || (mt->nomm & (1u<<MM_index)))
+	return tv ? tv : niltv(L);
+      tv = index_getstr(mt, index);
+      if (!tv || !tvistab(tv))
+	break;  /* No __index or a function: from here on as for everything else. */
+      o = tv;
+      t = tabV(tv);
+    }
+  }
+  for (; loop < LJ_MAX_IDXCHAIN; loop++) {
     cTValue *mo;
     if (LJ_LIKELY(tvistab(o))) {
       GCtab *t = tabV(o);
@@ -200,6 +251,27 @@ cTValue *lj_meta_tget(lua_State *L, cTValue *o, cTValue *k)
   }
   lj_err_msg(L, LJ_ERR_GETLOOP);
   return NULL;  /* unreachable */
+}
+
+/* The table that the registered __newindex function would write to, or NULL if it has to be called.
+** See luaJIT_setnewindex(). */
+static GCtab *meta_fastnewindex(lua_State *L, cTValue *o, cTValue *k, GCfunc *fn)
+{
+  global_State *g = G(L);
+  luaJIT_IndexPlan plan;
+  cTValue *tv;
+  GCtab *t;
+  if (!lj_meta_isfastnewindex(g, fn) || !tvisudata(o) || !tvisstr(k) || (g->hookmask & (LUA_MASKCALL|LUA_MASKRET)) ||
+      !g->fastnewindex.find(uddata(udataV(o)), strVdata(k), strV(k)->len, &plan))
+    return NULL;
+  t = (GCtab *)plan.near_ref[0];
+  if (tabref(t->metatable))
+    return NULL;
+  tv = index_getstr((GCtab *)plan.near_getters, strV(k));
+  /* The function compares C strings, see meta_fastindex(). */
+  if ((tv && !tvisnil(tv)) || memchr(strVdata(k), 0, strV(k)->len))
+    return NULL;
+  return t;
 }
 
 /* Helper for TSET*. __newindex chain and metamethod. */
@@ -231,6 +303,12 @@ TValue *lj_meta_tset(lua_State *L, cTValue *o, cTValue *k)
       return NULL;  /* unreachable */
     }
     if (tvisfunc(mo)) {
+      GCtab *own = meta_fastnewindex(L, o, k, funcV(mo));
+      if (own) {
+	settabV(L, &tmp, own);
+	o = &tmp;
+	continue;
+      }
       L->top = mmcall(L, lj_cont_nop, mo, o, k);
       /* L->top+2 = v filled in by caller. */
       return NULL;  /* Trigger metamethod call. */

@@ -3,6 +3,9 @@
 #include <memory>
 #include "xr_delegate.h"
 
+// ini_text_cache: see ini_text_cache.h. Same answers with and without
+extern XRCORE_API int psIniTextCache;
+
 // refs
 class CInifile;
 struct xr_token;
@@ -95,8 +98,13 @@ private:
 	// large modpack is over 100 MB. Whoever writes takes a copy first.
 	std::shared_ptr<Root> m_data = std::make_shared<Root>();
 	const Root& data() const { return *m_data; }
+	// Another number for every state of the data, never used twice in the process. Writing goes through own_data(). While
+	// an instance can be written to, nothing is remembered about it (m_flags)
+	u64 m_stamp = next_stamp();
+	static u64 next_stamp();
 	Root& own_data()
 	{
+		m_stamp = next_stamp();
 		if (m_data.use_count() > 1) m_data = std::make_shared<Root>(*m_data);
 		return *m_data;
 	}
@@ -280,6 +288,9 @@ public:
 	const Sect& r_section(const shared_str& S) const;
 	BOOL line_exist(LPCSTR S, LPCSTR L) const;
 	const shared_str* find_text(LPCSTR S, LPCSTR L) const; // what is behind the "=", null if there is no such line
+private:
+	const shared_str* search_text(LPCSTR S, LPCSTR L) const;
+public:
 	BOOL line_exist(const shared_str& S, const shared_str& L) const;
 	u32 line_count(LPCSTR S) const;
 	u32 line_count(const shared_str& S) const;

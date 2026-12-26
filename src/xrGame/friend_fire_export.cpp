@@ -100,9 +100,12 @@ namespace
 		int self;
 		CScriptGameObject* npc;
 		const shared_str& spine_name;
+		const int* all_ids; // lua_near_tables: ids read beforehand, null: one by one
 
 		int id(int i)
 		{
+			if (all_ids)
+				return all_ids[i] == self ? -1 : all_ids[i];
 			lua_rawgeti(L, ids, i + 1);
 			const int result = lua_type(L, -1) == LUA_TNUMBER ? int(lua_tointeger(L, -1)) : -1;
 			lua_pop(L, 1);
@@ -209,8 +212,18 @@ static int npc_friend_in_line(lua_State* L, CScriptGameObject* npc, CScriptGameO
 	if (!lua_checkstack(L, 8))
 		return friend_fire_line::ask_script;
 	lua_pushliteral(L, "object");
-	line_world world{L, 4, 5, top + 1, int(u32(npc->ID())), npc, spine_name}; // the arguments ids and storage
-	const int found = friend_fire_line::first_in_line(hand, enemy_position, near_by, slack, int(lua_objlen(L, 4)), world);
+	const int count = int(lua_objlen(L, 4));
+	static xr_vector<int> numbers; // one thread at a time is in the scripts' state, and nothing below comes back here
+	const bool at_once = ::luabind::detail::near_tables && count > 0;
+	if (at_once)
+	{
+		if (numbers.size() < size_t(count))
+			numbers.resize(count + 64);
+		luaJIT_getints(L, 4, count, numbers.data(), -1);
+	}
+	// the arguments ids and storage
+	line_world world{L, 4, 5, top + 1, int(u32(npc->ID())), npc, spine_name, at_once ? numbers.data() : nullptr};
+	const int found = friend_fire_line::first_in_line(hand, enemy_position, near_by, slack, count, world);
 	lua_settop(L, top);
 	return found;
 }

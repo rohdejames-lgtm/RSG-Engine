@@ -543,6 +543,7 @@ typedef struct global_State {
   /* Last, so the offsets used by the interpreter stay small. */
   struct { lua_CFunction index; luaJIT_IndexFind find; } fastindex[LUAJIT_INDEX_SLOTS];
   GCRef udatamark;	/* Fixed string, see luaJIT_setudatamark(). */
+  struct { lua_CFunction newindex; luaJIT_IndexFind find; } fastnewindex;
 } global_State;
 
 #define mainthread(g)	(&gcref(g->mainthref)->th)
