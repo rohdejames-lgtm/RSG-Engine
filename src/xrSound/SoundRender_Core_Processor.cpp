@@ -317,6 +317,9 @@ void CSoundRender_Core::read_results()
 	m_front_stats._simulated = s_emitters.size();
 	m_front_stats._cache_hits = cache._stat_hit;
 	m_front_stats._cache_misses = cache._stat_miss;
+	m_front_stats._cache_misses_all = u32(cache.all_misses());
+	m_front_stats._cache_lines_used = cache.lines_used();
+	m_front_stats._cache_lines = cache.lines_total();
 	cache.stats_clear();
 }
 
@@ -466,6 +469,9 @@ void CSoundRender_Core::statistic(CSound_stats* dest, CSound_stats_ext* ext)
 		dest->_simulated = s_emitters.size();
 		dest->_cache_hits = cache._stat_hit;
 		dest->_cache_misses = cache._stat_miss;
+		dest->_cache_misses_all = u32(cache.all_misses());
+		dest->_cache_lines_used = cache.lines_used();
+		dest->_cache_lines = cache.lines_total();
 		dest->_events = g_saved_event_count;
 		cache.stats_clear();
 	}

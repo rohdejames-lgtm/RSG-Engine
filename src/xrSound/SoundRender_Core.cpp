@@ -29,6 +29,7 @@ float psSoundMaxAIDistanceMultiplier = 1.0f;
 float psSoundVMusic = 1.f;
 float psSoundVMusicFactor = 1.f;
 int psSoundCacheSizeMB = 256;
+int psSoundCacheOnDemand = 1; // 0: twice the size, all of it at the start, as before
 
 float snd_efx_environment_change_time = 1.66f;
 
@@ -81,7 +82,7 @@ void CSoundRender_Core::_initialize(int stage)
 
 	// Cache
 	cache_bytes_per_line = (sdef_target_block / 8) * 276400 / 1000;
-	cache.initialize(psSoundCacheSizeMB * 1024, cache_bytes_per_line);
+	cache.initialize(psSoundCacheSizeMB * 1024, cache_bytes_per_line, !!psSoundCacheOnDemand);
 
 	bReady = TRUE;
 
@@ -177,7 +178,7 @@ void CSoundRender_Core::_restart()
 {
 	settle();
 	cache.destroy();
-	cache.initialize(psSoundCacheSizeMB * 1024, cache_bytes_per_line);
+	cache.initialize(psSoundCacheSizeMB * 1024, cache_bytes_per_line, !!psSoundCacheOnDemand);
 	env_apply();
 }
 
@@ -216,6 +217,8 @@ void CSoundRender_Core::set_geometry_occ(CDB::MODEL* M)
 {
 	settle();
 	geom_MODEL = M;
+	if (M)
+		cache.log_use(); // a new level
 }
 
 void CSoundRender_Core::set_geometry_som(IReader* I)

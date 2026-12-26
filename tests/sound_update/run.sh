@@ -28,7 +28,7 @@ done
 # these checks look at half of a 64-bit pointer only
 sed -i -E 's/\*\(int\*\)\(&?owner_data->feedback\)/owner_data->feedback != 0/' "$out/s/soundrender_emitter_fsm.cpp"
 sed -i '/^void CSoundRender_Core::i_create_all_sources/,$d' "$out/s/soundrender_core_sourcemanager.cpp"
-cp "$here"/*.h "$here"/*.cpp "$out/s"
+cp "$here"/*.h "$here"/*.cpp "$here"/../sound_cache/virtual_memory.h "$out/s"
 inc="-I$out/s -I$out/inc -I$root/sdk/include"
 build()
 {
