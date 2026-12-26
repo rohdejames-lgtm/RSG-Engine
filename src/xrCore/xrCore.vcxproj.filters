@@ -225,6 +225,9 @@
     <ClCompile Include="blackbox\TLHELPProcessInfo.cpp">
       <Filter>Debug core\BlackBox</Filter>
     </ClCompile>
+    <ClCompile Include="load_times.cpp">
+      <Filter>Kernel</Filter>
+    </ClCompile>
     <ClCompile Include="crc32.cpp">
       <Filter>shared memory/string library</Filter>
     </ClCompile>
@@ -300,6 +303,9 @@
     <ClCompile Include="xrParams.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="load_times.h">
+      <Filter>Kernel</Filter>
+    </ClInclude>
     <ClInclude Include="FTimer.h">
       <Filter>Kernel</Filter>
     </ClInclude>

@@ -22,6 +22,7 @@
 #endif
 
 #include "../xrCore/profiler.h"
+#include "../xrCore/load_times.h"
 
 // forward declarations
 class CFrustum;
@@ -98,6 +99,7 @@ namespace CDB
 			{
 				Log ("! WARNING: syncronized CDB::query");
 				PROF_EVENT("CDB::MODEL::syncronize", PROF_CAT(Wait));
+				load_times::step time("wait for a collision tree");
 				async_cform_load.wait();
 			}
 		}

@@ -30,6 +30,7 @@
 //Alundaio
 #ifdef ENGINE_LUA_ALIFE_STORAGE_MANAGER_CALLBACKS
 #include "pch_script.h"
+#include "../xrCore/load_times.h"
 #include "../../xrServerEntities/script_engine.h"
 #endif
 //-Alundaio
@@ -326,6 +327,7 @@ void CALifeStorageManager::load(void* buffer, const u32& buffer_size, LPCSTR fil
 bool CALifeStorageManager::load(LPCSTR save_name_no_check)
 {
 	PROF_EVENT("CALifeStorageManager::load", PROF_CAT(IO));
+	load_times::step time("saved game");
 	finish_save();
 	LPCSTR game_saves_path = FS.get_path("$game_saves$")->m_Path;
 

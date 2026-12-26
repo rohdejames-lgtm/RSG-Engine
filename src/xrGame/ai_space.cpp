@@ -25,6 +25,7 @@
 #include "../xrEngine/no_single.h"
 #include "npc_snapshot.h"
 #include "script_workers.h"
+#include "../xrCore/load_times.h"
 
 extern ENGINE_API bool g_dedicated_server;
 
@@ -105,6 +106,7 @@ void CAI_Space::load(LPCSTR level_name)
 {
 	VERIFY(m_game_graph);
 
+	load_times::step load_time("AI map");
 	unload(true);
 
 #ifdef DEBUG
@@ -116,8 +118,11 @@ void CAI_Space::load(LPCSTR level_name)
 
 	const CGameGraph::SLevel& current_level = game_graph().header().level(level_name);
 
-	m_level_graph = xr_new<CLevelGraph>();
-	game_graph().set_current_level(current_level.id());
+	{
+		load_times::step time("nodes (level.ai) and cross table");
+		m_level_graph = xr_new<CLevelGraph>();
+		game_graph().set_current_level(current_level.id());
+	}
 	R_ASSERT2(cross_table().header().level_guid() == level_graph().header().guid(),
 	          "cross_table doesn't correspond to the AI-map");
 	R_ASSERT2(cross_table().header().game_guid() == game_graph().header().guid(),
@@ -125,12 +130,15 @@ void CAI_Space::load(LPCSTR level_name)
 	if (cross_table().header().level_vertex_count() != level_graph().header().vertex_count())
 		Msg("! [spawn_overlays] level '%s': levels\\%s\\level.ai has %d AI nodes but the game graph was built for %d, with the same GUID; the level files and the spawn are different builds",
 		    level_name, level_name, level_graph().header().vertex_count(), cross_table().header().level_vertex_count());
-	m_graph_engine = xr_new<CGraphEngine>(
-		_max(
-			game_graph().header().vertex_count(),
-			level_graph().header().vertex_count()
-		)
-	);
+	{
+		load_times::step time("path search");
+		m_graph_engine = xr_new<CGraphEngine>(
+			_max(
+				game_graph().header().vertex_count(),
+				level_graph().header().vertex_count()
+			)
+		);
+	}
 
 	R_ASSERT2(current_level.guid() == level_graph().header().guid(), "graph doesn't correspond to the AI-map");
 
@@ -142,7 +150,10 @@ void CAI_Space::load(LPCSTR level_name)
 	level_graph().level_id(current_level.id());
 	if (m_patrol_path_storage)
 		m_patrol_path_storage->resolve_level(&level_graph(), &cross_table(), &game_graph());
-	m_cover_manager->compute_static_cover();
+	{
+		load_times::step time("cover points");
+		m_cover_manager->compute_static_cover();
+	}
 	m_moving_objects->on_level_load();
 
 	VERIFY(!m_doors_manager);
