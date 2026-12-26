@@ -595,6 +595,13 @@ static void bus_pass_compute(bus_pass_run& r)
 }
 #endif
 
+#if RENDER == R_R4
+bool CRenderTarget::bus_runs_at(u32 stage) const
+{
+	return !bus_runs[stage].empty();
+}
+#endif
+
 // draws the enabled passes of one stage into their targets and puts the engine state back
 void CRenderTarget::phase_bus(u32 stage)
 {
