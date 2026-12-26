@@ -67,7 +67,9 @@ inline BestCoresPlan PlanBestCores(const std::vector<RankedProcessor>& processor
 	size_t fast = 0; // cores of the fastest kind, all in front
 	while (fast < cores.size() && cores[fast].efficiency == cores[0].efficiency)
 		++fast;
-	if (mode <= 0 || cores.size() < 6 || fast < 2)
+	if (mode < 0) // the engine decides: measured with 16 equal cores only, fewer would lose too large a part of them
+		mode = cores.size() >= 16 && fast == cores.size() ? 2 : 0;
+	if (!mode || cores.size() < 6 || fast < 2)
 		return plan;
 	if (cores.front().efficiency == cores.back().efficiency && cores.front().scheduling == cores.back().scheduling)
 		return plan;

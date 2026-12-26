@@ -3530,7 +3530,7 @@ void CCC_RegisterCommands()
     CMD4(CCC_Integer, "mt_ui", &mt_ui, 0, 1);
 	CMD4(CCC_Integer, "mt_game_thread", &mt_game_thread, 0, 1);
 	CMD4(CCC_Integer, "mt_ccd", &mt_ccd, 0, 2);
-	CMD4(CCC_Integer, "mt_best_cores", &mt_best_cores, 0, 3);
+	CMD4(CCC_Integer, "mt_best_cores", &mt_best_cores, -1, 3);
 	CMD4(CCC_Integer, "mt_save", &g_mt_save, 0, 1); // the save command: packing and writing beside the game
 	CMD4(CCC_Integer, "mt_frame_log", &frame_log::enabled, 0, 1);
 	CMD4(CCC_Integer, "mt_log_long_frames", &frame_loads::limit_ms, 0, 10000);

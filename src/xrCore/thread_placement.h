@@ -10,6 +10,7 @@ namespace CPU
 		bool separate;
 	};
 	// The cores Windows ranks best (their scheduling class). mode 1: main and game thread get one each, others = the rest.
+	// -1: 2 where that is known to help, else nothing.
 	// 2: others = all but the best four, for every thread. 3: others = the L3 cache of the best core, for every thread. false: no ranking, or too few cores to choose
 	XRCORE_API bool PlanBestCores(int mode, ThreadPair& pair, u64& others);
 	XRCORE_API void PlaceOthers(u64 mask); // every thread of the game that was not placed itself; 0: anywhere

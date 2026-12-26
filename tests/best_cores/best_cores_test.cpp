@@ -29,6 +29,10 @@ int main()
 	check("5950X 2: off cores 0, 2, 4, 6", p.usable && !p.main && !p.game && p.others == (0xFFFFFFFFull & ~0x3333ull));
 	p = PlanBestCores(r5950, 3);
 	check("5950X 3: first half", p.usable && p.others == 0xFFFF);
+	p = PlanBestCores(r5950, -1);
+	check("5950X -1: the same as 2", p.usable && p.others == PlanBestCores(r5950, 2).others);
+	check("12 cores -1: nothing", !PlanBestCores(make({9, 8, 7, 6, 5, 4, 3, 2, 1, 0, 0, 0}, 2, 6), -1).usable);
+	check("8 cores -1: nothing", !PlanBestCores(make({7, 6, 5, 4, 3, 2, 1, 0}, 2, 8), -1).usable);
 	check("5950X 0: nothing", !PlanBestCores(r5950, 0).usable);
 
 	// Best core in the second half
@@ -58,6 +62,7 @@ int main()
 	for (int i = 0; i < 8; ++i) for (int t = 0; t < 2; ++t) intel.push_back({16 + 2 * i + t, 16 + i, 0, 1, i == 4 || i == 5 ? 9 : 7});
 	p = PlanBestCores(intel, 1);
 	check("Intel: main and game on the two favoured fast cores", p.usable && p.main == (3ull << 24) && p.game == (3ull << 26) && bits(p.others) == 28);
+	check("Intel with slow cores -1: nothing", !PlanBestCores(intel, -1).usable);
 	cpu one_fast = make({1, 1, 1, 1, 1, 1}, 1, 6); one_fast.push_back({6, 6, 0, 1, 1});
 	check("a single fast core: 1 says no", !PlanBestCores(one_fast, 1).usable);
 

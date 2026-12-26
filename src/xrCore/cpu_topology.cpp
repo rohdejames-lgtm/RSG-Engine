@@ -284,7 +284,7 @@ bool CPU::PlanBestCores(int mode, ThreadPair& pair, u64& others)
 	others = 0;
 	DWORD_PTR processMask = 0, systemMask = 0;
 	xr_vector<SYSTEM_CPU_SET_INFORMATION> sets;
-	if (mode <= 0 || GetActiveProcessorGroupCount() != 1 ||
+	if (!mode || GetActiveProcessorGroupCount() != 1 ||
 		!GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask) || !CpuSets(sets))
 		return false;
 
