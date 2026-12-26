@@ -352,7 +352,9 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			{
 				// It lights something all the same: what was left out only throws no shadow into the picture
 				entry.casts = dsgraph.lamp_view.culled;
-				return;
+				// The grass has a shadow of its own, which the picture may still show
+				if (!entry.casts || !bGrassShadows)
+					return;
 			}
 
 			if (!entry.static_recorded || !dsgraph.RGraph.mapDynamicPasses[0][0].empty() ||
