@@ -229,6 +229,7 @@ int ps_r2_sky_before_wait = 1;
 int ps_r2_mt_render_details = 1;
 int ps_r2_mt_render_lights = 1;
 int ps_r2_lamp_skip_offscreen = 1;
+int ps_r2_lamp_mask_range = 1;
 int ps_r2_mt_render_static = 1;
 int ps_r2_mt_particle_vertices = 1;
 int ps_r2_particles_direct = 1;
@@ -1852,6 +1853,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_detail_shared", &ps_r2_detail_shared, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_lights", &ps_r2_mt_render_lights, 0, 1);
 	CMD4(CCC_Integer, "r2_lamp_skip_offscreen", &ps_r2_lamp_skip_offscreen, 0, 1);
+	CMD4(CCC_Integer, "r2_lamp_mask_range", &ps_r2_lamp_mask_range, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_static", &ps_r2_mt_render_static, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_particle_vertices", &ps_r2_mt_particle_vertices, 0, 1);
 	CMD4(CCC_Integer, "r2_particles_direct", &ps_r2_particles_direct, 0, 1);

@@ -6,7 +6,6 @@
 #include "../../xrEngine/Fmesh.h"
 #include "../xrRenderPC_R4/r4_light_shadows.h"
 #include "../xrRenderPC_R4/r4_lamps_ahead.h"
-#include "du_cone.h"
 #include "du_sphere_part.h"
 #endif
 
@@ -54,7 +53,7 @@ private:
 
 #if RENDER == R_R4
 // True when no pixel of the picture can come from this light: accum_spot() lights only what its volume mesh covers
-// (draw_volume), and here every vertex of that mesh is beyond one side of the view, or behind the camera
+// (draw_volume, draw_spot_mask), and here every vertex of that mesh is beyond one side of the view, or behind the camera
 bool light_volume_offscreen(const light& L, const CFrustum& view)
 {
 	// These reach beyond the volume or are drawn with another projection
@@ -67,8 +66,7 @@ bool light_volume_offscreen(const light& L, const CFrustum& view)
 	switch (L.flags.type)
 	{
 	case IRender_Light::SPOT:
-		vertices = du_cone_vertices;
-		count = DU_CONE_NUMVERTEX;
+		vertices = RImplementation.Target->spot_mask_vertices(L, count);
 		break;
 	case IRender_Light::OMNIPART:
 		vertices = du_sphere_part_vertices;

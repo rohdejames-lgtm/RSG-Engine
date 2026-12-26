@@ -360,6 +360,7 @@ private:
 
 	ref_geom g_accum_point;
 	ref_geom g_accum_spot;
+	ref_geom g_accum_spot_reach;
 	ref_geom g_accum_omnipart;
 	ref_geom g_accum_volumetric;
 
@@ -371,6 +372,11 @@ private:
 
 	ID3DVertexBuffer* g_accum_spot_vb;
 	ID3DIndexBuffer* g_accum_spot_ib;
+
+	// The cone of a spot light, rounded where its range ends, one shape per degree
+	ID3DVertexBuffer* g_accum_spot_reach_vb;
+	ID3DIndexBuffer* g_accum_spot_reach_ib;
+	xr_vector<Fvector> m_spot_reach;
 
 	ID3DVertexBuffer* g_accum_volumetric_vb;
 	ID3DIndexBuffer* g_accum_volumetric_ib;
@@ -453,6 +459,8 @@ public:
 	void accum_omnip_geom_destroy();
 	void accum_spot_geom_create();
 	void accum_spot_geom_destroy();
+	void accum_spot_reach_geom_create();
+	void accum_spot_reach_geom_destroy();
 	//	Igor: used for volumetric lights
 	void accum_volumetric_geom_create();
 	void accum_volumetric_geom_destroy();
@@ -554,6 +562,8 @@ public:
 	void disable_aniso();
 
 	void draw_volume(CBackend& cmd_list, light* L);
+	void draw_spot_mask(CBackend& cmd_list, light* L);
+	const Fvector* spot_mask_vertices(const light& L, u32& count) const; // the shape draw_spot_mask draws
 	void accum_direct(CBackend& cmd_list, u32 sub_phase);
 	void accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmatrix& xform, Fmatrix& xform_prev, float fBias);
 	void accum_direct_f(CBackend& cmd_list, u32 sub_phase);

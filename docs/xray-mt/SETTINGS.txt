@@ -263,6 +263,7 @@ one to find which it was, and tell us.
     r2_bones_used_only 0
     r2_sky_before_wait 0
     r2_lamp_skip_offscreen 0
+    r2_lamp_mask_range 0
     r2_mt_wallmarks 0
     r2_mt_calculate_lights 0
     r2_mt_particle_vertices 0
@@ -476,6 +477,15 @@ r2_lamp_skip_offscreen  default 1          values 0, 1
   What:     lamps that light nothing in view cast no shadows.
   Measured: at night, off and on in turns in the same fight: 45.8 fps with 0, 47.2 with 1.
   When:     0 if light is missing at the edge of the picture.
+
+r2_lamp_mask_range      default 1          values 0, 1
+  What:     head lamps, torches and other lamps with a cone are worked out only for the pixels
+            inside their range. The cone has a flat end whose rim lies beyond the range; the
+            pixels out there get no light, but the graphics card worked them out all the same.
+            With r2_lamp_skip_offscreen 1 a lamp is also left out, with its shadows, when only
+            that end of its cone is in view. 0 = the whole cone. Can be switched during play.
+  When:     0 if the light of a lamp ends too early, with a visible edge far away from the lamp,
+            or is missing at the edge of the picture.
 
 r2_particles_direct     default 1          values 0, 1
   What:     the sprites of smoke, fire and sparks are written straight into one buffer of the video
