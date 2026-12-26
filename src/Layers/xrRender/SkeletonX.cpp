@@ -54,6 +54,8 @@ void CSkeletonX::_Copy(CSkeletonX* B)
 }
 
 //////////////////////////////////////////////////////////////////////
+extern int ps_r2_bones_used_only;
+
 void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u32 phase)
 {
 	cmd_list.stat.r.s_dynamic.add(vCount);
@@ -120,10 +122,12 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 				PROF_EVENT("SEND_MATRICES", PROF_CAT(Rendering));
 				const CBackend::SkinnedConstants& known = cmd_list.skinned_constants();
 				const u32 rows = _min(u32(RMS_bonecount), bone_count) * 3;
-				cmd_list.set_ca_rows(known.bones, Parent->palette.current(Parent->bone_instances, bone_count, pose), rows);
+				// RMS_bonecount is the highest bone of this mesh and one more: its vertices reach no row behind it
+				const bool rest_unused = ps_r2_bones_used_only && u32(RMS_bonecount) <= bone_count;
+				cmd_list.set_ca_rows(known.bones, Parent->palette.current(Parent->bone_instances, bone_count, pose), rows, rest_unused);
 #ifdef USE_DX11
 				if ((phase == RImplementation.PHASE_NORMAL) && RImplementation.o.ssfx_motionvectors)
-					cmd_list.set_ca_rows(known.bones_prev, Parent->palette.previous(), rows);
+					cmd_list.set_ca_rows(known.bones_prev, Parent->palette.previous(), rows, rest_unused);
 #endif
 			}
 			break;

@@ -93,6 +93,7 @@ void CRender::RenderMenu()
 
 extern u32 g_r;
 extern int ps_r2_mt_render_details;
+extern int ps_r2_sky_before_wait;
 
 // Recording lives entirely inside Render(), after all skipped-frame exits.
 // Both paths record the same command list and play it back after light queries.
@@ -218,13 +219,38 @@ void CRender::Render()
 
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 
+	// Clearing the targets and the sky's motion vectors need nothing of what is visible. r2_sky_before_wait: they are drawn
+	// while main_calculate_task is at work. Passes of mods at the start of the frame keep their place behind it
+	const auto begin_scene = [this]
+	{
+		Target->phase_bus(ShaderBus::stage_frame);
+		Target->phase_scene_prepare();
+		if (RImplementation.o.ssfx_motionvectors)
+		{
+			PIX_EVENT(DEFER_SKY_MVECTORS);
+			Target->u_setrt(RCache, Device.dwWidth, Device.dwHeight, 0, 0, Target->rt_ssfx_motion_vectors->pRT, 0);
+
+			FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+			RCache.ClearRT(Target->rt_ssfx_motion_vectors->pRT, ColorRGBA);
+
+			RCache.set_Stencil(FALSE);
+			g_pGamePersistent->Environment().RenderSky(true);
+
+			dxRenderDeviceRender::Instance().Index.Flush();
+			dxRenderDeviceRender::Instance().Vertex.Flush();
+
+			RCache.set_xform_world(Fidentity);
+		}
+	};
+	const bool sky_first = ps_r2_sky_before_wait && !Target->bus_runs_at(ShaderBus::stage_frame);
+	if (sky_first)
+		begin_scene();
 	wait_main_calculation();
 	if (Wallmarks)
 		Wallmarks->StartGather();
 	CBackend& cmd_list = RImplementation.get_imm_command_list();
-	Target->phase_bus(ShaderBus::stage_frame);
-
-	Target->phase_scene_prepare();
+	if (!sky_first)
+		begin_scene();
 
 
 	//******* Main calc - DEFERRER RENDERER
@@ -241,22 +267,6 @@ void CRender::Render()
 		RCache.ClearZB(HW.pBaseZB, 1.0f);
 	}*/
 
-    if (RImplementation.o.ssfx_motionvectors)
-    {
-        PIX_EVENT(DEFER_SKY_MVECTORS);
-        Target->u_setrt(RCache, Device.dwWidth, Device.dwHeight, 0, 0, Target->rt_ssfx_motion_vectors->pRT, 0);
-
-        FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
-        RCache.ClearRT(Target->rt_ssfx_motion_vectors->pRT, ColorRGBA);
-
-        RCache.set_Stencil(FALSE);
-        g_pGamePersistent->Environment().RenderSky(true);
-
-        dxRenderDeviceRender::Instance().Index.Flush();
-        dxRenderDeviceRender::Instance().Vertex.Flush();
-
-        RCache.set_xform_world(Fidentity);
-    }
 
 	if (ps_r2_ls_flags.test(R2FLAG_TERRAIN_PREPASS))
 	{

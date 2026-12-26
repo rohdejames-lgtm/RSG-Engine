@@ -94,7 +94,7 @@ bool dx10ConstantBuffer::Similar(dx10ConstantBuffer& _in)
 
 u32 dx10ConstantBuffer::Flush(u32 context_id)
 {
-    if (m_bChanged)
+    if (m_bChanged || m_bPartSent)
     {
         void    *pData;
 #ifdef USE_DX11
@@ -106,14 +106,14 @@ u32 dx10ConstantBuffer::Flush(u32 context_id)
 #endif
         VERIFY(pData);
         VERIFY(m_pBufferData);
-        CopyMemory(pData, m_pBufferData, m_uiBufferSize);
+        const u32 copied = CopyUsed((BYTE*)pData);
 #ifdef USE_DX11
         HW.get_context(context_id)->Unmap(m_pBuffer, 0);
 #else
         m_pBuffer->Unmap();
 #endif
         m_bChanged = false;
-        return m_uiBufferSize;
+        return copied;
     }
     return 0;
 }

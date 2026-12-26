@@ -32,7 +32,8 @@ public:
 	//	Array buffer member
 	void seta(R_constant* C, R_constant_load& L, u32 e, const Fmatrix& A);
 	void seta(R_constant* C, R_constant_load& L, u32 e, const Fvector4& A);
-	void seta_rows(R_constant* C, R_constant_load& L, const Fvector4* rows, u32 count);
+	//	rest_unused: the shader does not read the array behind these rows, so Flush need not send it
+	void seta_rows(R_constant* C, R_constant_load& L, const Fvector4* rows, u32 count, bool rest_unused = false);
 	//	Raw bytes over the declared size, the tail past the data is zeroed
 	void set_bytes(R_constant_load& L, const void* data, u32 bytes);
 
@@ -40,6 +41,7 @@ public:
 
 private:
 	Fvector4* Access(u16 offset);
+	u32 CopyUsed(BYTE* to);
 
 private:
 	shared_str m_strBufferName;
@@ -54,6 +56,18 @@ private:
 	u32 m_uiBufferSize; //	Cache buffer size for debug validation
 	void* m_pBufferData;
 	bool m_bChanged;
+
+	//	Parts of m_pBufferData the next draw does not read. They hold for one Flush
+	struct UnusedPart
+	{
+		u32 begin;
+		u32 end;
+	};
+	static const u32 MaxUnusedParts = 2;
+	UnusedPart m_Unused[MaxUnusedParts];
+	u32 m_uiUnusedCount{0};
+	//	The buffer of the driver lacks such parts: a draw that does not name them again gets all of it
+	bool m_bPartSent{false};
 
 	static const u32 lineSize = sizeof(Fvector4);
 

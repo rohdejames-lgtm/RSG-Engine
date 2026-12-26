@@ -203,6 +203,9 @@ one to find which it was, and tell us.
     r2_sun_skip_gather 0
     r2_static_reject_first 0
     r2_static_stack_masks 0
+    r2_bones_used_only 0
+    r2_help_poses 0
+    r2_sky_before_wait 0
     r2_gbuffer_near_first 0
     r2_ssfx_rain_when_wet 0
     r2_tree_constant_cache 0
@@ -360,6 +363,22 @@ r2_static_reject_first  default 1          values 0, 1
 
 r2_static_stack_masks   default 1          values 0, 1
   What:     no memory allocation for every level mesh seen through several doors or windows.
+
+r2_bones_used_only      default 1          values 0, 1
+  What:     for a part of a body only the bones it has are sent to the graphics card, not the
+            whole table with room for 78.
+  When:     0 if bodies or weapons are torn or stretched.
+
+r2_help_poses           default 1          values 0, 1
+  What:     drawing begins with a wait for the list of what is visible, and that list waits for
+            the poses of the bodies in view. 1 = the main thread works out some of these poses
+            in that time. 0 = it only waits. Needs mt_bones_no_wait 1 and r2_mt_calculate 1.
+  When:     0 if bodies twitch or the game crashes in drawing.
+
+r2_sky_before_wait      default 1          values 0, 1
+  What:     the targets are cleared and the sky's motion vectors drawn before that wait instead
+            of after it. Same drawing in the same order.
+  When:     0 if the sky smears or flickers.
 
 r2_gbuffer_near_first   default 1          values 0, 1
   What:     level meshes of one material are drawn near to far, so that the graphics card can

@@ -532,11 +532,12 @@ public:
 		if (C) constants.seta(C, e, x, y, z, w);
 	}
 	// count vectors from the start of an array of float4, as set_ca one after the other
-	ICF void set_ca_rows(R_constant* C, const Fvector4* rows, u32 count)
+	// rest_unused: this draw does not read the array behind the rows
+	ICF void set_ca_rows(R_constant* C, const Fvector4* rows, u32 count, bool rest_unused = false)
 	{
 		if (!C) return;
 #if defined(USE_DX10) || defined(USE_DX11)
-		constants.seta_rows(C, rows, count);
+		constants.seta_rows(C, rows, count, rest_unused);
 #else
 		for (u32 e = 0; e < count; ++e)
 			constants.seta(C, e, rows[e]);

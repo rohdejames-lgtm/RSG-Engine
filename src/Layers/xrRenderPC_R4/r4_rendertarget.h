@@ -493,6 +493,7 @@ public:
 	void phase_ssao();
 	void phase_hdao();
 	void phase_bus(u32 stage);
+	bool bus_runs_at(u32 stage) const; // a mod has passes there
 	void phase_downsamp();
 	void phase_wallmarks();
 	void phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase);
