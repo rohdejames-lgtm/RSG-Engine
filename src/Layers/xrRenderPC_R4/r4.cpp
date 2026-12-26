@@ -1135,6 +1135,80 @@ static HRESULT create_shader(
 	return _hr;
 }
 
+// True for a pixel shader that can do nothing but write colours: no discard, no depth or coverage, no UAV.
+// Only instructions known to be harmless pass, everything else counts as "does more".
+static bool writes_colours_only(void const* code, u32 const size, ID3DShaderReflection* reflection)
+{
+	D3D11_SHADER_DESC desc;
+	if (FAILED(reflection->GetDesc(&desc)))
+		return false;
+	for (u32 i = 0; i < desc.OutputParameters; ++i)
+	{
+		D3D11_SIGNATURE_PARAMETER_DESC out;
+		if (FAILED(reflection->GetOutputParameterDesc(i, &out)) || !out.SemanticName ||
+			_stricmp(out.SemanticName, "SV_Target"))
+			return false;
+	}
+
+	// DXBC container: the number of parts at byte 28, their offsets from byte 32, a part = name, size, data
+	const u8* const bytes = static_cast<const u8*>(code);
+	const auto word = [bytes](u32 offset)
+	{
+		u32 value;
+		CopyMemory(&value, bytes + offset, sizeof(value));
+		return value;
+	};
+	if (size < 32 || word(0) != MAKEFOURCC('D', 'X', 'B', 'C'))
+		return false;
+	const u32 parts = word(28);
+	if (parts > (size - 32) / 4)
+		return false;
+	for (u32 i = 0; i < parts; ++i)
+	{
+		const u32 part = word(32 + i * 4);
+		if (part > size - 16)
+			return false;
+		const u32 name = word(part);
+		if (name != MAKEFOURCC('S', 'H', 'E', 'X') && name != MAKEFOURCC('S', 'H', 'D', 'R'))
+			continue;
+
+		// version, length in words, then the instructions: bits 0-10 what, bits 24-30 length in words
+		const u32 length = word(part + 12);
+		if (length < 2 || length > (size - part - 8) / 4)
+			return false;
+		for (u32 at = 2; at < length;)
+		{
+			const u32 token = word(part + 8 + at * 4);
+			switch (token & 0x7ff)
+			{
+			case 0: // add
+			case 50: // mad
+			case 54: // mov
+			case 56: // mul
+			case 58: // nop
+			case 62: // ret
+			case 69: // sample
+			case 88: // dcl_resource
+			case 89: // dcl_constantbuffer
+			case 90: // dcl_sampler
+			case 95: case 96: case 97: case 98: case 99: case 100: // dcl_input
+			case 101: // dcl_output
+			case 104: // dcl_temps
+			case 106: // dcl_globalflags
+				break;
+			default:
+				return false;
+			}
+			const u32 step = (token >> 24) & 0x7f;
+			if (!step)
+				return false;
+			at += step;
+		}
+		return true;
+	}
+	return false;
+}
+
 static HRESULT create_shader(
 	LPCSTR const pTarget,
 	DWORD const* buffer,
@@ -1180,6 +1254,7 @@ static HRESULT create_shader(
 				sps_result->bus_base_t = u8(b->samp.index);
 				sps_result->bus_base_s = u8(s->samp.index);
 			}
+			sps_result->colours_only = writes_colours_only(buffer, buffer_size, pReflection);
 
 			_RELEASE(pReflection);
 		}

@@ -239,6 +239,8 @@ int ps_r2_mt_render_dynamic = 1; // moving things of the main view: 0 one list, 
 int ps_r2_mt_lamp_casters = 1; // moving casters of a lamp are recorded in the task that collected them
 int ps_r2_mt_lamps_ahead = 1; // the shadow maps of all lamps in one line, recorded on up to ten threads while the scene is lit
 int ps_r2_lamp_casters_in_view = 1; // no draws for casters whose shadow cannot be in the picture
+int ps_r2_shadow_depth_only = 1; // shadow maps: no pixel shader where it could only write colours
+int ps_r2_sun_box_once = 1; // the sun lights each pixel once per cascade, also seen from outside the box of the cascade
 
 // R2-specific
 Flags32 ps_r2_ls_flags = {
@@ -1861,6 +1863,8 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_mt_lamp_casters", &ps_r2_mt_lamp_casters, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_lamps_ahead", &ps_r2_mt_lamps_ahead, 0, 1);
 	CMD4(CCC_Integer, "r2_lamp_casters_in_view", &ps_r2_lamp_casters_in_view, 0, 1);
+	CMD4(CCC_Integer, "r2_shadow_depth_only", &ps_r2_shadow_depth_only, 0, 1);
+	CMD4(CCC_Integer, "r2_sun_box_once", &ps_r2_sun_box_once, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_dynamic", &ps_r2_mt_render_dynamic, 0, 3);
 #endif
 
