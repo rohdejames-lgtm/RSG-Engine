@@ -36,7 +36,7 @@ struct CLevelGraph
 struct { CLevelGraph& level_graph() { return graph; } } space;
 auto& ai() { return space; }
 struct CCoverPoint { u32 at, id; CCoverPoint(u32 a, u32 i) : at(a), id(i) {} };
-struct CPointQuadTree { std::vector<u32> ids; CPointQuadTree(int, float, int, int) {} void insert(CCoverPoint* p) { ids.push_back(p->id); delete p; } size_t size() const { return ids.size(); } };
+struct CPointQuadTree { std::vector<u32> ids; size_t memory() const { return 0; } CPointQuadTree(int, float, int, int) {} void insert(CCoverPoint* p) { ids.push_back(p->id); delete p; } size_t size() const { return ids.size(); } };
 namespace smart_cover { struct storage {}; }
 struct CCoverManager
 {

@@ -81,12 +81,17 @@ IC bool CCoverManager::critical_cover(u32 index) const
 	);
 }
 
+// The tree of the cover points takes its nodes (32 bytes) and list items (16 bytes) in blocks of this many and touches all
+// of a new block. A level of the game has 24,000 to 28,000 points; larger ones get more blocks while the level loads
+static const u32 TREE_NODES = 65536;
+static const u32 TREE_ITEMS = 32768;
+
 void CCoverManager::compute_static_cover()
 {
 	PROF_EVENT(PROF_CAT(Navigation));
 	clear();
 	xr_delete(m_covers);
-	m_covers = xr_new<CPointQuadTree>(ai().level_graph().header().box(), ai().level_graph().header().cell_size() * .5f, 8 * 65536, 4 * 65536);
+	m_covers = xr_new<CPointQuadTree>(ai().level_graph().header().box(), ai().level_graph().header().cell_size() * .5f, TREE_NODES, TREE_ITEMS);
 	m_temp.resize(ai().level_graph().header().vertex_count());
 
 	const CLevelGraph& Graph = ai().level_graph();
@@ -134,8 +139,8 @@ void CCoverManager::compute_static_cover()
 		for (CCoverPoint* point : points)
 			m_covers->insert(point);
 	m_temp.clear_and_free();
-	Msg("* cover points: %u of %u nodes; ms: edges %.1f, points %.1f, insert %.1f", u32(m_covers->size()),
-	    LevelVertexCount, edges_ms, points_ms - edges_ms, timer.GetElapsed_ms_f() - points_ms);
+	Msg("* cover points: %u of %u nodes, tree %u KB; ms: edges %.1f, points %.1f, insert %.1f", u32(m_covers->size()),
+	    LevelVertexCount, u32(m_covers->memory() / 1024), edges_ms, points_ms - edges_ms, timer.GetElapsed_ms_f() - points_ms);
 
 	VERIFY					(!m_smart_covers_storage);
 	m_smart_covers_storage	= xr_new<smart_cover::storage>();

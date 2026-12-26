@@ -74,7 +74,7 @@ namespace path_batch
 		{
 			CPathContext* context = xr_new<CPathContext>();
 			context->engine = xr_new<CGraphEngine>(_max(vertex_count, u32(ai().game_graph().header().vertex_count())));
-			context->stamps.assign(vertex_count, 0);
+			context->stamps.create(vertex_count);
 			context->epoch = 1;
 			contexts.push_back(context);
 			Msg("* mt_paths: %d search spaces for %d vertices each", contexts.size(), vertex_count);

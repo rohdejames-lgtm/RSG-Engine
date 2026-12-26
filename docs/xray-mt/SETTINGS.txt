@@ -290,6 +290,7 @@ one to find which it was, and tell us.
     ui_xml_once 0
     ai_vertex_search 0
     cdb_direct_build 0
+    ai_pack_table_in_file 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -433,6 +434,16 @@ cdb_direct_build        default 1          values 0, 1
             112 bytes more per triangle while it is built). The same tree byte for byte.
   When:     0 only to compare.
 
+ai_pack_table_in_file   default 1          values 0, 1
+  What:     a level from a level pack has a table that says which travel point each AI node belongs
+            to. 1 = it stays in the file of the pack and its numbers are translated when somebody
+            asks. 0 = the whole table is written anew into memory at every level load, as before:
+            8 bytes for each AI node, 403 MB on a level with 50 million nodes. Same answers. The
+            levels of the stock game never needed the copy. Counts from the next level load on.
+            With 1 the log says "* cross table" and how much was not copied.
+  Measured: not in the game yet. Outside of it all answers of both ways were the same.
+  When:     0 if NPCs on a level from a pack travel to wrong places, or to compare.
+
 Nothing else of the large level work has a setting: files of more than 2 GB and 4 GB, AI maps
 with up to 67 million nodes and level.geom2 / level.geomx2 files are read when a level has them,
 and the levels of the stock game load as before.
@@ -555,3 +566,10 @@ The log of every level load now ends with a table "* level load": begin and time
 a total. No setting. The search for shared points in level.hom and level.som, the second pass over
 the cover points and the check of the shader cache have no setting either: same result, and their
 times are in that table and in the lines "* HOM" and "* cover points".
+
+Three savings of memory have no setting, because all answers are the same; none is measured in the
+game yet. A line of the settings files takes 18 bytes and not 32 (the file it came from is kept as a
+number, scripts still get its name): about 20 MB in GAMMA. The tree of the cover points starts with
+2.5 MB and not 20 and grows when a level needs more; the line "* cover points" says how much it
+takes. With mt_paths on a level of 4 million AI nodes and more, the marks of each search take memory
+only where a search was.

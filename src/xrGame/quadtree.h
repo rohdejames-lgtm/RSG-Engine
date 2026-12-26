@@ -94,6 +94,11 @@ public:
 			}
 		}
 
+		IC size_t memory() const
+		{
+			return (m_blocks.size() * size_t(m_max_object_count) * sizeof(T));
+		}
+
 		IC void remove(T*& node)
 		{
 			node->next() = m_free;
@@ -132,6 +137,7 @@ public:
 	IC void all(xr_vector<_object_type*>& objects, bool clear = true) const;
 	IC size_t size() const;
 	IC bool empty() const;
+	IC size_t memory() const; // bytes in the blocks of nodes and list items
 };
 
 #include "quadtree_inline.h"
