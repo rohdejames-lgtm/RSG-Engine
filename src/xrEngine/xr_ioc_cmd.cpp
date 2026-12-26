@@ -1168,9 +1168,6 @@ void CCC_Register()
 	CMD3(CCC_Mask, "mt_particles", &psDeviceFlags, mtParticles);
 	// Update the particle systems on several cores (0 = one by one, as before)
 	CMD4(CCC_Integer, "mt_particles_split", &mt_particles_split, 0, 1);
-	// The game thread starts before the helper tasks of the picture are handed out (0 = after them, as before)
-	extern ENGINE_API int mt_game_early;
-	CMD4(CCC_Integer, "mt_game_early", &mt_game_early, 0, 1);
 	// Who hears the sounds (mt_hearing) is worked out beside the start of the frame, before the game thread runs (0 = by the game thread)
 	extern int g_mt_hearing_ahead;
 	CMD4(CCC_Integer, "mt_hearing_ahead", &g_mt_hearing_ahead, 0, 1);
