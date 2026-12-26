@@ -44,7 +44,7 @@ struct script_object { int id; };
 class CEntityAlive
 {
 public:
-	xr_object_id id; Fvector position; u32 m_enemy_answers; mutable script_object lua;
+	xr_object_id id; Fvector position{}; u32 m_enemy_answers; mutable script_object lua;
 	int relation_bias = 0; bool alive = true;
 	bool g_Alive() const { return alive; }
 	xr_object_id ID() const { return id; }
