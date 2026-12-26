@@ -21,7 +21,6 @@
 #include "script_workers_lanes.h"
 #include "evaluator_answers.h"
 #include "visible_rules.h"
-#include "enemy_answer_zones.h"
 #include "prof_lua.h"
 #include "alife_spawn_registry.h"
 #include "game_cl_base.h"
@@ -3747,11 +3746,6 @@ void CCC_RegisterCommands()
 	// How much more an NPC sees of an object in a look: worked out by the engine where the script add-on allows it (0 = off, the
 	// script is called; 1 = on; 2 = the script is asked, too, and decides, differences go to the log; numbers with ai_counters 1)
 	CMD4(CCC_Integer, "ai_visible_native", &visible_rules::setting, 0, 2);
-	// "Is this my enemy" for two NPCs whose distance lies between the two the script add-on has named (enemy_answer_zones.h):
-	// answered by the engine from the rules the add-on told for that pair, on whichever thread asks (0 = off, the script is
-	// asked there as before; 1 = on; 2 = the script answers and the engine's answer is held against it, the count goes to
-	// the log every 600 frames; numbers with ai_counters 1)
-	CMD4(CCC_Integer, "ai_enemy_between", &enemy_zones::between_setting, 0, 2);
 	// Sampling profiler: prof_sample <samples per second>, prof_sample_all, prof_sample_dump
 	prof_register_commands();
 	CMD4(CCC_Integer, "monster_stuck_fix", &monsterStuckFix, 0, 1);

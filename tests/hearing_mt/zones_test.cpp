@@ -3,9 +3,6 @@
 // the deal: its answer follows from the distance and from facts it looks at once per frame, it raises the numbers when
 // those changed, and it claims zones only where its rule really has them. Both engines must give the same answers and
 // leave the same enemy_id in the script's tables after every single question; with a script that lies the test must fail.
-// ai_enemy_between: for half of the pairs the script's answer between the zones follows rules it can tell as numbers
-// (memory distance, height, range, least range, night and rain of the frame, who sees whom). With 1 the engine answers
-// there too, with 2 it only compares, and a script that tells a wrong range is found out both ways.
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -18,7 +15,7 @@
 #include <vector>
 
 #define CHECK(x) do { if (!(x)) { printf("FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); fflush(stdout); _Exit(1); } } while (0)
-typedef uint32_t u32; typedef uint16_t u16; typedef uint8_t u8; typedef const char* LPCSTR;
+typedef uint32_t u32; typedef uint16_t u16; typedef const char* LPCSTR;
 template <typename K, typename V> using xr_unordered_flat_map = std::unordered_map<K, V>;
 template <typename T, typename... A> static T* xr_new(A&&... a) { return new T(static_cast<A&&>(a)...); }
 template <typename T> static void xr_delete(T*& p) { delete p; p = nullptr; }
@@ -43,8 +40,7 @@ struct Fvector
 	float x, y, z;
 	float distance_to(const Fvector& o) const { return std::sqrt((x-o.x)*(x-o.x) + (y-o.y)*(y-o.y) + (z-o.z)*(z-o.z)); }
 };
-struct script_object { int id; bool CheckObjectVisibility(script_object* other); };
-typedef script_object CScriptGameObject;
+struct script_object { int id; };
 class CEntityAlive
 {
 public:
@@ -75,7 +71,7 @@ namespace script_workers
 	static void compare_enemy(const CCustomMonster*, const CEntityAlive*, bool) {}
 }
 struct cached_useful { u32 check_time = 0; u32 asked = 0; bool result = false; };
-struct heard_enemy { bool known = false, store = false, given = false, between = false, note = false, note_id = false; cached_useful cache; };
+struct heard_enemy { bool known = false, store = false, given = false, note = false, note_id = false; cached_useful cache; };
 #include "hearing_scripts.h"
 class CEnemyManager
 {
@@ -90,9 +86,6 @@ public:
 	mutable bool m_asking_claimed = false;
 	callback_stub m_useful_callback; bool m_worker_route = false;
 	int zone_answer(const CEntityAlive* object) const;
-	int between_answer(const enemy_zones::claim& claim, const CEntityAlive* object, bool may_see) const;
-	mutable int m_between_expected = enemy_zones::ask;
-	bool answer_between(const CEntityAlive* enemy, double memory, double height, double range, double least, int weather);
 	bool write_note(bool set, xr_object_id id) const;
 	void answer_note(lua_State* state_with_table_on_top);
 	bool answer_holds(const CEntityAlive* enemy, double true_upto, double false_beyond);
@@ -111,14 +104,9 @@ struct world
 	int weather = 0, weather_seen = 0;
 	u32 looked = u32(-1);
 	bool zones; // this engine is told about zones
-	bool between = true; // and about the rules between them
-	int lie = 0; // 1: no number raised for an object, 2: a zone too wide, 3: a range between the zones too long
+	int lie = 0; // 1: no number raised for an object, 2: a zone too wide
 	size_t calls = 0;
-	u32 sight = 0; // who sees whom changes with it, and nobody is told
-	double night[4], rain[4]; // of the frame, per kind of the enemy
 } *W;
-static u32 mix(u32 a, u32 b, u32 c);
-bool script_object::CheckObjectVisibility(script_object* other) { return mix(u32(id), u32(other->id), W->sight) % 3 != 0; }
 
 // What the script looks at once per frame, and what it does when something changed
 static void look()
@@ -126,13 +114,6 @@ static void look()
 	world& w = *W;
 	if (w.looked == Device.dwFrame) return;
 	w.looked = Device.dwFrame;
-	// the hour and the rain of this frame; the engine is told them every frame, no number is raised for them
-	for (int slot = 0; slot < 4; ++slot)
-	{
-		w.night[slot] = 1.0 - 0.05 * w.weather - 0.01 * slot;
-		w.rain[slot] = 1.0 - 0.03 * ((Device.dwFrame / 7) % 4) - 0.02 * slot;
-		if (w.zones) enemy_zones::weather[slot] = {w.night[slot], w.rain[slot], Device.dwFrame};
-	}
 	if (w.weather_seen != w.weather) { w.weather_seen = w.weather; enemy_zones::world().store(enemy_zones::next_serial()); }
 	for (npc& n : w.all)
 		if (n.plain_seen != n.plain || n.kind_seen != n.kind)
@@ -154,42 +135,8 @@ bool callback_stub::operator()(script_object* self, script_object* enemy) const
 	if (!a.object.alive || !b.object.alive) { a.storage.has = false; return false; } // is_enemy's first lines
 	bool answer;
 	bool claim = a.plain_seen && b.plain_seen;
-	double near_ = 10.0 + a.kind_seen * 7 + b.kind_seen * 3 + w.weather_seen, far_ = b.kind_seen == 3 ? near_ : near_ + 25.5 + b.kind_seen;
-	// Pairs whose answer follows the rules of the companions mod's is_enemy for two ordinary stalkers, at every distance
-	const bool ruled = claim && (a.kind_seen + b.kind_seen) % 2 == 0;
-	const int slot = b.kind_seen;
-	const double memory = 20.0 + a.kind_seen * 9, height = b.kind_seen == 2 ? 12.0 : -1.0;
-	const double range = a.kind_seen == 3 && b.kind_seen == 3 ? -1.0 : 30.0 + b.kind_seen * 6 + w.weather_seen;
-	const double least = b.kind_seen == 1 ? -1.0 : 10.0 + a.kind_seen * 5;
-	if (ruled)
-	{
-		// the zones as the add-on works them out (claim_zones)
-		near_ = memory; far_ = HUGE_VAL;
-		if (height >= 0 && height * 0.999 < near_) near_ = height * 0.999;
-		if (range >= 0)
-		{
-			if (least >= 0) { if (least < near_) near_ = least; far_ = range > least ? range : least; }
-			else { if (range < near_) near_ = range; far_ = range; }
-		}
-		// the function itself, line by line
-		const double d = dist;
-		answer = true;
-		if (d > memory && !enemy->CheckObjectVisibility(self)) answer = false;
-		else if (height >= 0 && d > height * 0.999 && std::fabs(double(a.object.position.y) - double(b.object.position.y)) > height
-			&& !self->CheckObjectVisibility(enemy) && !enemy->CheckObjectVisibility(self)) answer = false;
-		else if (range >= 0)
-		{
-			if (least < 0) { if (d > range) answer = false; }
-			else if (d > least)
-			{
-				if (d > range) answer = false;
-				else { volatile double left = range * w.night[slot]; left = left * w.rain[slot]; left = left * 1; if (d > left) answer = false; }
-			}
-		}
-		CHECK(!(dist <= near_) || answer);
-		CHECK(!(dist > far_) || !answer);
-	}
-	else if (!claim)
+	const double near_ = 10.0 + a.kind_seen * 7 + b.kind_seen * 3 + w.weather_seen, far_ = b.kind_seen == 3 ? near_ : near_ + 25.5 + b.kind_seen;
+	if (!claim)
 		answer = mix(u32(self->id), u32(enemy->id), u32(dist * 16)) % 2;
 	else if (dist <= near_) answer = true;
 	else if (dist > far_) answer = false;
@@ -198,9 +145,7 @@ bool callback_stub::operator()(script_object* self, script_object* enemy) const
 	if (answer) { if (a.object.tfGetRelationType(&b.object) >= ALife::eRelationTypeEnemy) { a.storage.has = true; a.storage.enemy_id = enemy->id; } }
 	else a.storage.has = false;
 	if (claim && w.zones)
-		// the lie about a pair with rules reaches to where the weather makes them say no
-		if (owner->answer_holds(&b.object, w.lie != 2 ? near_ : ruled ? std::fmin(near_ + 30, far_) : near_ + 3, far_) && ruled && w.between)
-			owner->answer_between(&b.object, memory, height, w.lie == 3 && range >= 0 ? range + 6 : range, least, slot);
+		owner->answer_holds(&b.object, w.lie == 2 ? near_ + 3 : near_, far_);
 	return answer;
 }
 
@@ -211,7 +156,7 @@ static world* make(bool zones, int lie)
 	for (int i = 0; i < npcs; ++i)
 	{
 		npc& n = w->all[i];
-		n.object.id = xr_object_id(unsigned(i) + 65536u); n.object.m_enemy_answers = enemy_zones::next_serial(); n.object.position = {0, 0, 0};
+		n.object.id = xr_object_id(unsigned(i) + 65536u); n.object.m_enemy_answers = enemy_zones::next_serial();
 		n.manager.m_object = &n.object; n.manager.m_useful_callback = {&n.manager, i % 9 != 8};
 	}
 	return w;
@@ -266,9 +211,8 @@ static size_t run(int lie, u32 seed, int frames, bool& equal)
 						case 4: n.storage.has = c.value % 2; n.storage.enemy_id = c.value; break; // another script writes the field
 						case 5: n.object.relation_bias = c.value; break;
 						case 7: if (c.value == 0) n.object.alive = !n.object.alive; break;
-						case 8: W->sight += u32(c.value); break;
 						case 6: if (c.value == 0) { n.manager.answers_reset(); if (w) { W->lua.stack.push_back({1, &n.storage, 0}); n.manager.answer_note(&W->lua); W->lua.stack.pop_back(); } } break;
-						default: n.object.position = {c.x, c.what == 9 ? float(c.value) * 9.f : n.object.position.y, c.z}; break;
+						default: n.object.position = {c.x, 0, c.z}; break;
 						}
 					}
 				npc& a = W->all[questions[i].first]; npc& b = W->all[questions[i].second];
@@ -278,14 +222,14 @@ static size_t run(int lie, u32 seed, int frames, bool& equal)
 				const bool judges = w && seed % 2;
 				if (judges) enemy_zones::before_judging(); else if (seed % 2) look();
 				heard_enemy judged;
-				const u32 asked = enemy_zones::asked, between_given = enemy_zones::count.between_given;
+				const u32 asked = enemy_zones::asked;
 				const int beforehand = judges && a.manager.m_useful_callback ? a.manager.zone_judged(&b.object, a.object.tfGetRelationType(&b.object), judged) : int(enemy_zones::ask);
 				answers[w][i] = a.manager.ask_script(&b.object);
 				if (beforehand != enemy_zones::ask && !(judged.note && a.storage.meta))
 					CHECK(asked == enemy_zones::asked && answers[w][i] == (beforehand == enemy_zones::yes) && judged.given &&
 						(!judged.note || (a.storage.has == judged.note_id && (!judged.note_id || a.storage.enemy_id == b.object.id))));
-				else if (judges && a.manager.m_useful_callback) // asked, or answered between the zones where somebody had to be seen
-					CHECK(asked != enemy_zones::asked || between_given != enemy_zones::count.between_given);
+				else if (judges && a.manager.m_useful_callback)
+					CHECK(asked != enemy_zones::asked);
 				notes[w][i] = a.storage.has ? a.storage.enemy_id : -1;
 				CHECK(W->lua.stack.empty());
 			}
@@ -340,28 +284,11 @@ int main(int argc, char**)
 		++runs;
 	}
 	CHECK(given > 100000);
-	const enemy_zones::counts& n = enemy_zones::count;
-	CHECK(n.between_claims > 10000 && n.between_given > 10000 && !n.between_compared && !n.between_different);
-	const u32 between_on = n.between_given;
-	// ai_enemy_between 0: the script answers between the zones as before
-	enemy_zones::between_setting = 0;
-	for (u32 seed = 1; seed <= 40; ++seed) { bool equal; run(0, seed, 60, equal); CHECK(equal); }
-	CHECK(n.between_given == between_on && !n.between_compared);
-	// 2: the script answers, the engine's answer is compared and never differs
-	enemy_zones::between_setting = 2;
-	for (u32 seed = 1; seed <= 40; ++seed) { bool equal; run(0, seed, 60, equal); CHECK(equal); }
-	CHECK(n.between_given == between_on && n.between_compared > 1000 && !n.between_different);
-	// a script that does not keep the deal is found out; with a wrong range between the zones the comparison finds it
-	// while the answers stay the script's
-	int caught[4] = {0, 0, 0, 0};
-	for (u32 seed = 1; seed <= 40; ++seed) { bool equal; run(3, seed, 60, equal); CHECK(equal); }
-	CHECK(n.between_different > 100);
-	const u32 compared = n.between_compared, different = n.between_different;
-	enemy_zones::between_setting = 1;
-	for (int lie = 1; lie <= 3; ++lie)
+	// a script that does not keep the deal is found out
+	int caught[3] = {0, 0, 0};
+	for (int lie = 1; lie <= 2; ++lie)
 		for (u32 seed = 1; seed <= 40; ++seed) { bool equal; run(lie, seed, 60, equal); caught[lie] += !equal; }
-	CHECK(caught[1] > 20 && caught[2] > 20 && caught[3] > 20);
-	CHECK(n.between_compared == compared && n.between_different == different);
+	CHECK(caught[1] > 20 && caught[2] > 20);
 	enemy_zones::scripts_closing();
 	{
 		// every question the callback got has exactly one reason
@@ -372,7 +299,5 @@ int main(int argc, char**)
 		CHECK(strstr(last_line, "in 100 frames"));
 		puts(last_line);
 	}
-	printf("zones: %zu answers from zones in %zu games equal to the script's; lying scripts found in %d, %d and %d of 40\n", given, runs, caught[1], caught[2], caught[3]);
-	printf("between the zones: %u answers by the engine; %u compared with the script's in test mode, %u different, all with the wrong range\n",
-		between_on, compared, different);
+	printf("zones: %zu answers from zones in %zu games equal to the script's; lying scripts found in %d and %d of 40\n", given, runs, caught[1], caught[2]);
 }

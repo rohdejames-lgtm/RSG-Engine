@@ -384,16 +384,6 @@ local noted = {}				-- [id] = the storage table the engine was told about
 local guards_listen, phantom_squads	-- set by install_listeners
 local known_enemy_callback		-- xr_combat_ignore's, a known version
 local zone_config				-- the compiled settings of the function that claims
--- Between the two distances (engines with enemy_answers_weather, console variable ai_enemy_between): what is left of the
--- function for such a pair there are the rule of memoryDistance, the rule of maxElevation and the range with what night
--- and rain leave of it. The pair's numbers go to the engine with its claim (npc:enemy_answer_between). The two factors
--- depend on the pair's multipliers and on the hour and the rain of the frame: every pair of multipliers in use has a slot,
--- and the factors of each slot are told in every look (zone_frame), worked out by night() and rainy() as for the function.
--- A slot the engine has no factors of this frame for, and a claim without rules, are asked as before.
-local tell_weather				-- enemy_answers_weather of the engine, when the setting enemy_between is on
-local slot_config				-- the settings the slots were made and told for
-local slot_of, slot_night, slot_rain, slot_n = {}, {}, {}, 0
-local SLOTS = 16				-- the engine's limit
 -- Console variable ai_counters 1: why pairs got no zones, one line to the log every 10 s. The engine writes its own line.
 local counting = false
 local refused, claimed, count_from = {}, 0, 0
@@ -487,17 +477,6 @@ local function zone_frame()
 	if w[3] ~= zone_config then w[3] = zone_config changed = true end
 	zone_ok = ok
 	if changed then enemy_answers_changed() end
-	if tell_weather then
-		local c = zone_config
-		if slot_config ~= c then
-			-- no claim is left that names an old slot: all zones have just ended
-			slot_config, slot_of, slot_n = c, {}, 0
-		end
-		if ok and c and slot_n > 0 then
-			if weather_time ~= F.t then new_weather() end
-			for i = 1, slot_n do tell_weather(i - 1, night(c, slot_night[i]), rainy(c, slot_rain[i])) end
-		end
-	end
 	-- Every callback and listener is a known one then, and none of them changes anything about others without the engine
 	-- noticing (the end of a peace does: relations), except where not_quiet is called. Lets the engine keep what it has
 	-- judged beforehand (mt_hearing 2)
@@ -631,29 +610,7 @@ local function claim_zones(npc, enemy, c, result)
 	end
 	if not (T <= Fd) then return refuse("no distance") end
 	-- false when a script asked and not the engine: that is no answer of the callback
-	if not npc:enemy_answer_holds(enemy, T, Fd) then return refuse("asked by a script") end
-	claimed = claimed + 1
-	if tell_weather and slot_config == c and T < Fd then
-		-- the same lists for the same pair in the same call as above: what answer() would get
-		local nm, rm = value(c.nightMultiplier, ro, re, npc, enemy), value(c.rainMultiplier, ro, re, npc, enemy)
-		local of_night = slot_of[nm]
-		if not of_night then
-			of_night = {}
-			slot_of[nm] = of_night
-		end
-		local slot = of_night[rm]
-		if not slot then
-			if slot_n >= SLOTS then return end
-			slot_n = slot_n + 1
-			slot = slot_n - 1
-			of_night[rm], slot_night[slot_n], slot_rain[slot_n] = slot, nm, rm
-			-- a slot made after this frame's look: its factors of this frame
-			if weather_time ~= F.t then new_weather() end
-			tell_weather(slot, night(c, nm), rainy(c, rm))
-		end
-		npc:enemy_answer_between(enemy, value(c.memoryDistance, ro, re, npc, enemy), height or -1, range or -1,
-			range and value(c.enemyRangeMin, ro, re, npc, enemy) or -1, slot)
-	end
+	if npc:enemy_answer_holds(enemy, T, Fd) then claimed = claimed + 1 else refuse("asked by a script") end
 end
 
 local function make_idiots_is_enemy(PATCH)
@@ -1074,7 +1031,6 @@ local function install_zones()
 		return core.left_alone(part, "xr_combat_ignore.reset_generic_scheme")
 	end
 	zone_slots, known_enemy_callback = check.slots, callback
-	tell_weather = gamma_perf_config.enemy_between and rawget(_G, "enemy_answers_weather") or nil
 	-- the function that gives the callback to the engine: afterwards the engine learns where that callback writes
 	core.add_slot(part, xr_combat_ignore, "reset_generic_scheme", function(npc, scheme, section, stype, st)
 		reset(npc, scheme, section, stype, st)
@@ -1091,7 +1047,6 @@ local function install_zones()
 		zones_on = on
 		zone_time = -1
 		enemy_answers_changed()
-		slot_config, slot_of, slot_n = nil, {}, 0
 		for id in pairs(watched) do watched[id] = nil end
 		for i = 1, watched_n do watched_ids[i] = nil end
 		watched_n = 0

@@ -64,7 +64,6 @@ CEnemyManager::CEnemyManager(CCustomMonster* object)
 	m_answer_generation = 0;
 	m_asking = 0;
 	m_asking_claimed = false;
-	m_between_expected = enemy_zones::ask;
 	m_note_turn = 0;
 	m_note_set = false;
 	m_note_id = xr_object_id();
@@ -94,8 +93,6 @@ namespace enemy_zones
 	counts count = {};
 	uint32_t scripts_generation = 1; // tables of an older state of the scripts are gone with it
 	bool quiet = false;
-	weather_now weather[weather_slots] = {};
-	int between_setting = 1;
 
 	void scripts_closing()
 	{
@@ -122,16 +119,6 @@ namespace enemy_zones
 		++count.looks;
 		if (frame_function)
 			(*frame_function)();
-		// ai_enemy_between 2: what the comparison found, every 600 frames with a look
-		static u32 compare_looks = 0;
-		static uint32_t compared_before = 0, different_before = 0;
-		if ((between_setting == 2) && !(++compare_looks % 600))
-		{
-			Msg("* ai_enemy_between 2: %u answers between the zones compared with the script's, %u of them different",
-			    count.between_compared - compared_before, count.between_different - different_before);
-			compared_before = count.between_compared;
-			different_before = count.between_different;
-		}
 	}
 
 	void before_judging()
@@ -151,12 +138,10 @@ namespace enemy_zones
 			return;
 #define XR_SINCE(name) (now.name - old.name)
 		Msg("*   enemy zones: answered %u, script asked %u (no table %u, no claim %u, changed: all %u npc %u enemy %u, between %u)"
-			" | claims %u, refused %u, npcs cleared %u | changes: all %u, objects %u | looks %u in %u frames"
-			" | between: rules told %u, answered %u, compared %u, different %u",
+			" | claims %u, refused %u, npcs cleared %u | changes: all %u, objects %u | looks %u in %u frames",
 			XR_SINCE(given), XR_SINCE(asked), XR_SINCE(no_table), XR_SINCE(no_claim), XR_SINCE(old_world), XR_SINCE(old_self),
 			XR_SINCE(old_other), XR_SINCE(between), XR_SINCE(claims), XR_SINCE(claims_refused), XR_SINCE(cleared),
-			XR_SINCE(world_changes), XR_SINCE(object_changes), XR_SINCE(looks), frames, XR_SINCE(between_claims),
-			XR_SINCE(between_given), XR_SINCE(between_compared), XR_SINCE(between_different));
+			XR_SINCE(world_changes), XR_SINCE(object_changes), XR_SINCE(looks), frames);
 #undef XR_SINCE
 	}
 }
@@ -204,55 +189,8 @@ bool CEnemyManager::answer_holds(const CEntityAlive* enemy, double true_upto, do
 	claim.other = enemy->m_enemy_answers;
 	claim.true_upto = true_upto;
 	claim.false_beyond = false_beyond;
-	claim.between = false; // told anew with every claim, or not at all
 	m_asking_claimed = true;
 	return (true);
-}
-
-// From the script, right after answer_holds was taken for this enemy in the same answer of the callback
-bool CEnemyManager::answer_between(const CEntityAlive* enemy, double memory, double height, double range, double least, int weather)
-{
-	if (!enemy || (m_asking != enemy) || !m_asking_claimed || !enemy_zones::between_valid(memory, height, range, least, weather))
-		return (false);
-	const auto zone = m_answer_zones.find(enemy->ID());
-	if (zone == m_answer_zones.end())
-		return (false);
-	enemy_zones::claim& claim = zone->second;
-	claim.memory = memory;
-	claim.height = height;
-	claim.range = range;
-	claim.least = least;
-	claim.weather = u8(weather);
-	claim.between = true;
-	++enemy_zones::count.between_claims;
-	return (true);
-}
-
-// The claim holds and the distance lies between its zones. The factors of the weather are those the script gave in
-// its look of this frame, which the caller has made sure of; without them, or on a thread that may not ask who sees
-// whom when a rule needs that, the script is asked
-int CEnemyManager::between_answer(const enemy_zones::claim& claim, const CEntityAlive* entity_alive, bool may_see) const
-{
-	if (!claim.between)
-		return (enemy_zones::ask);
-	const enemy_zones::weather_now& weather = enemy_zones::weather[claim.weather % enemy_zones::weather_slots];
-	if (weather.frame != Device.dwFrame)
-		return (enemy_zones::ask);
-	const CCustomMonster* const self = m_object;
-	// npc:see(enemy) and enemy:see(npc) of the script, through the same function
-	const auto sees = [self, entity_alive, may_see](bool self_looks) -> int
-	{
-		if (!may_see)
-			return (enemy_zones::sees_unknown);
-		CScriptGameObject* const who = self_looks ? self->lua_game_object() : entity_alive->lua_game_object();
-		CScriptGameObject* const whom = self_looks ? entity_alive->lua_game_object() : self->lua_game_object();
-		if (!who || !whom)
-			return (enemy_zones::sees_unknown);
-		return (who->CheckObjectVisibility(whom) ? enemy_zones::sees_yes : enemy_zones::sees_no);
-	};
-	return (enemy_zones::decide_between(claim, weather.night, weather.rain,
-	                                    entity_alive->Position().distance_to(m_object->Position()), m_object->Position().y,
-	                                    entity_alive->Position().y, sees));
 }
 
 // table.enemy_id = id or nil, as the script's assignment does it for a table without a metatable. False: the table
@@ -309,10 +247,9 @@ int CEnemyManager::zone_answer(const CEntityAlive* entity_alive) const
 		return (enemy_zones::ask);
 
 	// pos2:distance_to(pos1) of the script: the enemy's position first
-	bool from_between = false; // answered by a rule between the zones: counted where the answer is given
-	int answer = enemy_zones::decide(zone->second, enemy_zones::world().load(std::memory_order_relaxed),
-	                                 m_object->m_enemy_answers, entity_alive->m_enemy_answers,
-	                                 entity_alive->Position().distance_to(m_object->Position()));
+	const int answer = enemy_zones::decide(zone->second, enemy_zones::world().load(std::memory_order_relaxed),
+	                                       m_object->m_enemy_answers, entity_alive->m_enemy_answers,
+	                                       entity_alive->Position().distance_to(m_object->Position()));
 	if (answer == enemy_zones::ask)
 	{
 		if (zone->second.world != enemy_zones::world().load(std::memory_order_relaxed))
@@ -322,20 +259,8 @@ int CEnemyManager::zone_answer(const CEntityAlive* entity_alive) const
 		else if (zone->second.other != entity_alive->m_enemy_answers)
 			++enemy_zones::count.old_other;
 		else
-		{
-			// ai_enemy_between: the claim holds, the distance lies between its zones
-			const int between = enemy_zones::between_setting ? between_answer(zone->second, entity_alive, true) : int(enemy_zones::ask);
-			if (enemy_zones::between_setting == 2)
-				m_between_expected = between; // the script answers, ask_script compares
-			else
-				answer = between;
-			if (answer == enemy_zones::ask)
-				++enemy_zones::count.between;
-			else
-				from_between = true;
-		}
-		if (answer == enemy_zones::ask)
-			return (answer);
+			++enemy_zones::count.between;
+		return (answer);
 	}
 
 	// What the callback writes: the enemy's id with "true" when npc:relation(enemy) is at least "enemy", nil with
@@ -355,8 +280,6 @@ int CEnemyManager::zone_answer(const CEntityAlive* entity_alive) const
 		return (enemy_zones::ask);
 
 	++enemy_zones::given;
-	if (from_between)
-		++enemy_zones::count.between_given;
 	return (answer);
 }
 
@@ -371,18 +294,9 @@ int CEnemyManager::zone_judged(const CEntityAlive* entity_alive, ALife::ERelatio
 	if (enemy_zones::frame_looked != Device.dwFrame)
 		return (enemy_zones::ask);
 
-	int result = enemy_zones::decide(zone->second, enemy_zones::world().load(std::memory_order_relaxed),
-	                                 m_object->m_enemy_answers, entity_alive->m_enemy_answers,
-	                                 entity_alive->Position().distance_to(m_object->Position()));
-	// ai_enemy_between 1: between the zones, as far as no rule needs to know who sees whom (the game thread asks that).
-	// 2: the script answers there, on the game thread, where the comparison is
-	if ((result == enemy_zones::ask) && (enemy_zones::between_setting == 1) &&
-	    (zone->second.world == enemy_zones::world().load(std::memory_order_relaxed)) &&
-	    (zone->second.self == m_object->m_enemy_answers) && (zone->second.other == entity_alive->m_enemy_answers))
-	{
-		result = between_answer(zone->second, entity_alive, false);
-		answer.between = result != enemy_zones::ask; // counted by take_judged, on the game thread
-	}
+	const int result = enemy_zones::decide(zone->second, enemy_zones::world().load(std::memory_order_relaxed),
+	                                       m_object->m_enemy_answers, entity_alive->m_enemy_answers,
+	                                       entity_alive->Position().distance_to(m_object->Position()));
 	if (result == enemy_zones::ask)
 		return (result);
 	if (result == enemy_zones::yes)
@@ -467,15 +381,11 @@ bool CEnemyManager::ask_script(const CEntityAlive* entity_alive) const
 		return (true);
 
 	// What the script said its answer will be (enemy_answer_zones.h)
-	int between_expected = enemy_zones::ask; // ai_enemy_between 2
 	if (!ai_compare::enabled)
 	{
-		m_between_expected = enemy_zones::ask;
 		const int zone = zone_answer(entity_alive);
 		if (zone != enemy_zones::ask)
 			return (zone == enemy_zones::yes);
-		between_expected = m_between_expected;
-		m_between_expected = enemy_zones::ask;
 	}
 
 	// lua_workers: a finished worker answer in place of the callback, for NPCs whose script asked for
@@ -501,17 +411,6 @@ bool CEnemyManager::ask_script(const CEntityAlive* entity_alive) const
 		m_asking = asking_before;
 		m_asking_claimed = claimed_before;
 		++enemy_zones::asked;
-		if (between_expected != enemy_zones::ask)
-		{
-			++enemy_zones::count.between_compared;
-			if ((between_expected == enemy_zones::yes) != result)
-			{
-				if (!(enemy_zones::count.between_different++ % 100))
-					Msg("! ai_enemy_between 2: the engine says %d, the script %d: npc %u, enemy %u, distance %f",
-					    between_expected, int(result), u32(m_object->ID()), u32(id),
-					    entity_alive->Position().distance_to(m_object->Position()));
-			}
-		}
 	}
 	if (ai_compare::enabled)
 		script_workers::compare_enemy(m_object, entity_alive, result);
@@ -669,11 +568,7 @@ bool CEnemyManager::take_judged(xr_object_id id, const heard_enemy& answer, u32 
 		m_note_id = id;
 	}
 	if (answer.given)
-	{
 		++enemy_zones::given;
-		if (answer.between)
-			++enemy_zones::count.between_given;
-	}
 	if (answer.store)
 		m_useful_cache[id] = answer.cache;
 	return (true);

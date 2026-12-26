@@ -292,16 +292,6 @@ bool CScriptGameObject::enemy_answer_holds(CScriptGameObject* enemy, double true
 	return manager->answer_holds(smart_cast<const CEntityAlive*>(&enemy->object()), true_upto, false_beyond);
 }
 
-// The rules between the two distances of the claim just made (ai_enemy_between, enemy_answer_zones.h)
-bool CScriptGameObject::enemy_answer_between(CScriptGameObject* enemy, double memory, double height, double range, double least,
-                                             int weather)
-{
-	CEnemyManager* manager = enemy ? enemy_manager_of(this, "enemy_answer_between") : nullptr;
-	if (!manager)
-		return false;
-	return manager->answer_between(smart_cast<const CEntityAlive*>(&enemy->object()), memory, height, range, least, weather);
-}
-
 void CScriptGameObject::enemy_answers_changed()
 {
 	if (CEntityAlive* entity = smart_cast<CEntityAlive*>(&object()))
@@ -325,19 +315,6 @@ static void enemy_answers_frame(const ::luabind::functor<void>& function)
 static void enemy_answers_frame_none()
 {
 	enemy_zones::frame(nullptr);
-}
-
-// In the script's look of a frame: what the hour and the rain leave of "range" for the pairs that named this slot.
-// False: no such slot, or not a number
-static bool enemy_answers_weather(int slot, double night, double rain)
-{
-	if ((slot < 0) || (slot >= enemy_zones::weather_slots) || !(night == night) || !(rain == rain))
-		return false;
-	enemy_zones::weather_now& weather = enemy_zones::weather[slot];
-	weather.night = night;
-	weather.rain = rain;
-	weather.frame = Device.dwFrame;
-	return true;
 }
 
 // enemy_zones::quiet
@@ -420,7 +397,6 @@ void script_help_register(lua_State* L)
 		def("enemy_answers_frame", &enemy_answers_frame),
 		def("enemy_answers_frame", &enemy_answers_frame_none),
 		def("enemy_answers_quiet", &enemy_answers_quiet),
-		def("enemy_answers_weather", &enemy_answers_weather),
 		def("enemy_answers_given", &enemy_answers_given),
 		def("enemy_answers_asked", &enemy_answers_asked),
 		def("enemy_answers_counting", &enemy_answers_counting),

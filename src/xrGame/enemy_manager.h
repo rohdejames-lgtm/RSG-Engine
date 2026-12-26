@@ -36,7 +36,6 @@ struct heard_enemy
 	bool known = false; // in: the remembered answer is the one below, not the one in the cache
 	bool store = false; // out: the answer is a new one, remember it
 	bool given = false; // out: a zone answered
-	bool between = false; // out: and it was a rule between the zones (ai_enemy_between), for the counter
 	bool note = false, note_id = false; // out: write to the script's table; the enemy's id or nil
 	cached_useful cache;
 };
@@ -73,10 +72,6 @@ private:
 	mutable const CEntityAlive* m_asking; // the callback is running about this one
 	mutable bool m_asking_claimed;
 	int zone_answer(const CEntityAlive* object) const;
-	// ai_enemy_between: the answer between the zones from the rules the script told, or enemy_zones::ask.
-	// may_see: this thread may ask who sees whom (the game thread)
-	int between_answer(const enemy_zones::claim& claim, const CEntityAlive* object, bool may_see) const;
-	mutable int m_between_expected; // ai_enemy_between 2: what zone_answer would have answered, for ask_script
 	int zone_judged(const CEntityAlive* object, ALife::ERelationType relation, heard_enemy& answer) const;
 	mutable u32 m_note_turn; // take_judged
 	mutable bool m_note_set;
@@ -105,8 +100,6 @@ public:
 	// enemy_answer_zones.h. answer_note: 0 - none. answer_holds: false when the claim was not taken
 	void answer_note(lua_State* state_with_table_on_top);
 	bool answer_holds(const CEntityAlive* enemy, double true_upto, double false_beyond);
-	// Right after a claim that was taken: the rules between its two distances. A number below 0: no such rule
-	bool answer_between(const CEntityAlive* enemy, double memory, double height, double range, double least, int weather);
 	void answers_reset();
 	virtual void reload(LPCSTR section);
 	virtual bool useful(const CEntityAlive* object) const;

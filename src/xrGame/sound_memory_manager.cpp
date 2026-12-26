@@ -629,7 +629,6 @@ enum
 	heard_spoken = 16384, // comes with a voice
 	heard_told = 32768, // which will tell the listener something
 	heard_seen = 65536, // decided so because the source is in sight
-	heard_between = 131072, // heard_given by a rule between the zones (ai_enemy_between): for the counter
 	heard_reason_shift = 20, // hearing_scripts::reason, with heard_refused
 	// Of the listener's sound before from the same source: its answer is not in the cache yet
 	heard_kept = heard_has_relation | heard_remember | heard_enemy_yes | heard_placed | heard_waits,
@@ -809,7 +808,7 @@ bool CSoundMemoryManager::decide(const CObject* object, CSound_UserData* voice, 
 				F.answer_until = answer.cache.check_time;
 			}
 			if (answer.given)
-				result |= heard_given | (answer.between ? heard_between : 0);
+				result |= heard_given;
 			if (answer.note)
 				result |= heard_note | (answer.note_id ? heard_note_id : 0);
 		}
@@ -925,7 +924,6 @@ bool CSoundMemoryManager::commit(const CObject* object, const CSound_UserDataPtr
 		heard_enemy answer;
 		answer.store = !!(state & heard_remember);
 		answer.given = !!(state & heard_given);
-		answer.between = !!(state & heard_between);
 		answer.note = !!(state & heard_note);
 		answer.note_id = !!(state & heard_note_id);
 		answer.cache.result = !!(state & heard_enemy_yes);

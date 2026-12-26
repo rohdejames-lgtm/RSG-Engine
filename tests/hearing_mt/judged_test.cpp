@@ -27,7 +27,7 @@
 
 #define CHECK(x) do { if (!(x)) { printf("FAILED %s:%d: %s\n", __FILE__, __LINE__, #x); fflush(stdout); _Exit(1); } } while (0)
 
-typedef uint32_t u32; typedef uint16_t u16; typedef uint8_t u8; typedef int16_t s16; typedef uint64_t u64; typedef const char* LPCSTR;
+typedef uint32_t u32; typedef uint16_t u16; typedef int16_t s16; typedef uint64_t u64; typedef const char* LPCSTR;
 #include "wide_id.h"
 const u32 first_id = 65536; // no id of the test fits into 16 bits; the one at place i of the world has first_id + i
 static int num(xr_object_id id) { return int(u32(id)); }
@@ -128,8 +128,7 @@ struct CStalkerSoundDataVisitor : CSound_UserDataVisitor
 };
 #include "voice_types.h"
 
-struct script_object { int id; bool CheckObjectVisibility(script_object*) { return true; } };
-typedef script_object CScriptGameObject;
+struct script_object { int id; };
 struct callback_stub
 {
 	bool set; int owner;
@@ -236,7 +235,7 @@ using namespace MemorySpace;
 template <typename T> static xr_object_id object_id(const T* object) { return object ? object->ID() : xr_object_id::invalid(); }
 
 struct cached_useful { u32 check_time = 0; u32 asked = 0; bool result = false; };
-struct heard_enemy { bool known = false, store = false, given = false, between = false, note = false, note_id = false; cached_useful cache; };
+struct heard_enemy { bool known = false, store = false, given = false, note = false, note_id = false; cached_useful cache; };
 namespace ai_counters { enum { relation, enemy_script }; struct scope { scope(int) {} }; }
 namespace npc_snapshot { static bool use_relation = false; }
 namespace ai_compare { static bool enabled = false; }
@@ -261,10 +260,6 @@ public:
 	enemy_callback_stub m_useful_callback; bool m_worker_route = false;
 	mutable u32 m_note_turn = 0; mutable bool m_note_set = false; mutable xr_object_id m_note_id;
 	int zone_answer(const CEntityAlive* object) const;
-	// ai_enemy_between: no rules are told in this test
-	int between_answer(const enemy_zones::claim& claim, const CEntityAlive* object, bool may_see) const;
-	mutable int m_between_expected = enemy_zones::ask;
-	bool answer_between(const CEntityAlive* enemy, double memory, double height, double range, double least, int weather);
 	int zone_judged(const CEntityAlive* object, ALife::ERelationType relation, heard_enemy& answer) const;
 	bool write_note(bool set, xr_object_id id) const;
 	void answer_note(lua_State* state_with_table_on_top);

@@ -131,8 +131,9 @@ script_quick_calls      default 1          values 0, 1
             (has_info, has_alife_info), an item of an inventory or a box by its name, translated texts, values
             of console commands; and errors of scripts that are only written with -dbg are no longer
             put together without it. 0 = as before. Can be changed at any time.
-  Measured: not yet in the game. Outside of it, only the search for an info among 2000 known ones:
-            431 nanoseconds before, 163 after. The other parts are not measured.
+  Measured: together with shared_str_near in 8 fights of about 150 NPCs: 130.8 fps off, 132.2 on
+            (0.09 ms less per frame, +-0.08). Outside of the game, the search for an info among 2000
+            known ones: 431 nanoseconds before, 163 after.
   When:     0 to look for a fault in scripts, texts or quests.
 
 r2_mt_render            default 1          values 0, 1
@@ -202,21 +203,6 @@ ai_answers_leave_dead   default 1          values 0, 1
   Measured: together with mt_net_update_crowd, switched off and on in turns in the same crowd battle with
             hundreds of bodies on the ground: 38.3 fps with 0, 42.4 with 1.
   When:     0 if NPCs treat an NPC wrongly as friend or enemy.
-
-ai_enemy_between        default 1          values 0, 1, 2
-  What:     "is this my enemy" for two ordinary NPCs at a middle distance (in GAMMA from 60 to
-            108 m), where night and rain decide. The engine answers from numbers the mod gives
-            it for each pair, with the same comparisons as the script, on whichever thread asks.
-            0 = the script is asked there, as before. Needs the mod (its setting enemy_between);
-            without the mod, or when the mod does not know the installed enemy script, nothing
-            changes. 2 = test mode: the script answers, the engine's answer is compared with it
-            and the log says every 600 frames how many were compared and how many differed
-            (want 0).
-  Measured: not yet. Calculated from earlier fights (the script was asked 190 to 440 times a
-            second at such distances) and the profiles: about 0.1 to 0.2 ms less of the game
-            thread's 10.5 ms per frame at night with 160 NPCs, about 0.05 of 5.5 ms by day.
-            Outside the game: 123,063 such answers in 300 random fights, all equal to the script's.
-  When:     0 if NPCs start or stop fighting each other at the wrong distance at night or in rain.
 
 mt_net_update           default 0          values 0, 1 to 64
   What:     the state of all nearby objects is written to the game's records on this many
@@ -291,7 +277,6 @@ one to find which it was, and tell us.
     ai_visible_native 0
     ai_planner_answers 0
     ai_answers_leave_dead 0
-    ai_enemy_between 0
     mt_net_update 0
     mt_net_update_crowd 0
     mt_game_thread 0
