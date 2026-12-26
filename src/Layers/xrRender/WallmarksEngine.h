@@ -3,6 +3,7 @@
 //////////////////////////////////////////////////////////////////////
 #pragma once
 
+#include "WallmarkIndex.h"
 #if RENDER == R_R4
 #include "ClaimedJobs.h"
 #endif
@@ -28,6 +29,7 @@ public:
 		float m_fTimeStart;
 
 		float m_fTimeEnd;
+		WallmarkIndex index;
 
 		IC float TimeStart() { return m_fTimeStart; }
 		IC float TimeEnd() { return m_fTimeEnd; }
@@ -65,6 +67,8 @@ private:
 		u32 first;
 		u32 count;
 		BOOL suppress_cull;
+		u32 base; // r2_wallmarks_indexed: first and count are indices, these the vertices they point to
+		u32 verts;
 	};
 	class StreamSink;
 	class MemorySink;
@@ -81,14 +85,20 @@ private:
 		CSkeletonWallmark* skinned;
 		u32 first;
 		u32 count;
+		// r2_wallmarks_indexed
+		const WallmarkIndex* index; // 0: every corner is a vertex of its own
+		u32 indices;
+		u32 base; // its first vertex, from the first one of its batch
 	};
 	struct Part // one job: pieces that lie one after the other
 	{
 		u32 first_piece;
 		u32 pieces;
 		u32 first; // vertex
+		u32 first_index;
 	};
 	class MarkPlanner;
+	class IndexedPlanner;
 	xr_vector<Piece> pieces;
 	xr_vector<Part> parts;
 	ClaimedJobs part_jobs; // set up under lock
@@ -102,6 +112,17 @@ private:
 	u32 direct_capacity = 0; // vertices
 	u32 direct_wanted = 0;
 	bool parts_direct = false; // this frame's vertices fit
+
+	// r2_wallmarks_indexed: a corner that several triangles share is written and read once
+	ID3DIndexBuffer* index_buffer = nullptr;
+	ref_geom index_geom; // direct_buffer with it
+	u16* index_mapped = nullptr;
+	u32 index_capacity = 0;
+	u32 index_wanted = 0;
+	bool parts_indexed = false; // this frame's list
+	xr_vector<u16> index_table; // scratch, under lock
+
+	void map_indices();
 
 	void map_direct();
 	void unmap_direct();
@@ -133,6 +154,7 @@ private:
 
 	static_wallmark* static_wm_allocate();
 	void static_wm_render(static_wallmark* W, FVF::LIT* & V, u32 first, u32 count);
+	void static_wm_render_corners(static_wallmark* W, FVF::LIT* V, const u16* corners, u32 count);
 	void static_wm_destroy(static_wallmark* W);
 
 	void skeleton_wm_render(intrusive_ptr<CSkeletonWallmark>, FVF::LIT* & V);

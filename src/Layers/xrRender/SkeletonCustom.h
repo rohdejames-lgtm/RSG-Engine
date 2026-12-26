@@ -7,6 +7,7 @@
 #include		"../../Include/xrRender/Kinematics.h"
 #include "../../xrEngine/IRenderable.h"
 #include "BonePalette.h"
+#include "WallmarkIndex.h"
 #include <optional>
 
 // refs
@@ -43,6 +44,7 @@ public:
 
 	DEFINE_VECTOR(WMFace, WMFacesVec, WMFacesVecIt);
 	WMFacesVec m_Faces; // 16 
+	WallmarkIndex m_Index; // of m_Faces, made when first drawn
 public:
 	Fsphere m_Bounds; // 16		world space, where CKinematics::PlaceWallmark found it last
 	Fvector3 m_BonePoint; // the contact point as m_Bone sees it: it goes where the bone goes
@@ -131,6 +133,7 @@ protected:
 	SkeletonWMVec wallmarks; // not seen yet
 	SkeletonWMVec drawn_wallmarks; // handed over to CWallmarksEngine, which draws them and drops them
 	u32 wm_frame;
+	u32 seen_frame = 0; // last one in which the main view or a scope drew it
 	u32 CurrentFrame;
 	Fmatrix	Matrix_Prev;
 	Fmatrix Matrix_Temp;
@@ -186,11 +189,15 @@ public:
 	static void begin_wallmark_batch();
 	static void end_wallmark_batch();
 	void CalculateWallmarks();
+	void SetSeen();
+	bool SeenLately() const; // in this frame or the one before
 	// The time of a drawn mark is over: CWallmarksEngine drops it, and so does its body
 	void ForgetWallmark(const CSkeletonWallmark& mark);
 	// Works out m_Bounds for the pose of now
 	void PlaceWallmark(CSkeletonWallmark& wm) const;
 	void RenderWallmark(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT* & verts, u32 first_face, u32 faces);
+	// The same for the chosen corners: face * 3 + corner of the face
+	void RenderWallmarkCorners(const intrusive_ptr<CSkeletonWallmark>& wm, FVF::LIT* & verts, const u16* corners, u32 count);
 	void ClearWallmarks();
 private:
 	// Reads the model, writes nothing but the mark: may run for several marks at once. 0: the ray misses.

@@ -2,7 +2,8 @@
 #include "WallmarksEngine.h"
 
 float r_ssaDISCARD = .00001f, ps_r__WallmarkTTL = 50, ps_r__WallmarkSHIFT = 0, ps_r__WallmarkSHIFT_V = 0;
-int ps_r2_mt_wallmarks = 0;
+int ps_r2_mt_wallmarks = 0, ps_r2_mt_wallmarks_parts = 0, ps_r2_wallmarks_direct = 0, ps_r2_wallmarks_indexed = 0, ps_r2_wallmarks_seen_bodies = 1;
+static bool g_throws = true, g_switching = false;
 static const int Shaders = 5;
 
 struct Frame { std::vector<Draw> draws; u32 s, d, t; };
@@ -29,8 +30,8 @@ static std::vector<Frame> play(bool on, bool late, bool other_thread, bool still
 			if (f == 5) engine.AddStaticWallmark(&model.tris[4000], model.verts.data(), model.verts[model.tris[4000].verts[0]], ref_shader(&shaders[1]), 1.f, 100.f, false, 0.f);
 			for (int i = 0; i < 4; ++i)
 			{
-				const u32 faces = rnd(40) ? 1 + rnd(60) : 20000;
-				const int body = rnd(3), throws = rnd(8) ? -1 : rnd(int(faces)); const float x = float(rnd(100) - 50); const ref_shader shader(&shaders[rnd(Shaders)]);
+				const u32 faces = rnd(40) ? 1 + rnd(60) : rnd(2) ? 20000 : 30000; // more corners than 16 bits hold
+				const int body = rnd(3), throws = rnd(8) ? -1 : g_throws ? rnd(int(faces)) : (rnd(int(faces)), -1); const float x = float(rnd(100) - 50); const ref_shader shader(&shaders[rnd(Shaders)]);
 				last = intrusive_ptr<CSkeletonWallmark>(new CSkeletonWallmark(&bodies[body], shader, faces, throws, {{x, 0, 0}, 1.f}, Device.fTimeGlobal, 3.f));
 				engine.AddSkeletonWallmark(last);
 			}
@@ -39,6 +40,7 @@ static std::vector<Frame> play(bool on, bool late, bool other_thread, bool still
 			if (f % 20 == 19) engine.RemoveSkeletonWallmarksFromObject(&bodies[rnd(3)]);
 			draws.clear();
 #ifndef OLD
+			if (g_switching) { ps_r2_wallmarks_indexed = f / 3 % 2; ps_r2_wallmarks_direct = f % 5 != 4; }
 			engine.StartGather();
 #endif
 			if (f % 3 == 0) std::this_thread::sleep_for(std::chrono::microseconds(500));
@@ -50,6 +52,42 @@ static std::vector<Frame> play(bool on, bool late, bool other_thread, bool still
 	for (auto& s : shaders) CHECK(!s.refs);
 	return frames;
 }
+
+#ifndef OLD
+// All triangles of a frame, whatever draws they are in: the parts cut the draws elsewhere
+static std::vector<Draw> joined(const std::vector<Draw>& draws)
+{
+	std::vector<Draw> all;
+	for (const Draw& d : draws)
+		if (!all.empty() && all.back().shader == d.shader && all.back().cull == d.cull) all.back().bytes += d.bytes; else all.push_back(d);
+	return all;
+}
+
+// r2_mt_wallmarks_parts, r2_wallmarks_direct and r2_wallmarks_indexed: the same triangles in the same order
+static void parts_and_indices()
+{
+	g_throws = false;
+	const auto plain = play(false, false, false);
+	size_t bytes[2] = {};
+	for (int mode = 0; mode < 4; ++mode)
+		for (bool late : {false, true})
+		{
+			ps_r2_mt_wallmarks_parts = 1; ps_r2_wallmarks_direct = mode > 0; ps_r2_wallmarks_indexed = mode == 2; g_switching = mode == 3;
+			RCache.read_bytes = 0;
+			const auto now = play(true, late, false);
+			for (size_t f = 0; f < plain.size(); ++f)
+				CHECK(joined(plain[f].draws) == joined(now[f].draws) && plain[f].s == now[f].s && plain[f].d == now[f].d && plain[f].t == now[f].t);
+			if (mode == 1 || mode == 2) bytes[mode - 1] = RCache.read_bytes;
+			CHECK(!g_buffers);
+		}
+	CHECK(bytes[1] < bytes[0]);
+	g_throws = true;
+	for (g_switching = false; ; g_switching = true) { ps_r2_wallmarks_direct = ps_r2_wallmarks_indexed = 1; play(true, false, true); if (g_switching) break; }
+	CHECK(!g_buffers);
+	g_switching = false; ps_r2_mt_wallmarks_parts = ps_r2_wallmarks_direct = ps_r2_wallmarks_indexed = 0;
+	printf("in parts, direct and indexed: same triangles, %zu MB read instead of %zu\n", bytes[1] >> 20, bytes[0] >> 20);
+}
+#endif
 
 // A mark whose body was out of view for a while, and one that a new mark has replaced
 static bool moved_and_replaced()
@@ -64,6 +102,8 @@ static bool moved_and_replaced()
 		CHECK(seen());
 		body.at = -100; if (seen()) return false; // the frustum of the test ends at -40
 		body.at = 5; if (!seen()) return false;
+		body.seen = false; if (seen() != !ps_r2_wallmarks_seen_bodies) return false;
+		body.seen = true;
 		mark->m_Replaced = true; if (seen()) return false;
 		CHECK(mark.p.use_count() == 2); engine.UpdateWallmarks(); CHECK(mark.p.use_count() == 1);
 	}
@@ -91,6 +131,7 @@ int main(int argc, char** argv)
 	return 0;
 #endif
 	CHECK(repaired);
+	parts_and_indices();
 	const auto off = play(false, false, false);
 	size_t n = 0, vertices = 0, biggest = 0;
 	for (bool late : {false, true})

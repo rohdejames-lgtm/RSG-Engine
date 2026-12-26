@@ -540,6 +540,8 @@ void CDSGraphManager::add_Dynamic(IRenderVisual* piVisual, Fmatrix* xform)
 	{
 		// Add all children, doesn't perform any tests
 		CKinematics* pV = (CKinematics*)pVisual;
+		if (!get_UI3D() && i_mask[CDSGraphManager::fl_normal] && !bus_mask_only)
+			pV->SetSeen();
 		BOOL _use_lod = FALSE;
 		if (pV->m_lod && !get_UI3D())
 		{
@@ -613,6 +615,8 @@ void CDSGraphManager::add_Dynamic(dxRender_Visual* pVisual, Fmatrix* xform)
 	{
 		// Add all children, doesn't perform any tests
 		CKinematics* pV = (CKinematics*)pVisual;
+		if (!get_UI3D() && i_mask[CDSGraphManager::fl_normal] && !bus_mask_only)
+			pV->SetSeen();
 		BOOL _use_lod = FALSE;
 		if (pV->m_lod && !get_UI3D())
 		{

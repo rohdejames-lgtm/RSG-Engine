@@ -236,6 +236,8 @@ int ps_r2_particles_direct = 1;
 int ps_r2_mt_wallmarks = 1;
 int ps_r2_mt_wallmarks_parts = 1;
 int ps_r2_wallmarks_direct = 1;
+int ps_r2_wallmarks_indexed = 1; // a corner that triangles of a mark share goes to the card once
+int ps_r2_wallmarks_seen_bodies = 1; // no marks for bodies that are not drawn
 int ps_r2_mt_render_dynamic = 1; // moving things of the main view: 0 one list, 1 up to three, 2 no list, 3 the three in turn, to compare them (mt_frame_log 1)
 int ps_r2_mt_lamp_casters = 1; // moving casters of a lamp are recorded in the task that collected them
 int ps_r2_mt_lamps_ahead = 1; // the shadow maps of all lamps in one line, recorded on up to ten threads while the scene is lit
@@ -1863,6 +1865,8 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_mt_wallmarks", &ps_r2_mt_wallmarks, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_wallmarks_parts", &ps_r2_mt_wallmarks_parts, 0, 1);
 	CMD4(CCC_Integer, "r2_wallmarks_direct", &ps_r2_wallmarks_direct, 0, 1);
+	CMD4(CCC_Integer, "r2_wallmarks_indexed", &ps_r2_wallmarks_indexed, 0, 1);
+	CMD4(CCC_Integer, "r2_wallmarks_seen_bodies", &ps_r2_wallmarks_seen_bodies, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_lamp_casters", &ps_r2_mt_lamp_casters, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_lamps_ahead", &ps_r2_mt_lamps_ahead, 0, 1);
 	CMD4(CCC_Integer, "r2_lamp_casters_in_view", &ps_r2_lamp_casters_in_view, 0, 1);
