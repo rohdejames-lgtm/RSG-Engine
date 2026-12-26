@@ -22,6 +22,7 @@ extern int ps_r2_mt_render;
 #if RENDER == R_R4
 extern int ps_r2_mt_render_sun_task;
 extern int ps_r2_help_poses;
+extern ENGINE_API int mt_bones_no_wait;
 #endif
 
 void CRender::calculate_main()
@@ -246,7 +247,7 @@ void CRender::Calculate()
         this_thread_id = GetCurrentThreadId();
 #if RENDER == R_R4
         main_poses.store(PosesClosed, std::memory_order_relaxed);
-        main_calculate_task.run([this, help = ps_r2_help_poses != 0]
+        main_calculate_task.run([this, help = ps_r2_help_poses != 0 && mt_bones_no_wait != 0]
 #else
         main_calculate_task.run([this]
 #endif
