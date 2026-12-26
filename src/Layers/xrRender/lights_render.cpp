@@ -5,6 +5,7 @@
 #if RENDER == R_R4
 #include "../../xrEngine/Fmesh.h"
 #include "../xrRenderPC_R4/r4_light_shadows.h"
+#include "../xrRenderPC_R4/r4_lamps_ahead.h"
 #include "du_cone.h"
 #include "du_sphere_part.h"
 #endif
@@ -14,6 +15,7 @@ extern int ps_r2_mt_render_dynamic;
 extern int ps_r2_mt_lamp_casters;
 #if RENDER == R_R4
 extern int ps_r2_lamp_skip_offscreen;
+extern int ps_r2_lamp_casters_in_view;
 #endif
 
 static constexpr u32 StaticCacheWarmupFrames = 32;
@@ -100,6 +102,25 @@ bool light_volume_offscreen(const light& L, const CFrustum& view)
 	back.invert(Device.vCameraDirection);
 	return all_beyond(back, -back.dotproduct(Device.vCameraPosition));
 }
+
+// What the lamp lights is seen only inside the view, its beam (volumetric) too: that is sampled along the rays of the camera
+void begin_lamp_view(LampView& lamp, const light& L, const CFrustum& view)
+{
+	lamp.culled = false;
+	// Lamps of the hands are drawn with another projection
+	lamp.on = ps_r2_lamp_casters_in_view && !L.flags.bHudMode && !ps_r2_ls_flags.test(R2FLAG_GI) && view.p_count >= 4;
+	if (!lamp.on)
+		return;
+	lamp.light = L.position;
+	lamp.reach = 2.f * L.range; // the corners of the widest cone
+	for (u32 i = 0; i < 4; ++i)
+	{
+		lamp.n[i] = view.planes[i].n;
+		lamp.d[i] = view.planes[i].d;
+	}
+	lamp.n[4].invert(Device.vCameraDirection);
+	lamp.d[4] = -lamp.n[4].dotproduct(Device.vCameraPosition);
+}
 #endif
 
 struct ShadowLightBatchEntry
@@ -110,6 +131,8 @@ struct ShadowLightBatchEntry
 	bool static_recorded = false;
 	bool recorded = false; // by record_light
 	bool casts = false; // record_light found something to draw
+	bool grass_left = false; // its grass is still to be drawn, by the render thread
+	bool again = false; // collected before on another thread: the static part is up to date
 };
 }
 
@@ -274,10 +297,13 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			if (entry.decorative)
 				return;
 
+#if RENDER == R_R4
+			begin_lamp_view(dsgraph.lamp_view, *L, ViewBase);
+#endif
 			dsgraph.traverse((CSector*)L->SpatialComponent->spatial.sector,
 				L->X.S.frustum, L->position, L->X.S.combine);
 
-			if (!entry.static_recorded && L->m_moving_frames < StaticCacheWarmupFrames)
+			if (!entry.static_recorded && !entry.again && L->m_moving_frames < StaticCacheWarmupFrames)
 			{
 				L->GMLight.RGraph.clear_static<false>();
 				dsgraph.r_dsgraph_capture_static();
@@ -290,7 +316,8 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 
 		// Draws what was collected for the light into the command list of its context.
 		// ahead: on a worker, which leaves everything that belongs to the render thread to it
-		const auto record_light = [this](ShadowLightBatchEntry& entry, bool ahead)
+		// grass_apart: with ahead, the grass can follow in a list of its own (draw_grass)
+		const auto record_light = [this](ShadowLightBatchEntry& entry, bool ahead, bool grass_apart = false)
 		{
 			light* L = entry.source;
 			CDSGraphManager& dsgraph = DSGraphPool.get_context(entry.context_id);
@@ -312,7 +339,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			const bool bGrassShadows = Details && Details->dtSlots && check_grass_shadow(L, ViewBase) &&
 				L->flags.bShadow && !entry.decorative;
 #if RENDER == R_R4
-			if (ahead && (bForward_Shadows || bGrassShadows || !dsgraph.can_record_async()))
+			if (ahead && (bForward_Shadows || (bGrassShadows && !grass_apart) || !dsgraph.can_record_async()))
 				return;
 #endif
 			entry.recorded = true;
@@ -322,7 +349,11 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			entry.casts = bDeferred_Shadows || bForward_Shadows;
 #endif
 			if (!entry.casts)
+			{
+				// It lights something all the same: what was left out only throws no shadow into the picture
+				entry.casts = dsgraph.lamp_view.culled;
 				return;
+			}
 
 			if (!entry.static_recorded || !dsgraph.RGraph.mapDynamicPasses[0][0].empty() ||
 				bGrassShadows || bForward_Shadows)
@@ -332,10 +363,12 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				dsgraph.cmd_list.set_xform_view(L->X.S.view);
 				dsgraph.cmd_list.set_xform_project(L->X.S.project);
 				if (!entry.static_recorded)
-					dsgraph.r_dsgraph_render_static(0, false);
+					dsgraph.r_dsgraph_render_lamp_static();
 				dsgraph.r_dsgraph_render_dynamic(0, true);
 
-				if (bGrassShadows)
+				if (bGrassShadows && ahead)
+					entry.grass_left = true;
+				else if (bGrassShadows)
 					Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), -1.f, L, &dsgraph);
 			}
 
@@ -410,7 +443,123 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			lights_count = 0;
 		};
 
+		// Lights the scene with the lamps of one atlas
+		const auto light_spots = [this, &cmd_list]()
+		{
+			// The shadow pass replaced the immediate pipeline state.
+			cmd_list.Invalidate();
 #if RENDER == R_R4
+			cmd_list.set_xform_world(Fidentity);
+			cmd_list.set_xform_view(Device.mView);
+			cmd_list.set_xform_project(Device.mProject);
+			rmNormal(cmd_list);
+#endif
+			//		if (was_spot_shadowed)		->	accum spot shadowed
+			if (!L_spot_s.empty())
+			{
+				PROF_EVENT("ACCUM_SPOT", PROF_CAT(Rendering));
+#if defined(USE_DX10) || defined(USE_DX11)
+				PIX_EVENT(SPOT_LIGHTS_ACCUM_SH);
+#endif
+				stats.ls_shadowed_rendered += (u32)L_spot_s.size();
+				for (light* L : L_spot_s)
+				{
+					Target->accum_spot(cmd_list, L);
+					render_indirect(cmd_list, L);
+					if (L->flags.bVolumetric && RImplementation.o.advancedpp && ps_r2_ls_flags.is(R2FLAG_VOLUMETRIC_LIGHTS))
+					{
+#if defined(USE_DX10) || defined(USE_DX11)
+						PIX_EVENT(ACCUM_VOLUMETRIC);
+#endif
+#ifdef USE_DX11
+						float w = float(Device.dwWidth);
+						float h = float(Device.dwHeight);
+
+						if (RImplementation.o.ssfx_volumetric)
+							Target->set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / RImplementation.o.volsize, h / RImplementation.o.volsize);
+#endif
+
+						if (ps_pfx_volumetric_mode == 1)
+							Target->accum_volumetric_lv(cmd_list, L);
+						else
+							Target->accum_volumetric(cmd_list, L);
+
+#ifdef USE_DX11
+						// Restore resolution
+						if (RImplementation.o.ssfx_volumetric)
+							Target->set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
+#endif
+					}
+				}
+
+				L_spot_s.clear();
+			}
+		};
+
+#if RENDER == R_R4
+		// GI makes lights of its own while it lights, which move in the tree the workers search
+		if (ps_r2_mt_lamps_ahead && parallel_calculation && o.mt_render && LP.v_shadowed.size() > 1 &&
+			!ps_r2_ls_flags.test(R2FLAG_GI))
+		{
+			static xr_vector<LampsAhead::Lamp> lamps;
+			lamps.clear();
+			for (auto it = LP.v_shadowed.rbegin(); it != LP.v_shadowed.rend(); ++it)
+				lamps.push_back({ *it });
+			LP.v_shadowed.clear();
+
+			const auto draw_lamp = [&calculate_light, &record_light](LampsAhead::Lamp& lamp, CDSGraphManagerPool::GraphContextID id, bool ahead)
+			{
+				ShadowLightBatchEntry entry{ lamp.source, id, false };
+				entry.again = !ahead;
+				calculate_light(entry);
+				record_light(entry, ahead, true);
+				lamp.casts = entry.casts;
+				lamp.grass_left = entry.grass_left;
+				return entry.recorded;
+			};
+
+			const auto draw_grass = [this](light* L, CDSGraphManager& dsgraph)
+			{
+				// The grass asks the graph whether the lamp reaches the outdoor sector
+				dsgraph.traverse((CSector*)L->SpatialComponent->spatial.sector, L->X.S.frustum, L->position, L->X.S.combine);
+				Target->phase_smap_spot(dsgraph.cmd_list, L);
+				dsgraph.cmd_list.set_xform_world(Fidentity);
+				dsgraph.cmd_list.set_xform_view(L->X.S.view);
+				dsgraph.cmd_list.set_xform_project(L->X.S.project);
+				Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), -1.f, L, &dsgraph);
+			};
+
+			LampsAhead ahead(*this, lamps);
+			ahead.start(draw_lamp);
+			const u32 total = u32(lamps.size());
+			for (u32 first = 0, count; first < total; first += count)
+			{
+				const u16 sid = lamps[first].source->vis.smap_ID;
+				for (count = 1; first + count < total && lamps[first + count].source->vis.smap_ID == sid; ++count) {}
+
+				stats.s_used++;
+				{
+					PIX_EVENT(GENERATE_SHMAPS);
+					Target->phase_smap_spot_clear(cmd_list);
+					ahead.play(first, count, draw_lamp, draw_grass);
+				}
+				for (u32 i = first; i < first + count; ++i)
+				{
+					light* L = lamps[i].source;
+					if (lamps[i].casts)
+						stats.s_merged++;
+					else if (!(L->flags.bVolumetric && ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS)))
+					{
+						stats.s_finalclip++;
+						continue;
+					}
+					L_spot_s.push_back(L);
+				}
+				light_spots();
+			}
+			ahead.finish();
+		}
+
 		LocalShadowAtlas atlas(*this);
 #endif
 		while (!LP.v_shadowed.empty())
@@ -465,54 +614,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				atlas.finish();
 #endif
 			}
-			// The shadow pass replaced the immediate pipeline state.
-			cmd_list.Invalidate();
-#if RENDER == R_R4
-			cmd_list.set_xform_world(Fidentity);
-			cmd_list.set_xform_view(Device.mView);
-			cmd_list.set_xform_project(Device.mProject);
-			rmNormal(cmd_list);
-#endif
-			//		if (was_spot_shadowed)		->	accum spot shadowed
-			if (!L_spot_s.empty())
-			{
-				PROF_EVENT("ACCUM_SPOT", PROF_CAT(Rendering));
-#if defined(USE_DX10) || defined(USE_DX11)
-				PIX_EVENT(SPOT_LIGHTS_ACCUM_SH);
-#endif
-				stats.ls_shadowed_rendered += (u32)L_spot_s.size();
-				for (light* L : L_spot_s)
-				{
-					Target->accum_spot(cmd_list, L);
-					render_indirect(cmd_list, L);
-					if (L->flags.bVolumetric && RImplementation.o.advancedpp && ps_r2_ls_flags.is(R2FLAG_VOLUMETRIC_LIGHTS))
-					{
-#if defined(USE_DX10) || defined(USE_DX11)
-						PIX_EVENT(ACCUM_VOLUMETRIC);
-#endif
-#ifdef USE_DX11
-						float w = float(Device.dwWidth);
-						float h = float(Device.dwHeight);
-
-						if (RImplementation.o.ssfx_volumetric)
-							Target->set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w / RImplementation.o.volsize, h / RImplementation.o.volsize);
-#endif
-
-						if (ps_pfx_volumetric_mode == 1)
-							Target->accum_volumetric_lv(cmd_list, L);
-						else
-							Target->accum_volumetric(cmd_list, L);
-
-#ifdef USE_DX11
-						// Restore resolution
-						if (RImplementation.o.ssfx_volumetric)
-							Target->set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
-#endif
-					}
-				}
-
-				L_spot_s.clear();
-			}
+			light_spots();
 		}
 	}
 
