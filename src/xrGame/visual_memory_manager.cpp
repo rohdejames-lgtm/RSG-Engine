@@ -42,6 +42,11 @@ float g_ai_vision_speed_boost = 1.0f;
 #include "script_game_object.h"
 #include "hearing_scripts.h"
 #include "ai_counters.h"
+#include "find_remembered.h"
+
+// ai_sight_find_by_pointer: the entry about a seen object is found by its pointer; 0 = by reading the id of every
+// remembered object
+int g_ai_sight_find_by_pointer = 1;
  //Alundaio
 //-Alundaio
 
@@ -595,7 +600,10 @@ void CVisualMemoryManager::add_visible_object(const CObject* object, float time_
 
 	//	START_PROFILE("Memory Manager/visuals/update/add_visibles/find_object_by_id")
 	self = m_object;
-	J = std::find(m_objects->begin(), m_objects->end(), object_id(game_object));
+	// ai_sight_find_by_pointer: as the memories of hits and sounds do it, see find_remembered.h
+	J = g_ai_sight_find_by_pointer
+		    ? find_remembered(m_objects->begin(), m_objects->end(), game_object, object_id(game_object))
+		    : std::find(m_objects->begin(), m_objects->end(), object_id(game_object));
 	//	STOP_PROFILE
 
 	//	START_PROFILE("Memory Manager/visuals/update/add_visibles/fill")
@@ -644,8 +652,10 @@ void CVisualMemoryManager::add_visible_object(const CVisibleObject visible_objec
 	}
 
 	VERIFY(m_objects);
-	xr_vector<CVisibleObject>::iterator J = std::find(m_objects->begin(), m_objects->end(),
-	                                                  object_id(visible_object.m_object));
+	xr_vector<CVisibleObject>::iterator J = g_ai_sight_find_by_pointer
+		? find_remembered(m_objects->begin(), m_objects->end(), visible_object.m_object,
+		                  object_id(visible_object.m_object))
+		: std::find(m_objects->begin(), m_objects->end(), object_id(visible_object.m_object));
 	if (m_objects->end() != J)
 		*J = visible_object;
 	else if (m_max_object_count <= m_objects->size())

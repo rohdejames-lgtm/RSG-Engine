@@ -317,6 +317,7 @@ one to find which it was, and tell us.
     r2_wallmarks_when_due 0
     r2_prev_matrix_when_read 0
     r2_first_key_when_added 0
+    ai_sight_find_by_pointer 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -630,6 +631,14 @@ r2_first_key_when_added  default 1         values 0, 1
             the same, bit for bit. 0 = for every motion.
   Measured: not yet.
   When:     0 to compare, or if a body stands or moves wrongly.
+
+ai_sight_find_by_pointer  default 1        values 0, 1
+  What:     when an NPC sees something, the engine looks whether it remembers it already. It did
+            that by reading the number of every remembered object; with 1 it compares the
+            pointers that are in the list itself, as the memories of hits and sounds do since
+            V1.3. The entry found is the same. 0 = by number.
+  Measured: not yet.
+  When:     0 to compare.
 
 Tried for V1.6 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
 r2_lamp_mask_range and r2_lamp_caster_lod.

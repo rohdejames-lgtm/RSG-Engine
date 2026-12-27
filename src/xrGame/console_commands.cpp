@@ -3752,6 +3752,9 @@ void CCC_RegisterCommands()
 	extern int g_ai_answers_leave_dead;
 	CMD4(CCC_Integer, "ai_answers_leave_dead", &g_ai_answers_leave_dead, 0, 1);
 	// An upgrade loads the first-person model of a weapon only where it changes it, or for the player (0 = for every weapon)
+	// What an NPC remembers of a seen object is found by the pointer of the object (0 = by the ids of all it remembers)
+	extern int g_ai_sight_find_by_pointer;
+	CMD4(CCC_Integer, "ai_sight_find_by_pointer", &g_ai_sight_find_by_pointer, 0, 1);
 	extern int g_weapon_hud_when_needed;
 	CMD4(CCC_Integer, "weapon_hud_when_needed", &g_weapon_hud_when_needed, 0, 1);
 	// How much more an NPC sees of an object in a look: worked out by the engine where the script add-on allows it (0 = off, the
