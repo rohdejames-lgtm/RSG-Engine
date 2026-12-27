@@ -1,4 +1,4 @@
-RSG ENGINE, version V1.5.1: SETTINGS
+RSG ENGINE, version V1.8.1: SETTINGS
 
 You need none of these to play: the engine starts with the values under "default".
 This file is for when you want to try something, or when you look for the cause of a fault.
@@ -13,6 +13,21 @@ The same holds for a later version of this engine: a new default does not replac
 already in your user.ltx.
 GAMMA's own user.ltx sets none of the settings below except scheduler_batch_size (512).
 
+ALL AT ONCE (new in V1.8.1)
+    rsg_settings best     puts every setting of this engine back to the default the engine chose for
+                          this PC. This also cures old lines in user.ltx that hide a newer default.
+    rsg_settings old      sets the old way (how GAMMA's engine does it) for every setting that has one.
+    rsg_settings list     shows each setting: value now, default here, old way. "~" marks a changed one.
+The defaults are read when the game starts, before user.ltx, so a default that depends on the
+processor (mt_paths) is the right one for your PC. Your graphics options, keys and all settings of
+the original game are not touched. Where a change does not count at once the console says when
+(next level load, next start of the game). "rsg_settings old" leaves lua_dead_object_error alone:
+the mod needs it.
+With the mod "GAMMA Script Performance" and MCM (Mod Configuration Menu) the same is on a page:
+main menu, "Mod Configuration Menu", "RSG Engine". Two buttons, "Best settings" and "Old way", the
+switches in groups with what each one brought. The page reads and writes the values of the console;
+it keeps no copy of its own.
+
 Words: "main thread" = the thread that draws the picture. "Game thread" = the one thread that runs
 NPCs and scripts. "Extra threads" = all other cores.
 Eight settings were switched on together for this version because they ran together in our
@@ -22,7 +37,12 @@ Measured together, 160 NPCs, switched off and on in turns inside the same fight 
 pairs): a frame took 12.80 ms (78.1 fps) with them off and 10.52 ms (95.1 fps) with them on,
 2.29 ms less (+-0.28). That is for all eight at once; the share of each single one is not known.
 Numbers are from our tests in full GAMMA on one PC (12 cores, 24 threads, Linux);
-"runs" says how many.
+"runs" says how many. The numbers of fights "with about 150 NPCs", by day or at night, and of
+the crowd battle are from a second PC (Ryzen 9 5950X with 16 cores, RTX 3080 Ti, Windows,
+1920x1080), each setting switched off and on in turns in the same fight. Behind such a number
+stands the difference in ms per frame and how sure it is (+-, 95 %). "No clear difference" = the
+difference is smaller than that; such a setting is on when it does the same with less work and
+did no harm.
 
 
 ==========================================================================================
@@ -122,8 +142,8 @@ ini_text_cache          default 1          values 0, 1
 shared_str_near         default 1          values 0, 1
   What:     names that scripts and engine hand to each other are looked up in one big table of all
             texts, behind a lock. Every thread now remembers the last 512 it looked up. 0 = as before.
-  Measured: not yet in the game. Outside of it, nanoseconds per name: 36 before, 11 after with
-            20 names in use, 39 and 14 with 100, 58 and 53 with 1000.
+  Measured: together with script_quick_calls, see there. Outside of the game, nanoseconds per
+            name: 36 before, 11 after with 20 names in use, 39 and 14 with 100, 58 and 53 with 1000.
   When:     0 to look for a fault with names or texts.
 
 script_quick_calls      default 1          values 0, 1
@@ -166,13 +186,17 @@ r2_wallmarks_indexed    default 1          values 0, 1          (DirectX 11)
   What:     a corner that several triangles of a mark share is worked out and sent to the graphics
             card once. 0 = once for every triangle. Same triangles in the same order. Only with
             r2_wallmarks_direct 1 and what that needs.
-  Measured: not yet.
+  Measured: both together, switched off and on in turns in one fight by day with about 150 NPCs:
+            126.0 fps with 0, 130.0 with 1 (0.25 ms less a frame, +-0.24). The marks took 0.6 ms
+            of the graphics card before, 0.16 after.
   When:     0 if marks look wrong, flicker or are missing.
 
 r2_wallmarks_seen_bodies default 1         values 0, 1          (DirectX 11)
   What:     the marks on a body are left out while the body itself is not drawn, because a wall
             hides it. 0 = they are sent to the graphics card, which finds them hidden.
-  Measured: not yet.
+  Measured: both together, switched off and on in turns in one fight by day with about 150 NPCs:
+            126.0 fps with 0, 130.0 with 1 (0.25 ms less a frame, +-0.24). The marks took 0.6 ms
+            of the graphics card before, 0.16 after.
   When:     0 if blood or bullet marks on bodies come and go.
 
 r2_mt_calculate_lights  default 1          values 0, 1
@@ -258,7 +282,8 @@ Step 1, the mod alone. Untick "GAMMA Script Performance" in Mod Organizer and st
   Finer: every part of the mod has a line in its file gamedata\scripts\gamma_perf_config.script
   (true = on, false = off), or in the running game:  gamma_perf_core.enable("enemy_check", false)
 
-Step 2, the engine's switches. Type these lines (or put them into user.ltx); each sets one new
+Step 2, the engine's switches. "rsg_settings old" sets all of them at once ("rsg_settings best"
+brings the defaults back). One by one: type these lines (or put them into user.ltx); each sets one new
 behaviour back to how GAMMA's engine does it. If the fault is gone, switch them on again one by
 one to find which it was, and tell us.
     ai_priority 0
@@ -335,6 +360,7 @@ one to find which it was, and tell us.
     ph_solver_rows8 0
     snd_batch_updates 0
     mt_paths 0
+    mt_particles_split 0
     snd_occlusion_budget 0
     ai_obstacle_clear_time 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
@@ -372,18 +398,26 @@ lua_use_functor_cache 0    remembers script functions the engine calls by name
 lua_workers 0              older form of the script lanes, with threads of their own (1 to 8, auto)
 lua_workers_actor 0, lua_workers_jit 1, lua_workers_max_age_enemy 200,
 lua_workers_max_age_script 50, lua_workers_mem_mb 3      details of lua_workers
-ai_evaluator_rules 0       NPC decision checks answered by rules of the mod (2 = compare); no gain
-ai_best_weapon_frame_cache 0   an NPC's best weapon is worked out once a frame (2 = compare)
+ai_evaluator_rules 0       NPC decision checks answered by rules of the mod (2 = compare); no gain:
+                           these checks took 3.15 ms without and 3.16 ms with it (3 rounds)
+ai_best_weapon_frame_cache 0   an NPC's best weapon is worked out once a frame (2 = compare).
+                           Measured in one fight by day with about 150 NPCs: 146.0 fps off, 146.4 on
+                           (0.02 ms, +-0.19): no clear difference. 165,546 answers compared, none
+                           different. Off, because there is no gain and scripts of mods can notice it
+                           (their callback comes once a frame, not at every question)
 ai_think_ahead 0           sight of all NPCs before their updates (same switch: ai_sense_batch).
-                           Measured 2026-12-26, fight by day with about 150 NPCs: 126.4 fps off
-                           and 121.9 fps on, so it stays off
+                           Measured in one fight by day with about 150 NPCs: 126.4 fps off and
+                           121.9 fps on (0.29 ms more a frame, +-0.22): slower, so it stays off
 ai_priority_think_share 1  share of the target frame that thinking always gets (try 0.3)
 ai_priority_skip_optional 1    under the heaviest overload the least important NPCs skip extras
 ai_squad_updates_per_frame 0   at most so many groups work out "who fights whom" per frame (0 = all)
 ai_unseen_update_ms 0      NPCs out of sight update movement only every so many ms; changes behaviour
 ai_unseen_update_dist 10   ... if farther away than this many metres
 ai_obstacle_clear_time 200 a walking NPC with a free way does not look again for this many ms
-                           (0 = looks every time, the default up to V1.7.1)
+                           (0 = looks every time, the default up to V1.7.1). Measured together
+                           with snd_occlusion_budget 1 and ai_unseen_update_ms 50 in one fight:
+                           122.0 fps off, 124.3 on (0.16 ms, +-0.25): no clear difference. On,
+                           because it leaves out a search whose answer cannot have changed
 ai_obstacle_path_rounds 0  limit of searches around obstacles per path (0 = no limit)
 ai_level_path_max_per_frame 0  limit of route searches started per frame (0 = no limit)
 ai_snapshot 0, ai_snapshot_relation 0   "who is whose enemy" from a list made once per frame
@@ -396,11 +430,22 @@ mt_paths 4                 routes of several NPCs at once on this many threads (
                            the other). The engine picks the default from the processor: 4 with
                            16 threads or more, 3 with 12, 2 with 8, 0 below that (0 was the
                            default everywhere up to V1.7.1). Measured in one fight on 16 cores:
-                           132.0 fps off, 134.1 fps with 4
-mt_bullets_rays 0          first line of every bullet on extra threads
+                           132.0 fps off, 134.1 fps with 4 (0.12 ms less a frame, +-0.10)
+mt_bullets_rays 0          first line of every bullet on extra threads. Measured in one fight by
+                           day with about 150 NPCs: 135.4 fps off, 129.5 on (0.35 ms more a
+                           frame, +-0.26): slower, so it stays off
 mt_bullets_render_copy 0   tracers drawn from a copy made at the start of the frame
-bullet_update_lookup_once 0    the bullet script is looked up once per pass
-mt_particles_split 0       particle effects updated on several threads
+bullet_update_lookup_once 0    the bullet script is looked up once per pass. Measured in one
+                           fight: 123.1 fps off, 121.9 on (0.07 ms, +-0.38): no clear difference.
+                           It leaned to the slower side there and in a group fight, so it stays off
+mt_particles_split 1       particle effects (smoke, fire, sparks) updated on several threads
+                           (0 = one after the other). On by default since V1.8.1; the game has
+                           written the old 0 into your user.ltx, "rsg_settings best" sets the 1.
+                           Measured alone in one fight by day with about 150 NPCs: 125.3 fps off,
+                           127.1 on (0.11 ms, +-0.23): no clear difference. Together with mt_paths
+                           in another fight: 117.0 off, 114.5 on (0.19 ms, +-0.26): no clear
+                           difference either. On, because it did no harm in the tests and may
+                           help where many effects burn at once; 0 if effects flicker or stutter
 mt_ccd 0                   1 = main and game thread on different halves of a two-part
                            processor (Ryzen 9), 2 = on the same half
 mt_best_cores -1           Windows ranks the cores of a processor.
@@ -408,7 +453,10 @@ mt_best_cores -1           Windows ranks the cores of a processor.
                            same half, all other threads beside them; 3 = all threads on the half with the best
                            core; 0 = Windows decides; -1 = the engine decides: 2 with 16 or more equal cores,
                            else 0. Measured on one processor only, a Ryzen 9 5950X (16 cores), about 150 NPCs:
-                           @@CORES@@
+                           2: 131.7 fps off, 134.8 on, 0.16 ms (+-0.09) less per frame, six fights with
+                           1 to 4 cores left free taken together; the two with 2 free alone show no sure gain.
+                           1: 128.2 fps off, 124.7 on, slower (2 fights). 3: 126.1 off, 112.7 on, slower (2 fights).
+                           Why 2 helps is not known. Other processors were not measured: please tell us your numbers.
 r2_detail_shared 0         one grass buffer for the main view and the sun shadows
 r4_tex_stream 0            textures loaded in full only when needed (next level load);
                            r4_tex_stream_keep 60 = seconds an unused one stays
@@ -416,7 +464,7 @@ rain_wrap 0                1 = rain drops far from the player are moved over les
 r__framelimit_sleep 0      with r__framelimit: the wait is slept, not spun (saves power)
 snd_decode_budget 0        ms per update for unpacking starting sounds (0 = all at the start)
 snd_occlusion_budget 1     limit of "is the sound behind a wall" checks per update (0 = no
-                           limit, the default up to V1.7.1)
+                           limit, the default up to V1.7.1). Measured: see ai_obstacle_clear_time
 spawn_antifreeze_budget_ms 0   ms per frame for starting postponed new objects (0 = all at once)
 al_smart_cost_limit 0      limit for the far-away simulation per update (0 = no limit)
 scheduler_budget_mode 0    fixed time budget for NPC updates (older than ai_priority);
@@ -581,7 +629,8 @@ r2_lamp_caster_lists    default 1          values 0, 1
             shadow is used: it takes corners once that the mesh holds twice. Materials with holes,
             hands and weapons in the hands, and shaders that need more of a corner than its place
             keep the full mesh. Up to 64 MB of video memory. 0 = the full mesh, as before.
-  Measured: not yet.
+  Measured: switched off and on in turns in one fight at night with about 150 NPCs and lamps:
+            76.0 fps with 0, 81.8 with 1 (0.95 ms less a frame, +-0.38).
   When:     0 if a body in the light of a lamp shows dark spots, or if light shines through it.
 
 r2_lamp_skin_once       default 1          values 0, 1
@@ -599,7 +648,11 @@ r2_lamp_skin_once       default 1          values 0, 1
             r2_lamp_skin_once_pays), a far body with a coarser mesh has only the corners of that
             mesh moved, and the card is told less between two bodies.
   Measured: V1.6.3, three night fights with about 150 people: 14.12 ms a frame with 0, 13.82 ms
-            with 1 (0.33 ms less, give or take 0.32). V1.6.4: not yet.
+            with 1 (0.33 ms less, give or take 0.32). V1.6.4, one night fight with about 150
+            people: 74.3 fps with 0, 77.5 with 1 (0.57 ms less a frame, +-0.44). With about 40
+            people: 127.9 and 127.4 fps, no clear difference. The graphics card works a little
+            more for it (lamp shadow maps 3.61 ms with 0, 4.06 with 1) and the processor less
+            (3.95 ms and 2.16), counted in V1.6.3.
   When:     0 if the shadow of a body from a lamp is missing, torn, in the wrong place or behind
             its movement, or if the log shows "r2_lamp_skin_once: no shader".
 
@@ -610,7 +663,7 @@ r2_lamp_skin_once_pays  default 2          values 0 to 32
             next frame it is done the new way only if that was at least this many times the
             corners that would be moved once for it. A body that is new in the lamps is drawn the
             old way for one frame. 0 = every body, as V1.6.3 did. A higher number = fewer bodies.
-  Measured: not yet.
+  Measured: not alone. The numbers of r2_lamp_skin_once for V1.6.4 were taken with 2.
   When:     for measuring. The picture is the same with every value.
 
 NEW IN V1.7.0
@@ -621,7 +674,12 @@ weapon_hud_when_needed  default 1          values 0, 1
             it. With 1 an upgrade loads that model only if it changes something in it, or if the
             weapon is the player's. A weapon taken from an NPC loads it when it is first drawn,
             as weapons without upgrades always did. 0 = as before.
-  Measured: not yet.
+  Measured: as a group of eight (r2_wallmarks_when_due, r2_prev_matrix_when_read,
+            r2_first_key_when_added, ai_sight_find_by_pointer, trade_lists_once,
+            vision_forget_known_only, weapon_hud_when_needed, ph_quick_shuffle), switched off and on in turns in one fight by day with about 150 NPCs:
+            126.0 fps with 0, 129.4 with 1 (0.22 ms less a frame, +-0.31): no clear difference.
+            On, because it leaves out the loading of a model nobody sees. The test that takes
+            weapons and makes pictures of them in the hands passed with 1 and with 0.
   When:     0 to compare, or if a weapon taken from an NPC handles differently from one bought.
 
 vision_forget_known_only  default 1        values 0, 1
@@ -630,7 +688,11 @@ vision_forget_known_only  default 1        values 0, 1
             spawn and when it was freed, when nobody can have seen it: the lists are only filled
             with what is in the database of places. With 1 they are told only from the moment
             the object is put there until it is destroyed. 0 = always, as before.
-  Measured: not yet.
+  Measured: as a group of eight (r2_wallmarks_when_due, r2_prev_matrix_when_read,
+            r2_first_key_when_added, ai_sight_find_by_pointer, trade_lists_once,
+            vision_forget_known_only, weapon_hud_when_needed, ph_quick_shuffle), switched off and on in turns in one fight by day with about 150 NPCs:
+            126.0 fps with 0, 129.4 with 1 (0.22 ms less a frame, +-0.31): no clear difference.
+            On, because it leaves out a round through all NPCs that can find nothing.
   When:     0 to compare, or if the game crashes right after an NPC or item was removed.
 
 r2_wallmarks_when_due   default 1          values 0, 1
@@ -639,7 +701,11 @@ r2_wallmarks_when_due   default 1          values 0, 1
             time at which the first one ends and looks through them only then. Each mark goes in
             the same frame as before. Marks on bodies: see r2_body_marks_wait. 0 = every
             frame.
-  Measured: not yet.
+  Measured: as a group of eight (r2_wallmarks_when_due, r2_prev_matrix_when_read,
+            r2_first_key_when_added, ai_sight_find_by_pointer, trade_lists_once,
+            vision_forget_known_only, weapon_hud_when_needed, ph_quick_shuffle), switched off and on in turns in one fight by day with about 150 NPCs:
+            126.0 fps with 0, 129.4 with 1 (0.22 ms less a frame, +-0.31): no clear difference.
+            On, because it leaves out a search that finds nothing in most frames.
   When:     0 to compare.
 
 r2_prev_matrix_when_read  default 1        values 0, 1
@@ -647,7 +713,11 @@ r2_prev_matrix_when_read  default 1        values 0, 1
             the frame before, also for shaders that never read that (all shadow maps). With 1
             it is worked out only if the shader of the draw reads it. The picture is the same.
             0 = for every draw.
-  Measured: not yet.
+  Measured: as a group of eight (r2_wallmarks_when_due, r2_prev_matrix_when_read,
+            r2_first_key_when_added, ai_sight_find_by_pointer, trade_lists_once,
+            vision_forget_known_only, weapon_hud_when_needed, ph_quick_shuffle), switched off and on in turns in one fight by day with about 150 NPCs:
+            126.0 fps with 0, 129.4 with 1 (0.22 ms less a frame, +-0.31): no clear difference.
+            On, because it leaves out sums whose result no shader reads.
   When:     0 to compare, or if moving bodies smear or ghost with TAA or motion blur.
 
 r2_first_key_when_added  default 1         values 0, 1
@@ -655,7 +725,11 @@ r2_first_key_when_added  default 1         values 0, 1
             unpacked, though only motions that are added on top of others (a few, like the
             leaning of a body) ever use it. With 1 it is unpacked only for those. The poses are
             the same, bit for bit. 0 = for every motion.
-  Measured: not yet.
+  Measured: as a group of eight (r2_wallmarks_when_due, r2_prev_matrix_when_read,
+            r2_first_key_when_added, ai_sight_find_by_pointer, trade_lists_once,
+            vision_forget_known_only, weapon_hud_when_needed, ph_quick_shuffle), switched off and on in turns in one fight by day with about 150 NPCs:
+            126.0 fps with 0, 129.4 with 1 (0.22 ms less a frame, +-0.31): no clear difference.
+            On, because it leaves out unpacking that nothing uses; same poses.
   When:     0 to compare, or if a body stands or moves wrongly.
 
 ai_sight_find_by_pointer  default 1        values 0, 1
@@ -663,7 +737,11 @@ ai_sight_find_by_pointer  default 1        values 0, 1
             that by reading the number of every remembered object; with 1 it compares the
             pointers that are in the list itself, as the memories of hits and sounds do since
             V1.3. The entry found is the same. 0 = by number.
-  Measured: not yet.
+  Measured: as a group of eight (r2_wallmarks_when_due, r2_prev_matrix_when_read,
+            r2_first_key_when_added, ai_sight_find_by_pointer, trade_lists_once,
+            vision_forget_known_only, weapon_hud_when_needed, ph_quick_shuffle), switched off and on in turns in one fight by day with about 150 NPCs:
+            126.0 fps with 0, 129.4 with 1 (0.22 ms less a frame, +-0.31): no clear difference.
+            On, because it finds the same entry with less reading.
   When:     0 to compare.
 
 reflex_sleep_first      default 1          values 0, 1
@@ -674,7 +752,9 @@ reflex_sleep_first      default 1          values 0, 1
             delay between hand and picture when the card is the limit. 0 = as before.
             mt_frame_log shows the wait in a row of its own, "main: Reflex wait", with 0 and
             with 1; it is in no other row (V1.7.0 counted the early wait as "destroy objects").
-  Measured: not yet.
+  Measured: not measured. No more frames a second are expected: it is in the engine to
+            shorten the delay between hand and picture with Reflex, which our tests do not
+            measure.
   When:     0 to compare (the Reflex latency figure of the NVIDIA overlay shows it).
 
 trade_lists_once        default 1          values 0, 1
@@ -684,7 +764,12 @@ trade_lists_once        default 1          values 0, 1
             list of a section of a file is worked out once and copied for the next NPC. Up to 64
             lists are kept (a few megabytes), until the level is left. A file that a script can
             write to is never kept. 0 = worked out for each NPC, as before.
-  Measured: not yet.
+  Measured: as a group of eight (r2_wallmarks_when_due, r2_prev_matrix_when_read,
+            r2_first_key_when_added, ai_sight_find_by_pointer, trade_lists_once,
+            vision_forget_known_only, weapon_hud_when_needed, ph_quick_shuffle), switched off and on in turns in one fight by day with about 150 NPCs:
+            126.0 fps with 0, 129.4 with 1 (0.22 ms less a frame, +-0.31): no clear difference.
+            On, because it leaves out work at the moment NPCs appear, where a fight shows
+            little of it; the lists are the same.
   When:     0 to compare, or if an NPC buys or sells at wrong prices, or things it should not.
 
 files_warm_list         default 1          values 0, 1
@@ -706,7 +791,9 @@ files_warm_list         default 1          values 0, 1
             Files over 64 MB are not read ahead, nor
             more than 1 GB in a session. The first session with this version only notes.
             0 = nothing is noted, read ahead or written.
-  Measured: not yet.
+  Measured: not measured: it acts on the first use of a file after the game was started,
+            which differs from start to start. It is in the engine against halts of the kind
+            described under anims_in_memory (one opening of a file took 445 ms there).
   When:     0 to compare, or if the disk is busy for too long after the game has started. The
             file can be deleted at any time while the game is closed.
 
@@ -720,7 +807,10 @@ r2_lamp_atlas_group     default 3          values 1, 2, 3
             lit with the three in the old order. The lamps, their order and the picture are the
             same. Only with r2_mt_lamps_ahead on; no extra memory. 1 = one group, then its
             light, as before.
-  Measured: not yet.
+  Measured: switched off and on in turns in one fight at night with about 150 NPCs: 79.0 fps
+            with 1, 79.5 with 3 (0.09 ms, +-0.22): no clear difference; the pictures were the
+            same. On 3, because the graphics card changes less often between writing and reading
+            that texture and it did no harm.
   When:     1 if the shadow of a lamp is missing, wrong or flickers, or if the beam of a
             volumetric lamp shows the shadows of another lamp.
 
@@ -730,7 +820,11 @@ ph_quick_shuffle        default 1          values 0, 1
             generator; with 1 it uses a small one. The order was never the same in two runs, so
             bodies fall as before, only not in exactly the same way as with 0 (nor did they with
             0 twice). 0 = as before.
-  Measured: not yet.
+  Measured: as a group of eight (r2_wallmarks_when_due, r2_prev_matrix_when_read,
+            r2_first_key_when_added, ai_sight_find_by_pointer, trade_lists_once,
+            vision_forget_known_only, weapon_hud_when_needed, ph_quick_shuffle), switched off and on in turns in one fight by day with about 150 NPCs:
+            126.0 fps with 0, 129.4 with 1 (0.22 ms less a frame, +-0.31): no clear difference.
+            On, because the small generator gives an order that is just as random for less work.
   When:     0 to compare, or if bodies or ragdolls shake or fall in a strange way.
 
 NEW IN V1.7.1
@@ -750,7 +844,12 @@ ai_answers_look_spread  default 1          values 0, 1, 2
             an event counts up to 0.2 s later. 0 = every NPC in every frame. 2 = test mode: as
             0, and the log names every change that 1 would have seen later ("enemy look
             compare"). Needs the mod of the same version; an older one does as with 0.
-  Measured: not yet.
+  Measured: as a group of six (ai_answers_look_spread, net_update_when_changed,
+            actor_pickup_near_search, snd_occlusion_budget, ai_obstacle_clear_time,
+            snd_batch_updates), switched off and on in turns in one fight by day with about 150 NPCs:
+            127.6 fps with 0, 129.2 with 1 (0.11 ms less a frame, +-0.24): no clear difference.
+            On, because it leaves out looks that find nothing new. In test mode 2 no change came
+            late after the repair for "who fights the player".
   When:     0 if NPCs treat an NPC wrongly as friend or enemy for a moment after something
             about it changed; 2 to see which changes come without an event.
 
@@ -761,7 +860,12 @@ r2_body_marks_wait      default 1          values 0, 1
             its own time. A mark whose time is over is drawn fully faded until then (not
             visible), a replaced one is not drawn, and a body that is removed takes its marks
             with it at once, as before. 0 = every frame.
-  Measured: not yet.
+  Measured: as a group of six (r2_keep_draw_lists, r2_ssfx_pos_when_read,
+            r2_ssfx_sss_ext_skip, r2_copies_when_read, r2_sort_keys, r2_body_marks_wait),
+            switched off and on in turns in one fight by day with about 150 NPCs: 133.9 fps with 0,
+            135.9 with 1 (0.11 ms less a frame, +-0.18): no clear difference. The first five at
+            night: 75.4 and 76.3 fps (0.16 ms, +-0.45): no clear difference.
+            On, because it leaves out a search that finds nothing in most frames.
   When:     0 to compare, or if an old mark on a body shows again for a moment before it goes.
 
 actor_pickup_near_search  default 1        values 0, 1, 2
@@ -771,7 +875,12 @@ actor_pickup_near_search  default 1        values 0, 1, 2
             tests each against the view as before. Same item, in the same frame. 0 = the whole
             view. 2 = test mode: both, the whole view decides, and the log says when they
             differ ("actor_pickup_near_search").
-  Measured: not yet.
+  Measured: as a group of six (ai_answers_look_spread, net_update_when_changed,
+            actor_pickup_near_search, snd_occlusion_budget, ai_obstacle_clear_time,
+            snd_batch_updates), switched off and on in turns in one fight by day with about 150 NPCs:
+            127.6 fps with 0, 129.2 with 1 (0.11 ms less a frame, +-0.24): no clear difference.
+            On, because it asks for a few things near the player and not for the whole view;
+            same item.
   When:     0 if an item in reach is not offered for picking up.
 
 net_update_when_changed  default 1         values 0, 1, 2
@@ -786,13 +895,18 @@ net_update_when_changed  default 1         values 0, 1, 2
             frame as before. 0 = every NPC and mutant in every frame. 2 = test mode: as 0, and
             the log says when a copy that 1 would have left out held something new
             ("net_update_when_changed").
-  Measured: not yet.
+  Measured: as a group of six (ai_answers_look_spread, net_update_when_changed,
+            actor_pickup_near_search, snd_occlusion_budget, ai_obstacle_clear_time,
+            snd_batch_updates), switched off and on in turns in one fight by day with about 150 NPCs:
+            127.6 fps with 0, 129.2 with 1 (0.11 ms less a frame, +-0.24): no clear difference.
+            On, because it leaves out writing the same values again. In test mode 2 no copy
+            that was left out held something new.
   When:     0 if an NPC or mutant stands at a wrong place after loading or after it came back
             from offline; 2 to look for the cause.
 
 NEW IN V1.8.0
 Work that was done although nobody used its result, or done in a slower way than needed. Each has a
-switch; 0 is the way of V1.7.1. None of them was measured in the game yet. All work at once.
+switch; 0 is the way of V1.7.1. They were measured in groups in the game, see each. All work at once.
 
 r2_keep_draw_lists      default 1          values 0, 1
   What:     every shadow map of a lamp, of the sun and of the rain has lists of what to draw. After
@@ -800,8 +914,13 @@ r2_keep_draw_lists      default 1          values 0, 1
             grow from nothing again, copying what was in them at every step. With 1 they are emptied
             and keep their memory, as the lists of the main view always did. Same contents, same
             order. The memory goes back when a level is unloaded. 0 = freed after every map.
-  Measured: not yet. Saves the freeing and the growing again of the lists, for every lamp and sun
-            map, on the main thread and the helpers. Costs a few MB that stay in use.
+  Measured: as a group of six (r2_keep_draw_lists, r2_ssfx_pos_when_read,
+            r2_ssfx_sss_ext_skip, r2_copies_when_read, r2_sort_keys, r2_body_marks_wait),
+            switched off and on in turns in one fight by day with about 150 NPCs: 133.9 fps with 0,
+            135.9 with 1 (0.11 ms less a frame, +-0.18): no clear difference. The first five at
+            night: 75.4 and 76.3 fps (0.16 ms, +-0.45): no clear difference.
+            On, because it saves the freeing and the growing again of the lists, for every lamp
+            and sun map, on the main thread and the helpers. Costs a few MB that stay in use.
   When:     0 to compare.
 
 r2_ssfx_pos_when_read   default 1          values 0, 1
@@ -815,9 +934,14 @@ r2_ssfx_pos_when_read   default 1          values 0, 1
             the log says so once ("reads a copy of the frame"). When the copy starts again after a
             pause it is begun anew and made eight times in that one frame, because it blends with
             its own older result. 0 = in every frame.
-  Measured: not yet. Saves two full-screen passes of the card in every frame without night vision,
-            heat vision or a scope (0.113 ms of card time at 1920x1080 in an older log). Nothing
-            while one of them is on.
+  Measured: as a group of six (r2_keep_draw_lists, r2_ssfx_pos_when_read,
+            r2_ssfx_sss_ext_skip, r2_copies_when_read, r2_sort_keys, r2_body_marks_wait),
+            switched off and on in turns in one fight by day with about 150 NPCs: 133.9 fps with 0,
+            135.9 with 1 (0.11 ms less a frame, +-0.18): no clear difference. The first five at
+            night: 75.4 and 76.3 fps (0.16 ms, +-0.45): no clear difference.
+            On, because it saves two full-screen passes of the card in every frame without night
+            vision, heat vision or a scope (0.113 ms of card time at 1920x1080 in an older log).
+            Nothing while one of them is on.
   When:     0 if night vision, heat vision or a scope shows old outlines or flickers in the first
             moment after it is switched on.
 
@@ -832,8 +956,13 @@ r2_ssfx_sss_ext_skip    default 1          values 0, 1
             lamp that gets a place starts from white, where it used to start from whatever the
             empty place held; with GAMMA's weather shader that was white already. 0 = all three
             draws in every frame.
-  Measured: not yet. Saves three full-screen draws and two copies of the card by day without near
-            lamps, and one draw and one copy with one to four lamps.
+  Measured: as a group of six (r2_keep_draw_lists, r2_ssfx_pos_when_read,
+            r2_ssfx_sss_ext_skip, r2_copies_when_read, r2_sort_keys, r2_body_marks_wait),
+            switched off and on in turns in one fight by day with about 150 NPCs: 133.9 fps with 0,
+            135.9 with 1 (0.11 ms less a frame, +-0.18): no clear difference. The first five at
+            night: 75.4 and 76.3 fps (0.16 ms, +-0.45): no clear difference.
+            On, because it saves three full-screen draws and two copies of the card by day
+            without near lamps, and one draw and one copy with one to four lamps.
   When:     0 if the shadow of a near lamp flickers in the moment the lamp comes into range.
 
 r2_copies_when_read     default 1          values 0, 1
@@ -844,8 +973,13 @@ r2_copies_when_read     default 1          values 0, 1
             Shaders was copied in every frame, also when no water was in view and a black picture
             went onto a black picture. With 1 that copy is left out from the second frame without
             water on. 0 = both copies in every frame.
-  Measured: not yet. Saves one full-screen copy each (0.030 ms and part of 0.026 ms of card time at
-            1920x1080 in an older log).
+  Measured: as a group of six (r2_keep_draw_lists, r2_ssfx_pos_when_read,
+            r2_ssfx_sss_ext_skip, r2_copies_when_read, r2_sort_keys, r2_body_marks_wait),
+            switched off and on in turns in one fight by day with about 150 NPCs: 133.9 fps with 0,
+            135.9 with 1 (0.11 ms less a frame, +-0.18): no clear difference. The first five at
+            night: 75.4 and 76.3 fps (0.16 ms, +-0.45): no clear difference.
+            On, because it saves one full-screen copy each (0.030 ms and part of 0.026 ms of
+            card time at 1920x1080 in an older log).
   When:     0 if a 3D scope shows a wrong picture, or water reflections are wrong in the moment
             water comes into view.
 
@@ -856,9 +990,15 @@ r2_sort_keys            default 1          values 0, 1, 2
             with equal keys. Shorter and longer lists as before. 0 = as before. 2 = test mode: both
             ways, the old one is used, and the log says if the orders ever differ
             ("r2_sort_keys 2").
-  Measured: not yet in the game. In a test outside the game (tests/sort_keys) the same order in
-            6000 lists and 6 to 38 % less time, less than the third that was hoped for. Saves time
-            of the sort on the main thread and the helpers.
+  Measured: as a group of six (r2_keep_draw_lists, r2_ssfx_pos_when_read,
+            r2_ssfx_sss_ext_skip, r2_copies_when_read, r2_sort_keys, r2_body_marks_wait),
+            switched off and on in turns in one fight by day with about 150 NPCs: 133.9 fps with 0,
+            135.9 with 1 (0.11 ms less a frame, +-0.18): no clear difference. The first five at
+            night: 75.4 and 76.3 fps (0.16 ms, +-0.45): no clear difference.
+            In a test outside the game (tests/sort_keys) the same order in 6000 lists and 6 to
+            38 % less time, less than the third that was hoped for; in the game 86,016 lists
+            were sorted both ways and none differed. On, because it saves time of the sort on
+            the main thread and the helpers.
   When:     0 to compare; 2 once after a new build to see that the order is the same.
 
 ph_solver_rows8         default 1          values 0, 1, 2
@@ -869,9 +1009,12 @@ ph_solver_rows8         default 1          values 0, 1, 2
             processor has, so nothing depends on the PC. 0 = one row after the other. 2 = test
             mode: both ways, the old result is used, and the log says if any bits differ
             ("ph_solver_rows8 2").
-  Measured: not yet in the game. In a test outside the game (tests/solver_rows8) 4 million sums
-            with the same bits, and the same work 1.0 times (3 rows) to 4.9 times (200 rows) as
-            fast. Saves time of the physics steps while ragdolls and bodies with joints move.
+  Measured: in a crowd battle with hundreds of bodies on the ground, switched off and on in
+            turns: 0.08 ms less a frame, +-0.88: no clear difference (that battle varies a lot).
+            In a test outside the game (tests/solver_rows8) 4 million sums with the same bits, and
+            the same work 1.0 times (3 rows) to 4.9 times (200 rows) as fast. On, because the
+            results are the same bit for bit and it saves time of the physics steps while
+            ragdolls and bodies with joints move.
             The two triangle solves of the same solver were not changed.
   When:     0 to compare; 2 once after a new build to see that the bits are the same.
 
@@ -883,8 +1026,12 @@ snd_batch_updates       default 1          values 0, 1
             the end. All values are still sent every time, so nothing can be out of date after a
             change of device. Sounds that start in that update start after it, as before. The log
             says at the start whether the library can do it. 0 = one block per value.
-  Measured: not yet. Saves work of the sound update (a helper thread) and of the mixer thread of
-            the sound library; no fps expected.
+  Measured: as a group of six (ai_answers_look_spread, net_update_when_changed,
+            actor_pickup_near_search, snd_occlusion_budget, ai_obstacle_clear_time,
+            snd_batch_updates), switched off and on in turns in one fight by day with about 150 NPCs:
+            127.6 fps with 0, 129.2 with 1 (0.11 ms less a frame, +-0.24): no clear difference.
+            On, because it saves work of the sound update (a helper thread) and of the mixer
+            thread of the sound library; no fps were expected.
   When:     0 if sounds start late, or position or loudness of a sound jumps.
 
 r2_lamp_body_count      default 0          values 0, 1
@@ -899,9 +1046,16 @@ windows), every tested piece took a small list from the memory manager and gave 
 is on the stack now, and the test of a piece ends at the first opening that sees it. And
 ai_sight_find_by_pointer now also covers the two questions "does he see him now".
 
+NEW IN V1.8.1
+The console command rsg_settings (best, old, list) and the page "RSG Engine" in MCM, see "ALL AT
+ONCE" at the top. mt_particles_split is on by default (see there). Stay off after measuring:
+bullet_update_lookup_once, mt_bullets_rays, ai_think_ahead, ai_best_weapon_frame_cache (numbers
+with each).
+
 New defaults in V1.8.0, measured in the game: mt_paths (4 on a processor with 16 threads or more, see
 there), snd_occlusion_budget 1, ai_obstacle_clear_time 200. The game has written the old 0 of each
-into your user.ltx: type the new value once, or delete the three lines while the game is closed.
+into your user.ltx: type "rsg_settings best" once (V1.8.1), or delete the three lines while the
+game is closed.
 
 Looked at for V1.8.0 and not built: the two triangle solves of the ragdoll solver with eight rows
 (they already add four rows side by side; the generated code would have to be written anew for at
@@ -913,7 +1067,7 @@ of other mods read the records of online weapons in any frame, and nothing tells
 which ones), the medicine search of the wounded prompt, doors, the NPC headlamp check and the
 relation of map markers.
 
-Tried for V1.6 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
+Tried for V1.6.2 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
 r2_lamp_mask_range and r2_lamp_caster_lod.
 
 Taken out again in V1.3.4, because no gain could be shown: fast_box, spatial_node_reuse, snd_idle_skip,
@@ -925,7 +1079,9 @@ do no harm: the log says "Unknown command" or "Invalid syntax" and the game goes
 ui_xml_once             default 1          values 0, 1
   What:     item cells with a condition bar, news messages and scroll bars take their look from a
             file. 1 = each of these files is read once per loaded game and kept. 0 = read again
-            for every single one of them, as before. Not measured yet.
+            for every single one of them, as before. Not measured: it acts when windows with
+            many item cells open, which our fights do not show. In the engine because it leaves
+            out reading the same file again for every cell.
   When:     0 if you edit these files while the game runs, or if a mod gives another answer to
             on_xml_read for them during play.
 
