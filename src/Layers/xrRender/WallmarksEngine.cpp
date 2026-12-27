@@ -522,11 +522,19 @@ void CWallmarksEngine::UpdateWallmarks()
         // dynamic wallmarks. r2_body_marks_wait: a mark on a body fades until its time is over and is drawn fully
         // faded after that (wallmark_color), a replaced one is not drawn at all, and a body that goes takes its marks
         // out itself (RemoveSkeletonWallmarksFromObject). So the list is looked through twice a second, not in every
-        // frame. At once if the clock went back.
+        // frame. At once if the clock went back. The next time is the old one moved on by whole waits, so each
+        // slot keeps the part of the half second it was given in AppendSlot, also after a long frame, a pause or
+        // a clock that went back; worked out, not counted, so a long pause costs nothing.
         const float now = RDEVICE.fTimeGlobal;
         if (ps_r2_body_marks_wait && now < slot->skeleton_next && slot->skeleton_next <= now + 2 * body_marks_wait)
             continue;
-        slot->skeleton_next = now + body_marks_wait;
+        {
+            float next = slot->skeleton_next
+                + body_marks_wait * (floorf((now - slot->skeleton_next) / body_marks_wait) + 1.f);
+            if (!(next > now && next <= now + body_marks_wait))
+                next = now + body_marks_wait; // rounding at a far time, or no number at all
+            slot->skeleton_next = next;
+        }
         slot->skeleton_items.erase(
             std::remove_if(
                 slot->skeleton_items.begin(),
