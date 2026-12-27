@@ -31,6 +31,8 @@ TEMPLATE_SPECIALIZATION
 CFixedVertexAllocator::~CDataStorage()
 {
 	//	xr_free					(m_vertices);
+	for (u32 i = 0; i < m_more.size(); ++i)
+		xr_delete(m_more[i]);
 }
 
 TEMPLATE_SPECIALIZATION
@@ -39,8 +41,12 @@ IC void CFixedVertexAllocator::init()
 	m_vertex_count = 0;
 	// The blocks of a long search on a large level are not kept for ever: every search space would
 	// stay at its highest mark. The small allocators (solver, strings) are left as they were
-	if ((reserved_vertex_count >= 64 * 1024) && (m_more.size() > 8))
-		m_more.resize(8);
+	if (reserved_vertex_count >= 64 * 1024)
+		while (m_more.size() > 8)
+		{
+			xr_delete(m_more.back());
+			m_more.pop_back();
+		}
 }
 
 TEMPLATE_SPECIALIZATION
@@ -63,10 +69,9 @@ typename CFixedVertexAllocator::CGraphVertex&CFixedVertexAllocator::create_more(
 	const u32 block = m_vertex_count / reserved_vertex_count - 1;
 	if (block == m_more.size())
 	{
-		m_more.push_back(VERTICES());
-		m_more.back().resize(reserved_vertex_count);
+		m_more.push_back(xr_new<VERTICES>(size_t(reserved_vertex_count)));
 	}
-	return (m_more[block][m_vertex_count++ % reserved_vertex_count]);
+	return ((*m_more[block])[m_vertex_count++ % reserved_vertex_count]);
 }
 
 #undef TEMPLATE_SPECIALIZATION

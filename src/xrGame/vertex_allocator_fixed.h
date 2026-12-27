@@ -23,8 +23,9 @@ struct CVertexAllocatorFixed
 		u32 m_vertex_count;
 		VERTICES m_vertices;
 		// A search over more vertices than reserved (a game graph beyond 65536 vertices) goes on in blocks of
-		// the same size. A vertex never moves: the search keeps pointers
-		xr_vector<VERTICES> m_more;
+		// the same size. A vertex never moves: the search keeps pointers. So the list holds pointers to the blocks:
+		// a growing xr_vector copies its elements (xalloc::construct takes a const T&) and frees the old ones
+		xr_vector<VERTICES*> m_more;
 
 		CGraphVertex& create_more();
 
