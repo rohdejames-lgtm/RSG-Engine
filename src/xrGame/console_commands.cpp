@@ -2904,6 +2904,8 @@ void CCC_RegisterCommands()
 	// 0 = off, 1 = on, 2 = on and compared with the full ray (differences in the log)
 	extern int g_sight_rays;
 	CMD4(CCC_Integer, "sight_rays", &g_sight_rays, 0, 2);
+	extern int g_actor_pickup_near_search; // Actor_Feel.cpp
+	CMD4(CCC_Integer, "actor_pickup_near_search", &g_actor_pickup_near_search, 0, 2);
 	extern int g_fast_frustum; // what is in a view (NPC sight, drawing), ISpatial_q_frustum.cpp
 	CMD4(CCC_Integer, "fast_frustum", &g_fast_frustum, 0, 1);
 	extern int g_cdb_direct_build; // collision tree written straight into its nodes, OPC_Model.cpp

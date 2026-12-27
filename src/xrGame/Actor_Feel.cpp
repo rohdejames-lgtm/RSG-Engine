@@ -168,6 +168,11 @@ void CActor::DrawPickupItems()
 
 #include "../xrEngine/CameraBase.h"
 
+// Console variable actor_pickup_near_search: the item under the crosshair is looked for among what lies within reach of
+// the player, not among everything in the view. 0: the whole view, as before. 2: both, the whole view decides, and the
+// log says when the two differ.
+int g_actor_pickup_near_search = 1;
+
 void CActor::PickupModeUpdate_COD(pickup_result_t pickup_result)
 {
 	if (Level().CurrentViewEntity() != this) return;
@@ -181,43 +186,72 @@ void CActor::PickupModeUpdate_COD(pickup_result_t pickup_result)
 	CFrustum frustum;
 	frustum.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB | FRUSTUM_P_FAR);
 
-	ISpatialResult.clear_not_free();
-	g_SpatialSpace->q_frustum(ISpatialResult, 0, STYPE_COLLIDEABLE, frustum);
-
-	float maxlen = 1000.0f;
-	CInventoryItem* pNearestItem = NULL;
-
-	for (u32 o_it = 0; o_it < ISpatialResult.size(); o_it++)
+	const auto nearest_item = [&](bool near_search) -> CInventoryItem*
 	{
-		ISpatialShared spatial = ISpatialResult[o_it];
-		CInventoryItem* pIItem = smart_cast<CInventoryItem*>(spatial->dcast_CObject());
+		ISpatialResult.clear_not_free();
+		if (near_search)
+			// an item counts up to 2 m from the player; the centre the search knows may be 0.25 m behind the item's
+			g_SpatialSpace->q_sphere(ISpatialResult, 0, STYPE_COLLIDEABLE, Position(), 2.5f);
+		else
+			g_SpatialSpace->q_frustum(ISpatialResult, 0, STYPE_COLLIDEABLE, frustum);
 
-		if (0 == pIItem) continue;
-		if (pIItem->object().H_Parent() != NULL) continue;
-		if (!pIItem->CanTake()) continue;
-		if (smart_cast<CExplosiveRocket*>(&pIItem->object())) continue;
+		float maxlen = 1000.0f;
+		CInventoryItem* pNearestItem = NULL;
 
-		CGrenade* pGrenade = smart_cast<CGrenade*>(spatial->dcast_CObject());
-		if (pGrenade && !pGrenade->Useful()) continue;
-
-		CMissile* pMissile = smart_cast<CMissile*>(spatial->dcast_CObject());
-		if (pMissile && !pMissile->Useful()) continue;
-
-		Fvector A, B, tmp;
-		pIItem->object().Center(A);
-		if (A.distance_to_sqr(Position()) > 4) continue;
-
-		tmp.sub(A, cam_Active()->vPosition);
-		B.mad(cam_Active()->vPosition, cam_Active()->vDirection, tmp.dotproduct(cam_Active()->vDirection));
-		float len = B.distance_to_sqr(A);
-		if (len > 1) continue;
-
-		if (maxlen > len && !pIItem->object().getDestroy())
+		for (u32 o_it = 0; o_it < ISpatialResult.size(); o_it++)
 		{
-			maxlen = len;
-			pNearestItem = pIItem;
-		};
+			ISpatialShared spatial = ISpatialResult[o_it];
+			// what the search over the view tests for each object; without it an item behind the camera could win
+			if (near_search && !frustum.testSphere_dirty(spatial->spatial.sphere.P, spatial->spatial.sphere.R))
+				continue;
+			CInventoryItem* pIItem = smart_cast<CInventoryItem*>(spatial->dcast_CObject());
+
+			if (0 == pIItem) continue;
+			if (pIItem->object().H_Parent() != NULL) continue;
+			if (!pIItem->CanTake()) continue;
+			if (smart_cast<CExplosiveRocket*>(&pIItem->object())) continue;
+
+			CGrenade* pGrenade = smart_cast<CGrenade*>(spatial->dcast_CObject());
+			if (pGrenade && !pGrenade->Useful()) continue;
+
+			CMissile* pMissile = smart_cast<CMissile*>(spatial->dcast_CObject());
+			if (pMissile && !pMissile->Useful()) continue;
+
+			Fvector A, B, tmp;
+			pIItem->object().Center(A);
+			if (A.distance_to_sqr(Position()) > 4) continue;
+
+			tmp.sub(A, cam_Active()->vPosition);
+			B.mad(cam_Active()->vPosition, cam_Active()->vDirection, tmp.dotproduct(cam_Active()->vDirection));
+			float len = B.distance_to_sqr(A);
+			if (len > 1) continue;
+
+			if (maxlen > len && !pIItem->object().getDestroy())
+			{
+				maxlen = len;
+				pNearestItem = pIItem;
+			};
+		}
+		return pNearestItem;
+	};
+
+	CInventoryItem* pNearestItem;
+	if (g_actor_pickup_near_search == 2)
+	{
+		CInventoryItem* const near_item = nearest_item(true);
+		pNearestItem = nearest_item(false);
+		static u32 lines = 0;
+		if (near_item != pNearestItem && lines < 30)
+		{
+			++lines;
+			Msg("! actor_pickup_near_search: the near search gives %s [%u], the whole view %s [%u]",
+			    near_item ? near_item->object().cName().c_str() : "nothing", near_item ? u32(near_item->object().ID().value()) : 0,
+			    pNearestItem ? pNearestItem->object().cName().c_str() : "nothing",
+			    pNearestItem ? u32(pNearestItem->object().ID().value()) : 0);
+		}
 	}
+	else
+		pNearestItem = nearest_item(g_actor_pickup_near_search == 1);
 
 	if (pNearestItem)
 	{
