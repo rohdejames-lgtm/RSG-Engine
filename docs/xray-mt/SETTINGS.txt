@@ -316,6 +316,7 @@ one to find which it was, and tell us.
     vision_forget_known_only 0
     r2_wallmarks_when_due 0
     r2_prev_matrix_when_read 0
+    r2_first_key_when_added 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -621,6 +622,14 @@ r2_prev_matrix_when_read  default 1        values 0, 1
             0 = for every draw.
   Measured: not yet.
   When:     0 to compare, or if moving bodies smear or ghost with TAA or motion blur.
+
+r2_first_key_when_added  default 1         values 0, 1
+  What:     for every bone and every motion playing on it, the first key of the motion was
+            unpacked, though only motions that are added on top of others (a few, like the
+            leaning of a body) ever use it. With 1 it is unpacked only for those. The poses are
+            the same, bit for bit. 0 = for every motion.
+  Measured: not yet.
+  When:     0 to compare, or if a body stands or moves wrongly.
 
 Tried for V1.6 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
 r2_lamp_mask_range and r2_lamp_caster_lod.

@@ -12,6 +12,7 @@
 #include	"../../xrcore/dump_string.h"
 #endif
 extern int psSkeletonUpdate;
+extern int ps_r2_first_key_when_added;
 extern shared_str current_player_hud_sect;
 using namespace animation;
 //////////////////////////////////////////////////////////////////////////
@@ -1065,6 +1066,12 @@ void CKinematicsAnimated::LL_BuldBoneMatrixDequatize(const CBoneData* bd, u8 cha
 	xrSRWLockGuard guard(&BLEND_INST.blend_lock, true);
 	const CBlendInstance::BlendSVec& Blend = BLEND_INST.blend_vector();
 	CKey BK[MAX_CHANNELS][MAX_BLENDED]; //base keys
+	// r2_first_key_when_added: the first key of a motion is only read for a channel that is added on top of the
+	// others. The rule is looked at once, for the keys and for their use below.
+	bool added[MAX_CHANNELS];
+	for (u16 j = 0; MAX_CHANNELS > j; ++j)
+		added[j] = channels.rule(j).extern_ == animation::add;
+	const bool all_first_keys = !ps_r2_first_key_when_added;
 	BlendSVecCIt BI;
 	for (CBlend* BI : Blend)
 	{
@@ -1083,20 +1090,23 @@ void CKinematicsAnimated::LL_BuldBoneMatrixDequatize(const CBoneData* bd, u8 cha
 			continue;
 		}
 		Dequantize(*D, *B, M);
-		QR2Quat(M._keysR[0], BK[channel][b_count].Q);
-		if (M.test_flag(flTKeyPresent))
+		if (all_first_keys || added[channel])
 		{
-			if (M.test_flag(flTKey16IsBit))
-				QT16_2T(M._keysT16[0], M, BK[channel][b_count].T);
+			QR2Quat(M._keysR[0], BK[channel][b_count].Q);
+			if (M.test_flag(flTKeyPresent))
+			{
+				if (M.test_flag(flTKey16IsBit))
+					QT16_2T(M._keysT16[0], M, BK[channel][b_count].T);
+				else
+					QT8_2T(M._keysT8[0], M, BK[channel][b_count].T);
+			}
 			else
-				QT8_2T(M._keysT8[0], M, BK[channel][b_count].T);
+				BK[channel][b_count].T.set(M._initT);
 		}
-		else
-			BK[channel][b_count].T.set(M._initT);
 		++b_count;
 	}
 	for (u16 j = 0; MAX_CHANNELS > j; ++j)
-		if (channels.rule(j).extern_ == animation::add)
+		if (added[j])
 			keys_substruct(keys.keys[j], BK[j], keys.chanel_blend_conts[j]);
 }
 
