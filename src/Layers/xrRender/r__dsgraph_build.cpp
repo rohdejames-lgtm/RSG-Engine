@@ -750,23 +750,42 @@ void CDSGraphManager::add_Static(IRenderVisual* piVisual, CFrustum& frustum, u32
 
 void CDSGraphManager::add_Static_MultiFrustum(IRenderVisual* piVisual, const xr_vector<CFrustum>& frustums, const xr_vector<u32>& masks)
 {
+	add_Static_MultiFrustum((dxRender_Visual*)piVisual, frustums, masks.data(), u32(masks.size()));
+}
+
+void CDSGraphManager::add_Static_MultiFrustum(dxRender_Visual* pVisual, const xr_vector<CFrustum>& frustums, const u32* masks, u32 count)
+{
 	constexpr u32 FULLY_VISIBLE_MASK = u32(-1);
 
-	dxRender_Visual* pVisual = (dxRender_Visual*)piVisual;
 	if (!pVisual) return;
 
-	Flags16& flags = piVisual->flags;
+	Flags16& flags = pVisual->flags;
 	if (!i_mask[CDSGraphManager::fl_normal] && !!flags.test(IRenderVisualFlags::eNoShadow))
 		return;
 
 	// Check visibility against all active frustums and propagate per-frustum masks.
+	// The masks for the children were a list from the heap, made and freed for every node, also for one that is
+	// thrown out and for a single mesh that has no children. They are on the stack now (a list only for more than
+	// 16 openings), and only a node with children that is cut by every opening that sees it reads them: the loop
+	// ends at the first opening that sees a mesh, or sees a node fully (its leaves are added then). Same meshes.
 	vis_data& vis = pVisual->vis;
+	const bool hierarchy = pVisual->Type == MT_HIERRARHY;
 	bool anyVisible = false;
 	bool hasFullyVisibleFrustum = false;
-	xr_vector<u32> childMasks;
-	childMasks.resize(masks.size(), 0);
+	u32 stackMasks[16];
+	xr_vector<u32> heapMasks;
+	u32* childMasks = stackMasks;
+	if (hierarchy)
+	{
+		if (count > 16)
+		{
+			heapMasks.resize(count);
+			childMasks = heapMasks.data();
+		}
+		std::fill(childMasks, childMasks + count, 0u);
+	}
 
-	for (u32 i = 0; i < masks.size(); ++i)
+	for (u32 i = 0; i < count; ++i)
 	{
 		u32 planeMask = masks[i];
 		if (!planeMask)
@@ -777,8 +796,7 @@ void CDSGraphManager::add_Static_MultiFrustum(IRenderVisual* piVisual, const xr_
 		{
 			anyVisible = true;
 			hasFullyVisibleFrustum = true;
-			childMasks[i] = FULLY_VISIBLE_MASK;
-			continue;
+			break;
 		}
 
 		EFC_Visible VIS = frustums[i].testSAABB(vis.sphere.P, vis.sphere.R, vis.box.data(), planeMask);
@@ -788,17 +806,16 @@ void CDSGraphManager::add_Static_MultiFrustum(IRenderVisual* piVisual, const xr_
 		}
 
 		anyVisible = true;
+		if (!hierarchy)
+			break;
 		if (VIS == fcvFully)
 		{
 			// In original per-frustum traversal this path immediately adds leafs.
 			// Preserve union semantics by marking this frustum as fully visible.
 			hasFullyVisibleFrustum = true;
-			childMasks[i] = FULLY_VISIBLE_MASK;
+			break;
 		}
-		else
-		{
-			childMasks[i] = planeMask;
-		}
+		childMasks[i] = planeMask;
 	}
 
 	if (!anyVisible)
@@ -824,7 +841,7 @@ void CDSGraphManager::add_Static_MultiFrustum(IRenderVisual* piVisual, const xr_
 		else
 		{
 			for (auto V : pV->children)
-				add_Static_MultiFrustum(V, frustums, childMasks);
+				add_Static_MultiFrustum((dxRender_Visual*)V, frustums, childMasks, count);
 		}
 	}break;
 
