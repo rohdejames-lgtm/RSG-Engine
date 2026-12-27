@@ -19,6 +19,12 @@ IC void CTradeActionParameters::clear()
 	m_disabled.clear();
 }
 
+IC void CTradeActionParameters::copy_lists(const CTradeActionParameters& from)
+{
+	m_enabled = from.m_enabled;
+	m_disabled = from.m_disabled;
+}
+
 IC void CTradeActionParameters::enable(const shared_str& section, const CTradeFactors& trade_factors)
 {
 	m_enabled.enable(section, trade_factors);

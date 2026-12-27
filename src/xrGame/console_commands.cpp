@@ -3755,6 +3755,9 @@ void CCC_RegisterCommands()
 	// What an NPC remembers of a seen object is found by the pointer of the object (0 = by the ids of all it remembers)
 	extern int g_ai_sight_find_by_pointer;
 	CMD4(CCC_Integer, "ai_sight_find_by_pointer", &g_ai_sight_find_by_pointer, 0, 1);
+	// The buy and sell lists of a trade file are worked out once and copied for every NPC after the first (0 = for each)
+	extern int g_trade_lists_once;
+	CMD4(CCC_Integer, "trade_lists_once", &g_trade_lists_once, 0, 1);
 	extern int g_weapon_hud_when_needed;
 	CMD4(CCC_Integer, "weapon_hud_when_needed", &g_weapon_hud_when_needed, 0, 1);
 	// How much more an NPC sees of an object in a look: worked out by the engine where the script add-on allows it (0 = off, the

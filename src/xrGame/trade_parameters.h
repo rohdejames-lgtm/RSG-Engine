@@ -77,6 +77,15 @@ public:
 	IC void default_factors(_action_type type, const CTradeFactors& trade_factors);
 };
 
+// trade_lists_once: the buy or sell list of a section of a trade file is worked out once and copied for the next NPC
+namespace trade_lists
+{
+	// true: "to" has the lists that process() would give it
+	bool find(const CInifile& ini_file, const shared_str& section, CTradeActionParameters& to);
+	void keep(const CInifile& ini_file, const shared_str& section, const CTradeActionParameters& from);
+	void clear();
+}
+
 IC CTradeParameters& default_trade_parameters();
 
 #include "trade_parameters_inline.h"

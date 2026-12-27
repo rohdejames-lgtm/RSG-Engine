@@ -21,6 +21,8 @@ private:
 public:
 	IC CTradeActionParameters(const CTradeFactors& default_factors = CTradeFactors());
 	IC void clear();
+	// the two lists of another one; the default factors stay
+	IC void copy_lists(const CTradeActionParameters& from);
 	IC void enable(const shared_str& section, const CTradeFactors& trade_factors);
 	IC void disable(const shared_str& section);
 	IC bool enabled(const shared_str& section) const;

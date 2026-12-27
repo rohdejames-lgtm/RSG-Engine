@@ -5349,6 +5349,9 @@
     <ClInclude Include="find_remembered.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>
+    <ClInclude Include="kept_lists.h">
+      <Filter>AI\ASpace</Filter>
+    </ClInclude>
     <ClInclude Include="visible_rules.h">
       <Filter>AI\ASpace</Filter>
     </ClInclude>

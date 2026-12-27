@@ -114,6 +114,8 @@ IC void CTradeParameters::process(_action_type type, CInifile& ini_file, const s
 	R_ASSERT2(ini_file.section_exist(section), make_string("cannot find section %s",*section));
 
 	CTradeActionParameters& _action = action(type);
+	if (trade_lists::find(ini_file, section, _action))
+		return;
 	_action.clear();
 
 	const CInifile::Sect& S = ini_file.r_section(section);
@@ -143,6 +145,7 @@ IC void CTradeParameters::process(_action_type type, CInifile& ini_file, const s
 			)
 		);
 	}
+	trade_lists::keep(ini_file, section, _action);
 }
 
 template <typename _action_type>

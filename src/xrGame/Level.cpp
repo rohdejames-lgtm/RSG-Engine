@@ -475,6 +475,7 @@ CLevel::~CLevel()
     // and I didn't find better place to put this code in
     // XXX nitrocaster: find better place for this clean()
     CTradeParameters::clean();
+    trade_lists::clear();
     if (IsDemoPlay())
     {
         StopPlayDemo();

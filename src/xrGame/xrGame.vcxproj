@@ -973,6 +973,7 @@
     <ClInclude Include="enemy_answer_zones.h" />
     <ClInclude Include="hearing_scripts.h" />
     <ClInclude Include="find_remembered.h" />
+    <ClInclude Include="kept_lists.h" />
     <ClInclude Include="friend_fire_line.h" />
     <ClInclude Include="known_info_search.h" />
     <ClInclude Include="pointer_search.h" />

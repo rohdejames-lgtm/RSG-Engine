@@ -329,6 +329,14 @@ public:
 	BOOL section_exist(LPCSTR S) const;
 	BOOL section_exist(const shared_str& S) const;
 	Root& sections() { return own_data(); }
+	// For keeping what was worked out from a file. The merged data of a file that can not be written to: the same
+	// pointer is the same content for as long as somebody holds it, because a writer then takes a copy. Null for a file
+	// that can be written to. stamp(): another number after every write to this instance.
+	std::shared_ptr<const Root> shared_data() const
+	{
+		return m_flags.test(eReadOnly) ? std::shared_ptr<const Root>(m_data) : std::shared_ptr<const Root>();
+	}
+	u64 stamp() const { return m_stamp; }
 	// Good until this instance is written to or destroyed, as the iterators of a vector
 	Root const& sections() const { return data(); }
 

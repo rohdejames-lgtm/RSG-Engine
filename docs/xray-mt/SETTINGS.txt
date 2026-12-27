@@ -319,6 +319,7 @@ one to find which it was, and tell us.
     r2_first_key_when_added 0
     ai_sight_find_by_pointer 0
     reflex_sleep_first 0
+    trade_lists_once 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -649,6 +650,16 @@ reflex_sleep_first      default 1          values 0, 1
             delay between hand and picture when the card is the limit. 0 = as before.
   Measured: not yet.
   When:     0 to compare (the Reflex latency figure of the NVIDIA overlay shows it).
+
+trade_lists_once        default 1          values 0, 1
+  What:     every NPC that can trade gets a list of what it buys and one of what it sells, from
+            a file that many NPCs share. Each list was worked out anew for each NPC: thousands of
+            lines, and for each a search through all sections of the game's settings. With 1 the
+            list of a section of a file is worked out once and copied for the next NPC. Up to 64
+            lists are kept (a few megabytes), until the level is left. A file that a script can
+            write to is never kept. 0 = worked out for each NPC, as before.
+  Measured: not yet.
+  When:     0 to compare, or if an NPC buys or sells at wrong prices, or things it should not.
 
 Tried for V1.6 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
 r2_lamp_mask_range and r2_lamp_caster_lod.
