@@ -4,6 +4,7 @@
 float r_ssaDISCARD = .00001f, ps_r__WallmarkTTL = 50, ps_r__WallmarkSHIFT = 0, ps_r__WallmarkSHIFT_V = 0;
 int ps_r2_mt_wallmarks = 0, ps_r2_mt_wallmarks_parts = 0, ps_r2_wallmarks_direct = 0, ps_r2_wallmarks_indexed = 0, ps_r2_wallmarks_seen_bodies = 1;
 int ps_r2_wallmarks_when_due = 1;
+int ps_r2_body_marks_wait = 0; // the draws are compared with the old code: set where it is tested
 static bool g_throws = true, g_switching = false;
 static const int Shaders = 5;
 
@@ -112,6 +113,51 @@ static bool moved_and_replaced()
 	return true;
 }
 
+// r2_body_marks_wait: a mark on a body whose time is over goes within half a second, with 0 in the same frame, and
+// at once when the clock went back
+static void body_marks_wait()
+{
+	ps_r2_mt_wallmarks = 0; render_thread = std::this_thread::get_id(); Device.vCameraPosition.set(0, 2, 0);
+	Shader shader; shader.id = 1;
+	for (int wait = 0; wait < 2; ++wait)
+	{
+		ps_r2_body_marks_wait = wait;
+		Device.fTimeGlobal = 100.f;
+		CWallmarksEngine engine; CKinematics body;
+		intrusive_ptr<CSkeletonWallmark> mark(new CSkeletonWallmark(&body, ref_shader(&shader), 2, -1, {{0, 0, 0}, 1.f}, 100.f, 3.f));
+		engine.AddSkeletonWallmark(mark);
+		float left_at = -1;
+		int looks_after = 0;
+		for (int f = 0; f < 600 && left_at < 0; ++f)
+		{
+			Device.fTimeGlobal = 100.f + f * .01f;
+			engine.UpdateWallmarks();
+			if (mark.p.use_count() == 1) left_at = Device.fTimeGlobal;
+			else if (Device.fTimeGlobal > 103.f) ++looks_after;
+		}
+		CHECK(left_at > 103.f && left_at < (wait ? 103.52f : 103.015f));
+		CHECK(wait ? looks_after > 0 || left_at < 103.02f : looks_after == 0);
+		// a replaced one goes the same way, and is not drawn meanwhile
+		intrusive_ptr<CSkeletonWallmark> second(new CSkeletonWallmark(&body, ref_shader(&shader), 2, -1, {{0, 0, 0}, 1.f}, Device.fTimeGlobal, 3.f));
+		engine.AddSkeletonWallmark(second);
+		second->m_Replaced = true;
+		draws.clear(); engine.Render(); CHECK(draws.empty());
+		const float from = Device.fTimeGlobal;
+		for (int f = 1; f < 60 && second.p.use_count() == 2; ++f) { Device.fTimeGlobal = from + f * .01f; engine.UpdateWallmarks(); }
+		CHECK(second.p.use_count() == 1 && Device.fTimeGlobal < from + (wait ? .52f : .015f));
+		// the clock went back (a new game): no wait for the old time
+		intrusive_ptr<CSkeletonWallmark> third(new CSkeletonWallmark(&body, ref_shader(&shader), 2, -1, {{0, 0, 0}, 1.f}, 0.f, 3.f));
+		engine.UpdateWallmarks(); // the next look is half a second from here
+		engine.AddSkeletonWallmark(third);
+		Device.fTimeGlobal = 5.f;
+		engine.UpdateWallmarks();
+		CHECK(third.p.use_count() == 1);
+	}
+	CHECK(!shader.refs);
+	ps_r2_body_marks_wait = 0;
+	Device.fTimeGlobal = 0;
+}
+
 int main(int argc, char** argv)
 {
 	auto& model = level.ObjectSpace.model;
@@ -132,6 +178,7 @@ int main(int argc, char** argv)
 	return 0;
 #endif
 	CHECK(repaired);
+	body_marks_wait();
 	parts_and_indices();
 	const auto off = play(false, false, false);
 	size_t n = 0, vertices = 0, biggest = 0;

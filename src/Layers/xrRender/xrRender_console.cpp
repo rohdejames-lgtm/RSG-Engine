@@ -237,6 +237,7 @@ int ps_r2_mt_wallmarks_parts = 1;
 int ps_r2_wallmarks_direct = 1;
 int ps_r2_wallmarks_indexed = 1; // a corner that triangles of a mark share goes to the card once
 int ps_r2_wallmarks_when_due = 1; // old marks on walls are looked for only when the first one is due
+int ps_r2_body_marks_wait = 1; // old marks on bodies are looked for twice a second, not in every frame
 int ps_r2_prev_matrix_when_read = 1; // a skinned draw works out last frame's matrix only for a shader that reads it
 int ps_r2_lamp_atlas_group = 3; // the shadow maps of up to this many atlases of lamps are drawn before the scene is lit with them
 int ps_r2_first_key_when_added = 1; // the first key of a motion is unpacked only for a channel that is added on top
@@ -1870,6 +1871,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_wallmarks_direct", &ps_r2_wallmarks_direct, 0, 1);
 	CMD4(CCC_Integer, "r2_wallmarks_indexed", &ps_r2_wallmarks_indexed, 0, 1);
 	CMD4(CCC_Integer, "r2_wallmarks_when_due", &ps_r2_wallmarks_when_due, 0, 1);
+	CMD4(CCC_Integer, "r2_body_marks_wait", &ps_r2_body_marks_wait, 0, 1);
 	CMD4(CCC_Integer, "r2_prev_matrix_when_read", &ps_r2_prev_matrix_when_read, 0, 1);
 	CMD4(CCC_Integer, "r2_first_key_when_added", &ps_r2_first_key_when_added, 0, 1);
 	CMD4(CCC_Integer, "r2_lamp_atlas_group", &ps_r2_lamp_atlas_group, 1, 3);

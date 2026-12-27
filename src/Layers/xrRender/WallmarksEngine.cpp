@@ -25,6 +25,8 @@ namespace WallmarksEngine
         xr_vector<intrusive_ptr<CSkeletonWallmark>> skeleton_items;
         // r2_wallmarks_when_due: no mark of static_items ends before this time; kept with every setting
         float static_due = std::numeric_limits<float>::max();
+        // r2_body_marks_wait: skeleton_items are looked through again at this time; kept with every setting
+        float skeleton_next = 0.f;
 
         void static_added(CWallmarksEngine::static_wallmark* W)
         {
@@ -46,6 +48,8 @@ constexpr const float W_DIST_FADE = 15.f;
 constexpr const float W_DIST_FADE_SQR = W_DIST_FADE * W_DIST_FADE;
 constexpr const float I_DIST_FADE_SQR = 1.f / W_DIST_FADE_SQR;
 constexpr const int MAX_TRIS = 1024 * 16;
+// r2_body_marks_wait: seconds between two looks for marks on bodies whose time is over
+constexpr const float body_marks_wait = 0.5f;
 
 IC bool operator ==(const CWallmarksEngine::wm_slot* slot, const ref_shader& shader) { return slot->shader == shader; }
 
@@ -58,6 +62,8 @@ CWallmarksEngine::wm_slot* CWallmarksEngine::FindSlot(ref_shader shader)
 CWallmarksEngine::wm_slot* CWallmarksEngine::AppendSlot(ref_shader shader)
 {
     marks.push_back(xr_new<wm_slot>(shader));
+    // each shader at its own time, not all in one frame
+    marks.back()->skeleton_next = RDEVICE.fTimeGlobal + body_marks_wait * float(marks.size() % 8) / 8.f;
     return marks.back();
 }
 
@@ -465,6 +471,7 @@ void CWallmarksEngine::RemoveSkeletonWallmarksFromObject(CKinematics* obj)
 }
 
 extern int ps_r2_wallmarks_when_due;
+extern int ps_r2_body_marks_wait;
 
 // demonized: Remove expired wallmarks before rendering
 void CWallmarksEngine::UpdateWallmarks()
@@ -512,7 +519,14 @@ void CWallmarksEngine::UpdateWallmarks()
         if (walk)
             slot->static_due = due;
 
-        // dynamic wallmarks
+        // dynamic wallmarks. r2_body_marks_wait: a mark on a body fades until its time is over and is drawn fully
+        // faded after that (wallmark_color), a replaced one is not drawn at all, and a body that goes takes its marks
+        // out itself (RemoveSkeletonWallmarksFromObject). So the list is looked through twice a second, not in every
+        // frame. At once if the clock went back.
+        const float now = RDEVICE.fTimeGlobal;
+        if (ps_r2_body_marks_wait && now < slot->skeleton_next && slot->skeleton_next <= now + 2 * body_marks_wait)
+            continue;
+        slot->skeleton_next = now + body_marks_wait;
         slot->skeleton_items.erase(
             std::remove_if(
                 slot->skeleton_items.begin(),
