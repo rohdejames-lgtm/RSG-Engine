@@ -1,8 +1,8 @@
 RSG ENGINE (until 1.0.1: X-Ray MT): TEST RESULTS
-Version V1.8.3, engine 5daa639b (on GitHub: a076b0c6), script add-on 2592c63. Tested on the Windows PC, see the next part.
+Version V1.8.3, engine 5daa639b (on GitHub: a076b0c6), script add-on c54a6a6. Tested on the Windows PC, see the next part.
 The numbers from Linux below are those of X-Ray MT 1.0 and 1.0.1. Engine 6e689514, script add-on fa94dee
 
-ON WINDOWS (Ryzen 9 5950X, RTX 3080 Ti, 96 GB, game on an SSD, window of 1280x720)
+ON WINDOWS (Ryzen 9 5950X, RTX 3080 Ti, 96 GB, game on an SSD, window of 1280x720 unless a line says otherwise)
   V1.8.3, full round, 26 December 2026, 1920x1080: 26 of 26 tests passed, no crash apart from the one the
   save test causes on purpose; 142 save checks good, 0 bad.
   Average fps: walking 213, fight 183, anomalies 211, emission 205, saving and loading 228, car test 72.

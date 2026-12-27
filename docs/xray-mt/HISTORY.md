@@ -10,7 +10,7 @@ All of this is in V1.8.3. The numbers are fps without and with the change, turne
 |---|---|---|
 | V1.5.2 to V1.6.2 | Lamp shadows from simpler copies of bodies | 76.0 to 81.8 fps at night |
 | | Bullet and blood marks: shared corners sent once, only on bodies in view | 126.0 to 130.0 fps |
-| | The engine stays off the two best cores of processors with 16 or more equal cores | 131.7 to 134.8 fps (measured on one processor only) |
+| | The engine stays off the two best cores of processors with 16 or more equal cores | 131.7 to 134.8 fps in six fights with 1 to 4 cores left free; the two with 2 free show no sure gain alone (measured on one processor only) |
 | V1.6.3 to V1.6.5 | Bodies posed once for the shadows of all lamps | 74.3 to 77.5 fps at night with about 150 people; no clear difference with about 40 |
 | V1.7.0 | Eight small savings, among them: the hand model of a weapon is loaded only when needed | 126.0 to 129.4 fps, no clear difference |
 | | Lamp shadow maps in groups of three | 79.0 to 79.5 fps at night, no clear difference |

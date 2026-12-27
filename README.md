@@ -17,28 +17,28 @@ Created and led by **[@rohdejames-lgtm](https://github.com/rohdejames-lgtm)** ·
 | 3 | Rain | 179 | **196** | 1.09x |
 | 4 | Thunderstorm | 171 | **184** | 1.08x |
 | 5 | Sunset | 185 | **210** | 1.14x |
-| 6 | Night with a torch | 101 | **156** | 1.5x |
+| 6 | Night with a torch | 101 | **157** | 1.5x |
 | 7 | Fog at dawn | 158 | **227** | 1.4x |
-| 8 | Scoped view | 188 | **239** | 1.28x |
+| 8 | Scoped view | 188 | **239** | 1.27x |
 | 9 | Anomaly field | 103 | **175** | 1.7x |
 | 10 | 80 bodies on the ground | 102 | **206** | 2.0x |
-| 11 | Battle, 50 people | 14.7 | **202** | 13.8x |
+| 11 | Battle, 50 people | 14.7 | **203** | 13.8x |
 | 12 | Battle, 100 people | 5.9 | **156** | 26.4x |
-| 13 | Battle, 200 people | 4.3 | **84** | 19.6x |
-| 14 | Night battle, 80 people | 7.9 | **101** | 12.8x |
+| 13 | Battle, 200 people | 4.3 | **84** | 19.7x |
+| 14 | Night battle, 80 people | 7.9 | **101** | 12.9x |
 | 15 | Emission | 157 | **210** | 1.3x |
 | 16 | Crowd of 100, no fight | 60 | **187** | 3.1x |
 | 17 | Psi storm | 197 | **219** | 1.11x |
-| 18 | Garbage: battle, 25 people | 94 | **194** | 2.1x |
+| 18 | Garbage: battle, 25 people | 93 | **194** | 2.1x |
 | 19 | Garbage: mutant attack | 72 | **182** | 2.5x |
-| 20 | Night battle, 150 people | 4.7 | **74** | 15.7x |
+| 20 | Night battle, 150 people | 4.7 | **74** | 15.9x |
 | 21 | Underground | 208 | **216** | 1.04x |
 | 22 | Rostok, by the Bar | 158 | **219** | 1.4x |
 | 23 | Great Swamp | 101 | **177** | 1.8x |
-| 24 | Dark Valley: 150 people | 4.5 | **112** | 25.0x |
+| 24 | Dark Valley: 150 people | 4.5 | **113** | 25.1x |
 | 25 | Dark Valley: night, 40 | 43 | **128** | 3.0x |
 
-How these were made: GAMMA as delivered with its own engine against RSG Engine with its script mod, at the same place, time and weather and with the same number of people placed the same way, one short run each (at least 5.5 seconds measured per scene) on one PC. The people act on their own, so no two fights are identical; all 25 scenes are shown, none was left out.
+How these were made: GAMMA as delivered with its own engine against RSG Engine with its script mod, at the same place, time and weather and with the same number of people placed the same way, one short run each (at least 5.5 seconds measured per scene) on one PC. The people act on their own, so no two fights are identical. In three large fights fewer people were still alive on RSG Engine's side when they were counted: scene 13: 157 against 193, scene 20: 90 against 150, scene 24: 110 against 145. That makes the work lighter there, so the factors of these scenes are somewhat too high; by how much was not measured. Wandering mutants differ too: in scenes 2, 6, 7 and 9 GAMMA's picture shows mutants close by that are missing in RSG Engine's, so a part of the gain there may come from that. All 25 scenes are shown, none was left out.
 
 **In short:** RSG Engine was faster in 25 of 25 scenes. The gain is huge in fights and small in calm scenes, where the graphics card is the limit. The price: in calm scenes RSG Engine uses about twice the processor time per frame, spread over more cores ([load of every scene](#test-pc-and-load)). GAMMA's engine crashed twice during these runs, both times at scene 25; RSG Engine did not crash. Scenes 13, 24 and 25 were run again on both engines, because the counter was missing in two pictures and because of the crash. The last complete run counts.
 
@@ -212,8 +212,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\Downloads\rsg-install
 
 4. **Copy the engine:** put the contents of `1-engine` into your `Anomaly` folder, so that `bin` goes into `bin` and `gamedata` into `gamedata`. Say yes to replacing files.
 5. **Copy the mod:** put the folder `GAMMA Script Performance` from `2-mod` into the `mods` folder in your GAMMA folder (the folder Mod Organizer is in). Press F5 in Mod Organizer and tick the mod.
-
-   ![The mod with its tick in Mod Organizer](docs/xray-mt/pictures/install-5.png)
 
 6. **Delete** the folder `Anomaly\appdata\shaders_cache` once. The game makes it again.
 7. **Start** "Anomaly (DX11-AVX)" from Mod Organizer and look at the top of the loading screen. If **`RSG Engine V1.8.3`** is missing, another engine is running.
@@ -395,7 +393,7 @@ These 79 improvements are on; open a group to see them. The numbers are fps **wi
 
 | Improvement | What it brought, or why it is in | Name in the console |
 |---|---|---|
-| Engine places its work on the cores | 16-core Ryzen: 131.7 to 134.8 fps (6 fights). By itself only on processors with 16 or more equal cores; others were not measured. | `mt_best_cores` |
+| Engine places its work on the cores | 16-core Ryzen: 131.7 to 134.8 fps (6 fights with 1 to 4 cores left free; the 2 with the default of 2 alone show no sure gain). By itself only on processors with 16 or more equal cores; others were not measured. | `mt_best_cores` |
 
 </details>
 
@@ -480,14 +478,14 @@ What the game used in each scene, always **GAMMA's engine / RSG Engine**:
 | 19 | Garbage: mutant attack | 6 / 21 | 27 / 37 | 10.1 / 2.6 | 46 / 98 |
 | 20 | Night battle, 150 people | 5 / 27 | 341 / 119 | 10.1 / 3.0 | 31 / 96 |
 | 21 | Underground | 6 / 13 | 9 / 20 | 10.1 / 2.6 | 98 / 98 |
-| 22 | Rostok, by the Bar | 7 / 18 | 14 / 27 | 10.1 / 2.7 | 80 / 97 |
+| 22 | Rostok, by the Bar | 7 / 19 | 14 / 27 | 10.1 / 2.7 | 80 / 97 |
 | 23 | Great Swamp | 7 / 15 | 21 / 28 | 10.1 / 2.5 | 51 / 87 |
 | 24 | Dark Valley: 150 people | 4 / 26 | 272 / 74 | 10.6 / 3.1 | 3 / 73 |
 | 25 | Dark Valley: night, 40 | 7 / 26 | 52 / 65 | 10.6 / 3.4 | 31 / 99 |
 
 A faster engine can show **more** processor %, because it makes more frames in the same second and uses more cores at once; the fair number is the processor time per frame, all cores added up.
 
-Processor % is the game's share of all 32 threads, so one busy thread is about 3 %. RAM is what the game holds in memory. Graphics card % is for the whole card.
+Processor % is the game's share of all 32 threads, so one busy thread is about 3 %. RAM is what the game holds in memory. Graphics card % is for the whole card. Part of the RAM saving is textures that now lie only on the graphics card, so more video memory is in use: 6.2 to 8.7 GB of the whole card with RSG Engine, 2.8 to 6.1 GB with GAMMA's engine. RAM and video memory reserved by the game together are still lower: 8.5 to 12.2 GB against 13.4 to 16.7 GB.
 
 ## How it was tested
 

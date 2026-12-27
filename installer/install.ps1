@@ -919,14 +919,14 @@ function Install([string]$game, $mo) {
     Say "At the top of the loading screen must stand: RSG Engine V$($pkg.Version)"
     Say 'After an update or repair of GAMMA run this installer again.'
     Say "Backup and log: $dir"
-    try { if ((Has-File "$app\user.ltx") -and [IO.File]::ReadAllText("$app\user.ltx") -match '(?m)^(mt_save|r2_mt_render_dynamic)') { Say "Tip: delete the lines that start with mt_save and r2_mt_render_dynamic in $app\user.ltx . They are from X-Ray MT 1.0 and hold back this version." } } catch { }
+    try { if ((Has-File "$app\user.ltx") -and [IO.File]::ReadAllText("$app\user.ltx") -match '(?m)^(mt_save|r2_mt_render_dynamic)[ \t]+0[ \t]*\r?$') { Say 'Tip: your settings hold values of an older version. Type  rsg_settings best  once into the console of the game.' } } catch { }
     return 0
 }
 
 # ---------------------------------------------------------------- uninstall
 function Uninstall-It([string]$game) {
     $b = (Get-Backups $game)[0]
-    if (-not $b) { Fail "There is no backup of this installer for $game, so there is nothing it can undo. If you installed by hand, see BACK TO THE OLD ENGINE in the README. Nothing was changed." 3 }
+    if (-not $b) { Fail "There is no backup of this installer for $game, so there is nothing it can undo. If you installed by hand, see 'Going back' on the project page. Nothing was changed." 3 }
     $m = $b.M; $app = App-Data $game; $target = @{ game = $game }; $left = @()
     $mos = @(Find-Mos $game $m.Mos $b.Was); $Ctx.Mos = $mos; $Ctx.Was = $b.Was
     $modDirs = @($m.ModDirs)

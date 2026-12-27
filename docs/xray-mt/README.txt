@@ -1,5 +1,5 @@
 RSG ENGINE for S.T.A.L.K.E.R. Anomaly / GAMMA, version V1.8.3 (until 1.0.1: X-Ray MT)
-Engine 5daa639b (on GitHub: a076b0c6), script add-on 2592c63
+Engine 5daa639b (on GitHub: a076b0c6), script add-on c54a6a6
 
 WHAT THIS IS
 An engine that spreads the work of big NPC fights over the cores of your processor, and a mod
@@ -13,8 +13,9 @@ Fps without and with the change, inside the same fight with about 150 NPCs on on
 - Lamp shadows at night use simpler copies of the bodies: 76.0 to 81.8. Bodies are posed once for
   all lamps: 74.3 to 77.5.
 - Bullet and blood marks: 126.0 to 130.0.
-- Processors with 16 or more equal cores: the game stays off the two best ones: 131.7 to 134.8
-  (measured on one Ryzen 9 5950X only).
+- Processors with 16 or more equal cores: the game stays off the two best ones. Six fights with
+  1 to 4 cores left free: 131.7 to 134.8; the two with 2 free show no sure gain alone (measured
+  on one Ryzen 9 5950X only).
 - Many small savings without a clear difference in fps. SETTINGS.txt says why each is in.
 - 13 faults of the original engine repaired, most of them met only with an unusual call from a mod
   or an old save. SETTINGS.txt has the list, under NEW IN V1.8.3.
