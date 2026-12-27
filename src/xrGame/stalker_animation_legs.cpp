@@ -164,9 +164,11 @@ MotionID CStalkerAnimationManager::legs_move_animation()
 		if (movement.movement_type() == eMovementTypeRun && movement.mental_state() == eMentalStatePanic)
 			return (m_data_storage->m_part_animations.A[eBodyStateStand].m_movement.A[2].A[4].A[0]);
 
-		return (m_data_storage->m_part_animations.A[body_state()].m_movement.A[movement.movement_type()].A[
-				eMovementDirectionForward].A[1]
-		);
+		const MotionID& usual = m_data_storage->m_part_animations.A[body_state()].m_movement.A[movement.movement_type()].A[
+			eMovementDirectionForward].A[1];
+		if ((eMentalStateFree != movement.mental_state()) || crouched_free)
+			return (usual);
+		return (person_move_animation(usual, u32(-1)));
 	}
 
 	float yaw, pitch;

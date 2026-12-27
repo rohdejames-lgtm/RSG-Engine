@@ -158,6 +158,7 @@ private:
 private:
 	MotionID aim_animation(const u32& slot, const xr_vector<CAniVector>& animation, const u32& index) const;
 	MotionID no_object_animation(const EBodyState& body_state) const;
+	MotionID person_move_animation(const MotionID& usual, u32 slot) const;
 	MotionID unknown_object_animation(u32 slot, const EBodyState& body_state) const;
 	MotionID weapon_animation(u32 slot, const EBodyState& body_state);
 	MotionID missile_animation(u32 slot, const EBodyState& body_state);

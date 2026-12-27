@@ -18,6 +18,7 @@
 #include "entitycondition.h"
 #include "stalker_animation_data.h"
 #include "stalker_animation_manager_impl.h"
+#include "person_motion.h"
 
 const u32 need_look_back_time_interval = 2000;
 
@@ -85,6 +86,20 @@ void CStalkerAnimationManager::torso_play_callback(CBlend* blend)
 	}
 }
 
+// The calm walk or run of this person: legs (slot -1) and upper body take the same number
+MotionID CStalkerAnimationManager::person_move_animation(const MotionID& usual, u32 slot) const
+{
+	const u32 type = object().movement().movement_type();
+	if (type > eMovementTypeRun)
+		return (usual);
+
+	const CStalkerAnimationState& state = m_data_storage->m_part_animations.A[eBodyStateStand];
+	const u32 number = person_motion::number(object().ID(), (u32)state.m_person_legs[type].size());
+	if (slot == u32(-1))
+		return (person_motion::select(usual, state.m_person_legs[type], number));
+	return (slot < state.m_person_torso[type].size() ? person_motion::select(usual, state.m_person_torso[type][slot], number) : usual);
+}
+
 // Free animations exist for a standing body only. An NPC that calms down is still crouched for some frames: the ones
 // of a crouched body in danger fit then
 MotionID CStalkerAnimationManager::no_object_animation(const EBodyState& body_state) const
@@ -104,7 +119,7 @@ MotionID CStalkerAnimationManager::no_object_animation(const EBodyState& body_st
 		if (standing())
 			return (animation[9].A[relaxed_idle_index(object().ID(), (u32)animation[9].A.size())]);
 
-		return (animation[7 + movement.movement_type()].A[1]);
+		return (person_move_animation(animation[7 + movement.movement_type()].A[1], 0));
 	}
 
 	if (standing())
@@ -180,7 +195,7 @@ MotionID CStalkerAnimationManager::unknown_object_animation(u32 slot, const EBod
 		if (standing())
 			return (animation[9].A[relaxed_idle_index(object().ID(), (u32)animation[9].A.size())]);
 
-		return (animation[7 + movement.movement_type()].A[1]);
+		return (person_move_animation(animation[7 + movement.movement_type()].A[1], slot));
 	}
 
 	if (standing())

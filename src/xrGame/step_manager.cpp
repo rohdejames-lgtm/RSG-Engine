@@ -8,6 +8,7 @@
 #include "profiler.h"
 #include "IKLimbsController.h"
 #include "GameObject.h"
+#include "person_motion.h"
 #include "../../xrServerEntities/script_engine.h"
 
 #ifdef	DEBUG
@@ -51,6 +52,8 @@ void CStepManager::reload(LPCSTR section)
 
 	SStepParam param;
 	param.step[0].time = 0.1f; // avoid warning
+	xr_vector<std::pair<MotionID, SStepParam>> versions;
+	xr_vector<MotionID> motions;
 
 	LPCSTR anim_name, val;
 	string16 cur_elem;
@@ -102,7 +105,15 @@ void CStepManager::reload(LPCSTR section)
 		}
 #endif
 		m_steps_map.insert(mk_pair(motion_id, param));
+
+		person_motion::load_versions(skeleton_animated, anim_name, motions);
+		for (const MotionID& motion : motions)
+			versions.push_back(std::make_pair(motion, param));
 	}
+
+	// a person's own version of a motion steps like the usual one, unless it has a line of its own
+	for (const auto& version : versions)
+		m_steps_map.insert(version);
 
 #ifdef	DEBUG
 	if( m_steps_map.empty() )

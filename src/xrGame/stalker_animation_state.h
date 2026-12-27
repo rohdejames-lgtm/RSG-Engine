@@ -26,6 +26,9 @@ public:
 	WEAPON_ANIMATIONS m_torso;
 	MOVEMENT_ANIMATIONS m_movement;
 	IN_PLACE_ANIMATIONS* m_in_place;
+	// extra versions of the calm walk [0] and run [1], see person_motion.h; the upper body has them for each weapon slot
+	ANIM_VECTOR m_person_legs[2];
+	xr_vector<ANIM_VECTOR> m_person_torso[2];
 
 public:
 	CStalkerAnimationState();
