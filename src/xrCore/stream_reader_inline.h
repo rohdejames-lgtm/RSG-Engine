@@ -61,7 +61,10 @@ IC u32 CStreamReader::length() const
 
 IC void CStreamReader::seek(const int& offset)
 {
-	advance(offset - tell());
+	// In 64 bits: with more than 2 GB between here and there the 32 bit difference changed its sign, so rewind()
+	// near the end of such a level.geom went forward, past the end of the file, and the level did not load.
+	// The offset is a position from the start of the file, never negative: callers pass u32.
+	seek64(u64(u32(offset)));
 }
 
 IC u64 CStreamReader::tell64() const
