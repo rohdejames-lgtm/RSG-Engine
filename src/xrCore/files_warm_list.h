@@ -15,6 +15,28 @@ namespace files_warm_rules
 		unsigned age; // sessions since its last use
 	};
 
+	// Only kinds of files that the game reads and nobody writes while it runs: sounds, models, motions, textures and
+	// the like. A settings file, a save or a compiled shader may be written at any moment by a script, the player or
+	// the engine, and must not be found open by another thread then.
+	inline bool wanted(const std::string& name)
+	{
+		static const char* const kinds[] = {".ogg", ".ogf", ".omf", ".dds", ".anm", ".ppe", ".thm", ".seq", ".ogm",
+		                                    ".skl", ".skls", ".bones"};
+		if (name.empty() || name.find_first_of("\r\n") != std::string::npos)
+			return false;
+		const size_t dot = name.find_last_of(".\\/");
+		if (dot == std::string::npos || name[dot] != '.')
+			return false;
+		std::string kind = name.substr(dot);
+		for (char& c : kind)
+			if (c >= 'A' && c <= 'Z')
+				c = char(c - 'A' + 'a');
+		for (const char* k : kinds)
+			if (kind == k)
+				return true;
+		return false;
+	}
+
 	// One "age name" per line. A line that does not fit is left out
 	inline std::vector<entry> parse(const std::string& text)
 	{
@@ -36,7 +58,7 @@ namespace files_warm_rules
 			if (digits > at && digits + 1 < last && text[digits] == ' ' && age < max_age)
 			{
 				std::string name = text.substr(digits + 1, last - digits - 1);
-				if (seen.insert(name).second)
+				if (wanted(name) && seen.insert(name).second)
 					list.push_back(entry{name, age});
 			}
 			at = end + 1;
@@ -69,8 +91,7 @@ namespace files_warm_rules
 		std::vector<entry> list;
 		std::unordered_set<std::string> seen;
 		for (const std::string& name : used)
-			if (!name.empty() && name.find_first_of("\r\n") == std::string::npos && !gone.count(name) &&
-				seen.insert(name).second)
+			if (wanted(name) && !gone.count(name) && seen.insert(name).second)
 				list.push_back(entry{name, 0});
 		// then the others, those used last first
 		for (unsigned age = 0; age < max_age; ++age)

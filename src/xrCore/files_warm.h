@@ -2,7 +2,8 @@
 // files_warm_list. A file that the game opens for the first time in the middle of play can hold the frame for a long
 // time when the disk is slow or cold: a sound, a model, a shader. The names of such files are noted, and in the
 // next session a thread of low priority opens them one by one before the game asks. Only loose files, only names that
-// the main or the game thread opened while no level was loading. The list is a text file in the folder of the saves.
+// the main or the game thread opened while no level was loading, and only kinds that nobody writes while the game runs
+// (files_warm_rules::wanted). The list is a text file in the folder of the saves.
 
 namespace files_warm
 {

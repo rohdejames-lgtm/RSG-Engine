@@ -90,10 +90,12 @@ void note(LPCSTR full_name)
 {
 	if (!on || !started.load(std::memory_order_relaxed) || load_times::running() || !frame_loads::holds_frame())
 		return;
+	std::string name(full_name);
+	if (!wanted(name))
+		return;
 	std::lock_guard<std::mutex> lock(guard);
 	if (used.size() >= max_names)
 		return;
-	std::string name(full_name);
 	if (used_set.insert(name).second)
 		used.push_back(std::move(name));
 }

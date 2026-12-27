@@ -666,8 +666,10 @@ trade_lists_once        default 1          values 0, 1
 files_warm_list         default 1          values 0, 1
   What:     a file that the game opens for the first time in the middle of play (a sound, a
             model, a shader) can hold the picture for a moment, with a slow or cold disk for a
-            second and more. With 1 the engine notes the names of loose files that the main or
-            the game thread opened while no level was loading, and writes them to
+            second and more. With 1 the engine notes the names of loose sound, model, motion
+            and texture files (never of settings, saves or shaders, which can be written while
+            the game runs) that the main or the game thread opened while no level was loading,
+            and writes them to
             appdata\files_warm_list.txt when the game closes. In the next session one thread of
             low priority opens them one by one before the game asks: sounds are made ready as at
             their first use, other files are read once so that Windows has them in memory. It
