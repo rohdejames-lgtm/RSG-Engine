@@ -1138,6 +1138,10 @@ BOOL CWeapon::net_Spawn(CSE_Abstract* DC)
 	iAmmoElapsed = E->a_elapsed;
 	m_flagsAddOnState = E->m_addon_flags.get();
 	
+	// A save can name a scope that the weapon no longer has
+	if (m_modular_attachments && m_cur_scope >= m_scopes.size())
+		m_cur_scope = 0;
+
 	if (m_modular_attachments && m_cur_scope == 0 && (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonScope) != 0 && m_scopes.size() > 1)
 	{
 		m_cur_scope = ::Random.randI(1, m_scopes.size());
@@ -1154,7 +1158,7 @@ BOOL CWeapon::net_Spawn(CSE_Abstract* DC)
 	SetState(E->wpn_state);
 	SetNextState(E->wpn_state);
 
-    if (!m_ammoTypes[m_ammoType].c_str())
+    if (m_ammoType >= m_ammoTypes.size() || !m_ammoTypes[m_ammoType].c_str())
     {
         Msg("![%s] ERROR: CWeapon::net_Spawn: m_ammoTypes[m_ammoType] is invalid, m_ammoTypes.size %d, m_ammoType %d", Name(), m_ammoTypes.size(), m_ammoType);
         m_ammoType = 0;

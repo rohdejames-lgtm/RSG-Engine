@@ -462,7 +462,7 @@ CPhysicsElement* CPHShell::get_PhysicsParrentElement(u16 bone_id)
 
 CPhysicsElement* CPHShell::get_Element(u16 bone_id)
 {
-	if (m_pKinematics && isActive())
+	if (m_pKinematics && isActive() && bone_id < m_pKinematics->LL_BoneCount())
 	{
 		CBoneInstance& instance = m_pKinematics->LL_GetBoneInstance(bone_id);
 		if (instance.callback() == BonesCallback || instance.callback() == StataticRootBonesCallBack)

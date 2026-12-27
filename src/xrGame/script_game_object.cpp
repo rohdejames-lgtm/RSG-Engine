@@ -892,7 +892,7 @@ void CScriptGameObject::SetAmmoType(u8 type)
 #endif
 
 	CWeapon* weapon = smart_cast<CWeapon*>(&object());
-	if (!weapon) return;
+	if (!weapon || type >= weapon->m_ammoTypes.size()) return;
 
 	weapon->SetAmmoType(type);
 }

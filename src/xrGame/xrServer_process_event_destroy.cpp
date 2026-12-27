@@ -70,23 +70,31 @@ void xrServer::Process_event_destroy(NET_Packet& P, ClientID sender, u32 time, x
 	}
 	else
 	{
+		// A box with very many items: send what is full and go on, in the same order
+		auto append = [&](NET_Packet& packet)
+		{
+			if (!pEventPack) pEventPack = &P2;
+			if (pEventPack->B.count + 1 + packet.B.count > NET_PacketSizeLimit)
+			{
+				SendBroadcast(BroadcastCID, *pEventPack, MODE);
+				pEventPack->w_begin(M_EVENT_PACK);
+			}
+			pEventPack->w_u8(u8(packet.B.count));
+			pEventPack->w(&packet.B.data, packet.B.count);
+		};
+
 		NET_Packet tmpP;
 		if (0xffff != parent_id && Process_event_reject(P, sender, time, parent_id, ID, false))
 		{
 			game->u_EventGen(tmpP, GE_OWNERSHIP_REJECT, parent_id);
 			tmpP.w_id(id_dest);
 			tmpP.w_u8(1);
-
-			if (!pEventPack) pEventPack = &P2;
-
-			pEventPack->w_u8(u8(tmpP.B.count));
-			pEventPack->w(&tmpP.B.data, tmpP.B.count);
+			append(tmpP);
 		};
 
 		game->u_EventGen(tmpP, GE_DESTROY, id_dest);
 
-		pEventPack->w_u8(u8(tmpP.B.count));
-		pEventPack->w(&tmpP.B.data, tmpP.B.count);
+		append(tmpP);
 	};
 
 	if (NULL == pEPack && NULL != pEventPack)

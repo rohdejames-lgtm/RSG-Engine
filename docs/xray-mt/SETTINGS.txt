@@ -1045,9 +1045,20 @@ windows), every tested piece took a small list from the memory manager and gave 
 is on the stack now, and the test of a piece ends at the first opening that sees it. And
 ai_sight_find_by_pointer now also covers the two questions "does he see him now".
 
-NEW IN V1.8.2
-Repaired: a script that gave the weapon back once too often (restore_weapon) locked it for good. An
-old fault of the original engine; no setting.
+NEW IN V1.8.3
+Faults repaired, no settings. Most are old ones of the original engine that need an unusual call
+from a mod or an old save:
+- restore_weapon called once too often locked the weapon for good
+- a sound file that is not 44100 Hz (GAMMA has some music like that) left a half-built sound; it is
+  silence now
+- a saved ammunition type, grenade type or scope that the weapon no longer has
+- alife():release inside alife():iterate_objects
+- alife():disable_info removed every later info as well
+- get_scope_ui, set_ammo_type, play_hud_motion, unregister_member and get_element_by_bone_id with
+  something that does not fit
+- releasing a box with about 650 items or more
+- an NPC's chosen danger while his list of dangers changes
+- ours: a sound that ended just before its object was destroyed (snd_mt_update)
 
 NEW IN V1.8.1
 The console command rsg_settings (best, old, list) and the page "RSG Engine" in MCM, see "ALL AT

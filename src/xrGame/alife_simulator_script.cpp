@@ -433,7 +433,10 @@ void AlifeRemoveInfo(const CALifeSimulator *alife, const ALife::_OBJECT_ID &id, 
 	static shared_str AlifeRemoveInfo;
 	AlifeRemoveInfo = info_id;
 
-	known_info->erase(std::find_if(known_info->begin(), known_info->end(), CFindByIDPred(AlifeRemoveInfo)),known_info->end());
+	// This one only, not everything after it as well
+	const auto it = std::find_if(known_info->begin(), known_info->end(), CFindByIDPred(AlifeRemoveInfo));
+	if (it != known_info->end())
+		known_info->erase(it);
 }
 
 //Alundaio: teleport object
@@ -546,17 +549,22 @@ bool last_save_failed(const CALifeSimulator*)
 // demonized: iterate alife objects, functor style
 void CALifeSimulator__iterate_objects(const CALifeSimulator* self, const luabind::functor<bool>& functor)
 {
-	const CALifeObjectRegistry& objects = self->objects();
-	for (const auto& se_obj : objects.objects()) {
-		if (functor(se_obj.second)) break;
+	// By key: the functor may release this object or others
+	const CALifeObjectRegistry::OBJECT_REGISTRY& objects = self->objects().objects();
+	for (auto it = objects.begin(); it != objects.end();) {
+		const ALife::_OBJECT_ID id = it->first;
+		if (functor(it->second)) break;
+		it = objects.upper_bound(id);
 	}
 }
 
 void CALifeSimulator__iterate_objects_without_actor(const CALifeSimulator* self, const luabind::functor<bool>& functor)
 {
-	const CALifeObjectRegistry& objects = self->objects();
-	for (const auto& se_obj : objects.objects()) {
-		if (se_obj.first != 0 && functor(se_obj.second)) break;
+	const CALifeObjectRegistry::OBJECT_REGISTRY& objects = self->objects().objects();
+	for (auto it = objects.begin(); it != objects.end();) {
+		const ALife::_OBJECT_ID id = it->first;
+		if (id != 0 && functor(it->second)) break;
+		it = objects.upper_bound(id);
 	}
 }
 

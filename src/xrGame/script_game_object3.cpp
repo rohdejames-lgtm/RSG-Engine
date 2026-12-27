@@ -2577,7 +2577,8 @@ u32 CScriptGameObject::PlayHudMotion(LPCSTR M, bool bMixIn, u32 state, float spe
 		return Weapon->PlayHUDMotion(M, bMixIn, Weapon, state, speed, end);
 	}
 
-	CHudItem* itm = object().cast_inventory_item()->cast_hud_item();
+	CInventoryItem* item = object().cast_inventory_item();
+	CHudItem* itm = item ? item->cast_hud_item() : nullptr;
 	if (!itm)
 		return 0;
 

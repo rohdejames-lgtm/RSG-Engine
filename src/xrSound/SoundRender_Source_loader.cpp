@@ -206,7 +206,14 @@ bool CSoundRender_Source::load(LPCSTR name, bool prefetch)
     }
 
 	if (!LoadWave(fn, prefetch))
-		return false;
+	{
+		if (prefetch)
+			return false;
+		// The game keeps this source (e.g. not 44100 Hz): silence, not a source without length and cache
+		FS.update_path(fn, "$game_sounds$", "$no_sound.ogg");
+		if (!FS.exist(fn) || !LoadWave(fn, prefetch))
+			return false;
+	}
 	SoundRender->cache.cat_create(CAT, dwBytesTotal);
 	return true;
 }

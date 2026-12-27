@@ -893,7 +893,11 @@ CScriptGameObject* CScriptGameObject::get_talking_npc() {
 		return table;
 	}
 
-	auto& zoomTextureWndList = weapon->ZoomTexture()->GetChildWndList();
+	CUIWindow* zoomTexture = weapon->ZoomTexture();
+	if (!zoomTexture)
+		return table;
+
+	auto& zoomTextureWndList = zoomTexture->GetChildWndList();
 	if (zoomTextureWndList.empty()) {
 		ai().script_engine().script_log(ScriptStorage::eLuaMessageTypeError,
 										"CScriptGameObject : get_scope_ui, no scope texture found for %s!", weapon->cNameSect().c_str());

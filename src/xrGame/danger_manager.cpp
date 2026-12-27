@@ -152,6 +152,13 @@ void CDangerManager::remove_links(const CObject* object)
 	if (m_selected && (m_selected->object() == object))
 		m_selected = 0;
 
+	// It points into m_objects: the same danger again once those before it are gone
+	if (m_selected)
+	{
+		const auto index = m_selected - m_objects.data();
+		m_selected -= std::count_if(m_objects.begin(), m_objects.begin() + index, CDangerPredicate(object));
+	}
+
 	m_objects.erase(
 		std::remove_if(
 			m_objects.begin(),
@@ -360,7 +367,11 @@ void CDangerManager::add(const CDangerObject& object)
 		return;
 	}
 
+	// m_selected points into m_objects, which may move
+	const auto index = m_selected ? m_selected - m_objects.data() : -1;
 	m_objects.push_back(object);
+	if (index >= 0)
+		m_selected = m_objects.data() + index;
 }
 
 void CDangerManager::ignore(const CGameObject* object)

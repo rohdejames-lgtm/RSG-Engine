@@ -564,6 +564,10 @@ void CSoundRender_Core::object_relcase(CObject* obj)
 		for (CSoundRender_Front* front : s_front)
 			if (front->owner_data && front->owner_data->g_object == obj)
 				front->owner_data->g_object = nullptr;
+		// Found, but not yet given to the handler
+		for (event& E : s_front_events)
+			if (E.first && E.first->g_object == obj)
+				E.first->g_object = nullptr;
 		return;
 	}
 	if (obj) {

@@ -156,7 +156,11 @@ void CSE_ALifeOnlineOfflineGroup::unregister_member(ALife::_OBJECT_ID member_id)
 	//	CALifeLevelRegistry			&level = graph.level();
 
 	MEMBERS::iterator I = m_members.find(member_id);
-	VERIFY(I != m_members.end());
+	if (I == m_members.end())
+	{
+		Msg("! squad [%s]: unregister_member of %d, which is not in it", name_replace(), int(member_id.value()));
+		return;
+	}
 	VERIFY((*I).second->m_group_id == ID);
 	(*I).second->m_group_id = 0xffff;
 

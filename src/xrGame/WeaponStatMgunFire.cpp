@@ -604,7 +604,7 @@ void CWeaponStatMgun::SetAmmoElapsed(int ammo_count)
 
 void CWeaponStatMgun::SetAmmoType(u8 type)
 {
-	m_ammoType = type;
+	m_ammoType = type < m_ammoTypes.size() ? type : 0;
 	UnloadMagazine(!IsUnlimitedAmmo() && IsReloadConsume());
 	m_bLockType = true;
 	ReloadMagazine();
