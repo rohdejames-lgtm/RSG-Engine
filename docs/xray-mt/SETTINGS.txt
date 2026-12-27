@@ -276,7 +276,6 @@ one to find which it was, and tell us.
     r2_bones_used_only 0
     r2_sky_before_wait 0
     r2_lamp_skip_offscreen 0
-    r2_lamp_mask_range 0
     r2_mt_wallmarks 0
     r2_wallmarks_indexed 0
     r2_wallmarks_seen_bodies 0
@@ -287,7 +286,6 @@ one to find which it was, and tell us.
     r2_mt_render_dynamic 0
     r2_mt_lamps_ahead 0
     r2_lamp_casters_in_view 0
-    r2_lamp_caster_lod 0
     r2_lamp_caster_lists 0
     mt_wallmarks 0
     mt_bones_no_wait 0
@@ -495,15 +493,6 @@ r2_lamp_skip_offscreen  default 1          values 0, 1
   Measured: at night, off and on in turns in the same fight: 45.8 fps with 0, 47.2 with 1.
   When:     0 if light is missing at the edge of the picture.
 
-r2_lamp_mask_range      default 1          values 0, 1
-  What:     head lamps, torches and other lamps with a cone are worked out only for the pixels
-            inside their range. The cone has a flat end whose rim lies beyond the range; the
-            pixels out there get no light, but the graphics card worked them out all the same.
-            With r2_lamp_skip_offscreen 1 a lamp is also left out, with its shadows, when only
-            that end of its cone is in view. 0 = the whole cone. Can be switched during play.
-  When:     0 if the light of a lamp ends too early, with a visible edge far away from the lamp,
-            or is missing at the edge of the picture.
-
 r2_particles_direct     default 1          values 0, 1
   What:     the sprites of smoke, fire and sparks are written straight into one buffer of the video
             card's driver. 0 = the main thread copies them into another one, effect by effect.
@@ -549,17 +538,6 @@ r2_lamp_casters_in_view default 1          values 0, 1
   Measured: the same way as r2_mt_lamps_ahead: 68.2 fps with 0, 73.1 with 1.
   When:     0 if a shadow of a lamp is missing at the edge of the picture.
 
-r2_lamp_caster_lod      default 1          values 0, 1
-  What:     an animated model with detail levels (people, mutants, things) is drawn into the shadow map of a lamp with
-            the level that its size in that map shows, never with more than the picture uses for
-            it. The rule is the one of the picture (r__ssa_glod_start, r__ssa_glod_end,
-            r__geometry_lod), with the shadow map as the screen. Models without detail levels,
-            walls, trees, the lamps of the hands and the picture itself are not touched.
-            0 = the level of the picture, as before.
-  Measured: not yet.
-  When:     0 if a body in the light of a lamp shows dark spots or stripes, or if the edge of
-            its shadow jumps while it moves.
-
 r2_lamp_caster_lists    default 1          values 0, 1
   What:     the shadow of an animated model (people, mutants, things) is drawn with fewer corners
             and triangles, picked from its own mesh. Four lists with less detail are made from each
@@ -573,8 +551,8 @@ r2_lamp_caster_lists    default 1          values 0, 1
   Measured: not yet.
   When:     0 if a body in the light of a lamp shows dark spots, or if light shines through it.
 
-Tried for V1.6.0 and left out, because no gain could be shown (one fight each, 0.00 and 0.02 ms per
-frame): r2_sun_box_once, r2_shadow_depth_only.
+Tried for V1.6 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
+r2_lamp_mask_range and r2_lamp_caster_lod.
 
 Taken out again in V1.3.4, because no gain could be shown: fast_box, spatial_node_reuse, snd_idle_skip,
 mt_game_early, r2_sun_skip_gather, r2_static_reject_first, r2_static_stack_masks, r2_help_poses,

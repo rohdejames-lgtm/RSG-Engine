@@ -6,6 +6,7 @@
 #include "../../xrEngine/Fmesh.h"
 #include "../xrRenderPC_R4/r4_light_shadows.h"
 #include "../xrRenderPC_R4/r4_lamps_ahead.h"
+#include "du_cone.h"
 #include "du_sphere_part.h"
 #endif
 
@@ -14,7 +15,6 @@ extern int ps_r2_mt_lamp_casters;
 #if RENDER == R_R4
 extern int ps_r2_lamp_skip_offscreen;
 extern int ps_r2_lamp_casters_in_view;
-extern int ps_r2_lamp_caster_lod;
 extern int ps_r2_lamp_caster_lists;
 #endif
 
@@ -55,7 +55,7 @@ private:
 
 #if RENDER == R_R4
 // True when no pixel of the picture can come from this light: accum_spot() lights only what its volume mesh covers
-// (draw_volume, draw_spot_mask), and here every vertex of that mesh is beyond one side of the view, or behind the camera
+// (draw_volume), and here every vertex of that mesh is beyond one side of the view, or behind the camera
 bool light_volume_offscreen(const light& L, const CFrustum& view)
 {
 	// These reach beyond the volume or are drawn with another projection
@@ -68,7 +68,8 @@ bool light_volume_offscreen(const light& L, const CFrustum& view)
 	switch (L.flags.type)
 	{
 	case IRender_Light::SPOT:
-		vertices = RImplementation.Target->spot_mask_vertices(L, count);
+		vertices = du_cone_vertices;
+		count = DU_CONE_NUMVERTEX;
 		break;
 	case IRender_Light::OMNIPART:
 		vertices = du_sphere_part_vertices;
@@ -121,13 +122,12 @@ void begin_lamp_view(LampView& lamp, const light& L, const CFrustum& view)
 	lamp.d[4] = -lamp.n[4].dotproduct(Device.vCameraPosition);
 }
 
-// The moving casters of the lamp get the detail their size in its map shows. The rule is the one of the picture
-// (r__ssa_glod_start, r__ssa_glod_end, r__geometry_lod), with the map as the screen
+// For r2_lamp_caster_lists: how far the shadow of a body may be off in the map of this lamp
 void begin_lamp_caster_lod(LampCasterLod& lod, const light& L, bool decorative)
 {
-	lod.on = lod.lists = false;
+	lod.lists = false;
 	// Lamps of the hands are drawn with another projection
-	if ((!ps_r2_lamp_caster_lod && !ps_r2_lamp_caster_lists) || decorative || L.flags.bHudMode || L.flags.bOrtho)
+	if (!ps_r2_lamp_caster_lists || decorative || L.flags.bHudMode || L.flags.bOrtho)
 		return;
 	const float cot = L.X.S.project._22; // of half the opening
 	if (!(cot > 0.01f))
@@ -136,25 +136,12 @@ void begin_lamp_caster_lod(LampCasterLod& lod, const light& L, bool decorative)
 	const Fmatrix& view = L.X.S.view;
 	lod.axis.set(view._13, view._23, view._33);
 	lod.axis_d = view._43;
-	if (ps_r2_lamp_caster_lists)
-	{
-		lod.texel = 2.f / (cot * float(L.X.S.size));
-		// The lamp compares depth * r2_ls_depth_scale + r2_ls_depth_bias; the depth of the map is _33 + _43 / distance
-		const float shift = -(ps_r2_ls_depth_bias + ps_r2_ls_depth_scale - 1.f);
-		const float slope = -L.X.S.project._43;
-		lod.bias = shift > 0.f && slope > EPS_S ? shift / slope : 0.f;
-		lod.lists = true;
-	}
-	if (!ps_r2_lamp_caster_lod)
-		return;
-	const float opening = 2.f * atanf(1.f / cot);
-	const float size = float(L.X.S.size) * PI_DIV_2 / opening;
-	lod.scale = size * size * (EPS_S + ps_r__LOD);
-	lod.lod_start = _sqr(ps_r__GLOD_ssa_start / 3);
-	lod.lod_end = _sqr(ps_r__GLOD_ssa_end / 3);
-	if (!(lod.lod_start > lod.lod_end))
-		return;
-	lod.on = true;
+	lod.texel = 2.f / (cot * float(L.X.S.size));
+	// The lamp compares depth * r2_ls_depth_scale + r2_ls_depth_bias; the depth of the map is _33 + _43 / distance
+	const float shift = -(ps_r2_ls_depth_bias + ps_r2_ls_depth_scale - 1.f);
+	const float slope = -L.X.S.project._43;
+	lod.bias = shift > 0.f && slope > EPS_S ? shift / slope : 0.f;
+	lod.lists = true;
 }
 #endif
 
@@ -404,7 +391,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				begin_lamp_caster_lod(dsgraph.lamp_lod, *L, entry.decorative);
 #endif
 				dsgraph.r_dsgraph_render_dynamic(0, true);
-				dsgraph.lamp_lod.on = dsgraph.lamp_lod.lists = false;
+				dsgraph.lamp_lod.lists = false;
 
 				if (bGrassShadows && ahead)
 					entry.grass_left = true;

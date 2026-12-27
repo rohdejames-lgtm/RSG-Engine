@@ -6,15 +6,11 @@
 #include "r__sector.h"
 #include "render_context_defs.h"
 #include "../../xrCore/FixedMap.h"
-// How much detail a body needs in the shadow map of a lamp (r2_lamp_caster_lod): what its size in the map shows, by the
-// rule the picture has for its own detail levels, with the map as the screen and a texel for a pixel
+// How exact the shadow of a body must be in the shadow map of a lamp (r2_lamp_caster_lists)
 struct LampCasterLod
 {
-	bool on = false;
 	Fvector axis; // the lamp looks along it
 	float axis_d;
-	float scale; // the square of the size of the map, with the opening of the lamp and r__geometry_lod
-	float lod_start, lod_end; // squares of the sizes for full and for least detail
 	bool lists = false; // r2_lamp_caster_lists: shorter index lists may be used
 	float texel; // metres of a texel of the map, one metre before the lamp
 	float bias; // metres the shadow begins behind the surface, one metre before the lamp; grows with the square
@@ -27,21 +23,6 @@ struct LampCasterLod
 		if (!(nearest > 0.f))
 			return 0.f;
 		return _min(0.4f * texel * nearest, bias * nearest * nearest);
-	}
-
-	// The level for a sphere in the world, never above the level of the picture
-	float limit(float lod, const Fvector& P, float R) const
-	{
-		// The nearest point of the sphere is the largest in the map
-		const float nearest = axis.dotproduct(P) + axis_d - R;
-		if (nearest <= 0.001f)
-			return lod;
-		const float size = R / nearest;
-		const float ssa = size * size * scale;
-		if (ssa >= lod_start)
-			return lod;
-		const float mine = ssa > lod_end ? _sqrt((ssa - lod_end) / (lod_start - lod_end)) : 0.f;
-		return mine < lod ? mine : lod;
 	}
 };
 
@@ -312,7 +293,7 @@ public:
 		bus_mask_only = false;
 		no_draws = false;
 		lamp_view.on = lamp_view.culled = false;
-		lamp_lod.on = lamp_lod.lists = false;
+		lamp_lod.lists = false;
 		first_object = 0;
 		val_busTag = 0;
 		renderable_ui.clear();

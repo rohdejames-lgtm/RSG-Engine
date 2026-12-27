@@ -59,7 +59,7 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 		else
 			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0x01, 0x7f, D3DSTENCILOP_KEEP,
 			                   D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE);
-		draw_spot_mask(cmd_list, L);
+		draw_volume(cmd_list, L);
 
 		// frontfaces: if (stencil>=light_id && zfail)	stencil = 0x1
 		cmd_list.set_CullMode(CULL_CCW);
@@ -69,7 +69,7 @@ void CRenderTarget::accum_spot(CBackend& cmd_list, light* L)
 		else
 			cmd_list.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0x7f, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_KEEP,
 			                   D3DSTENCILOP_REPLACE);
-		draw_spot_mask(cmd_list, L);
+		draw_volume(cmd_list, L);
 	}
 
 	// nv-stencil recompression

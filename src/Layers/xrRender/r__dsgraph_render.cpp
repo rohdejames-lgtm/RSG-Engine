@@ -275,7 +275,6 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 		if constexpr (BusMask)
 			bus_mask_apply(render_backend, value);
 #endif
-		// The shader keeps the level of the picture, only the progressive mesh of a body follows the lamp
 		const bool body = (item.pVisual->Type == MT_SKELETON_GEOMDEF_PM || item.pVisual->Type == MT_SKELETON_GEOMDEF_ST) &&
 			item.fov == 0.f && !item.b_hud_mode;
 #if RENDER == R_R4
@@ -286,8 +285,6 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 		{
 			Fvector center;
 			item.pMatrix->transform_tiny(center, item.pVisual->vis.sphere.P);
-			if (caster_lod->on && item.pVisual->Type == MT_SKELETON_GEOMDEF_PM)
-				LOD = caster_lod->limit(LOD, center, item.pVisual->vis.sphere.R);
 #if RENDER == R_R4
 			if (caster_lod->lists)
 				error = caster_lod->error(center, item.pVisual->vis.sphere.R);
@@ -321,7 +318,7 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 		if constexpr (!BusMask)
 			sort_render_queue(queue);
 		render_queue_range<BusMask>(cmd_list, queue.data(), u32(queue.size()), i_phase, static_geometry,
-			!static_geometry && (lamp_lod.on || lamp_lod.lists) ? &lamp_lod : nullptr);
+			!static_geometry && lamp_lod.lists ? &lamp_lod : nullptr);
 		if (_clear)
 			queue.clear();
 	}
