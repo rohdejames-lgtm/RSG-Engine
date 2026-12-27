@@ -327,6 +327,16 @@ one to find which it was, and tell us.
     r2_body_marks_wait 0
     actor_pickup_near_search 0
     net_update_when_changed 0
+    r2_keep_draw_lists 0
+    r2_ssfx_pos_when_read 0
+    r2_ssfx_sss_ext_skip 0
+    r2_copies_when_read 0
+    r2_sort_keys 0
+    ph_solver_rows8 0
+    snd_batch_updates 0
+    mt_paths 0
+    snd_occlusion_budget 0
+    ai_obstacle_clear_time 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -779,6 +789,124 @@ net_update_when_changed  default 1         values 0, 1, 2
   Measured: not yet.
   When:     0 if an NPC or mutant stands at a wrong place after loading or after it came back
             from offline; 2 to look for the cause.
+
+NEW IN V1.8.0
+Work that was done although nobody used its result, or done in a slower way than needed. Each has a
+switch; 0 is the way of V1.7.1. None of them was measured in the game yet. All work at once.
+
+r2_keep_draw_lists      default 1          values 0, 1
+  What:     every shadow map of a lamp, of the sun and of the rain has lists of what to draw. After
+            each map all of them were given back to the memory manager, and the next map let them
+            grow from nothing again, copying what was in them at every step. With 1 they are emptied
+            and keep their memory, as the lists of the main view always did. Same contents, same
+            order. The memory goes back when a level is unloaded. 0 = freed after every map.
+  Measured: not yet. Saves the freeing and the growing again of the lists, for every lamp and sun
+            map, on the main thread and the helpers. Costs a few MB that stay in use.
+  When:     0 to compare.
+
+r2_ssfx_pos_when_read   default 1          values 0, 1
+  What:     with Screen Space Shaders two full-screen passes in every frame make a full-size copy of
+            the positions and of the heat picture. Only night vision, heat vision, the glass of a
+            3D scope and (if its shader samples it) the 2D scope shader read them. With 1 they are
+            made only in frames in which one of these is drawn: r__nightvision or r__heatvision
+            above 0, a weapon with a 3D scope in view, or r__fakescope on with a shader that reads
+            the copy. The engine notes every shader that binds one of these two pictures when the
+            shader is built; if one it does not know does so, the copy is made in every frame and
+            the log says so once ("reads a copy of the frame"). When the copy starts again after a
+            pause it is begun anew and made eight times in that one frame, because it blends with
+            its own older result. 0 = in every frame.
+  Measured: not yet. Saves two full-screen passes of the card in every frame without night vision,
+            heat vision or a scope (0.113 ms of card time at 1920x1080 in an older log). Nothing
+            while one of them is on.
+  When:     0 if night vision, heat vision or a scope shows old outlines or flickers in the first
+            moment after it is switched on.
+
+r2_ssfx_sss_ext_skip    default 1          values 0, 1
+  What:     the screen shadows of near lamps (ssfx_sss_quality, 4th number) have 8 places for lamps
+            in two groups of four; each group is one full-screen draw and one full-screen copy, and
+            a third draw packs both. They ran in every frame, also with no lamp near. With 1 a
+            group in which no place holds a lamp is not drawn: its picture is made white once
+            (white = no shadow), and with both groups empty the packed picture too. A lamp reads
+            the result only while it holds a place, so nobody reads what is left out. The places
+            are given to lamps as before. With the shader of the plain Screen Space Shaders mod a
+            lamp that gets a place starts from white, where it used to start from whatever the
+            empty place held; with GAMMA's weather shader that was white already. 0 = all three
+            draws in every frame.
+  Measured: not yet. Saves three full-screen draws and two copies of the card by day without near
+            lamps, and one draw and one copy with one to four lamps.
+  When:     0 if the shadow of a near lamp flickers in the moment the lamp comes into range.
+
+r2_copies_when_read     default 1          values 0, 1
+  What:     two full-screen copies. a) With r__3Dfakescope on the depth picture was copied in every
+            frame for the glass of 3D scopes, also with empty hands. With 1 it is copied only when
+            a scope glass is in view (and always without Screen Space Shaders, or if a shader the
+            engine does not know binds that picture). b) The water reflection of Screen Space
+            Shaders was copied in every frame, also when no water was in view and a black picture
+            went onto a black picture. With 1 that copy is left out from the second frame without
+            water on. 0 = both copies in every frame.
+  Measured: not yet. Saves one full-screen copy each (0.030 ms and part of 0.026 ms of card time at
+            1920x1080 in an older log).
+  When:     0 if a 3D scope shows a wrong picture, or water reflections are wrong in the moment
+            water comes into view.
+
+r2_sort_keys            default 1          values 0, 1, 2
+  What:     draw lists are sorted by a key of 16 bytes, and the sort moved the whole entries of 144
+            bytes around. With 1, lists of 64 to 4095 entries sort their keys with a number and
+            then move every entry once to its place. The order is the same, also among entries
+            with equal keys. Shorter and longer lists as before. 0 = as before. 2 = test mode: both
+            ways, the old one is used, and the log says if the orders ever differ
+            ("r2_sort_keys 2").
+  Measured: not yet in the game. In a test outside the game (tests/sort_keys) the same order in
+            6000 lists and 6 to 38 % less time, less than the third that was hoped for. Saves time
+            of the sort on the main thread and the helpers.
+  When:     0 to compare; 2 once after a new build to see that the order is the same.
+
+ph_solver_rows8         default 1          values 0, 1, 2
+  What:     the solver for ragdolls and joints multiplies a matrix with a vector row by row, and
+            each row waited for its own last addition. With 1 eight rows are added side by side,
+            every one in the old order with the same single-precision steps, so every result has
+            the same bits and bodies fall exactly as with 0. It uses SSE2, which every 64-bit
+            processor has, so nothing depends on the PC. 0 = one row after the other. 2 = test
+            mode: both ways, the old result is used, and the log says if any bits differ
+            ("ph_solver_rows8 2").
+  Measured: not yet in the game. In a test outside the game (tests/solver_rows8) 4 million sums
+            with the same bits, and the same work 1.0 times (3 rows) to 4.9 times (200 rows) as
+            fast. Saves time of the physics steps while ragdolls and bodies with joints move.
+            The two triangle solves of the same solver were not changed.
+  When:     0 to compare; 2 once after a new build to see that the bits are the same.
+
+snd_batch_updates       default 1          values 0, 1
+  What:     for every playing sound the engine sets six to eight values in every sound update, and
+            the sound library built and handed over a whole block of settings for each single
+            value, and again for each value of the listener and the echo. With 1 the library is
+            told to keep them (AL_SOFT_deferred_updates) and hands over one block for each sound at
+            the end. All values are still sent every time, so nothing can be out of date after a
+            change of device. Sounds that start in that update start after it, as before. The log
+            says at the start whether the library can do it. 0 = one block per value.
+  Measured: not yet. Saves work of the sound update (a helper thread) and of the mixer thread of
+            the sound library; no fps expected.
+  When:     0 if sounds start late, or position or loudness of a sound jumps.
+
+r2_lamp_body_count      default 0          values 0, 1
+  What:     a count only. 1 = every 120 frames the log says how many draws of body parts (bodies
+            and weapons are made of several parts) went into the shadow maps of lamps in a frame,
+            and how many it would be with one draw for each body. For the idea of drawing a whole
+            body with one draw there.
+  When:     for measuring only.
+
+Without a switch, same result: where a part of the world is seen through several openings (doors,
+windows), every tested piece took a small list from the memory manager and gave it back; the list
+is on the stack now, and the test of a piece ends at the first opening that sees it. And
+ai_sight_find_by_pointer now also covers the two questions "does he see him now".
+
+New defaults in V1.8.0, measured in the game: mt_paths (4 on a processor with 16 threads or more, see
+there), snd_occlusion_budget 1, ai_obstacle_clear_time 200. The game has written the old 0 of each
+into your user.ltx: type the new value once, or delete the three lines while the game is closed.
+
+Looked at for V1.8.0 and not built: the two triangle solves of the ragdoll solver with eight rows
+(they already add four rows side by side; the generated code would have to be written anew for at
+most twice the speed), a memory of the last values sent to the sound library (snd_batch_updates
+does the same without anything that can go out of date), and the same for the echo values.
 
 Looked at for V1.7.1 and not built: the same rule by time for items in bags and boxes (scripts
 of other mods read the records of online weapons in any frame, and nothing tells the engine
