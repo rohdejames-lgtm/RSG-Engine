@@ -20,10 +20,13 @@ namespace
 	const u64 max_file = 64ull * 1024 * 1024; // a larger file is not read ahead
 	const u64 max_total = 1024ull * 1024 * 1024; // nor more than this in a session
 
-	std::mutex guard; // used, used_set, ready, gone
+	std::mutex guard; // used, used_set, gone
 	std::vector<std::string> used;
-	std::unordered_set<std::string> used_set, ready, gone;
+	std::unordered_set<std::string> used_set, gone;
 	std::vector<entry> before; // written by start(), then read only
+	// Folders the engine writes into while the game runs: the saves with their pictures, logs, screenshots, the
+	// shader cache. Nothing in them is noted or read ahead. Written by start() before "started", then read only
+	std::vector<std::string> written;
 	std::atomic<bool> started{false};
 	std::atomic<bool> stopping{false};
 	std::thread* reading = nullptr; // on the heap: an exit without stop() must not find a running thread in a destructor
@@ -55,8 +58,6 @@ namespace
 			}
 			if (sound && sound(name))
 			{
-				std::lock_guard<std::mutex> lock(guard);
-				ready.insert(e.name);
 				++sounds;
 				continue;
 			}
@@ -91,7 +92,7 @@ void note(LPCSTR full_name)
 	if (!on || !started.load(std::memory_order_relaxed) || load_times::running() || !frame_loads::holds_frame())
 		return;
 	std::string name(full_name);
-	if (!wanted(name))
+	if (!wanted(name) || below_any(name, written))
 		return;
 	std::lock_guard<std::mutex> lock(guard);
 	if (used.size() >= max_names)
@@ -105,6 +106,13 @@ void start(bool (*sound)(LPCSTR))
 	if (reading || started.load(std::memory_order_relaxed))
 		return;
 	string_path file;
+	for (LPCSTR folder : {"$app_data_root$", "$game_saves$", "$logs$", "$screenshots$", "$downloads$"})
+		if (FS.path_exist(folder))
+		{
+			FS.update_path(file, folder, "");
+			if (file[0])
+				written.push_back(file);
+		}
 	FS.update_path(file, "$app_data_root$", list_name);
 	if (FS.exist(file))
 		if (IReader* F = FS.r_open(file))
@@ -112,8 +120,15 @@ void start(bool (*sound)(LPCSTR))
 			before = parse(std::string(static_cast<const char*>(F->pointer()), size_t(F->length())));
 			FS.r_close(F);
 		}
+	// a list of an older version may hold such names: they are not read and leave the list
+	for (size_t i = before.size(); i--;)
+		if (below_any(before[i].name, written))
+		{
+			gone.insert(before[i].name);
+			before.erase(before.begin() + i);
+		}
 	stopping.store(false, std::memory_order_relaxed);
-	started.store(true, std::memory_order_relaxed);
+	started.store(true); // after "written" and "before": note() reads them from other threads
 	if (!before.empty())
 		reading = new std::thread(read_all, sound);
 }
@@ -136,7 +151,7 @@ void stop()
 		std::lock_guard<std::mutex> lock(guard);
 		if (used.empty())
 			return; // nothing was played: the list stays as it is
-		text = print(next(before, used, ready, gone));
+		text = print(next(before, used, gone));
 	}
 	string_path file;
 	FS.update_path(file, "$app_data_root$", list_name);
