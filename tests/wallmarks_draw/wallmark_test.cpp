@@ -178,8 +178,10 @@ int main(int argc, char** argv)
 	return 0;
 #endif
 	CHECK(repaired);
+#ifndef OLD // not there for the old code, which has returned above
 	body_marks_wait();
 	parts_and_indices();
+#endif
 	const auto off = play(false, false, false);
 	size_t n = 0, vertices = 0, biggest = 0;
 	for (bool late : {false, true})

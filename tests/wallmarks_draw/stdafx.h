@@ -281,7 +281,8 @@ inline CBackend RCache;
 struct Timer { void Begin() {} void End() {} };
 struct Stats { Timer RenderDUMP_WM; u32 RenderDUMP_WMS_Count, RenderDUMP_WMD_Count, RenderDUMP_WMT_Count; };
 inline Stats statistic;
-struct { float fTimeGlobal = 0; u32 dwFrame = 0; Fvector vCameraPosition{}, vCameraDirection{0, 0, 1}, vCameraTop{0, 1, 0}; Fmatrix mProject, mView; Stats* Statistic = &statistic; } inline Device;
+// with a name: an unnamed type gives every file its own Device with some compilers, and its own clock
+struct DeviceOfTest { float fTimeGlobal = 0; u32 dwFrame = 0; Fvector vCameraPosition{}, vCameraDirection{0, 0, 1}, vCameraTop{0, 1, 0}; Fmatrix mProject, mView; Stats* Statistic = &statistic; }; inline DeviceOfTest Device;
 #define RDEVICE Device
 struct Impl
 {
