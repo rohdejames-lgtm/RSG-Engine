@@ -6,8 +6,49 @@
 #include "blenders\Blender.h"
 
 #include "dxRenderDeviceRender.h"
+#include "CopyReaders.h"
 
 void fix_texture_name(LPSTR fn);
+
+#ifdef USE_DX11
+// See CopyReaders.h. Who is known to read a copy is drawn only at a time the engine knows:
+// - position and heat: the passes of night vision and heat vision (r__nightvision, r__heatvision above 0), the
+//   glass of a 3D scope (scopelense(3), in mapScopeHUDFix) and the pass that packs the copy itself. The pass of
+//   the 2D scope is drawn whenever r__fakescope is on, so it counts as a reader of every frame if it binds one.
+// - scope depth: the glass of a 3D scope (scopelense(2) and (3)). The last pass of the frame binds it by name,
+//   by then the engine has filled the texture anew wherever Screen Space Shaders are installed.
+static void note_copy_readers(const STextureList& textures, LPCSTR ps, u32 scope_lense)
+{
+	if (!ps)
+		ps = "";
+	u32 found = 0;
+	for (const auto& stage : textures)
+	{
+		const CTexture* texture = stage.second._get();
+		LPCSTR name = texture ? texture->cName.c_str() : nullptr;
+		if (!name || name[0] != '$')
+			continue;
+		if (0 == stricmp(name, "$user$upscaled_pos") || 0 == stricmp(name, "$user$upscaled_heat"))
+		{
+			if (0 == strncmp(ps, "ssfx_upscale_pos", 16) || 0 == strncmp(ps, "nightvision", 11)
+				|| 0 == strncmp(ps, "heatvision", 10) || scope_lense == 3)
+				continue;
+			found |= 0 == strncmp(ps, "fakescope", 9) ? CopyReaders::pos_fakescope : CopyReaders::pos_other;
+		}
+		else if (0 == stricmp(name, "$user$temp_zb"))
+		{
+			if (scope_lense >= 2)
+				continue;
+			found |= 0 == strncmp(ps, "combine_2", 9) ? CopyReaders::zb_combine : CopyReaders::zb_other;
+		}
+	}
+	if (!found)
+		return;
+	const u32 before = CopyReaders::seen.fetch_or(found);
+	if (found & ~before & (CopyReaders::pos_other | CopyReaders::zb_other))
+		Msg("* shader '%s' reads a copy of the frame that is made for scopes and night vision: it is made in every frame now (r2_ssfx_pos_when_read, r2_copies_when_read)", ps);
+}
+#endif
 
 void CBlender_Compile::r_Pass(LPCSTR _vs, LPCSTR _ps, bool bFog, BOOL bZtest, BOOL bZwrite, BOOL bABlend,
                               D3DBLEND abSRC, D3DBLEND abDST, BOOL aTest, u32 aRef)
@@ -200,6 +241,9 @@ void CBlender_Compile::r_End()
 	dest.C = 0;
 #ifdef _EDITOR
 	dest.M					= 0;
+#endif
+#ifdef USE_DX11
+	note_copy_readers(passTextures, dest.ps._get() ? dest.ps->cName.c_str() : nullptr, SH->flags.iScopeLense);
 #endif
 	SH->passes.push_back(DEV->_CreatePass(dest));
 }
