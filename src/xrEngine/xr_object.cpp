@@ -319,6 +319,8 @@ void CObject::net_Destroy()
 	// setDestroy (true);
 	// remove visual
 	cNameVisual_set(0);
+	// the call above has taken it out of every sight list, after it left the database of places
+	m_sight_may_hold.store(false, std::memory_order_relaxed);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -442,6 +444,7 @@ void CObject::spatial_register()
 {
 	Center(SpatialComponent->spatial.sphere.P);
 	SpatialComponent->spatial.sphere.R = Radius();
+	m_sight_may_hold.store(true, std::memory_order_relaxed); // before it can be found
 	ISpatialOwner::spatial_register();
 }
 
@@ -567,8 +570,14 @@ Fvector CObject::get_last_local_point_on_mesh(Fvector const& local_point, u16 co
 	return result;
 }
 
+// vision_forget_known_only: every NPC and mutant was told to forget an object each time its model was set, also when it
+// is loaded, at its spawn and in its destructor, when no sight list can hold it. 0 = they are always told.
+ENGINE_API int g_vision_forget_known_only = 1;
+
 void CObject::OnChangeVisual()
 {
+    if (g_vision_forget_known_only && !m_sight_may_hold.load(std::memory_order_relaxed))
+        return;
     if (g_pGameLevel)
         g_pGameLevel->Objects.relcase_visual_invoke(this);   
 }

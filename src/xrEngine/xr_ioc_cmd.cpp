@@ -1376,6 +1376,9 @@ void CCC_Register()
 
 	CMD4(CCC_Integer, "r__framelimit", &ps_framelimiter, 0, 500);
 	CMD4(CCC_Integer, "r__framelimit_sleep", &ps_framelimiter_sleep, 0, 1);
+	// Others are told to forget an object whose model changes only if they can have seen it (0 = always)
+	extern ENGINE_API int g_vision_forget_known_only;
+	CMD4(CCC_Integer, "vision_forget_known_only", &g_vision_forget_known_only, 0, 1);
 	CMD3(CCC_Mask, "rs_refresh_60hz", &psDeviceFlags, rsRefresh60hz);
 	CMD3(CCC_Mask, "dbg_ph_shapes", &psDeviceFlags2, rsDBGDrawPHShapes);
 	CMD3(CCC_Mask, "dbg_ph_bones", &psDeviceFlags2, rsDBGDrawPHBones);

@@ -313,6 +313,7 @@ one to find which it was, and tell us.
     r4_skies_when_needed 0
     r4_textures_direct 0
     weapon_hud_when_needed 0
+    vision_forget_known_only 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -592,6 +593,15 @@ weapon_hud_when_needed  default 1          values 0, 1
             as weapons without upgrades always did. 0 = as before.
   Measured: not yet.
   When:     0 to compare, or if a weapon taken from an NPC handles differently from one bought.
+
+vision_forget_known_only  default 1        values 0, 1
+  What:     each time the model of an object is set, every NPC and mutant is told to take it out
+            of its lists of what it sees. That also happened when an object was loaded, at its
+            spawn and when it was freed, when nobody can have seen it: the lists are only filled
+            with what is in the database of places. With 1 they are told only from the moment
+            the object is put there until it is destroyed. 0 = always, as before.
+  Measured: not yet.
+  When:     0 to compare, or if the game crashes right after an NPC or item was removed.
 
 Tried for V1.6 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
 r2_lamp_mask_range and r2_lamp_caster_lod.

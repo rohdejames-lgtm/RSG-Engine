@@ -1,6 +1,7 @@
 #ifndef __XR_OBJECT_H__
 #define __XR_OBJECT_H__
 
+#include <atomic>
 #include "../xrcdb/ispatial.h"
 #include "isheduled.h"
 //#include "iinputreceiver.h"
@@ -114,6 +115,9 @@ private:
 	BENCH_SEC_SCRAMBLEVTBL2
 	// Some property variables
 	ObjectProperties Props;
+	// vision_forget_known_only: true from the first time the object is put into the database of places until it is
+	// destroyed. The sight lists of others are filled from that database only, so before that none can hold it.
+	std::atomic<bool> m_sight_may_hold{false};
 	xr_object_id m_net_id;
 	shared_str NameObject;
 	shared_str NameSection;
