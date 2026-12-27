@@ -1045,6 +1045,10 @@ windows), every tested piece took a small list from the memory manager and gave 
 is on the stack now, and the test of a piece ends at the first opening that sees it. And
 ai_sight_find_by_pointer now also covers the two questions "does he see him now".
 
+NEW IN V1.8.2
+Repaired: a script that gave the weapon back once too often (restore_weapon) locked it for good. An
+old fault of the original engine; no setting.
+
 NEW IN V1.8.1
 The console command rsg_settings (best, old, list) and the page "RSG Engine" in MCM, see "ALL AT
 ONCE" at the top. Stay off after measuring: mt_paths, mt_particles_split,

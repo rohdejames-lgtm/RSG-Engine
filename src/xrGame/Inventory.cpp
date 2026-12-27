@@ -1565,10 +1565,10 @@ void CInventory::BlockSlot(u16 slot_id)
 void CInventory::UnblockSlot(u16 slot_id)
 {
 	//VERIFY(slot_id <= LAST_SLOT);
-	VERIFY2(m_blocked_slots[slot_id] > 0,
-	        make_string("blocked slot [%d] underflow").c_str());
-
-	--m_blocked_slots[slot_id];
+	// A script may give the weapon back once more than it was taken (restore_weapon). The check that stood here is empty
+	// in a release build: 0 became 255 and the weapon stayed locked
+	if (m_blocked_slots[slot_id] > 0)
+		--m_blocked_slots[slot_id];
 }
 
 bool CInventory::IsSlotBlocked(u16 slot_id) const
