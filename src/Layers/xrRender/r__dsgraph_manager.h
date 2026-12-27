@@ -15,6 +15,19 @@ struct LampCasterLod
 	float axis_d;
 	float scale; // the square of the size of the map, with the opening of the lamp and r__geometry_lod
 	float lod_start, lod_end; // squares of the sizes for full and for least detail
+	bool lists = false; // r2_lamp_caster_lists: shorter index lists may be used
+	float texel; // metres of a texel of the map, one metre before the lamp
+	float bias; // metres the shadow begins behind the surface, one metre before the lamp; grows with the square
+
+	// Metres a shadow may be off without a trace: well under a texel, and no more than what keeps a body from
+	// darkening itself
+	float error(const Fvector& P, float R) const
+	{
+		const float nearest = axis.dotproduct(P) + axis_d - R;
+		if (!(nearest > 0.f))
+			return 0.f;
+		return _min(0.4f * texel * nearest, bias * nearest * nearest);
+	}
 
 	// The level for a sphere in the world, never above the level of the picture
 	float limit(float lod, const Fvector& P, float R) const
@@ -299,7 +312,7 @@ public:
 		bus_mask_only = false;
 		no_draws = false;
 		lamp_view.on = lamp_view.culled = false;
-		lamp_lod.on = false;
+		lamp_lod.on = lamp_lod.lists = false;
 		first_object = 0;
 		val_busTag = 0;
 		renderable_ui.clear();

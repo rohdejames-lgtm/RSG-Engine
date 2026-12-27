@@ -19,6 +19,9 @@
 #include "SkeletonCustom.h"
 #include "../../xrEngine/fmesh.h"
 #include "../../xrCPU_Pipe/xrCPU_Pipe.h"
+#if RENDER == R_R4
+#include "SkinnedCaster.h"
+#endif
 
 
 //////////////////////////////////////////////////////////////////////
@@ -51,12 +54,51 @@ void CSkeletonX::_Copy(CSkeletonX* B)
 #if defined(USE_DX10) || defined(USE_DX11)
 	m_Indices = B->m_Indices;
 #endif	//	USE_DX10
+#if RENDER == R_R4
+	Caster = B->Caster;
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////
 extern int ps_r2_bones_used_only;
 
-void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u32 phase)
+#if RENDER == R_R4
+void CSkeletonX::_Load_caster(u32 index_first, u32 index_count)
+{
+	if (RenderMode == RM_SKINNING_SOFT || index_count < 300 * 3)
+		return;
+	Caster = std::make_shared<SkinnedCaster>();
+	Caster->vertices1W = Vertices1W;
+	Caster->vertices2W = Vertices2W;
+	Caster->vertices3W = Vertices3W;
+	Caster->vertices4W = Vertices4W;
+	Caster->indices = m_Indices;
+	Caster->index_first = index_first;
+	Caster->index_count = index_count;
+}
+
+bool CSkeletonX::_Render_caster(CBackend& cmd_list, ref_geom& hGeom, float error, u32 most, u32 phase)
+{
+	if (!Caster)
+		return false;
+	// A hidden bone pulls its corners far away, which the lists do not reckon with. The first one is exact in any pose
+	if (error > 0.f && RenderMode != RM_SINGLE)
+		for (u32 i = 0; i < BonesUsed.size(); ++i)
+			if (!Parent->LL_GetBoneVisible(BonesUsed[i]))
+			{
+				error = 0.f;
+				break;
+			}
+	const caster_simplify::Level* const level = SkinnedCaster::pick(Caster, error);
+	if (!level || level->triangles > most)
+		return false;
+	_Render(cmd_list, hGeom, level->vertices, level->offset, level->triangles, phase, Caster->ib);
+	return true;
+}
+#endif
+
+void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u32 phase,
+                         ID3DIndexBuffer* indices)
 {
 	cmd_list.stat.r.s_dynamic.add(vCount);
 	Fmatrix W;
@@ -139,7 +181,16 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 	// render
 	if (RM_SINGLE == RenderMode)
 		cmd_list.set_xform_world(W);
-	cmd_list.set_Geometry(hGeom);
+#if RENDER == R_R4
+	if (indices)
+	{
+		cmd_list.set_Format(&*hGeom->dcl);
+		cmd_list.set_Vertices(hGeom->vb, hGeom->vb_stride);
+		cmd_list.set_Indices(indices);
+	}
+	else
+#endif
+		cmd_list.set_Geometry(hGeom);
 	cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
 	switch (RenderMode)
 	{

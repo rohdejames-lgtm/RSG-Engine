@@ -33,6 +33,8 @@ struct ECORE_API SVS : public xr_resource_named
 #endif	//	USE_DX10
 	// the output begins with the base uv, so the object mask can sample base alpha
 	bool bus_uv_first = false;
+	// all it reads of a vertex is its place and its bones
+	bool place_only = false;
 	SVS();
 	~SVS();
 };

@@ -245,6 +245,7 @@ int ps_r2_lamp_casters_in_view = 1; // no draws for casters whose shadow cannot 
 int ps_r2_shadow_depth_only = 1; // shadow maps: no pixel shader where it could only write colours
 int ps_r2_sun_box_once = 1; // the sun lights each pixel once per cascade, also seen from outside the box of the cascade
 int ps_r2_lamp_caster_lod = 1; // a body in the shadow map of a lamp is drawn with the detail its size in the map shows
+int ps_r2_lamp_caster_lists = 1; // bodies in shadow maps are drawn with shorter index lists made from their mesh
 
 // R2-specific
 Flags32 ps_r2_ls_flags = {
@@ -1873,6 +1874,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_shadow_depth_only", &ps_r2_shadow_depth_only, 0, 1);
 	CMD4(CCC_Integer, "r2_sun_box_once", &ps_r2_sun_box_once, 0, 1);
 	CMD4(CCC_Integer, "r2_lamp_caster_lod", &ps_r2_lamp_caster_lod, 0, 1);
+	CMD4(CCC_Integer, "r2_lamp_caster_lists", &ps_r2_lamp_caster_lists, 0, 1);
 	CMD4(CCC_Integer, "r2_mt_render_dynamic", &ps_r2_mt_render_dynamic, 0, 3);
 #endif
 

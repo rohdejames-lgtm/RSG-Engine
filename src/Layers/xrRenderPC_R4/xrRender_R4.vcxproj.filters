@@ -390,6 +390,12 @@
     <ClInclude Include="..\xrRender\FSkinned.h">
       <Filter>Models\Visuals</Filter>
     </ClInclude>
+    <ClInclude Include="..\xrRender\SkinnedCaster.h">
+      <Filter>Models\Visuals</Filter>
+    </ClInclude>
+    <ClInclude Include="..\xrRender\caster_simplify.h">
+      <Filter>Models\Visuals</Filter>
+    </ClInclude>
     <ClInclude Include="..\xrRender\FTreeVisual.h">
       <Filter>Models\Visuals</Filter>
     </ClInclude>
@@ -1039,6 +1045,9 @@
       <Filter>Models\Visuals</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRender\FSkinned.cpp">
+      <Filter>Models\Visuals</Filter>
+    </ClCompile>
+    <ClCompile Include="..\xrRender\SkinnedCaster.cpp">
       <Filter>Models\Visuals</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRender\FTreeVisual.cpp">

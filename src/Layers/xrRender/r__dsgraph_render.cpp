@@ -34,6 +34,7 @@ extern float r_ssaHZBvsTEX;
 extern float r_ssaGLOD_start, r_ssaGLOD_end;
 #if RENDER == R_R4
 extern int ps_r2_shadow_depth_only;
+extern int ps_r2_lamp_caster_lists;
 #endif
 
 ICF bool R4FullDetailRejectSpatial(ISpatial* spatial, bool normalPhase)
@@ -153,6 +154,8 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 	// r2_shadow_depth_only: a shadow map has no colour target, so a pixel shader that only writes colours is left out
 	const bool depth_only = !BusMask && phase == CRender::PHASE_SMAP && ps_r2_shadow_depth_only &&
 		!render_backend.get_RT(0) && !render_backend.get_RT(1) && !render_backend.get_RT(2) && !render_backend.get_RT(3);
+	// r2_lamp_caster_lists: shadows of bodies with shorter index lists
+	const bool short_lists = !BusMask && phase == CRender::PHASE_SMAP && ps_r2_lamp_caster_lists;
 	// Shadow queues and scene ranges can share a backend. The local cache
 	// starts null, so clear optional stages absent on the first draw.
 	if constexpr (!BusMask)
@@ -282,12 +285,35 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 			bus_mask_apply(render_backend, value);
 #endif
 		// The shader keeps the level of the picture, only the progressive mesh of a body follows the lamp
-		if (caster_lod && item.pVisual->Type == MT_SKELETON_GEOMDEF_PM && item.fov == 0.f && !item.b_hud_mode)
+		const bool body = (item.pVisual->Type == MT_SKELETON_GEOMDEF_PM || item.pVisual->Type == MT_SKELETON_GEOMDEF_ST) &&
+			item.fov == 0.f && !item.b_hud_mode;
+#if RENDER == R_R4
+		const float picture_LOD = LOD;
+		float error = 0.f; // only the list that gives the same shadow
+#endif
+		if (caster_lod && body)
 		{
 			Fvector center;
 			item.pMatrix->transform_tiny(center, item.pVisual->vis.sphere.P);
-			LOD = caster_lod->limit(LOD, center, item.pVisual->vis.sphere.R);
+			if (caster_lod->on && item.pVisual->Type == MT_SKELETON_GEOMDEF_PM)
+				LOD = caster_lod->limit(LOD, center, item.pVisual->vis.sphere.R);
+#if RENDER == R_R4
+			if (caster_lod->lists)
+				error = caster_lod->error(center, item.pVisual->vis.sphere.R);
+#endif
 		}
+#if RENDER == R_R4
+		// Only shaders known to take nothing but the place of a vertex, and no holes in the material
+		if (short_lists && body && packet.pVS && packet.pVS->place_only && (!packet.pPS || item.ps_colours_only) &&
+			!packet.pGS && !packet.pHS && !packet.pDS)
+		{
+			if (item.pVisual->Type == MT_SKELETON_GEOMDEF_PM)
+				static_cast<CSkeletonX_PM*>(item.pVisual)->RenderCaster(render_backend, LOD, picture_LOD, error, phase);
+			else
+				static_cast<CSkeletonX_ST*>(item.pVisual)->RenderCaster(render_backend, error, phase);
+			continue;
+		}
+#endif
 		item.pVisual->Render(render_backend, LOD, phase);
 	}
 }
@@ -304,7 +330,7 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 		if constexpr (!BusMask)
 			sort_render_queue(queue);
 		render_queue_range<BusMask>(cmd_list, queue.data(), u32(queue.size()), i_phase, static_geometry,
-			!static_geometry && lamp_lod.on ? &lamp_lod : nullptr);
+			!static_geometry && (lamp_lod.on || lamp_lod.lists) ? &lamp_lod : nullptr);
 		if (_clear)
 			queue.clear();
 	}

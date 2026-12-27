@@ -290,6 +290,7 @@ one to find which it was, and tell us.
     r2_shadow_depth_only 0
     r2_sun_box_once 0
     r2_lamp_caster_lod 0
+    r2_lamp_caster_lists 0
     mt_wallmarks 0
     mt_bones_no_wait 0
     sight_rays 0
@@ -577,6 +578,19 @@ r2_lamp_caster_lod      default 1          values 0, 1
   Measured: not yet.
   When:     0 if a body in the light of a lamp shows dark spots or stripes, or if the edge of
             its shadow jumps while it moves.
+
+r2_lamp_caster_lists    default 1          values 0, 1
+  What:     the shadow of an animated model (people, mutants, things) is drawn with fewer corners
+            and triangles, picked from its own mesh. Four lists with less detail are made from each
+            mesh on a thread of its own when it first throws a shadow; until then the full mesh is
+            used. The list is chosen so that no part of the shadow is off by more than 0.4 of a
+            point of the shadow map, nor by more than the lamp's own depth bias (r2_ls_depth_bias).
+            Close to a lamp, and in the shadow of the sun, only a list that gives exactly the same
+            shadow is used: it takes corners once that the mesh holds twice. Materials with holes,
+            hands and weapons in the hands, and shaders that need more of a corner than its place
+            keep the full mesh. Up to 64 MB of video memory. 0 = the full mesh, as before.
+  Measured: not yet.
+  When:     0 if a body in the light of a lamp shows dark spots, or if light shines through it.
 
 Taken out again in V1.3.4, because no gain could be shown: fast_box, spatial_node_reuse, snd_idle_skip,
 mt_game_early, r2_sun_skip_gather, r2_static_reject_first, r2_static_stack_masks, r2_help_poses,

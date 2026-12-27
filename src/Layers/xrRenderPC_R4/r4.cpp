@@ -6,6 +6,7 @@
 #include "../../xrEngine/igame_persistent.h"
 #include "../../xrEngine/environment.h"
 #include "../xrRender/SkeletonCustom.h"
+#include "../xrRender/SkinnedCaster.h"
 #include "../xrRender/LightTrack.h"
 #include "../xrRender/dxRenderDeviceRender.h"
 #include "../xrRender/ParticleVertices.h"
@@ -637,6 +638,7 @@ void CRender::destroy()
 	DSGraphPool.destroy();
 
 	HWOCC.occq_destroy();
+	SkinnedCaster::stop();
 	xr_delete(Models);
 	xr_delete(Target);
 	gpu_timeline::destroy();
@@ -1209,6 +1211,38 @@ static bool writes_colours_only(void const* code, u32 const size, ID3DShaderRefl
 	return false;
 }
 
+// True for a vertex shader that reads only the place, the bones and the weights of a skinned vertex: no normal, no
+// texture coordinates. The bones lie in the w of the normals, in zw of the first texture coordinates and in the second
+static bool reads_place_only(ID3DShaderReflection* reflection)
+{
+	D3D11_SHADER_DESC desc;
+	if (FAILED(reflection->GetDesc(&desc)) || !desc.InputParameters)
+		return false;
+	for (u32 i = 0; i < desc.InputParameters; ++i)
+	{
+		D3D11_SIGNATURE_PARAMETER_DESC input;
+		if (FAILED(reflection->GetInputParameterDesc(i, &input)) || !input.SemanticName)
+			return false;
+		const u32 read = input.ReadWriteMask;
+		if (!_stricmp(input.SemanticName, "POSITION") && !input.SemanticIndex)
+			continue;
+		if (!_stricmp(input.SemanticName, "NORMAL") || !_stricmp(input.SemanticName, "TANGENT") ||
+			!_stricmp(input.SemanticName, "BINORMAL"))
+		{
+			if (read & 7)
+				return false;
+		}
+		else if (!_stricmp(input.SemanticName, "TEXCOORD") && input.SemanticIndex < 2)
+		{
+			if (!input.SemanticIndex && (read & 3))
+				return false;
+		}
+		else
+			return false;
+	}
+	return true;
+}
+
 static HRESULT create_shader(
 	LPCSTR const pTarget,
 	DWORD const* buffer,
@@ -1301,6 +1335,7 @@ static HRESULT create_shader(
 			svs_result->bus_uv_first = SUCCEEDED(pReflection->GetOutputParameterDesc(0, &d)) &&
 				0 == xr_strcmp(d.SemanticName, "TEXCOORD") && d.SemanticIndex == 0 && d.Register == 0 &&
 				(d.Mask & 3) == 3 && !(d.ReadWriteMask & 3);
+			svs_result->place_only = reads_place_only(pReflection);
 
 			_RELEASE(pReflection);
 		}

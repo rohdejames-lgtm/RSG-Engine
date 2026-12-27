@@ -9,11 +9,13 @@
 #include "SkeletonCustom.h"
 #include "SkeletonXVertRender.h"
 #include "SkinnedVertexCache.h"
+#include <memory>
 
 // refs
 class CKinematics;
 class Fvisual;
 class CBackend;
+struct SkinnedCaster;
 
 //.#pragma pack(push,4)
 
@@ -53,7 +55,16 @@ protected:
 
 	void _Copy(CSkeletonX* V);
 	void _Render_soft(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount);
-	void _Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u32 phase);
+	// indices: another list for the same vertices
+	void _Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u32 phase,
+	             ID3DIndexBuffer* indices = nullptr);
+#if RENDER == R_R4
+	std::shared_ptr<SkinnedCaster> Caster; // shared, null for a mesh that is always drawn in full
+	void _Load_caster(u32 index_first, u32 index_count);
+	// Draws the shadow with a shorter list, nowhere farther than error (metres) from the mesh; false: nothing drawn.
+	// most: the triangles the list may have at most
+	bool _Render_caster(CBackend& cmd_list, ref_geom& hGeom, float error, u32 most, u32 phase);
+#endif
 	void _Load(const char* N, IReader* data, u32& dwVertCount);
 
 	virtual void _Load_hw(Fvisual& V, void* data) = 0;

@@ -62,6 +62,10 @@ public:
 	}
 
 	virtual void Render(CBackend& cmd_list, float LOD, u32 phase);
+#if RENDER == R_R4
+	// Into a shadow map, with a shorter list nowhere farther than error (metres) from the mesh, if there is one
+	void RenderCaster(CBackend& cmd_list, float error, u32 phase);
+#endif
 	virtual void Load(const char* N, IReader* data, u32 dwFlags);
 	virtual void Copy(dxRender_Visual* pFrom);
 	virtual void Release();
@@ -91,6 +95,10 @@ public:
 	}
 
 	virtual void Render(CBackend& cmd_list, float LOD, u32 phase);
+#if RENDER == R_R4
+	// Into a shadow map, with a shorter list nowhere farther than error (metres) from the mesh, if there is one
+	void RenderCaster(CBackend& cmd_list, float LOD, float picture_LOD, float error, u32 phase);
+#endif
 	virtual void Load(const char* N, IReader* data, u32 dwFlags);
 	virtual void Copy(dxRender_Visual* pFrom);
 	virtual void Release();

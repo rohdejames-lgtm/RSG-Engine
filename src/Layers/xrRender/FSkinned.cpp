@@ -422,6 +422,24 @@ void CSkeletonX_ST::Render(CBackend& cmd_list, float LOD, u32 phase)
 	_Render(cmd_list, rm_geom, vCount, 0, dwPrimitives, phase);
 }
 
+#if RENDER == R_R4
+void CSkeletonX_PM::RenderCaster(CBackend& cmd_list, float LOD, float picture_LOD, float error, u32 phase)
+{
+	// The lists come from the mesh with full detail, so only a body the picture draws that way takes them
+	const auto window = [this](float lod) { return iFloor((1.f - clampr(lod, 0.f, 1.f)) * float(nSWI.count - 1) + 0.5f); };
+	if (LOD >= 0.f && picture_LOD >= 0.f && window(picture_LOD) == 0 &&
+		_Render_caster(cmd_list, rm_geom, error, nSWI.sw[window(LOD)].num_tris, phase))
+		return;
+	Render(cmd_list, LOD, phase);
+}
+
+void CSkeletonX_ST::RenderCaster(CBackend& cmd_list, float error, u32 phase)
+{
+	if (!_Render_caster(cmd_list, rm_geom, error, dwPrimitives, phase))
+		_Render(cmd_list, rm_geom, vCount, 0, dwPrimitives, phase);
+}
+#endif
+
 //////////////////////////////////////////////////////////////////////
 void CSkeletonX_PM::Release()
 {
@@ -445,6 +463,10 @@ void CSkeletonX_PM::Load(const char* N, IReader* data, u32 dwFlags)
 #endif	//	USE_DX10
 	vBase = 0;
 	_Load_hw(*this, _verts_);
+#if RENDER == R_R4
+	if (nSWI.count)
+		_Load_caster(nSWI.sw[0].offset, nSWI.sw[0].num_tris * 3);
+#endif
 }
 
 void CSkeletonX_ST::Load(const char* N, IReader* data, u32 dwFlags)
@@ -458,6 +480,9 @@ void CSkeletonX_ST::Load(const char* N, IReader* data, u32 dwFlags)
 #endif	//	USE_DX10
 	vBase = 0;
 	_Load_hw(*this, _verts_);
+#if RENDER == R_R4
+	_Load_caster(0, dwPrimitives * 3);
+#endif
 }
 
 #if defined(USE_DX10) || defined(USE_DX11)
