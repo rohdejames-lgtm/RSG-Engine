@@ -325,6 +325,9 @@ void CCustomMonster::net_export_written(NET_Packet& P, u32 start, u32 distance_a
 		return;
 	}
 
+	if (m_net_export_bytes.empty())
+		return; // test mode was switched on after the last copy: nothing to compare with yet
+
 	// The rule would have left this copy out: but for the two distances it has to be the last one again
 	const u32 skip_from = distance_at - start, skip_to = skip_from + 2 * sizeof(float);
 	u32 at = 0;
