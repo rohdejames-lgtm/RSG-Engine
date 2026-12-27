@@ -6,6 +6,7 @@
 void bus_readback_capture(u32 source, ID3D11Resource* res);
 
 #include "NGXWrapper.h"
+#include "../xrRender/CopyReaders.h"
 
 #define STENCIL_CULL 0
 
@@ -718,9 +719,35 @@ void CRenderTarget::phase_combine()
         }
 
         // Upscale position buffer & heat buffer ( Compatibility for 3DSS, NV and HV )
+        // r2_ssfx_pos_when_read: two full-screen passes whose results only night vision, heat vision, the glass of
+        // a 3D scope and, if its shader samples them, the pass of the 2D scope read. Made when one of them is drawn
+        // in this frame, or when a shader the engine does not know binds them (CopyReaders.h). All of them are
+        // drawn after this place.
         {
-            PIX_EVENT(SSFX_POS_UPSCALE);
-            phase_ssfx_upscale_pos();
+            extern int ps_r2_ssfx_pos_when_read;
+            static u32 made_in_frame = 0;
+            const u32 readers = CopyReaders::seen.load(std::memory_order_relaxed);
+            const bool read = !ps_r2_ssfx_pos_when_read || ps_r2_nightvision > 0 || ps_r2_heatvision > 0
+                || !RImplementation.GMBase.RGraph.mapScopeHUDFix.empty() || (readers & CopyReaders::pos_other)
+                || (scope_fake_enabled && (readers & CopyReaders::pos_fakescope));
+            if (read)
+            {
+                PIX_EVENT(SSFX_POS_UPSCALE);
+                u32 times = 1;
+                if (ps_r2_ssfx_pos_when_read && Device.dwFrame - made_in_frame > 1)
+                {
+                    // The pass blends with its own result of the frame before, and that one is old now. Begin
+                    // anew: an older result with w = 1 is replaced as after a turn of the head, and the pass is
+                    // run a few times on this frame so that what is blended slowly (heat) is there at once too.
+                    FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+                    RCache.ClearRT(rt_upscaled_pos_pv->pRT, ColorRGBA);
+                    RCache.ClearRT(rt_upscaled_data_pv->pRT, ColorRGBA);
+                    times = 8;
+                }
+                for (u32 i = 0; i < times; ++i)
+                    phase_ssfx_upscale_pos();
+                made_in_frame = Device.dwFrame;
+            }
         }
 
         if (scope_3D_fake_enabled)
