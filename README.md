@@ -1,10 +1,12 @@
 # RSG Engine
 
-**An engine for S.T.A.L.K.E.R. Anomaly / GAMMA that spreads the work of the game over the cores of your processor.**
+**An engine for S.T.A.L.K.E.R. Anomaly / GAMMA, built for big battles: about 200 NPCs fighting at once, at 84 fps on our test PC, where GAMMA's engine reached 4.3.** It spreads the work of the game over the cores of your processor and needs less memory.
+
+**79 improvements are switched on, each with its own switch and a note on what it brought · 13 faults of the original engine are repaired · it arranges its work on your processor's cores by itself.**
 
 Created and led by **[@rohdejames-lgtm](https://github.com/rohdejames-lgtm)** · Version **V1.8.3** · [all credits](#credits)
 
-**[Install](#install) · [Settings](#settings-in-the-game) · [Repaired faults](#faults-of-the-original-engine-that-are-repaired) · [Test PC and load](#test-pc-and-load) · [Tests and limits](#how-it-was-tested) · [Older versions](docs/xray-mt/HISTORY.md)**
+**[Install](#install) · [Many NPCs](#built-for-many-npcs) · [Processor cores](#how-it-uses-the-cores-of-your-processor) · [Settings](#settings-in-the-game) · [Repaired faults](#faults-of-the-original-engine-that-are-repaired) · [Test PC and load](#test-pc-and-load) · [Tests and limits](#how-it-was-tested) · [Older versions](docs/xray-mt/HISTORY.md)**
 
 ## GAMMA's engine and RSG Engine side by side
 
@@ -161,6 +163,27 @@ The original engine does much of the work of NPCs, scripts and drawing one after
 | **Safety** | A crash while saving leaves the old save whole. A script that uses a removed NPC or item no longer stops the game. [Old faults](#faults-of-the-original-engine-that-are-repaired) are repaired |
 
 It is made for big fights, nights with many lamps, and places with many bodies. Where your graphics card is already full, less work for the processor brings few fps.
+
+### Built for many NPCs
+
+Large fights are what this engine was made for. The same battles on both engines, on the [test PC](#test-pc-and-load):
+
+| People placed | GAMMA's engine, fps | RSG Engine, fps |
+|---|---|---|
+| 50 | 14.7 | **203** |
+| 100 | 5.9 | **156** |
+| 150, at night | 4.7 | **74** |
+| 200 | 4.3 | **84** |
+
+RSG Engine did not crash in any of these scenes. 200 people is the most we compared; larger battles are not measured. In the battle of 200, 157 people were still alive on RSG Engine while the fps were measured and 193 on GAMMA's engine; at night it was 90 and 150. The engine makes room for many NPCs, it does not add any: how many you meet is up to the game and your mods.
+
+### How it uses the cores of your processor
+
+- **The work is shared out.** NPCs, sight, hearing, body poses, physics, lights, shadows and drawing run on many cores at once instead of waiting for one.
+- **It keeps off the cores that Windows likes best.** Windows ranks the cores of a processor from best to worst. On processors with 16 or more equal cores, RSG Engine asks Windows to keep the game's work off the best two, so they stay free for everything else.
+- **It sets itself up.** The engine asks Windows for the ranking at every start. You enter no core numbers. Processors with fewer cores, or with fast and slow cores, are left to Windows.
+- **What it brings:** 131.7 to 134.8 fps with about 150 NPCs, about 2 %, in six fights with one to four cores left free, taken together. It was measured on one processor only, a Ryzen 9 5950X, and why it helps is not known for sure.
+- **You can change it:** `mt_best_cores 0` leaves everything to Windows, `mt_best_cores 2` turns it on for other processors with enough cores, and `mt_best_cores_free` sets how many cores stay free. Two other ways are built in as well, but both were slower on our PC. If you try it on another processor, please tell us your numbers.
 
 ## Install
 
