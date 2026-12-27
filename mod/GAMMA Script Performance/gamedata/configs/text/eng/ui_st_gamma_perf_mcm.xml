@@ -1,0 +1,892 @@
+<?xml version="1.0" encoding="windows-1251" ?>
+<!-- The texts of the page "RSG Engine" in MCM, see gamedata/scripts/gamma_perf_mcm.script -->
+<string_table>
+	<string id="ui_mcm_menu_rsg_engine">
+		<text>RSG Engine</text>
+	</string>
+	<string id="ui_mcm_menu_rsg_start">
+		<text>Best settings / Old way</text>
+	</string>
+	<string id="ui_mcm_rsg_title">
+		<text>RSG Engine: switches</text>
+	</string>
+	<string id="ui_mcm_rsg_intro">
+		<text>The main switches of this engine, in the groups on the left. The console command rsg_settings list shows all of its settings. The page shows the values of the game's console and writes them there, so both always agree.</text>
+	</string>
+	<string id="ui_mcm_rsg_engine_rsg_start_best">
+		<text>Best settings</text>
+	</string>
+	<string id="ui_mcm_rsg_engine_rsg_start_best_desc">
+		<text>Puts every setting of this engine back to the value the engine chose for this PC. Works without Apply; a few count only from the next level load or game start. Graphics options, keys and the settings of the original game are not touched. Console: rsg_settings best</text>
+	</string>
+	<string id="ui_mcm_rsg_engine_rsg_start_old">
+		<text>Old way</text>
+	</string>
+	<string id="ui_mcm_rsg_engine_rsg_start_old_desc">
+		<text>Sets every switch of this engine that has an old way to it: those parts then work as in the engine GAMMA comes with. Changes without a switch stay. For comparing, or for finding a fault. Best settings brings everything back. Console: rsg_settings old</text>
+	</string>
+	<string id="ui_mcm_rsg_status">
+		<text>Both buttons work without Apply. A few switches count only from the next level load or game start. Open a group afterwards to see the switches.</text>
+	</string>
+	<string id="ui_mcm_rsg_status_best">
+		<text>Done: the best settings are in use.</text>
+	</string>
+	<string id="ui_mcm_rsg_status_old">
+		<text>Done: the old way is in use. Best settings brings everything back.</text>
+	</string>
+	<string id="ui_mcm_rsg_measured">
+		<text>Measured on one PC (Ryzen 9 5950X, RTX 3080 Ti) in fights with about 150 NPCs, switched off and on in turns in the same fight, alone or in the group the line names. Other tests are named in their line. Lines that say older test are from our first test PC (12 cores). Your PC will give other numbers.</text>
+	</string>
+	<string id="ui_mcm_rsg_words">
+		<text>No clear difference = the gain was smaller than one fight can show. Such a switch is on when it does the same with less work and did no harm. A few switches count only from the next level load or the next start of the game; their line says so. Hold the mouse over a name to read what the switch does and its console name.</text>
+	</string>
+	<string id="ui_mcm_rsg_default">
+		<text>The Default button below does nothing on this page: use Best settings.</text>
+	</string>
+	<string id="ui_mcm_rsg_cores_note">
+		<text>The engine uses every thread of the processor. To leave cores to other programs, start the game with -max-threads and a number. The routes of NPCs on several cores are in the group of switches that are off.</text>
+	</string>
+	<string id="ui_mcm_rsg_off_note">
+		<text>Off by default. Each line says what was measured.</text>
+	</string>
+	<string id="ui_mcm_rsg_old_engine">
+		<text>This page needs RSG Engine V1.8.1 or newer. The add-on itself works as before.</text>
+	</string>
+	<string id="ui_mcm_menu_rsg_drawing">
+		<text>Drawing</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_render">
+		<text>Drawing on many cores</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_render_gain">
+		<text>Older test, 3 fights each: 114 to 139 fps off, 139 to 185 fps on.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_render_desc">
+		<text>The lists of what to draw are built on several cores. This part comes from the Modded Exes team; moving things on many cores and the lamp shadow switches need it. Switch it off if the picture flickers or parts of it are missing. Console: r2_mt_render</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_render_dynamic">
+		<text>Moving things on many cores</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_render_dynamic_gain">
+		<text>143.2 to 148.2 fps (5 fights).</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_render_dynamic_desc">
+		<text>Bodies, weapons and items are handed to the graphics card by several cores. Switch it off if bodies or weapons flicker. Console: r2_mt_render_dynamic</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_bones_no_wait">
+		<text>Body poses without waiting</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_bones_no_wait_gain">
+		<text>With 7 others, older test: 78.1 to 95.1 fps at 160 NPCs.</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_bones_no_wait_desc">
+		<text>Every body in view gets its pose as a job of its own, and cores that need the same body share the work. Switch it off if bodies stand wrongly, stretch or flicker. Console: mt_bones_no_wait</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_calculate_lights">
+		<text>Lights prepared on other cores</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_calculate_lights_gain">
+		<text>With 7 others, older test: 78.1 to 95.1 fps at 160 NPCs.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_calculate_lights_desc">
+		<text>Lights are prepared beside the core that draws. The lamp switches need it. Switch it off if lights flicker. Console: r2_mt_calculate_lights</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_particle_vertices">
+		<text>Smoke and fire shapes on other cores</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_particle_vertices_gain">
+		<text>With 7 others, older test: 78.1 to 95.1 fps at 160 NPCs.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_particle_vertices_desc">
+		<text>The shapes of smoke, fire and sparks are prepared beside the core that draws. Switch it off if effects flicker. Console: r2_mt_particle_vertices</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_particles_direct">
+		<text>Smoke and fire written directly</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_particles_direct_gain">
+		<text>116.5 to 120.0 fps (2 fights).</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_particles_direct_desc">
+		<text>Smoke, fire and sparks are written straight into the memory of the video driver, not copied one by one. Switch it off if they flicker or are missing. Console: r2_particles_direct</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_particles_split">
+		<text>Effects updated on many cores</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_particles_split_gain">
+		<text>Off: no gain shown. Alone 125.3 to 127.1 fps, with the routes switch 117.0 to 114.5. May help where many effects burn.</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_particles_split_desc">
+		<text>Smoke, fire and sparks are updated on several cores, not one after the other. Console: mt_particles_split</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_bones_used_only">
+		<text>Only the bones a body part has</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_bones_used_only_gain">
+		<text>134.6 to 137.9 fps (5 fights).</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_bones_used_only_desc">
+		<text>For each part of a body only its own bones go to the graphics card, not the whole table. Switch it off if bodies or weapons are torn or stretched. Console: r2_bones_used_only</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_sky_before_wait">
+		<text>Sky drawn before the wait</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_sky_before_wait_gain">
+		<text>132.9 to 136.3 fps (2 fights).</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_sky_before_wait_desc">
+		<text>The screen is cleared and the sky's movement drawn before the engine waits for its helpers, not after. Same picture. Switch it off if the sky smears or flickers. Console: r2_sky_before_wait</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_wallmarks">
+		<text>Marks on bodies on another core</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_wallmarks_gain">
+		<text>Older test, 200 NPCs: took 1.5 to 2.7 ms a frame off the core that draws.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_wallmarks_desc">
+		<text>Bullet holes and blood on bodies are prepared beside the core that draws. Switch it off if marks look wrong or are missing. Console: r2_mt_wallmarks</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_wallmarks_parts">
+		<text>Marks on up to four cores</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_wallmarks_parts_gain">
+		<text>With the next one: 106.8 to 130.8 fps (2 fights).</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_wallmarks_parts_desc">
+		<text>The marks are prepared by up to four cores, and the drawing core helps instead of waiting. Switch it off if marks look wrong or are missing. Console: r2_mt_wallmarks_parts</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_wallmarks_direct">
+		<text>Marks written directly</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_wallmarks_direct_gain">
+		<text>With the one above: 106.8 to 130.8 fps (2 fights).</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_wallmarks_direct_desc">
+		<text>The marks are written straight into the memory of the video driver. Switch it off if marks flicker or are missing. Console: r2_wallmarks_direct</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_wallmarks_indexed">
+		<text>Marks: shared corners sent once</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_wallmarks_indexed_gain">
+		<text>With the next one: 126.0 to 130.0 fps.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_wallmarks_indexed_desc">
+		<text>A corner that several triangles of a mark share goes to the graphics card once. Same marks. Switch it off if marks look wrong. Console: r2_wallmarks_indexed</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_wallmarks_seen_bodies">
+		<text>Marks only on bodies in view</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_wallmarks_seen_bodies_gain">
+		<text>With the one above: 126.0 to 130.0 fps.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_wallmarks_seen_bodies_desc">
+		<text>Marks on a body are left out while a wall hides the body. Switch it off if blood or bullet marks come and go. Console: r2_wallmarks_seen_bodies</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_wallmarks">
+		<text>Hits on bodies worked out together</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_wallmarks_gain">
+		<text>With one script switch, older test: 0.43 ms less at the start of a frame.</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_wallmarks_desc">
+		<text>The marks of all hits of a frame are worked out on several cores, after the hits. Same marks. Switch it off if marks are missing. Console: mt_wallmarks</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_wallmarks_when_due">
+		<text>Old marks looked for only when due</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_wallmarks_when_due_gain">
+		<text>With 7 other small ones: 126.0 to 129.4 fps, no clear difference. Kept: it skips a search that finds nothing in most frames.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_wallmarks_when_due_desc">
+		<text>Marks on walls and ground stay for minutes; the engine looks for an old one only when the first is due, not in every frame. Each mark goes at the same moment as before. Console: r2_wallmarks_when_due</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_body_marks_wait">
+		<text>Body marks checked twice a second</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_body_marks_wait_gain">
+		<text>With 5 others: 133.9 to 135.9 fps, no clear difference. Kept: it skips a search that finds nothing in most frames.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_body_marks_wait_desc">
+		<text>Faded marks on bodies are looked for twice a second, not in every frame. Switch it off if an old mark shows again for a moment. Console: r2_body_marks_wait</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_keep_draw_lists">
+		<text>Shadow lists keep their memory</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_keep_draw_lists_gain">
+		<text>With 5 others: 133.9 to 135.9 fps, no clear difference. Kept: it saves freeing and growing the lists for every shadow map.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_keep_draw_lists_desc">
+		<text>The lists of what to draw into each shadow map are emptied and reused, not freed and grown again. Same contents. Costs a few MB. Console: r2_keep_draw_lists</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_ssfx_pos_when_read">
+		<text>Scope copies only when used</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_ssfx_pos_when_read_gain">
+		<text>With 5 others: 133.9 to 135.9 fps, no clear difference. Kept: it saves two full-screen passes, 0.11 ms of card time in an older log.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_ssfx_pos_when_read_desc">
+		<text>Two full-screen copies that only night vision, heat vision and scopes read are made only while one of them is in use. Switch it off if night vision or a scope flickers in its first moment. Console: r2_ssfx_pos_when_read</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_ssfx_sss_ext_skip">
+		<text>No lamp shadow pass without lamps</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_ssfx_sss_ext_skip_gain">
+		<text>With 5 others: 133.9 to 135.9 fps, no clear difference. Kept: it saves up to three full-screen draws when no lamp is near.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_ssfx_sss_ext_skip_desc">
+		<text>The screen shadows of near lamps are not drawn while no lamp is near. Switch it off if the shadow of a lamp flickers when the lamp comes into range. Console: r2_ssfx_sss_ext_skip</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_copies_when_read">
+		<text>Screen copies only when read</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_copies_when_read_gain">
+		<text>With 5 others: 133.9 to 135.9 fps, no clear difference. Kept: it saves up to two full-screen copies a frame.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_copies_when_read_desc">
+		<text>The depth copy for 3D scopes is made only with a scope in view, the water reflection copy only with water in view. Switch it off if a scope or water looks wrong for a moment. Console: r2_copies_when_read</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_sort_keys">
+		<text>Faster sorting of draw lists</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_sort_keys_gain">
+		<text>With 5 others: 133.9 to 135.9 fps, no clear difference. Outside the game the sort took 6 to 38 % less time, same order.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_sort_keys_desc">
+		<text>Draw lists are sorted by their small keys and each entry is moved once. The order is the same. Console: r2_sort_keys</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_prev_matrix_when_read">
+		<text>Last frame's place only when needed</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_prev_matrix_when_read_gain">
+		<text>With 7 other small ones: 126.0 to 129.4 fps, no clear difference. Kept: it skips sums whose result nothing reads.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_prev_matrix_when_read_desc">
+		<text>Where a body stood in the frame before is worked out only for draws that use it. Switch it off if moving bodies smear with TAA or motion blur. Console: r2_prev_matrix_when_read</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_first_key_when_added">
+		<text>Motion keys unpacked only when used</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_first_key_when_added_gain">
+		<text>With 7 other small ones: 126.0 to 129.4 fps, no clear difference. Kept: it skips unpacking that nothing uses.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_first_key_when_added_desc">
+		<text>The first key of a motion is unpacked only for the few motions that need it. Same poses. Switch it off if a body stands or moves wrongly. Console: r2_first_key_when_added</text>
+	</string>
+	<string id="ui_mcm_rsg_fast_frustum">
+		<text>Faster test of what is in view</text>
+	</string>
+	<string id="ui_mcm_rsg_fast_frustum_gain">
+		<text>Not measured alone. Same answers; may help a little everywhere.</text>
+	</string>
+	<string id="ui_mcm_rsg_fast_frustum_desc">
+		<text>A cheaper test of whether something lies inside a field of view. Console: fast_frustum</text>
+	</string>
+	<string id="ui_mcm_rsg_reflex_sleep_first">
+		<text>Reflex waits before the mouse</text>
+	</string>
+	<string id="ui_mcm_rsg_reflex_sleep_first_gain">
+		<text>Not measured. No more fps expected: may shorten the delay between hand and picture.</text>
+	</string>
+	<string id="ui_mcm_rsg_reflex_sleep_first_desc">
+		<text>Only with NVIDIA Reflex on: the short wait of Reflex comes before mouse and keys are read, so they are fresher when the picture shows them. Console: reflex_sleep_first</text>
+	</string>
+	<string id="ui_mcm_menu_rsg_lamps">
+		<text>Night and lamps</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_lamps_ahead">
+		<text>Lamp shadows on many cores</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_lamps_ahead_gain">
+		<text>Night: 48.6 to 74.2 fps.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_lamps_ahead_desc">
+		<text>The shadow maps of all lamps in view are worked off by up to ten cores while the picture is already being lit. Switch it off if lamp shadows flicker or are missing, or if the game crashes at night. Console: r2_mt_lamps_ahead</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_lamp_casters">
+		<text>Lamp shadows off the drawing core</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_lamp_casters_gain">
+		<text>Night: 39.3 to 48.2 fps (3 fights).</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_mt_lamp_casters_desc">
+		<text>With two lamps or more the shadows of moving things are recorded by the core that collected them. The switch above replaces it while that is on. Console: r2_mt_lamp_casters</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_skip_offscreen">
+		<text>No shadows for lamps out of view</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_skip_offscreen_gain">
+		<text>Night: 45.8 to 47.2 fps (6 fights).</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_skip_offscreen_desc">
+		<text>A lamp that lights nothing in view casts no shadows. Switch it off if light is missing at the edge of the picture. Console: r2_lamp_skip_offscreen</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_casters_in_view">
+		<text>Only shadows that fall into view</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_casters_in_view_gain">
+		<text>Night: 68.2 to 73.1 fps (2 fights).</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_casters_in_view_desc">
+		<text>A body or wall whose shadow falls only where you do not look is not drawn into the shadow map of that lamp. Switch it off if a lamp shadow is missing at the edge of the picture. Console: r2_lamp_casters_in_view</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_caster_lists">
+		<text>Simpler meshes for lamp shadows</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_caster_lists_gain">
+		<text>Night: 76.0 to 81.8 fps.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_caster_lists_desc">
+		<text>The shadow of a person or mutant is drawn with fewer triangles, chosen so that the shadow does not change visibly. Up to 64 MB of video memory. Switch it off if a body in lamp light shows dark spots. Console: r2_lamp_caster_lists</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_skin_once">
+		<text>Bodies posed once for all lamps</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_skin_once_gain">
+		<text>Night, 150 people: 74.3 to 77.5 fps. With 40: no clear difference.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_skin_once_desc">
+		<text>The graphics card moves each body with its bones once per frame, and all lamps draw the shadow from that. It takes work off the processor and gives the card a little more. Switch it off if the shadow of a body is missing, torn or late. Console: r2_lamp_skin_once</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_atlas_group">
+		<text>Lamp shadow maps in groups of three</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_atlas_group_gain">
+		<text>Night: 79.0 to 79.5 fps, no clear difference. Kept: the card changes less often between writing and reading.</text>
+	</string>
+	<string id="ui_mcm_rsg_r2_lamp_atlas_group_desc">
+		<text>The shadow maps of three groups of lamps are drawn before the scene is lit with them. Same picture. Switch it off if the shadow of a lamp is wrong or flickers. Console: r2_lamp_atlas_group</text>
+	</string>
+	<string id="ui_mcm_menu_rsg_npcs">
+		<text>NPCs</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_priority">
+		<text>Important NPCs think first</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_priority_gain">
+		<text>No fps number: it acts only when frames get too long.</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_priority_desc">
+		<text>Insurance for fights that are too big: the NPCs that matter most think first, the others a little later (nobody waits longer than 0.9 s). Switch it off if far NPCs react too late for your taste. Console: ai_priority</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_npc_act">
+		<text>NPC actions on many cores</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_npc_act_gain">
+		<text>Older test with the next one, 200 NPCs: 16 to 17 fps off, 19 to 22 fps on.</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_npc_act_desc">
+		<text>Moving, aiming and shooting of all NPCs runs on 2 to 8 cores, not one NPC after the other. Console: mt_npc_act</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_hearing">
+		<text>Hearing on many cores</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_hearing_gain">
+		<text>With the one above, 100 NPCs, older test: 56 to 86 fps off, 77 to 108 fps on.</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_hearing_desc">
+		<text>Who hears which sound, and what each NPC makes of it, is worked out on 2 to 8 cores. Console: mt_hearing</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_hearing_ahead">
+		<text>Hearing starts earlier</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_hearing_ahead_gain">
+		<text>With 7 others, older test: 78.1 to 95.1 fps at 160 NPCs.</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_hearing_ahead_desc">
+		<text>The first step of hearing starts beside the start of the frame. Needs mt_hearing (NPCs) and snd_mt_update (Sound) on. Console: mt_hearing_ahead</text>
+	</string>
+	<string id="ui_mcm_rsg_sight_rays">
+		<text>Sight lines stop at the first wall</text>
+	</string>
+	<string id="ui_mcm_rsg_sight_rays_gain">
+		<text>With 7 others, older test: 78.1 to 95.1 fps at 160 NPCs.</text>
+	</string>
+	<string id="ui_mcm_rsg_sight_rays_desc">
+		<text>Lines of sight and fire stop at the first solid surface and do not collect all behind it. Same answers. Switch it off if NPCs see or shoot through walls. Console: sight_rays</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_visible_native">
+		<text>How well NPCs see, by the engine</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_visible_native_gain">
+		<text>Older test: that part of an NPC's thought took 87 microseconds, not 119.</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_visible_native_desc">
+		<text>The engine works out how well one NPC sees another with the same formula as the script. Needs this add-on. Switch it off if NPCs notice you differently. Console: ai_visible_native</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_planner_answers">
+		<text>Scripts not asked twice for a plan</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_planner_answers_gain">
+		<text>With 7 others, older test: 78.1 to 95.1 fps at 160 NPCs.</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_planner_answers_desc">
+		<text>When an NPC makes a new plan, the scripts are not asked again for answers they gave a moment before. A test showed no different answer. Console: ai_planner_answers</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_answers_leave_dead">
+		<text>The dead left out of enemy checks</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_answers_leave_dead_gain">
+		<text>With the next one: 38.3 to 42.4 fps among hundreds of bodies.</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_answers_leave_dead_desc">
+		<text>The look at every NPC with enemy rules leaves out the dead. Needs this add-on. Switch it off if NPCs treat somebody wrongly as friend or enemy. Console: ai_answers_leave_dead</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_net_update_crowd">
+		<text>Crowds: records on many cores</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_net_update_crowd_gain">
+		<text>With the one above: 38.3 to 42.4 fps among hundreds of bodies.</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_net_update_crowd_desc">
+		<text>With 768 or more objects near, their state is written to the game's records on up to 8 cores. Switch it off if things have wrong ammunition, condition or place after loading. Console: mt_net_update_crowd</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_answers_look_spread">
+		<text>Enemy rules looked at in turns</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_answers_look_spread_gain">
+		<text>With 5 others: 127.6 to 129.2 fps, no clear difference. Kept: it skips looks that find nothing new.</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_answers_look_spread_desc">
+		<text>Each NPC with enemy rules is looked at once in 0.2 s, and at once after it was hit, died or changed its job, not in every frame. Needs this add-on. Switch it off if NPCs treat somebody wrongly for a moment. Console: ai_answers_look_spread</text>
+	</string>
+	<string id="ui_mcm_rsg_net_update_when_changed">
+		<text>NPC records only when changed</text>
+	</string>
+	<string id="ui_mcm_rsg_net_update_when_changed_gain">
+		<text>With 5 others: 127.6 to 129.2 fps, no clear difference. Kept: it skips writing the same values again.</text>
+	</string>
+	<string id="ui_mcm_rsg_net_update_when_changed_desc">
+		<text>NPCs and mutants write their state to the game's records when it has changed, and before every save. Switch it off if an NPC stands at a wrong place after loading. Console: net_update_when_changed</text>
+	</string>
+	<string id="ui_mcm_rsg_actor_pickup_near_search">
+		<text>Pick-up search only near you</text>
+	</string>
+	<string id="ui_mcm_rsg_actor_pickup_near_search_gain">
+		<text>With 5 others: 127.6 to 129.2 fps, no clear difference. Kept: it asks for a few things near you, not the whole view.</text>
+	</string>
+	<string id="ui_mcm_rsg_actor_pickup_near_search_desc">
+		<text>The item you can pick up is looked for within 2.5 m, not in the whole view. Same item. Switch it off if an item in reach is not offered. Console: actor_pickup_near_search</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_obstacle_clear_time">
+		<text>NPCs with a free way look less often</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_obstacle_clear_time_gain">
+		<text>With 5 others: 127.6 to 129.2 fps, no clear difference. Kept: it skips a search whose answer cannot have changed.</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_obstacle_clear_time_desc">
+		<text>A walking NPC that found its way free does not look for obstacles again for 0.2 s. Console: ai_obstacle_clear_time</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_paths">
+		<text>Routes of several NPCs at once</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_paths_gain">
+		<text>Off: no gain shown. Alone 132.0 to 134.1 fps, with the effects switch 117.0 to 114.5. May help on very large maps.</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_paths_desc">
+		<text>Routes of several NPCs are searched at the same time. Ticked: on 4 cores. Console: mt_paths</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_sight_find_by_pointer">
+		<text>Faster look-up of what an NPC saw</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_sight_find_by_pointer_gain">
+		<text>With 7 other small ones: 126.0 to 129.4 fps, no clear difference. Kept: it finds the same entry with less reading.</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_sight_find_by_pointer_desc">
+		<text>When an NPC sees something, the engine finds what it remembers of it in a shorter way. Console: ai_sight_find_by_pointer</text>
+	</string>
+	<string id="ui_mcm_rsg_vision_forget_known_only">
+		<text>Forget only what can have been seen</text>
+	</string>
+	<string id="ui_mcm_rsg_vision_forget_known_only_gain">
+		<text>With 7 other small ones: 126.0 to 129.4 fps, no clear difference. Kept: it skips a round through all NPCs that finds nothing.</text>
+	</string>
+	<string id="ui_mcm_rsg_vision_forget_known_only_desc">
+		<text>NPCs are told to forget an object only while it is in the world, not while it is being loaded or freed. Switch it off if the game crashes right after an NPC or item was removed. Console: vision_forget_known_only</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_islands_parallel">
+		<text>Body physics on many cores</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_islands_parallel_gain">
+		<text>With the next one: 37.2 to 44.8 fps among hundreds of bodies.</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_islands_parallel_desc">
+		<text>Groups of bodies that do not touch each other are solved on up to 8 cores. Switch it off if bodies or NPCs fly off, sink into the ground or shake. Console: ph_islands_parallel</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_heap_wake_speed">
+		<text>Heaps of bodies stay asleep</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_heap_wake_speed_gain">
+		<text>With the one above: 37.2 to 44.8 fps among hundreds of bodies.</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_heap_wake_speed_desc">
+		<text>A dead body that barely moves no longer wakes the sleeping bodies it touches. This changes behaviour a little. Switch it off if a body hangs in the air or bodies sink into each other. Console: ph_heap_wake_speed</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_solver_rows8">
+		<text>Ragdoll sums eight at a time</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_solver_rows8_gain">
+		<text>Crowd battle: no clear difference. Outside the game up to 4.9 times as fast. Kept: same results bit for bit.</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_solver_rows8_desc">
+		<text>The ragdoll solver adds eight rows side by side. Bodies fall exactly as before. Console: ph_solver_rows8</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_quick_shuffle">
+		<text>Smaller random generator for physics</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_quick_shuffle_gain">
+		<text>With 7 other small ones: 126.0 to 129.4 fps, no clear difference. Kept: the order is as random as before, for less work.</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_quick_shuffle_desc">
+		<text>The physics solver draws its random order from a small generator. Switch it off if bodies shake or fall strangely. Console: ph_quick_shuffle</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_step_budget">
+		<text>Limit for physics catching up</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_step_budget_gain">
+		<text>No fps number: at most 15 ms of physics per frame after a slow frame.</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_step_budget_desc">
+		<text>After a slow frame the physics has steps to catch up on; this limits them, so one slow frame does not cause the next. In a very big heap bodies may fall a little slower for a moment. Console: ph_step_budget</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_activate_budget">
+		<text>Limit for placing new bodies</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_activate_budget_gain">
+		<text>No fps number: at most 15 ms per frame for finding room for new bodies.</text>
+	</string>
+	<string id="ui_mcm_rsg_ph_activate_budget_desc">
+		<text>Finding room for new bodies is limited per frame, so many new bodies do not hold one frame for long. Console: ph_activate_budget</text>
+	</string>
+	<string id="ui_mcm_menu_rsg_scripts">
+		<text>Scripts</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_lanes">
+		<text>Sight question answered on any core</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_lanes_gain">
+		<text>Older test, 200 NPCs: 1.5 ms a frame less in its part, in 7 of 7 fights.</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_lanes_desc">
+		<text>A copy of the script answers how well one NPC sees another on whichever core asks. Needs this add-on. Switch it off if NPCs notice you clearly too early or too late. Console: lua_lanes</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_gc_pace">
+		<text>Script memory tidied between frames</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_gc_pace_gain">
+		<text>Older test, 200 NPCs: longest frame better in 3 of 3 fights.</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_gc_pace_desc">
+		<text>Script memory is tidied after the scripts of a frame and on a spare core, not in the middle of the scripts. Switch it off if you see new regular hitches. Console: lua_gc_pace</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_near_tables">
+		<text>Shorter ways for scripts</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_near_tables_gain">
+		<text>With the next one: 129.9 to 133.5 fps (4 fights).</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_near_tables_desc">
+		<text>Scripts find fields and functions of game objects without detours. Same results. Console: lua_near_tables</text>
+	</string>
+	<string id="ui_mcm_rsg_ini_text_cache">
+		<text>Settings file answers remembered</text>
+	</string>
+	<string id="ui_mcm_rsg_ini_text_cache_gain">
+		<text>With the one above: 129.9 to 133.5 fps (4 fights).</text>
+	</string>
+	<string id="ui_mcm_rsg_ini_text_cache_desc">
+		<text>The last 1024 answers from the game's settings files are remembered for each core. Files that can be written are never remembered. Console: ini_text_cache</text>
+	</string>
+	<string id="ui_mcm_rsg_script_quick_calls">
+		<text>Faster functions for scripts</text>
+	</string>
+	<string id="ui_mcm_rsg_script_quick_calls_gain">
+		<text>With the next one: 130.8 to 132.2 fps (8 fights).</text>
+	</string>
+	<string id="ui_mcm_rsg_script_quick_calls_desc">
+		<text>Shorter ways inside functions that scripts call often: known infos, items by name, translated texts, console values. Same answers. Console: script_quick_calls</text>
+	</string>
+	<string id="ui_mcm_rsg_shared_str_near">
+		<text>Names looked up faster</text>
+	</string>
+	<string id="ui_mcm_rsg_shared_str_near_gain">
+		<text>With the one above: 130.8 to 132.2 fps (8 fights).</text>
+	</string>
+	<string id="ui_mcm_rsg_shared_str_near_desc">
+		<text>Every core remembers the last 512 names that scripts and engine handed to each other. Console: shared_str_near</text>
+	</string>
+	<string id="ui_mcm_rsg_ui_script_dialogs_once">
+		<text>Script windows updated once a frame</text>
+	</string>
+	<string id="ui_mcm_rsg_ui_script_dialogs_once_gain">
+		<text>With one drawing switch, older test: 0.43 ms less at the start of a frame.</text>
+	</string>
+	<string id="ui_mcm_rsg_ui_script_dialogs_once_desc">
+		<text>Script windows such as markers are updated once a frame, not twice. Console: ui_script_dialogs_once</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_dead_object_error">
+		<text>Script errors do not stop the game</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_dead_object_error_gain">
+		<text>Not a speed switch: a repair. Leave it on, this add-on needs it.</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_dead_object_error_desc">
+		<text>A script that uses an NPC or item the game has already removed gets an error and only that call ends; before, the game saved, showed a window and paused. The Old way button leaves this one on. Console: lua_dead_object_error</text>
+	</string>
+	<string id="ui_mcm_menu_rsg_loading">
+		<text>Loading and saving</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_save">
+		<text>Saving beside the game</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_save_gain">
+		<text>Not measured in the game; may shorten the halt when you save.</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_save_desc">
+		<text>A save is packed and written beside the game. The files are the same. Switch it off to look for a fault in saving. Console: mt_save</text>
+	</string>
+	<string id="ui_mcm_rsg_spawn_files_ahead">
+		<text>Files of new NPCs read ahead</text>
+	</string>
+	<string id="ui_mcm_rsg_spawn_files_ahead_gain">
+		<text>Longest frames in walks with a cold disk: 117 and 235 ms on; 174, 208 and 278 ms off. No sure gain. Kept: files are read before an NPC appears, nothing extra is loaded.</text>
+	</string>
+	<string id="ui_mcm_rsg_spawn_files_ahead_desc">
+		<text>When NPCs or items come near, their models, textures and voices are read beside the game before they appear. Switch it off if NPCs or items appear too late. Console: spawn_files_ahead</text>
+	</string>
+	<string id="ui_mcm_rsg_anims_in_memory">
+		<text>Camera effects kept in memory</text>
+	</string>
+	<string id="ui_mcm_rsg_anims_in_memory_gain">
+		<text>One opening of such a file took 445 ms in a recorded fight; now none is opened in play. Switching off counts from the next start.</text>
+	</string>
+	<string id="ui_mcm_rsg_anims_in_memory_desc">
+		<text>The small files of camera movements and screen effects are read once and stay in memory: 8 MB in GAMMA. Console: anims_in_memory</text>
+	</string>
+	<string id="ui_mcm_rsg_files_warm_list">
+		<text>Known files opened ahead</text>
+	</string>
+	<string id="ui_mcm_rsg_files_warm_list_gain">
+		<text>Not measured; may help against halts at the first use of a file. Counts from the next start of the game.</text>
+	</string>
+	<string id="ui_mcm_rsg_files_warm_list_desc">
+		<text>The engine notes which sounds, models and textures were first opened in the middle of play and opens them ahead in the next session, on a core of low priority. Console: files_warm_list</text>
+	</string>
+	<string id="ui_mcm_rsg_weapon_hud_when_needed">
+		<text>Weapon hand models when needed</text>
+	</string>
+	<string id="ui_mcm_rsg_weapon_hud_when_needed_gain">
+		<text>With 7 other small ones: 126.0 to 129.4 fps, no clear difference. Kept: it skips loading a model nobody sees.</text>
+	</string>
+	<string id="ui_mcm_rsg_weapon_hud_when_needed_desc">
+		<text>A weapon in the hands of an NPC no longer loads the model you would see in your own hands. Switch it off if a weapon taken from an NPC handles differently. Console: weapon_hud_when_needed</text>
+	</string>
+	<string id="ui_mcm_rsg_trade_lists_once">
+		<text>Trade lists worked out once</text>
+	</string>
+	<string id="ui_mcm_rsg_trade_lists_once_gain">
+		<text>With 7 other small ones: 126.0 to 129.4 fps, no clear difference. Kept: it saves work when NPCs appear.</text>
+	</string>
+	<string id="ui_mcm_rsg_trade_lists_once_desc">
+		<text>The buy and sell lists that many NPCs share are worked out once and copied. Switch it off if an NPC trades at wrong prices. Console: trade_lists_once</text>
+	</string>
+	<string id="ui_mcm_rsg_ui_xml_once">
+		<text>Window layout files read once</text>
+	</string>
+	<string id="ui_mcm_rsg_ui_xml_once_gain">
+		<text>Not measured; may help when windows with many items open.</text>
+	</string>
+	<string id="ui_mcm_rsg_ui_xml_once_desc">
+		<text>The layout files of item cells, news and scroll bars are read once per loaded game. Switch it off while you edit these files with the game running. Console: ui_xml_once</text>
+	</string>
+	<string id="ui_mcm_rsg_r__models_idle_levels">
+		<text>Unused models given back</text>
+	</string>
+	<string id="ui_mcm_rsg_r__models_idle_levels_gain">
+		<text>Most memory in a round of level changes: 10.3 GB without, 9.3 GB with.</text>
+	</string>
+	<string id="ui_mcm_rsg_r__models_idle_levels_desc">
+		<text>A model that the last two levels did not use is given back with its textures when a level is left. Switch it off if a model or texture is missing after several level changes. Console: r__models_idle_levels</text>
+	</string>
+	<string id="ui_mcm_rsg_r4_skies_when_needed">
+		<text>Skies loaded when needed</text>
+	</string>
+	<string id="ui_mcm_rsg_r4_skies_when_needed_gain">
+		<text>Most memory in a round of level changes: 14.8 GB without, 10.6 GB with.</text>
+	</string>
+	<string id="ui_mcm_rsg_r4_skies_when_needed_desc">
+		<text>Of GAMMA's 650 sky pictures only those of the present and the next hours are loaded. Switch it off if the sky is black, wrong or changes late. Console: r4_skies_when_needed</text>
+	</string>
+	<string id="ui_mcm_rsg_r4_textures_direct">
+		<text>Textures straight to the video card</text>
+	</string>
+	<string id="ui_mcm_rsg_r4_textures_direct_gain">
+		<text>About 3 GB of textures waited in RAM without, 24 MB with.</text>
+	</string>
+	<string id="ui_mcm_rsg_r4_textures_direct_desc">
+		<text>A loaded texture goes to video memory at once while there is clearly room there, not on its first draw. Counts for textures loaded from then on. Switch it off if the game stutters when you turn around. Console: r4_textures_direct</text>
+	</string>
+	<string id="ui_mcm_menu_rsg_sound">
+		<text>Sound</text>
+	</string>
+	<string id="ui_mcm_rsg_snd_mt_update">
+		<text>Sound update beside the game</text>
+	</string>
+	<string id="ui_mcm_rsg_snd_mt_update_gain">
+		<text>Older test, 3 fights each: 37 to 64 fps off, 79 to 95 fps on.</text>
+	</string>
+	<string id="ui_mcm_rsg_snd_mt_update_desc">
+		<text>Sounds are started and updated beside the game core. Switch it off if sounds are missing, cut off or late. Console: snd_mt_update</text>
+	</string>
+	<string id="ui_mcm_rsg_snd_batch_updates">
+		<text>Sound changes handed over together</text>
+	</string>
+	<string id="ui_mcm_rsg_snd_batch_updates_gain">
+		<text>With 5 others: 127.6 to 129.2 fps, no clear difference. Kept: it saves work of the sound cores; no fps were expected.</text>
+	</string>
+	<string id="ui_mcm_rsg_snd_batch_updates_desc">
+		<text>The values of each playing sound go to the sound library as one block, not one by one. Switch it off if sounds start late or jump. Console: snd_batch_updates</text>
+	</string>
+	<string id="ui_mcm_rsg_snd_occlusion_budget">
+		<text>Limit for behind-a-wall checks</text>
+	</string>
+	<string id="ui_mcm_rsg_snd_occlusion_budget_gain">
+		<text>With 5 others: 127.6 to 129.2 fps, no clear difference. Kept: it did no harm.</text>
+	</string>
+	<string id="ui_mcm_rsg_snd_occlusion_budget_desc">
+		<text>The checks whether a sound is behind a wall are limited per update. Console: snd_occlusion_budget</text>
+	</string>
+	<string id="ui_mcm_rsg_snd_cache_on_demand">
+		<text>Sound memory taken when needed</text>
+	</string>
+	<string id="ui_mcm_rsg_snd_cache_on_demand_gain">
+		<text>About 105 MB in use in a round of level changes, where the old way takes 512 MB at the start. Counts from the next start of the game.</text>
+	</string>
+	<string id="ui_mcm_rsg_snd_cache_on_demand_desc">
+		<text>Memory for unpacked sounds is taken in steps as sounds are first played. Console: snd_cache_on_demand</text>
+	</string>
+	<string id="ui_mcm_menu_rsg_maps">
+		<text>Large maps</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_vertex_search">
+		<text>Nearest walkable spot found nearby</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_vertex_search_gain">
+		<text>Not measured: GAMMA's levels are small. May help on very large maps, where the old way goes through all spots of the level.</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_vertex_search_desc">
+		<text>The nearest spot of the AI map for a position beside it is looked for in rings around the position. Same answers. Switch it off if NPCs or objects end up on a wrong spot. Console: ai_vertex_search</text>
+	</string>
+	<string id="ui_mcm_rsg_cdb_direct_build">
+		<text>Collision tree built directly</text>
+	</string>
+	<string id="ui_mcm_rsg_cdb_direct_build_gain">
+		<text>Not measured as fps: about 112 bytes less memory per triangle while a level loads. Counts from the next level load.</text>
+	</string>
+	<string id="ui_mcm_rsg_cdb_direct_build_desc">
+		<text>The collision tree of a level is built straight into its final form, large ones on several cores. The same tree, byte for byte. Console: cdb_direct_build</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_pack_table_in_file">
+		<text>Travel table stays in its file</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_pack_table_in_file_gain">
+		<text>Saves 8 bytes for each AI node: 403 MB on a map with 50 million nodes. Nothing on GAMMA's levels. Counts from the next level load.</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_pack_table_in_file_desc">
+		<text>A level from a level pack keeps a large table in its file and does not copy it into memory. Same answers. Console: ai_pack_table_in_file</text>
+	</string>
+	<string id="ui_mcm_menu_rsg_cores">
+		<text>Processor cores</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_best_cores">
+		<text>Engine places its work on the cores</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_best_cores_gain">
+		<text>16-core Ryzen: 131.7 to 134.8 fps (6 fights with 1 to 4 cores left free; the default of 2 alone shows no sure gain). Other processors were not measured.</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_best_cores_desc">
+		<text>On a processor with 16 or more equal cores the engine keeps its work off the two cores Windows likes best; why that helps is not known. On smaller processors Windows decides, as with the switch off. Console: mt_best_cores</text>
+	</string>
+	<string id="ui_mcm_menu_rsg_off">
+		<text>Off - for trying out</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_bullets_rays">
+		<text>Bullet lines on other cores</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_bullets_rays_gain">
+		<text>135.4 to 129.5 fps: slower, so it is off. Kept as a switch for trying on other PCs.</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_bullets_rays_desc">
+		<text>The first line of every bullet is traced on spare cores before the bullets move. Console: mt_bullets_rays</text>
+	</string>
+	<string id="ui_mcm_rsg_bullet_update_lookup_once">
+		<text>Bullet script looked up once</text>
+	</string>
+	<string id="ui_mcm_rsg_bullet_update_lookup_once_gain">
+		<text>123.1 to 121.9 fps, no clear difference; it leaned slower twice, so it is off.</text>
+	</string>
+	<string id="ui_mcm_rsg_bullet_update_lookup_once_desc">
+		<text>The script that follows bullets is looked up once per round, not at every step of a bullet. Console: bullet_update_lookup_once</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_think_ahead">
+		<text>NPC sight before their updates</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_think_ahead_gain">
+		<text>126.4 to 121.9 fps: slower, so it is off. Kept as a switch for trying on other PCs.</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_think_ahead_desc">
+		<text>What all NPCs see is worked out on several cores before their updates. Console: ai_think_ahead</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_best_weapon_frame_cache">
+		<text>Best weapon worked out once a frame</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_best_weapon_frame_cache_gain">
+		<text>146.0 to 146.4 fps: no gain, and scripts of mods can notice it. So it is off.</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_best_weapon_frame_cache_desc">
+		<text>An NPC's best weapon is worked out once a frame, however often it is asked for. Console: ai_best_weapon_frame_cache</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_net_update">
+		<text>Object records always on many cores</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_net_update_gain">
+		<text>No gain in fights. Its form for crowds is on (see NPCs).</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_net_update_desc">
+		<text>The state of all nearby objects is written to the game's records on 8 cores, also without a crowd. Console: mt_net_update</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_game_thread">
+		<text>Game work on a thread of its own</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_game_thread_gain">
+		<text>No gain measured.</text>
+	</string>
+	<string id="ui_mcm_rsg_mt_game_thread_desc">
+		<text>The game work gets a thread of its own and never waits for a free one. Console: mt_game_thread</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_trace_engine_calls">
+		<text>Scripts call the engine directly</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_trace_engine_calls_gain">
+		<text>Older test: no gain shown, a middle frame took 16.19 against 16.34 ms.</text>
+	</string>
+	<string id="ui_mcm_rsg_lua_trace_engine_calls_desc">
+		<text>Compiled scripts call 42 engine functions without a detour. Console: lua_trace_engine_calls</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_evaluator_rules">
+		<text>NPC checks answered by rules</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_evaluator_rules_gain">
+		<text>Older test: no time saved, 3.15 ms without and 3.16 ms with.</text>
+	</string>
+	<string id="ui_mcm_rsg_ai_evaluator_rules_desc">
+		<text>Checks of NPC decisions are answered by rules of this add-on where those decide. No wrong answer was found. Console: ai_evaluator_rules</text>
+	</string>
+	<string id="ui_mcm_rsg_r__framelimit_sleep">
+		<text>Frame limit sleeps</text>
+	</string>
+	<string id="ui_mcm_rsg_r__framelimit_sleep_gain">
+		<text>Off, because not measured. May save power when you use a frame limit.</text>
+	</string>
+	<string id="ui_mcm_rsg_r__framelimit_sleep_desc">
+		<text>With a frame limit the engine sleeps through the wait and does not spin a core. Console: r__framelimit_sleep</text>
+	</string>
+</string_table>

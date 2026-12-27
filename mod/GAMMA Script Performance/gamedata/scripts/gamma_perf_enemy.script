@@ -380,6 +380,22 @@ local server_facts = {}			-- of the frame, five for each of the list: enemy_answ
 local leave_dead = false			-- console variable ai_answers_leave_dead, told by enemy_answers_facts
 local left = {}					-- [id] = true: dead, and not looked at any more
 local look_turn = 0
+-- The look by parts, with an engine that has the console variable ai_answers_look_spread (told by enemy_answers_facts):
+-- 0 = everyone in every frame, as before. 1 = everyone once in look_ms, a few in each frame (gamma_perf_look), and at
+-- once in the next look who was hit, died, got a new logic section or joined or left the companions. What is true for
+-- everybody (level, emission, safe zone, settings, callbacks) is looked at in every frame as before. The guard posts and
+-- the phantoms are read anew in every frame too, and whoever stands differently in them than at his last look is in
+-- this frame's look (urgent), so that change is seen in the same frame as with 0.
+-- 2 = everyone in every frame decides, and the log says which changes the parts would have seen later.
+local look_spread = 0
+local LOOK					-- gamma_perf_look
+local look_ms = 200				-- gamma_perf_config.enemy_look_ms
+local look_at, look_time = 1, -1	-- the place in watched_ids where the next look begins; the time of the last one
+local due, due_at = {}, {}		-- the ids of this look, and where each is in that list
+local urgent = {}				-- [id] = true: in the next look, whatever its turn
+local late_all, late_lines, late_from = 0, 0, 0
+local FACT_NAMES = { "callback table", "combat_ignore line", "enemy_ignore line", "no_combat_job line", "squad", "companion",
+	"community", "story id", "hostage", "fights the player", "guard post", "phantom", "kind" }
 local noted = {}				-- [id] = the storage table the engine was told about
 local guards_listen, phantom_squads	-- set by install_listeners
 local known_enemy_callback		-- xr_combat_ignore's, a known version
@@ -462,6 +478,55 @@ local function fill(r, at)
 	if r.comm == nil and r.stalker and facts[at + 4] then r.comm = facts[at + 4] end
 end
 
+-- Something happened to this object: its facts are read in the next look
+local function look_now(id)
+	if watched[id] then urgent[id] = true end
+end
+
+-- The look at one object in its turn, or out of it (stay). False: it is gone or dead and leaves the list
+local look_tg, look_storage, look_filled
+local function look(id, stay)
+	local was = watched[id]
+	local st = look_storage[id]
+	local obj = st and st.object
+	if not (was and obj) then
+		if stay then return true end
+		watched[id] = nil
+		return false
+	end
+	if leave_dead and not obj:alive() then
+		-- what the engine still holds about it ends here: if it ever lives again, the script is asked first, and watches it
+		obj:enemy_answers_changed()
+		if stay then return true end
+		watched[id] = nil
+		left[id] = true
+		return false
+	end
+	local r = row(obj, id, look_tg)
+	local at = look_filled and due_at[id]
+	if at then fill(r, at * 5 - 4) end
+	local f = read_facts(obj, id, st, r)
+	local differs = false
+	for i = 1, FACTS do
+		if was[i] ~= f[i] then was[i] = f[i] differs = true end
+	end
+	if differs then obj:enemy_answers_changed() end
+	return true
+end
+local function look_in_turn(id)
+	return look(id, false)
+end
+
+-- ai_answers_look_spread 2: a change that was found out of the object's turn and without a known event
+local function late(tg, id, obj, which)
+	late_all = late_all + 1
+	if late_lines < 50 then
+		late_lines = late_lines + 1
+		core.say("enemy look compare: %s (%s): '%s' changed out of its turn, the look by parts sees it up to %s ms later",
+			id, obj:name(), FACT_NAMES[which] or which, look_ms)
+	end
+end
+
 local function zone_frame()
 	local tg = time_global()
 	if F.t ~= tg then new_frame(tg) end
@@ -494,9 +559,40 @@ local function zone_frame()
 	local storage = db.storage
 	local ids = watched_ids
 	local ask = rawget(_G, "enemy_answers_facts")
-	local filled, leave
-	if ask then filled, leave = ask(ids, watched_n, server_facts) end
-	filled = filled and watched_n > 0
+	local filled, leave, spread_now
+	-- as the engine said at the last look; who is in this look has to be known before it is asked
+	local spread = ask and look_spread or 0
+	local turns, due_n = 0, 0
+	if spread ~= 0 then
+		-- guard post, phantom or "fights the player" differs from the facts of the last look: into this look (scripts write
+		-- the last one directly, no event tells of it). One with no facts yet is new
+		-- and has no zones
+		local posts = guards_listen and guard_post
+		local fighting = xr_combat_ignore.fighting_with_actor_npcs
+		for i = 1, watched_n do
+			local id = ids[i]
+			local was = watched[id]
+			if was and was[13] ~= nil then
+				local group = was[5]
+				if (fighting[id] or false) ~= was[10] or (phantom[id] or false) ~= was[12] or (posts and group and posts[group] and true or false) ~= was[11] then
+					urgent[id] = true
+				end
+			end
+		end
+		turns = LOOK.share(watched_n, tg - look_time, look_ms)
+		due_n = LOOK.plan(ids, watched_n, look_at, turns, urgent, watched, due, due_at)
+	elseif next(urgent) ~= nil then
+		for id in pairs(urgent) do urgent[id] = nil end
+	end
+	look_time = tg
+	if spread == 1 then
+		filled, leave, spread_now = ask(due, due_n, server_facts)
+		filled = filled and due_n > 0
+	else
+		if ask then filled, leave, spread_now = ask(ids, watched_n, server_facts) end
+		filled = filled and watched_n > 0
+	end
+	look_spread = tonumber(spread_now) or 0
 	leave_dead = leave or false
 	if not leave_dead and next(left) ~= nil then
 		-- switched off: those left are looked at again. Without facts they count as changed at the first look
@@ -509,38 +605,65 @@ local function zone_frame()
 			end
 		end
 		filled = false
-	end
-	-- Nobody has zones with a dead one, neither here nor in the engine, so its facts are of no use to anyone; it would be
-	-- looked at every frame as long as the body lies there. Each is asked every 16th frame whether it is alive
-	look_turn = (look_turn + 1) % 16
-	local kept = 0
-	for i = 1, watched_n do
-		local id = ids[i]
-		local was = watched[id]
-		local st = storage[id]
-		local obj = st and st.object
-		if not obj then
-			watched[id] = nil
-		elseif leave_dead and id % 16 == look_turn and not obj:alive() then
-			-- what the engine still holds about it ends here: if it ever lives again, the script is asked first, and watches it
-			watched[id] = nil
-			left[id] = true
-			obj:enemy_answers_changed()
-		else
-			kept = kept + 1
-			ids[kept] = id
-			local r = row(obj, id, tg)
-			if filled then fill(r, i * 5 - 4) end
-			local f = read_facts(obj, id, st, r)
-			local differs = false
-			for i = 1, FACTS do
-				if was[i] ~= f[i] then was[i] = f[i] differs = true end
-			end
-			if differs then obj:enemy_answers_changed() end
+		-- and everyone in this frame
+		if spread == 1 then
+			LOOK.clear(due, due_n, due_at)
+			spread, due_n = 0, 0
 		end
 	end
-	for i = kept + 1, watched_n do ids[i] = nil end
-	watched_n = kept
+	if spread == 1 then
+		-- Each in its turn; a dead one is found at its turn, or at once by its death
+		look_tg, look_storage, look_filled = tg, storage, filled
+		watched_n, look_at = LOOK.walk(ids, watched_n, look_at, turns, look_in_turn)
+		for j = turns + 1, due_n do look(due[j], true) end
+		look_storage = nil
+		LOOK.clear(due, due_n, due_at)
+	else
+		-- Nobody has zones with a dead one, neither here nor in the engine, so its facts are of no use to anyone; it would be
+		-- looked at every frame as long as the body lies there. Each is asked every 16th frame whether it is alive
+		look_turn = (look_turn + 1) % 16
+		local kept = 0
+		for i = 1, watched_n do
+			local id = ids[i]
+			local was = watched[id]
+			local st = storage[id]
+			local obj = st and st.object
+			if not obj then
+				watched[id] = nil
+			elseif leave_dead and id % 16 == look_turn and not obj:alive() then
+				-- what the engine still holds about it ends here: if it ever lives again, the script is asked first, and watches it
+				watched[id] = nil
+				left[id] = true
+				obj:enemy_answers_changed()
+			else
+				kept = kept + 1
+				ids[kept] = id
+				local r = row(obj, id, tg)
+				if filled then fill(r, i * 5 - 4) end
+				local f = read_facts(obj, id, st, r)
+				local differs = false
+				for i = 1, FACTS do
+					if was[i] ~= f[i] then
+						-- a first look, with no facts yet, is no change
+						if spread == 2 and not differs and not due_at[id] and was[13] ~= nil then late(tg, id, obj, i) end
+						was[i] = f[i]
+						differs = true
+					end
+				end
+				if differs then obj:enemy_answers_changed() end
+			end
+		end
+		for i = kept + 1, watched_n do ids[i] = nil end
+		watched_n = kept
+		if spread == 2 then
+			LOOK.clear(due, due_n, due_at)
+			look_at = watched_n > 0 and (look_at + turns - 1) % watched_n + 1 or 1
+			if tg - late_from >= 10000 or tg < late_from then
+				if late_all > 0 then core.say("enemy look compare: %s changes out of their turn in the last 10 s", late_all) end
+				late_all, late_from = 0, tg
+			end
+		end
+	end
 	-- the engine writes enemy_id to the table it was told; another table in its place ends that
 	for id, st in pairs(noted) do
 		local now = storage[id]
@@ -1031,12 +1154,35 @@ local function install_zones()
 		return core.left_alone(part, "xr_combat_ignore.reset_generic_scheme")
 	end
 	zone_slots, known_enemy_callback = check.slots, callback
+	LOOK = gamma_perf_look
+	look_ms = tonumber(gamma_perf_config.enemy_look_ms) or 200
+	if not (look_ms >= 1) then look_ms = 200 end
+	-- A hit or a death can change who fights the player, and ends what holds for the dead: both sides at the next look
+	local function look_event(npc, a, b, c)
+		if npc then look_now(npc:id()) end
+		-- the other side: second argument of a death, fourth of a hit
+		local who = type(c) == "userdata" and c or type(a) == "userdata" and a or nil
+		if who and who.id then look_now(who:id()) end
+	end
+	local look_events = { "npc_on_hit_callback", "npc_on_death_callback", "monster_on_death_callback" }
+	-- Joining and leaving the companions: whatever version of these functions is there runs, then the look
+	local companions = rawget(_G, "axr_companions")
+	for _, name in ipairs({ "setup_companion_logic", "add_special_task_npc_to_actor_squad", "remove_from_actor_squad" }) do
+		local inner = companions and companions[name]
+		if type(inner) == "function" then
+			core.add_slot(part, companions, name, function(npc, ...)
+				if npc then look_now(npc:id()) end
+				return inner(npc, ...)
+			end, "axr_companions." .. name)
+		end
+	end
 	-- the function that gives the callback to the engine: afterwards the engine learns where that callback writes
 	core.add_slot(part, xr_combat_ignore, "reset_generic_scheme", function(npc, scheme, section, stype, st)
 		reset(npc, scheme, section, stype, st)
 		local id = npc:id()
 		local storage, own = st.combat_ignore, db.storage[id]
 		noted[id] = nil -- the engine forgets the table with every new callback
+		look_now(id) -- a new logic section: other combat_ignore lines
 		if zones_on and own and own == st and npc.enemy_answer_holds ~= nil and storage and storage.action
 			and storage.action.enemy_callback == known_enemy_callback then
 			noted[id] = own
@@ -1051,6 +1197,11 @@ local function install_zones()
 		for i = 1, watched_n do watched_ids[i] = nil end
 		watched_n = 0
 		for id in pairs(left) do left[id] = nil end
+		for id in pairs(urgent) do urgent[id] = nil end
+		look_at, look_time, look_spread = 1, -1, 0
+		for _, name in ipairs(look_events) do
+			if on then RegisterScriptCallback(name, look_event) else UnregisterScriptCallback(name, look_event) end
+		end
 		if on then
 			enemy_answers_frame(zone_frame)
 		else

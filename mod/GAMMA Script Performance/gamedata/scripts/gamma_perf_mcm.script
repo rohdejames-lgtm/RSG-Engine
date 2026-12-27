@@ -1,0 +1,218 @@
+-- G.A.M.M.A. script performance add-on: the page "RSG Engine" in MCM (Mod Configuration Menu).
+-- MCM calls on_mcm_load() of every script whose name ends in "mcm". Without MCM nobody calls it, and nothing else is here.
+-- The page keeps no values: every switch is read from the engine's console when its group is shown and written there
+-- when "Apply" is pressed (curr and functor of MCM), so nothing is stored in MCM's own file that could differ from user.ltx.
+-- The two buttons call the engine's own command, "rsg_settings best" and "rsg_settings old" (engine V1.8.1). They are on a
+-- page of their own with no switches on it, so nothing on screen is out of date after them.
+-- An engine without rsg_setting() (older, or not RSG Engine) gets one line of text instead of the page.
+-- The texts are in configs/text/eng/ui_st_gamma_perf_mcm.xml: "ui_mcm_rsg_<setting>" the name, "..._gain" the line under
+-- it, "..._desc" the hint.
+
+-- { console name, old way, value for "on" (nil = the default the engine chose for this PC) }
+local groups = {
+	{ id = "rsg_drawing",
+		{ "r2_mt_render", "0" },
+		{ "r2_mt_render_dynamic", "0" },
+		{ "mt_bones_no_wait", "0" },
+		{ "r2_mt_calculate_lights", "0" },
+		{ "r2_mt_particle_vertices", "0" },
+		{ "r2_particles_direct", "0" },
+		{ "r2_bones_used_only", "0" },
+		{ "r2_sky_before_wait", "0" },
+		{ "r2_mt_wallmarks", "0" },
+		{ "r2_mt_wallmarks_parts", "0" },
+		{ "r2_wallmarks_direct", "0" },
+		{ "r2_wallmarks_indexed", "0" },
+		{ "r2_wallmarks_seen_bodies", "0" },
+		{ "mt_wallmarks", "0" },
+		{ "r2_wallmarks_when_due", "0" },
+		{ "r2_body_marks_wait", "0" },
+		{ "r2_keep_draw_lists", "0" },
+		{ "r2_ssfx_pos_when_read", "0" },
+		{ "r2_ssfx_sss_ext_skip", "0" },
+		{ "r2_copies_when_read", "0" },
+		{ "r2_sort_keys", "0" },
+		{ "r2_prev_matrix_when_read", "0" },
+		{ "r2_first_key_when_added", "0" },
+		{ "fast_frustum", "0" },
+		{ "reflex_sleep_first", "0" },
+	},
+	{ id = "rsg_lamps",
+		{ "r2_mt_lamps_ahead", "0" },
+		{ "r2_mt_lamp_casters", "0" },
+		{ "r2_lamp_skip_offscreen", "0" },
+		{ "r2_lamp_casters_in_view", "0" },
+		{ "r2_lamp_caster_lists", "0" },
+		{ "r2_lamp_skin_once", "0" },
+		{ "r2_lamp_atlas_group", "1" },
+	},
+	{ id = "rsg_npcs",
+		{ "ai_priority", "0" },
+		{ "mt_npc_act", "0" },
+		{ "mt_hearing", "0" },
+		{ "mt_hearing_ahead", "0" },
+		{ "sight_rays", "0" },
+		{ "ai_visible_native", "0" },
+		{ "ai_planner_answers", "0" },
+		{ "ai_answers_leave_dead", "0" },
+		{ "mt_net_update_crowd", "0" },
+		{ "ai_answers_look_spread", "0" },
+		{ "net_update_when_changed", "0" },
+		{ "actor_pickup_near_search", "0" },
+		{ "ai_obstacle_clear_time", "0" },
+		{ "ai_sight_find_by_pointer", "0" },
+		{ "vision_forget_known_only", "0" },
+		{ "ph_islands_parallel", "0" },
+		{ "ph_heap_wake_speed", "0" },
+		{ "ph_solver_rows8", "0" },
+		{ "ph_quick_shuffle", "0" },
+		{ "ph_step_budget", "0" },
+		{ "ph_activate_budget", "0" },
+	},
+	{ id = "rsg_scripts",
+		{ "lua_lanes", "0" },
+		{ "lua_gc_pace", "0" },
+		{ "lua_near_tables", "0" },
+		{ "ini_text_cache", "0" },
+		{ "script_quick_calls", "0" },
+		{ "shared_str_near", "0" },
+		{ "ui_script_dialogs_once", "0" },
+		{ "lua_dead_object_error", "0" },
+	},
+	{ id = "rsg_loading",
+		{ "mt_save", "0" },
+		{ "spawn_files_ahead", "0" },
+		{ "anims_in_memory", "0" },
+		{ "files_warm_list", "0" },
+		{ "weapon_hud_when_needed", "0" },
+		{ "trade_lists_once", "0" },
+		{ "ui_xml_once", "0" },
+		{ "r__models_idle_levels", "0" },
+		{ "r4_skies_when_needed", "0" },
+		{ "r4_textures_direct", "0" },
+	},
+	{ id = "rsg_sound",
+		{ "snd_mt_update", "0" },
+		{ "snd_batch_updates", "0" },
+		{ "snd_occlusion_budget", "0" },
+		{ "snd_cache_on_demand", "0" },
+	},
+	{ id = "rsg_maps",
+		{ "ai_vertex_search", "0" },
+		{ "cdb_direct_build", "0" },
+		{ "ai_pack_table_in_file", "0" },
+	},
+	{ id = "rsg_cores",
+		{ "mt_best_cores", "0" },
+	},
+	{ id = "rsg_off",
+		{ "mt_paths", "0", "4" },
+		{ "mt_particles_split", "0", "1" },
+		{ "mt_bullets_rays", "0", "1" },
+		{ "bullet_update_lookup_once", "0", "1" },
+		{ "ai_think_ahead", "0", "1" },
+		{ "ai_best_weapon_frame_cache", "0", "1" },
+		{ "mt_net_update", "0", "8" },
+		{ "mt_game_thread", "0", "1" },
+		{ "lua_trace_engine_calls", "0", "1" },
+		{ "ai_evaluator_rules", "0", "1" },
+		{ "r__framelimit_sleep", "0", "1" },
+	},
+}
+
+local function engine_value(name, what)
+	local f = rawget(_G, "rsg_setting")
+	if type(f) ~= "function" then return nil end
+	return f(name, what)
+end
+
+local function now(name)
+	return tonumber(get_console():get_string(name))
+end
+
+-- the value the box stands for when it is ticked
+local function on_value(item)
+	return item[3] or engine_value(item[1], 0)
+end
+
+-- shown only if this engine has the setting and "on" differs from the old way
+local function shown(item)
+	if engine_value(item[1], 0) == nil then return false end
+	local on = on_value(item)
+	return on ~= nil and tonumber(on) ~= tonumber(item[2])
+end
+
+local function is_on(item)
+	local v = now(item[1])
+	return v ~= nil and v ~= tonumber(item[2])
+end
+
+local function set_on(item, value)
+	local to = value and on_value(item) or item[2]
+	if to == nil then return end
+	exec_console_cmd(item[1] .. " " .. to)
+	exec_console_cmd("cfg_save")
+end
+
+local status_text -- the line under the buttons, while the page with the buttons is shown
+
+local function keep_status(box, handlers)
+	status_text = handlers and handlers.desc or nil
+end
+
+local function press(what)
+	exec_console_cmd("rsg_settings " .. what)
+	exec_console_cmd("cfg_save")
+	if status_text then
+		status_text:SetText(game.translate_string("ui_mcm_rsg_status_" .. what))
+	end
+end
+
+local grey = { 255, 140, 165, 140 }
+
+local function switches(items)
+	local gr = {}
+	for i = 1, #items do
+		local item = items[i]
+		local name = item[1]
+		local pre = { function() return shown(item) end }
+		gr[#gr + 1] = { id = name, type = "check", val = 1, hint = "rsg_" .. name,
+			curr = { function() return is_on(item) end },
+			functor = { function(value) set_on(item, value) end },
+			precondition = pre }
+		gr[#gr + 1] = { id = name .. "_gain", type = "desc", text = "ui_mcm_rsg_" .. name .. "_gain", clr = grey, precondition = pre }
+	end
+	return gr
+end
+
+function on_mcm_load()
+	if engine_value("mt_paths", 1) == nil then
+		return { id = "rsg_engine", sh = true, gr = {
+			{ id = "title", type = "title", text = "ui_mcm_rsg_title", align = "l" },
+			{ id = "old_engine", type = "desc", text = "ui_mcm_rsg_old_engine" },
+		} }
+	end
+	local tree = { id = "rsg_engine", gr = {
+		{ id = "rsg_start", sh = true, gr = {
+			{ id = "title", type = "title", text = "ui_mcm_rsg_title", align = "l" },
+			{ id = "intro", type = "desc", text = "ui_mcm_rsg_intro" },
+			{ id = "best", type = "button", functor = { press, "best" } },
+			{ id = "old", type = "button", functor = { press, "old" } },
+			{ id = "status", type = "desc", text = "ui_mcm_rsg_status", ui_hook_functor = { keep_status } },
+			{ id = "measured", type = "desc", text = "ui_mcm_rsg_measured" },
+			{ id = "words", type = "desc", text = "ui_mcm_rsg_words" },
+			{ id = "default", type = "desc", text = "ui_mcm_rsg_default", clr = grey },
+		} },
+	} }
+	for i = 1, #groups do
+		local g = groups[i]
+		local gr = switches(g)
+		if g.id == "rsg_cores" then
+			gr[#gr + 1] = { id = "cores_note", type = "desc", text = "ui_mcm_rsg_cores_note" }
+		elseif g.id == "rsg_off" then
+			table.insert(gr, 1, { id = "off_note", type = "desc", text = "ui_mcm_rsg_off_note" })
+		end
+		tree.gr[#tree.gr + 1] = { id = g.id, sh = true, gr = gr }
+	end
+	return tree
+end

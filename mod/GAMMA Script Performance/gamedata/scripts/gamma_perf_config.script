@@ -109,6 +109,12 @@ fix_surge_job_rule = false
 -- true = it is asked only about an enemy closer than 2 m; enemy_id then stays the one the engine asked about last. Needs evaluators.
 facer_near_only = false
 
+-- enemy_zones, with an engine that has the console variable ai_answers_look_spread (1 as delivered; 0 = as before; 2 =
+-- as before, and the log says what 1 would see later): every NPC with rules is looked at once in this many
+-- milliseconds, a few of them in each frame, not all in every frame. At once in the next frame after a hit, a death, a
+-- new logic section, joining or leaving the companions.
+enemy_look_ms = 200
+
 -- Class and section of an object are read again after this many milliseconds. They cannot change while an object is
 -- online; this only guards against an id that is given to another object without a net_destroy callback.
 static_refresh_ms = 5000

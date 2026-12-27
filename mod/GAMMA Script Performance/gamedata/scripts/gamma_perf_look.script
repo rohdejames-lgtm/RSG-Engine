@@ -1,0 +1,68 @@
+-- A list of ids that is looked through by parts: each id has its turn once within a given time, a few of them in every
+-- frame, and an id that something has happened to is looked at in the next frame whatever its turn. No engine calls:
+-- tests/look_parts runs this file as it is. Used by gamma_perf_enemy (console variable ai_answers_look_spread).
+
+local ceil = math.ceil
+
+-- How many of n ids have their turn now, dt ms after the last look, when all of them shall have had it after ms.
+-- A pause, a load or a clock that went back gives all of them.
+function share(n, dt, ms)
+	if n <= 0 then return 0 end
+	if not (dt >= 0 and dt < ms) then return n end
+	local k = ceil(n * dt / ms)
+	if k < 1 then k = 1 end
+	return k < n and k or n
+end
+
+-- Writes the ids of this look to due (and due_at[id] = its place there): k from place "at" on, round the end of the
+-- list, then every id of urgent that is in known and not yet among them. Empties urgent. Returns how many.
+function plan(ids, n, at, k, urgent, known, due, due_at)
+	local m = 0
+	if n > 0 then
+		if at > n or at < 1 then at = 1 end
+		for _ = 1, k do
+			local id = ids[at]
+			m = m + 1
+			due[m] = id
+			due_at[id] = m
+			at = at + 1
+			if at > n then at = 1 end
+		end
+	end
+	for id in pairs(urgent) do
+		urgent[id] = nil
+		if known[id] and not due_at[id] then
+			m = m + 1
+			due[m] = id
+			due_at[id] = m
+		end
+	end
+	return m
+end
+
+-- The k of plan, one after the other: visit(id). If it returns false the id leaves the list; the last id of the list
+-- takes its place and is visited next, in the same look, so that nobody waits longer for it. Returns the new length
+-- and the place where the next look begins.
+function walk(ids, n, at, k, visit)
+	while k > 0 and n > 0 do
+		if at > n or at < 1 then at = 1 end
+		if visit(ids[at]) then
+			at = at + 1
+			k = k - 1
+		else
+			ids[at] = ids[n]
+			ids[n] = nil
+			n = n - 1
+		end
+	end
+	if at > n then at = 1 end
+	return n, at
+end
+
+-- After the look: due_at is empty again
+function clear(due, m, due_at)
+	for j = 1, m do
+		due_at[due[j]] = nil
+		due[j] = nil
+	end
+end
