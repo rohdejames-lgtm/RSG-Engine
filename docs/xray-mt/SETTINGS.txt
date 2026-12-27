@@ -418,7 +418,8 @@ ai_obstacle_clear_time 200 a walking NPC with a free way does not look again for
                            with snd_occlusion_budget 1 and ai_unseen_update_ms 50 in one fight:
                            122.0 fps off, 124.3 on (0.16 ms, +-0.25): no clear difference. On,
                            because it leaves out a search whose answer cannot have changed
-ai_obstacle_path_rounds 0  limit of searches around obstacles per path (0 = no limit)
+ai_obstacle_path_rounds 0  limit of searches around obstacles per path (0 = no limit; on levels of
+                           4,194,304 nodes and more 0 = 3)
 ai_level_path_max_per_frame 0  limit of route searches started per frame (0 = no limit)
 ai_snapshot 0, ai_snapshot_relation 0   "who is whose enemy" from a list made once per frame
 g_heard_enemy_answer_ms 0  keeps the "enemy?" answer for heard sounds this long; changes behaviour

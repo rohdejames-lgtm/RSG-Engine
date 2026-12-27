@@ -109,8 +109,14 @@ void stalker_movement_manager_obstacles::remove_border(const obstacles_query& qu
 		graph.clear_mask_no_check(*I);
 }
 
-bool stalker_movement_manager_obstacles::can_build_restricted_path(const obstacles_query& query)
+bool stalker_movement_manager_obstacles::can_build_restricted_path(const obstacles_query& query, u32* fail_time)
 {
+	if (fail_time && *fail_time && ai().level_graph().large() && (Device.dwTimeGlobal < *fail_time + fail_check_time))
+	{
+		m_failed_to_build_path = true;
+		return (false);
+	}
+
 	if (!apply_border(query))
 	{
 		VERIFY(!restricted_object().applied());
@@ -136,6 +142,9 @@ bool stalker_movement_manager_obstacles::can_build_restricted_path(const obstacl
 		);
 
 	remove_border(query);
+
+	if (fail_time)
+		*fail_time = m_failed_to_build_path ? Device.dwTimeGlobal : 0;
 
 	VERIFY(!restricted_object().applied());
 

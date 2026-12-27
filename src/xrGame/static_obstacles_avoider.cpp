@@ -67,7 +67,7 @@ bool static_obstacles_avoider::refresh_objects()
 	if (!m_active_query.refresh_objects())
 		return (true);
 
-	if (!m_movement_manager->can_build_restricted_path(m_active_query))
+	if (!m_movement_manager->can_build_restricted_path(m_active_query, &m_refresh_fail_time))
 	{
 		m_active_query.swap(m_temp_query);
 
@@ -103,7 +103,7 @@ bool static_obstacles_avoider::process_query(const bool& change_path_state)
 		return (change_path_state ? refresh_objects() : true);
 	}
 
-	if (!m_movement_manager->can_build_restricted_path(m_inactive_query))
+	if (!m_movement_manager->can_build_restricted_path(m_inactive_query, change_path_state ? &m_query_fail_time : NULL))
 		return (change_path_state ? refresh_objects() : false);
 
 	m_active_query.copy(m_inactive_query);

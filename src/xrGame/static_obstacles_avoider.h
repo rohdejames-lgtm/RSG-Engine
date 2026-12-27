@@ -20,6 +20,8 @@ private:
 	stalker_movement_manager_obstacles* m_movement_manager;
 	const bool* m_failed_to_build_path;
 	bool m_need_path_to_rebuild;
+	u32 m_refresh_fail_time; // see can_build_restricted_path
+	u32 m_query_fail_time;
 
 protected:
 	obstacles_query m_current_iteration;
@@ -47,6 +49,7 @@ public:
 	IC obstacles_query& inactive_query();
 	IC obstacles_query& current_iteration();
 	IC void clear();
+	IC void forget_fails();
 
 public:
 	void on_before_query();

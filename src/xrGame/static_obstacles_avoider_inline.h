@@ -9,7 +9,9 @@
 #pragma once
 
 IC static_obstacles_avoider::static_obstacles_avoider() :
-	m_need_path_to_rebuild(false)
+	m_need_path_to_rebuild(false),
+	m_refresh_fail_time(0),
+	m_query_fail_time(0)
 {
 #ifdef DEBUG
 	m_movement_manager			= 0;
@@ -48,6 +50,12 @@ IC obstacles_query& static_obstacles_avoider::inactive_query()
 IC obstacles_query& static_obstacles_avoider::current_iteration()
 {
 	return (m_current_iteration);
+}
+
+IC void static_obstacles_avoider::forget_fails()
+{
+	m_refresh_fail_time = 0;
+	m_query_fail_time = 0;
 }
 
 IC void static_obstacles_avoider::clear()

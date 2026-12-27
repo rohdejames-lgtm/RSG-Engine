@@ -27,6 +27,9 @@ static const float check_time_delta = 1.f;
 
 // Most searches one path request may run to get around obstacles, 0 = no limit (NextRay stops at 3)
 int g_ai_obstacle_path_rounds = 0;
+// The same for large levels when the command is 0: there each round searches and builds a path of up to kilometres.
+// Obstacles further on are met on the way, when the path is checked again
+static const u32 large_level_path_rounds = 3;
 
 bool stalker_movement_manager_obstacles::simulate_path_navigation()
 {
@@ -119,6 +122,8 @@ void stalker_movement_manager_obstacles::prepare_level_path()
 		remove_query_objects(object().Position(), 5.f);
 
 	m_last_fail_time = 0;
+	m_static_obstacles.forget_fails();
+	m_dynamic_obstacles.forget_fails();
 
 	m_failed_to_build_path = false;
 	//	Msg								("[%6d] m_failed_to_build_path = %s (stalker_movement_manager_obstacles::build_level_path)",Device.dwTimeGlobal,m_failed_to_build_path ? "true" : "false");
@@ -150,6 +155,9 @@ void stalker_movement_manager_obstacles::finish_level_path()
 	bool pure_search_tried = false;
 	bool pure_search_result = false;
 	u32 rounds = 0;
+	const u32 max_rounds = g_ai_obstacle_path_rounds > 0
+		                       ? u32(g_ai_obstacle_path_rounds)
+		                       : (ai().level_graph().large() ? large_level_path_rounds : 0);
 
 	do
 	{
@@ -188,7 +196,7 @@ void stalker_movement_manager_obstacles::finish_level_path()
 		}
 
 		// Keep the last path instead of searching again (NextRay stalker_movement_manager_obstacles_path.cpp)
-		if ((g_ai_obstacle_path_rounds > 0) && (++rounds >= u32(g_ai_obstacle_path_rounds)))
+		if (max_rounds && (++rounds >= max_rounds))
 			break;
 	}
 	while (!simulate_path_navigation());

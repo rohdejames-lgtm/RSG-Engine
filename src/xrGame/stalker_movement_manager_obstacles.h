@@ -57,7 +57,9 @@ private:
 	void move_along_path_impl(CPHMovementControl* movement_control, Fvector& dest_position, float time_delta);
 
 public:
-	bool can_build_restricted_path(const obstacles_query& query);
+	// fail_time: when this kind of request failed last, 0: never. On large levels, where a search without result takes
+	// some milliseconds, it then counts as failed for a while and is not searched again every frame
+	bool can_build_restricted_path(const obstacles_query& query, u32* fail_time = NULL);
 
 private:
 	typedef DetailPathManager::STravelPathPoint STravelPathPoint;
