@@ -136,13 +136,83 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 	cmd_list.set_xform_world(Fidentity);
 }
 
+// r2_sort_keys begin
+// std::sort moved whole packets (144 bytes) although only the key (16 bytes) is compared. Here the keys are sorted with
+// the number of their packet, then every packet is moved once to its place. std::sort decides by the answers of the
+// comparison and the count alone, and both are the same, so packets with equal keys come out in the same order too.
+struct QueueSortKey
+{
+	u64 high, low;
+	u32 index;
+	bool operator<(const QueueSortKey& other) const noexcept
+	{
+		if (high != other.high)
+			return high < other.high;
+		return low < other.low;
+	}
+};
+
+template <class Queue>
+static void sort_queue_by_keys(Queue& queue)
+{
+	static thread_local xr_vector<QueueSortKey> keys; // at most 4095 of 24 bytes
+	const u32 count = u32(queue.size());
+	keys.resize(count);
+	for (u32 i = 0; i < count; ++i)
+		keys[i] = {queue[i].sortKey.high, queue[i].sortKey.low, i};
+	std::sort(keys.begin(), keys.end());
+	// place i gets the packet keys[i].index; along each ring of places, so no second list is needed
+	for (u32 i = 0; i < count; ++i)
+	{
+		if (keys[i].index == i)
+			continue;
+		const auto first = queue[i];
+		u32 to = i;
+		for (u32 from = keys[to].index; from != i; from = keys[to].index)
+		{
+			queue[to] = queue[from];
+			keys[to].index = to;
+			to = from;
+		}
+		queue[to] = first;
+		keys[to].index = to;
+	}
+}
+// r2_sort_keys end
+
 void CDSGraphManager::sort_render_queue(RenderQueue& queue)
 {
 	PROF_EVENT("r_dsgraph_sort", PROF_CAT(Rendering));
-	if (queue.size() < 4096)
-		std::sort(queue.begin(), queue.end());
-	else
+	extern int ps_r2_sort_keys;
+	if (queue.size() >= 4096)
 		xr_parallel_sort(queue.begin(), queue.end());
+	else if (!ps_r2_sort_keys || queue.size() < 64)
+		std::sort(queue.begin(), queue.end());
+	else if (ps_r2_sort_keys == 1)
+		sort_queue_by_keys(queue);
+	else
+	{
+		// 2: both ways, the old one is used, and the log says whether the orders differ
+		static thread_local RenderQueue by_keys;
+		static std::atomic<u32> lists{0}, differ{0};
+		by_keys.assign(queue.begin(), queue.end());
+		sort_queue_by_keys(by_keys);
+		std::sort(queue.begin(), queue.end());
+		bool same = true;
+		for (u32 i = 0, count = u32(queue.size()); same && i < count; ++i)
+		{
+			const RenderPacket &a = by_keys[i], &b = queue[i];
+			same = a.sortKey == b.sortKey && a.item.pVisual == b.item.pVisual && a.item.pMatrix == b.item.pMatrix
+				&& a.item.pObject == b.item.pObject && a.item.pSE == b.item.pSE && a.item.sortKey == b.item.sortKey
+				&& a.item.bus_tag == b.item.bus_tag && a.pTextures == b.pTextures && a.pCS == b.pCS;
+		}
+		const u32 wrong = same ? differ.load() : ++differ;
+		if (!same && wrong <= 10)
+			Msg("! r2_sort_keys 2: a list of %u packets is in another order", u32(queue.size()));
+		if (0 == (++lists & 0xfff))
+			Msg("* r2_sort_keys 2: %u lists compared, %u in another order", lists.load(), wrong);
+		by_keys.clear_and_free();
+	}
 }
 
 template<bool BusMask>
