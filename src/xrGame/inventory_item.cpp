@@ -368,7 +368,7 @@ BOOL CInventoryItem::net_Spawn(CSE_Abstract* DC)
 	{
 		m_spawn_parent_id = e->ID_Parent;
 		net_Spawn_install_upgrades(pSE_InventoryItem->m_upgrades);
-		m_spawn_parent_id = u16(-1);
+		m_spawn_parent_id = xr_object_id::invalid();
 	}
 
 	if (GameID() != eGameIDSingle)

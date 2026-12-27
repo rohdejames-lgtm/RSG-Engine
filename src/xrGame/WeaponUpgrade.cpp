@@ -166,7 +166,7 @@ bool CWeapon::install_upgrade_hud(LPCSTR section, bool test)
 		// so that they are ready before he draws them. At spawn the parent is not set yet, only its number is known.
 		const CActor* actor = g_actor;
 		const bool players = actor && ((H_Parent() && H_Parent()->ID() == actor->ID()) ||
-			(m_spawn_parent_id != u16(-1) && m_spawn_parent_id == actor->ID()));
+			(m_spawn_parent_id.valid() && m_spawn_parent_id == actor->ID()));
 		if (!players)
 			return false;
 	}
