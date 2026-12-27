@@ -323,6 +323,10 @@ one to find which it was, and tell us.
     files_warm_list 0
     r2_lamp_atlas_group 1
     ph_quick_shuffle 0
+    ai_answers_look_spread 0
+    r2_body_marks_wait 0
+    actor_pickup_near_search 0
+    net_update_when_changed 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -361,7 +365,8 @@ lua_workers_max_age_script 50, lua_workers_mem_mb 3      details of lua_workers
 ai_evaluator_rules 0       NPC decision checks answered by rules of the mod (2 = compare); no gain
 ai_best_weapon_frame_cache 0   an NPC's best weapon is worked out once a frame (2 = compare)
 ai_think_ahead 0           sight of all NPCs before their updates (same switch: ai_sense_batch);
-                           was slower in 2 of 2 runs
+                           never measured: the build of the two runs that were noted here as
+                           slower did not contain it
 ai_priority_think_share 1  share of the target frame that thinking always gets (try 0.3)
 ai_priority_skip_optional 1    under the heaviest overload the least important NPCs skip extras
 ai_squad_updates_per_frame 0   at most so many groups work out "who fights whom" per frame (0 = all)
@@ -616,7 +621,7 @@ r2_wallmarks_when_due   default 1          values 0, 1
   What:     bullet holes and blood on walls and ground stay for minutes, but every frame all of
             them were looked through for one whose time is over. With 1 the engine keeps the
             time at which the first one ends and looks through them only then. Each mark goes in
-            the same frame as before. Marks on bodies are looked through as before. 0 = every
+            the same frame as before. Marks on bodies: see r2_body_marks_wait. 0 = every
             frame.
   Measured: not yet.
   When:     0 to compare.
@@ -651,6 +656,8 @@ reflex_sleep_first      default 1          values 0, 1
             mouse and the keys of the frame were read, so they were older by that time when the
             picture showed them. With 1 the wait comes first. No more frames a second; less
             delay between hand and picture when the card is the limit. 0 = as before.
+            mt_frame_log shows the wait in a row of its own, "main: Reflex wait", with 0 and
+            with 1; it is in no other row (V1.7.0 counted the early wait as "destroy objects").
   Measured: not yet.
   When:     0 to compare (the Reflex latency figure of the NVIDIA overlay shows it).
 
@@ -669,13 +676,18 @@ files_warm_list         default 1          values 0, 1
             model, a shader) can hold the picture for a moment, with a slow or cold disk for a
             second and more. With 1 the engine notes the names of loose sound, model, motion
             and texture files (never of settings, saves or shaders, which can be written while
-            the game runs) that the main or the game thread opened while no level was loading,
+            the game runs, and nothing from the folders the game writes into: saves with their
+            pictures, logs, screenshots and the rest of appdata) that the main or the game
+            thread opened while no level was loading,
             and writes them to
             appdata\files_warm_list.txt when the game closes. In the next session one thread of
             low priority opens them one by one before the game asks: sounds are made ready as at
             their first use, other files are read once so that Windows has them in memory. It
-            waits while a level loads. At most 4000 names; a name goes after 5 sessions in which
-            it was not used, or when its file is gone. Files over 64 MB are not read ahead, nor
+            waits while a level loads. At most 4000 names, of them at most 2000 sounds; a name
+            goes after 5 sessions in which it was not used, or when its file is gone. A sound
+            stays 15 sessions: one that was made ready ahead is not opened again by the game, so
+            its use cannot be seen; after that it is opened once in mid-play and noted again.
+            Files over 64 MB are not read ahead, nor
             more than 1 GB in a session. The first session with this version only notes.
             0 = nothing is noted, read ahead or written.
   Measured: not yet.
@@ -704,6 +716,68 @@ ph_quick_shuffle        default 1          values 0, 1
             0 twice). 0 = as before.
   Measured: not yet.
   When:     0 to compare, or if bodies or ragdolls shake or fall in a strange way.
+
+NEW IN V1.7.1
+Checks that ran in every frame although nobody would notice if they ran less often. They wait by
+time, never by a number of frames, different objects in different frames, and what something
+new makes necessary still comes at once.
+
+ai_answers_look_spread  default 1          values 0, 1, 2
+  What:     for "is this my enemy" the mod looks at every NPC it has given rules for, to see
+            whether something about it has changed (logic lines, squad, companion, hostage,
+            guard, phantom and so on: 13 facts each). That was every NPC in every frame. With 1
+            each NPC is looked at once in 200 ms (enemy_look_ms in the mod's
+            gamma_perf_config.script), a few of them in every frame, and in the very next frame
+            after it was hit, died, got a new logic section or joined or left the companions.
+            What holds for everybody (level, emission, safe zone, settings, replaced callbacks)
+            is looked at in every frame as before. A change of one NPC that comes without such
+            an event counts up to 0.2 s later. 0 = every NPC in every frame. 2 = test mode: as
+            0, and the log names every change that 1 would have seen later ("enemy look
+            compare"). Needs the mod of the same version; an older one does as with 0.
+  Measured: not yet.
+  When:     0 if NPCs treat an NPC wrongly as friend or enemy for a moment after something
+            about it changed; 2 to see which changes come without an event.
+
+r2_body_marks_wait      default 1          values 0, 1
+  What:     bullet holes and blood on bodies fade out and end after a time. Every frame all of
+            them were looked through for one whose time is over or that a newer mark has
+            replaced. With 1 each list is looked through twice a second, each shader's list at
+            its own time. A mark whose time is over is drawn fully faded until then (not
+            visible), a replaced one is not drawn, and a body that is removed takes its marks
+            with it at once, as before. 0 = every frame.
+  Measured: not yet.
+  When:     0 to compare, or if an old mark on a body shows again for a moment before it goes.
+
+actor_pickup_near_search  default 1        values 0, 1, 2
+  What:     the item under the crosshair that can be picked up was looked for among everything
+            in the whole view, and all but the items within 2 m of the player were then thrown
+            away. With 1 the engine asks only for what lies within 2.5 m of the player and
+            tests each against the view as before. Same item, in the same frame. 0 = the whole
+            view. 2 = test mode: both, the whole view decides, and the log says when they
+            differ ("actor_pickup_near_search").
+  Measured: not yet.
+  When:     0 if an item in reach is not offered for picking up.
+
+net_update_when_changed  default 1         values 0, 1, 2
+  What:     every frame each NPC and mutant near you wrote its state into the record the game
+            keeps of it for the world simulation and the saves: place and angles as of its last
+            scheduled update, health, team, place in the map graph. Between two scheduled
+            updates that is the same again and again. With 1 it is written when one of these
+            has changed, and at least every half second (for two distances to the next point of
+            the map graph, which only the offline simulation uses). All records are written in
+            the frame of a save and of a level change, and an NPC that goes offline writes its
+            record first. Items, the player and everything he carries are written in every
+            frame as before. 0 = every NPC and mutant in every frame. 2 = test mode: as 0, and
+            the log says when a copy that 1 would have left out held something new
+            ("net_update_when_changed").
+  Measured: not yet.
+  When:     0 if an NPC or mutant stands at a wrong place after loading or after it came back
+            from offline; 2 to look for the cause.
+
+Looked at for V1.7.1 and not built: the same rule by time for items in bags and boxes (scripts
+of other mods read the records of online weapons in any frame, and nothing tells the engine
+which ones), the medicine search of the wounded prompt, doors, the NPC headlamp check and the
+relation of map markers.
 
 Tried for V1.6 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
 r2_lamp_mask_range and r2_lamp_caster_lod.
