@@ -2,8 +2,6 @@
 #include "../../xrEngine/igame_persistent.h"
 #include "../../xrEngine/environment.h"
 
-extern int ps_r2_sun_box_once;
-
 //////////////////////////////////////////////////////////////////////////
 // tables to calculate view-frustum bounds in world space
 // note: D3D uses [0..1] range for Z
@@ -494,9 +492,6 @@ void CRenderTarget::accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmat
 		// compute xforms
 		FPU::m64r();
 
-		// The box is closed and the far faces of it cover every pixel that the near faces cover
-		bool box_cut_by_far_plane = false;
-
 		// shadow xform
 		Fmatrix m_shadow;
 		{
@@ -583,10 +578,6 @@ void CRenderTarget::accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmat
 				Fvector3 tmp_vec;
 				inv_XDcombine.transform(tmp_vec, corners[i]);
 				pv->set(tmp_vec.x, tmp_vec.y, tmp_vec.z, 1);
-				const Fmatrix& full = Device.mFullTransform;
-				const float clip_z = tmp_vec.x * full._13 + tmp_vec.y * full._23 + tmp_vec.z * full._33 + full._43;
-				const float clip_w = tmp_vec.x * full._14 + tmp_vec.y * full._24 + tmp_vec.z * full._34 + full._44;
-				box_cut_by_far_plane |= clip_z > clip_w * 0.99999f && clip_w > 0.f;
 				pv++;
 			}
 			dxRenderDeviceRender::Instance().Vertex.Unlock(ver_count, g_combine_cuboid.stride());
@@ -665,12 +656,6 @@ void CRenderTarget::accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmat
 			cmd_list.set_ZFunc(D3DCMP_LESS);
 
 
-		// r2_sun_box_once: the pass draws both sides of the box. Seen from outside, each pixel behind it is then
-		// lit twice with the same result. Not with r2_shadow_cascede_zcul, where the near faces have pixels of their own.
-		const u32 box_cull = ps_r2_sun_box_once && !box_cut_by_far_plane &&
-			(sub_phase != SE_SUN_FAR || !ps_r2_ls_flags_ext.is(R2FLAGEXT_SUN_ZCULLING)) ? CULL_CCW : CULL_NONE;
-		cmd_list.set_CullMode(box_cull);
-
 		u32 st_mask = 0xFE;
 		_D3DSTENCILOP st_pass = D3DSTENCILOP_ZERO;
 
@@ -711,7 +696,7 @@ void CRenderTarget::accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmat
 
 				cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID | 0x80, 0xff, st_mask, D3DSTENCILOP_KEEP,
 				                   st_pass, D3DSTENCILOP_KEEP);
-				cmd_list.set_CullMode(box_cull);
+				cmd_list.set_CullMode(CULL_NONE);
 				cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 8, 0, 16);
 			}
 			else
@@ -729,7 +714,7 @@ void CRenderTarget::accum_direct_cascade(CBackend& cmd_list, u32 sub_phase, Fmat
 
 					cmd_list.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID | 0x80, 0xff, st_mask, D3DSTENCILOP_KEEP,
 					                   st_pass, D3DSTENCILOP_KEEP);
-					cmd_list.set_CullMode(box_cull);
+					cmd_list.set_CullMode(CULL_NONE);
 					cmd_list.StateManager.SetSampleMask(u32(1) << i);
 					cmd_list.Render(D3DPT_TRIANGLELIST, Offset, 0, 8, 0, 16);
 				}
