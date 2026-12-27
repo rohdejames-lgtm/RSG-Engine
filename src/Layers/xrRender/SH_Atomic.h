@@ -36,7 +36,7 @@ struct ECORE_API SVS : public xr_resource_named
 	bool bus_uv_first = false;
 	// all it reads of a vertex is its place and its bones
 	bool place_only = false;
-#if RENDER == R_R4
+#if defined(USE_DX11) // RENDER is not known yet where this is read first
 	// r2_lamp_skin_once: keeps the places this shader gives out; null if it reads more than matrices and bones
 	ID3DGeometryShader* once_capture = nullptr;
 	// whether it has passed the test for that: see SkinOnce.cpp

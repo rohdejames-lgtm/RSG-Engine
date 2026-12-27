@@ -31,7 +31,7 @@ SVS::~SVS()
 	//_RELEASE(signature);
 	//	Now it is release automatically
 #endif	//	USE_DX10
-#if RENDER == R_R4
+#if defined(USE_DX11) // RENDER is not known yet where this is read first
 	_RELEASE(once_capture);
 #endif
 	_RELEASE(vs);
