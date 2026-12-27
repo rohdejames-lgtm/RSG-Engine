@@ -563,9 +563,23 @@ r2_lamp_skin_once       default 1          values 0, 1
             holes, the hands, lamps of the hands, the sun and bodies whose bones move again in
             the same frame also keep the old way. Up to 64 MB of video memory and 4 MB of
             memory; what does not fit is drawn the old way. 0 = as before.
-  Measured: not yet.
+            Since V1.6.4 only a body for which it pays is done this way (see
+            r2_lamp_skin_once_pays), a far body with a coarser mesh has only the corners of that
+            mesh moved, and the card is told less between two bodies.
+  Measured: V1.6.3, three night fights with about 150 people: 14.12 ms a frame with 0, 13.82 ms
+            with 1 (0.33 ms less, give or take 0.32). V1.6.4: not yet.
   When:     0 if the shadow of a body from a lamp is missing, torn, in the wrong place or behind
             its movement, or if the log shows "r2_lamp_skin_once: no shader".
+
+r2_lamp_skin_once_pays  default 2          values 0 to 32
+  What:     which bodies r2_lamp_skin_once takes. Moving all corners of a body once costs more
+            than the old way when only one or two lamps draw it, or when they draw it with short
+            lists. Each body counts how many corners the lamps asked of it in a frame; in the
+            next frame it is done the new way only if that was at least this many times the
+            corners that would be moved once for it. A body that is new in the lamps is drawn the
+            old way for one frame. 0 = every body, as V1.6.3 did. A higher number = fewer bodies.
+  Measured: not yet.
+  When:     for measuring. The picture is the same with every value.
 
 Tried for V1.6 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
 r2_lamp_mask_range and r2_lamp_caster_lod.

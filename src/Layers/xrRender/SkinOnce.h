@@ -12,6 +12,9 @@
 //
 // Recorders of lamp lists (r2_mt_lamps_ahead) ask for a body under the lock of its skeleton. A list is played only
 // after the render thread has skinned the bodies it draws (prepare).
+//
+// A body is kept only where that pays: the lamps of the frame before must have asked for clearly more vertices of
+// it than are skinned for the buffer (pays). Only the first vertices that the draws of that frame needed are skinned.
 
 struct SVS;
 struct SDeclaration;
@@ -30,7 +33,7 @@ struct Request
 	SDeclaration* format;
 	ID3DVertexBuffer* vertices;
 	u32 stride;
-	u32 count; // all vertices of the mesh
+	u32 count; // the first vertices of the mesh, as many as are skinned
 	const Fvector4* rows; // the bones, copied here
 	u32 row_count;
 	bool rest_unused;
@@ -42,7 +45,8 @@ struct Use
 	SVS* vs; // of the game; null: not asked for
 	R_constant_table* constants;
 	bool test; // the shader is not tested yet: draw the old way and hand the mesh in for the test
-	bool drawn; // out: drawn from the kept places
+	bool plain; // the caller has set shader() and no pixel shader, as the body was drawn from the kept places last
+	bool drawn; // out: drawn from the kept places. The shaders of the way the draw went are set then
 };
 
 enum Mode : u32 { Off, Draw, Test };
@@ -55,9 +59,12 @@ ID3DGeometryShader* make_capture(const void* code, u32 size, ID3DShaderReflectio
 Mode mode(SVS* vs); // what a draw with this shader may do now
 u32 stamp(); // of the frame; what a body keeps is good while it is the same
 SVS* shader(); // the one that draws from the kept places
+// True if skinning count vertices once is cheaper than what the lamps asked for in the frame before (asked: the
+// vertices of all its draws together)
+bool pays(u32 asked, u32 count);
 u32 add(const Request& request, u32& offset); // NoJob: no room, the old way
 u32 add_test(const Request& request);
-// The vertex shader and the constants from shader() are set
+// Sets shader(), its constants and no pixel shader
 void draw(CBackend& cmd_list, u32 job, u32 offset, ID3DIndexBuffer* indices, u32 vertices, u32 first_index,
           u32 triangles);
 

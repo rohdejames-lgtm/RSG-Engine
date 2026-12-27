@@ -244,15 +244,18 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 				!packet.pGS && !packet.pHS && !packet.pDS && body.fov == 0.f && !body.b_hud_mode)
 			{
 				const u32 type = body.pVisual->Type;
-				const bool ready = type == MT_SKELETON_GEOMDEF_PM ? static_cast<CSkeletonX_PM*>(body.pVisual)->once_ready() :
-					type == MT_SKELETON_GEOMDEF_ST && static_cast<CSkeletonX_ST*>(body.pVisual)->once_ready();
-				const skin_once::Mode mode = ready ? skin_once::mode(packet.pVS) : skin_once::Off;
+				CSkeletonX* const skin = type == MT_SKELETON_GEOMDEF_PM ? static_cast<CSkeletonX_PM*>(body.pVisual) :
+					type == MT_SKELETON_GEOMDEF_ST ? static_cast<CSkeletonX_ST*>(body.pVisual) : (CSkeletonX*)nullptr;
+				const skin_once::Mode mode = skin && skin->once_ready() ? skin_once::mode(packet.pVS) : skin_once::Off;
 				if (mode != skin_once::Off)
 				{
 					once.vs = packet.pVS;
 					once.constants = packet.pCS;
 					once.test = mode == skin_once::Test;
-					if (!once.test)
+					// Whether the body is kept is known only under its lock, in the draw. As its last draw went,
+					// so that the shaders seldom change twice
+					once.plain = !once.test && skin->once_kept();
+					if (once.plain)
 					{
 						// Its own shader, which only takes the kept place into the map
 						packet_vs = skin_once::shader();
@@ -274,7 +277,7 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 			ps_type packet_ps = packet.pPS;
 #if RENDER == R_R4
 			// Drawn from the kept places: its pixel shader could only write colours
-			if (once.vs && !once.test)
+			if (once.plain)
 				packet_ps = nullptr;
 #endif
 			if (packet_ps != pPS)
@@ -342,13 +345,22 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 					lists, use);
 			else
 				static_cast<CSkeletonX_ST*>(item.pVisual)->RenderCaster(render_backend, error, phase, lists, use);
-			// Not in the buffer of places after all: the draw went through the shader of the game
-			if (use && !once.test && !once.drawn)
+			// The draw has set the shaders of the way it went
+			if (use && !once.test)
 			{
-				pVS = packet.pVS;
-				pCS = packet.pCS;
-				render_backend.set_VS(pVS);
-				render_backend.set_Constants(pCS);
+				if (once.drawn)
+				{
+					pVS = skin_once::shader();
+					pCS = &pVS->constants;
+					pPS = nullptr;
+				}
+				else
+				{
+					pVS = packet.pVS;
+					pCS = packet.pCS;
+					render_backend.set_VS(pVS);
+					render_backend.set_Constants(pCS);
+				}
 			}
 			continue;
 		}

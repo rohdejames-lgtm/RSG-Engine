@@ -9,6 +9,7 @@
 #include "SkeletonCustom.h"
 #include "SkeletonXVertRender.h"
 #include "SkinnedVertexCache.h"
+#include <atomic>
 #include <memory>
 
 // refs
@@ -16,6 +17,7 @@ class CKinematics;
 class Fvisual;
 class CBackend;
 struct SkinnedCaster;
+struct SVS;
 namespace skin_once { struct Use; struct Request; }
 
 //.#pragma pack(push,4)
@@ -70,15 +72,27 @@ protected:
 
 	// r2_lamp_skin_once. All vertices of the mesh; 0: never skinned once
 	u32 OnceVertices = 0;
+	// Every level of detail takes only the first vertices of the mesh, as many as it says
+	bool OncePrefix = false;
 	// Under the lock of the skeleton: where the places of this body lie in the buffer of the frame OnceStamp, which
 	// shader made them and from which pose. OnceJob is skin_once::NoJob if they are not there
 	u32 OnceStamp = 0;
 	u32 OncePose = 0;
 	u32 OnceJob = 0;
 	u32 OnceOffset = 0;
+	u32 OnceCount = 0; // the first vertices that are there
 	SVS* OnceVS = nullptr;
-	void _Once_request(skin_once::Request& request, const skin_once::Use& once, ref_geom& hGeom, u32 pose, u32 bone_count);
-	bool _Once_claim(const skin_once::Use& once, ref_geom& hGeom, u32 pose, u32 bone_count);
+	// What the draws of the frame OnceStamp asked for so far: the vertices they would skin the old way, together,
+	// and the most first vertices one of them needs. The next frame decides with it
+	u32 OnceAsked = 0;
+	u32 OnceNeed = 0;
+	// How the last draw went. Read without the lock, to set the right shaders before the draw
+	std::atomic<bool> OnceKept{ false };
+	void _Once_request(skin_once::Request& request, const skin_once::Use& once, ref_geom& hGeom, u32 pose, u32 bone_count,
+	                   u32 count);
+	bool _Once_claim(const skin_once::Use& once, ref_geom& hGeom, u32 pose, u32 bone_count, u32 asked, u32 need);
+	// True if the indices use only the first vertices
+	bool _Once_first(u32 index_first, u32 index_count, u32 vertices);
 #endif
 	void _Load(const char* N, IReader* data, u32& dwVertCount);
 
@@ -131,6 +145,7 @@ public:
 #if RENDER == R_R4
 	// r2_lamp_skin_once: skinned by the graphics card, with a vertex buffer of its own
 	bool once_ready() const { return OnceVertices && RenderMode >= RM_SKINNING_1B && RenderMode <= RM_SKINNING_4B; }
+	bool once_kept() const { return OnceKept.load(std::memory_order_relaxed); }
 #endif
 
 	//--DSR-- SilencerOverheat_start

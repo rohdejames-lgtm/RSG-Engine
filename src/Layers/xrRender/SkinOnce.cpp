@@ -3,11 +3,14 @@
 
 #include "SkinOnce.h"
 #include "dxRenderDeviceRender.h"
+#include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <functional>
 #include <d3dcompiler.h>
 
 extern int ps_r2_lamp_skin_once;
+extern float ps_r2_lamp_skin_once_pays;
 
 namespace
 {
@@ -18,6 +21,7 @@ constexpr u32 MaxJobs = 4096;
 constexpr u32 MaxRows = 256 * 1024; // 4 MB of bones
 constexpr u32 MaxTests = 4; // new shaders in one pass
 constexpr u32 TestVertices = 16384;
+constexpr u32 JobVertices = 1024; // what a body in the buffer costs besides its vertices, in vertices
 
 // SVS::once_state
 enum State : u32 { Unknown, Testing, Passed, Failed };
@@ -40,6 +44,7 @@ ID3DVertexBuffer* places = nullptr;
 u32 capacity = 0; // vertices
 Job* jobs = nullptr;
 bool* done = nullptr; // render thread: the job is in the buffer
+u32* order = nullptr; // render thread: the jobs of a list
 Fvector4* rows = nullptr;
 ref_vs plain; // draws from the places
 ref_declaration plain_format;
@@ -52,7 +57,6 @@ std::atomic<u32> now{ 0 };
 std::atomic<bool> is_open{ false };
 
 // Recorders
-std::atomic<bool> full{ false };
 std::atomic<u32> job_count{ 0 };
 std::atomic<u32> row_count{ 0 };
 std::atomic<u32> vertex_count{ 0 };
@@ -147,6 +151,32 @@ struct Pass
 	bool begun = false;
 	Fmatrix world, view, project;
 	CBackend::_stats stat;
+	// What the context has, so that a job sets only what differs from the job before
+	ID3DGeometryShader* capture = nullptr;
+	ID3DVertexBuffer* buffer = nullptr;
+	u32 buffer_end = 0; // bytes: where the next draw writes if no target is set again
+
+	void geometry(ID3DGeometryShader* shader)
+	{
+		if (capture == shader)
+			return;
+		capture = shader;
+		context->GSSetShader(shader, nullptr, 0);
+	}
+
+	void target(ID3DVertexBuffer* to, u32 offset)
+	{
+		const UINT at = offset;
+		context->SOSetTargets(1, &to, &at);
+		buffer = to;
+		buffer_end = offset;
+	}
+
+	void no_target()
+	{
+		context->SOSetTargets(0, nullptr, nullptr);
+		buffer = nullptr;
+	}
 
 	void begin()
 	{
@@ -166,25 +196,27 @@ struct Pass
 	}
 
 	// Runs the shader of the game over vertices of the mesh and keeps the places in target, from the byte offset on
-	void skin(const skin_once::Request& request, ID3DVertexBuffer* target, u32 offset, u32 count)
+	void skin(const skin_once::Request& request, ID3DVertexBuffer* to, u32 offset, u32 count)
 	{
 		RCache.set_VS(request.vs);
 		RCache.set_Constants(request.constants);
 		RCache.set_ca_rows(RCache.skinned_constants().bones, request.rows, request.row_count, request.rest_unused);
 		RCache.set_Format(request.format);
 		RCache.set_Vertices(request.vertices, request.stride);
-		context->GSSetShader(request.vs->once_capture, nullptr, 0);
-		const UINT at = offset;
-		context->SOSetTargets(1, &target, &at);
+		geometry(request.vs->once_capture);
+		// A draw writes behind the draw before it: a new target only for another place
+		if (buffer != to || buffer_end != offset)
+			target(to, offset);
 		RCache.Render(D3DPT_POINTLIST, 0, count);
+		buffer_end += count * PlaceBytes;
 	}
 
 	void end()
 	{
 		if (!begun)
 			return;
-		context->SOSetTargets(0, nullptr, nullptr);
-		context->GSSetShader(nullptr, nullptr, 0);
+		no_target();
+		geometry(nullptr);
 		RCache.set_Constants((R_constant_table*)nullptr);
 		RCache.set_xform_world(world);
 		RCache.set_xform_view(view);
@@ -256,20 +288,20 @@ bool test(Pass& pass, const skin_once::Request& request, float& worst)
 			// The shader of the game
 			pass.skin(request, drawn, set * 2 * bytes, count);
 			// The same from the kept places
-			const UINT at = (set * 2 + 1) * bytes;
-			pass.context->SOSetTargets(1, &drawn, &at);
+			pass.target(drawn, (set * 2 + 1) * bytes);
 			RCache.set_VS(plain._get());
 			RCache.set_Constants(&plain->constants);
 			RCache.set_c(plain_wvp, all);
 			RCache.set_Format(plain_format._get());
 			RCache.set_Vertices(kept, PlaceBytes);
-			pass.context->GSSetShader(plain_capture, nullptr, 0);
+			pass.geometry(plain_capture);
 			RCache.Render(D3DPT_POINTLIST, 0, count);
+			pass.buffer_end += bytes;
 		}
 		RCache.set_xform_world(Fidentity);
 		RCache.set_xform_view(Fidentity);
 		RCache.set_xform_project(Fidentity);
-		pass.context->SOSetTargets(0, nullptr, nullptr);
+		pass.no_target();
 		RCache.set_Vertices(nullptr, 0);
 
 		const D3D11_BOX all = { 0, 0, 0, bytes, 1, 1 };
@@ -366,7 +398,8 @@ skin_once::Mode skin_once::mode(SVS* vs)
 		return Off;
 	switch (vs->once_state.load(std::memory_order_acquire))
 	{
-	case Passed: return full.load(std::memory_order_relaxed) ? Off : Draw;
+	// Also when the buffer is full: the bodies go on counting what the lamps ask of them
+	case Passed: return Draw;
 	case Unknown: return Test;
 	default: return Off;
 	}
@@ -382,6 +415,14 @@ SVS* skin_once::shader()
 	return plain._get();
 }
 
+bool skin_once::pays(u32 asked, u32 count)
+{
+	// The lamps skin asked vertices the old way. From the buffer they still take them through a small shader, about
+	// a quarter of that work, and count vertices are skinned and written for the buffer
+	const float times = ps_r2_lamp_skin_once_pays;
+	return times <= 0.f || float(asked) >= times * float(count) + float(JobVertices);
+}
+
 u32 skin_once::add(const Request& request, u32& offset)
 {
 	if (request.vs->once_state.load(std::memory_order_acquire) != Passed || !request.count)
@@ -390,12 +431,9 @@ u32 skin_once::add(const Request& request, u32& offset)
 	const u32 first = vertex_count.fetch_add(request.count, std::memory_order_relaxed);
 	const u32 id = first_row + request.row_count <= MaxRows && first + request.count <= capacity
 		? job_count.fetch_add(1, std::memory_order_relaxed) : MaxJobs;
+	// No room: the old way; begin() makes the buffer larger if that helps
 	if (id >= MaxJobs)
-	{
-		// The rest of the frame goes the old way; begin() makes the buffer larger if that helps
-		full.store(true, std::memory_order_relaxed);
 		return NoJob;
-	}
 	Job& job = jobs[id];
 	job.request = request;
 	job.request.rows = rows + first_row;
@@ -428,6 +466,10 @@ u32 skin_once::add_test(const Request& request)
 void skin_once::draw(CBackend& cmd_list, u32 job, u32 offset, ID3DIndexBuffer* indices, u32 vertices, u32 first_index,
                      u32 triangles)
 {
+	// Nothing is sent where the draw before was of this kind too
+	cmd_list.set_VS(plain._get());
+	cmd_list.set_Constants(&plain->constants);
+	cmd_list.set_PS(nullptr);
 	cmd_list.set_c(plain_wvp, cmd_list.xforms.m_wvp);
 	cmd_list.set_Format(plain_format._get());
 	cmd_list.set_Vertices(places, PlaceBytes);
@@ -453,7 +495,6 @@ void skin_once::begin()
 	is_open.store(false, std::memory_order_relaxed);
 
 	const u32 wanted = vertex_count.load(std::memory_order_relaxed); // by the frame before
-	full.store(false, std::memory_order_relaxed);
 	job_count.store(0, std::memory_order_relaxed);
 	row_count.store(0, std::memory_order_relaxed);
 	vertex_count.store(0, std::memory_order_relaxed);
@@ -480,6 +521,7 @@ void skin_once::begin()
 	{
 		jobs = xr_alloc<Job>(MaxJobs);
 		done = xr_alloc<bool>(MaxJobs);
+		order = xr_alloc<u32>(MaxJobs);
 		rows = xr_alloc<Fvector4>(MaxRows);
 	}
 	ZeroMemory(done, MaxJobs * sizeof(bool));
@@ -508,12 +550,24 @@ void skin_once::prepare(const xr_vector<u32>& bodies)
 	Pass pass;
 	if (test_count.load(std::memory_order_acquire))
 		run_tests(pass);
+	u32 count = 0;
 	for (const u32 id : bodies)
 	{
 		if (id >= MaxJobs || done[id])
 			continue;
 		done[id] = true;
-		const Job& job = jobs[id];
+		order[count++] = id;
+	}
+	// By shader, then as they lie in the buffer: bodies one behind the other are written without a new target
+	std::sort(order, order + count, [](u32 a, u32 b)
+	{
+		const Job& x = jobs[a];
+		const Job& y = jobs[b];
+		return x.request.vs != y.request.vs ? std::less<SVS*>()(x.request.vs, y.request.vs) : x.offset < y.offset;
+	});
+	for (u32 i = 0; i < count; ++i)
+	{
+		const Job& job = jobs[order[i]];
 		pass.begin();
 		pass.skin(job.request, places, job.offset * PlaceBytes, job.request.count);
 	}
@@ -544,6 +598,7 @@ void skin_once::release()
 	plain_failed = false;
 	xr_free(jobs);
 	xr_free(done);
+	xr_free(order);
 	xr_free(rows);
 	frame = u32(-1);
 	vertex_count.store(0, std::memory_order_relaxed);

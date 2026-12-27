@@ -58,6 +58,7 @@ void CSkeletonX::_Copy(CSkeletonX* B)
 #if RENDER == R_R4
 	Caster = B->Caster;
 	OnceVertices = B->OnceVertices;
+	OncePrefix = B->OncePrefix;
 #endif
 }
 
@@ -80,36 +81,61 @@ void CSkeletonX::_Load_caster(u32 index_first, u32 index_count)
 }
 
 void CSkeletonX::_Once_request(skin_once::Request& request, const skin_once::Use& once, ref_geom& hGeom, u32 pose,
-                               u32 bone_count)
+                               u32 bone_count, u32 count)
 {
 	request.vs = once.vs;
 	request.constants = once.constants;
 	request.format = &*hGeom->dcl;
 	request.vertices = hGeom->vb;
 	request.stride = hGeom->vb_stride;
-	request.count = OnceVertices;
+	request.count = count;
 	// As _Render sends them
 	request.rows = Parent->palette.current(Parent->bone_instances, bone_count, pose);
 	request.row_count = _min(u32(RMS_bonecount), bone_count) * 3;
 	request.rest_unused = ps_r2_bones_used_only && u32(RMS_bonecount) <= bone_count;
 }
 
-// True if this body is, or will be, in the buffer of places with the bones a draw would send now
-bool CSkeletonX::_Once_claim(const skin_once::Use& once, ref_geom& hGeom, u32 pose, u32 bone_count)
+bool CSkeletonX::_Once_first(u32 index_first, u32 index_count, u32 vertices)
+{
+	if (!m_Indices.size() || index_first > m_Indices.size() || index_count > m_Indices.size() - index_first)
+		return false;
+	const u16* const indices = &m_Indices[index_first];
+	for (u32 i = 0; i < index_count; ++i)
+		if (indices[i] >= vertices)
+			return false;
+	return true;
+}
+
+// True if this body is, or will be, in the buffer of places with the bones a draw would send now.
+// asked: the vertices this draw skins the old way. need: it uses only so many first vertices of the mesh
+bool CSkeletonX::_Once_claim(const skin_once::Use& once, ref_geom& hGeom, u32 pose, u32 bone_count, u32 asked, u32 need)
 {
 	const u32 stamp = skin_once::stamp();
 	if (OnceStamp != stamp)
 	{
-		// The first draw of the frame decides: its bones are kept for the render thread
+		// The first draw of the frame decides, with what the lamps asked of this body when it was drawn last. Too
+		// long ago, or never: the old way for this frame
+		const bool known = stamp - OnceStamp <= 4;
+		const u32 asked_before = known ? OnceAsked : 0;
+		const u32 need_before = known ? OnceNeed : 0;
+		OnceAsked = OnceNeed = 0;
 		OnceStamp = stamp;
 		OncePose = pose;
 		OnceVS = once.vs;
-		skin_once::Request request;
-		_Once_request(request, once, hGeom, pose, bone_count);
-		OnceJob = skin_once::add(request, OnceOffset);
+		OnceJob = skin_once::NoJob;
+		OnceCount = need_before ? _min(OnceVertices, _max(need_before, need)) : OnceVertices;
+		if (skin_once::pays(asked_before, OnceCount))
+		{
+			// Its bones are kept for the render thread
+			skin_once::Request request;
+			_Once_request(request, once, hGeom, pose, bone_count, OnceCount);
+			OnceJob = skin_once::add(request, OnceOffset);
+		}
 	}
-	// Bones that moved since then, or another shader: this draw goes the old way
-	return OnceJob != skin_once::NoJob && OncePose == pose && OnceVS == once.vs;
+	OnceAsked += asked;
+	OnceNeed = _max(OnceNeed, need);
+	// Bones that moved since then, another shader or vertices that are not there: this draw goes the old way
+	return OnceJob != skin_once::NoJob && OncePose == pose && OnceVS == once.vs && need <= OnceCount;
 }
 
 bool CSkeletonX::_Render_caster(CBackend& cmd_list, ref_geom& hGeom, float error, u32 most, u32 phase,
@@ -204,12 +230,16 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 				{
 					// The shader is new: the render thread tests it with this body, which is drawn the old way
 					skin_once::Request request;
-					_Once_request(request, *once, hGeom, pose, bone_count);
+					_Once_request(request, *once, hGeom, pose, bone_count, OnceVertices);
 					skin_once::add_test(request);
 				}
 				else if (once)
 				{
-					if (_Once_claim(*once, hGeom, pose, bone_count))
+					// A list of its own takes vertices from the whole mesh
+					const u32 need = OncePrefix && !indices ? _min(vCount, OnceVertices) : OnceVertices;
+					const bool kept = _Once_claim(*once, hGeom, pose, bone_count, vCount, need);
+					OnceKept.store(kept, std::memory_order_relaxed);
+					if (kept)
 					{
 						// No bones: the render thread skins it before this list is played
 						once->drawn = true;
