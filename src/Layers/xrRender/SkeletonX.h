@@ -18,6 +18,7 @@ class Fvisual;
 class CBackend;
 struct SkinnedCaster;
 struct SVS;
+struct FSlideWindow;
 namespace skin_once { struct Use; struct Request; }
 
 //.#pragma pack(push,4)
@@ -91,8 +92,8 @@ protected:
 	void _Once_request(skin_once::Request& request, const skin_once::Use& once, ref_geom& hGeom, u32 pose, u32 bone_count,
 	                   u32 count);
 	bool _Once_claim(const skin_once::Use& once, ref_geom& hGeom, u32 pose, u32 bone_count, u32 asked, u32 need);
-	// True if the indices use only the first vertices
-	bool _Once_first(u32 index_first, u32 index_count, u32 vertices);
+	// True if every window uses only its first vertices
+	bool _Once_first(const FSlideWindow* windows, u32 count);
 #endif
 	void _Load(const char* N, IReader* data, u32& dwVertCount);
 

@@ -478,9 +478,7 @@ void CSkeletonX_PM::Load(const char* N, IReader* data, u32 dwFlags)
 		_Load_caster(nSWI.sw[0].offset, nSWI.sw[0].num_tris * 3);
 	OnceVertices = vCount;
 	// r2_lamp_skin_once: a coarser level is skinned with fewer vertices if all levels keep to their first ones
-	OncePrefix = nSWI.count > 1;
-	for (u32 i = 0; OncePrefix && i < nSWI.count; ++i)
-		OncePrefix = _Once_first(nSWI.sw[i].offset, u32(nSWI.sw[i].num_tris) * 3, nSWI.sw[i].num_verts);
+	OncePrefix = nSWI.count > 1 && _Once_first(nSWI.sw, nSWI.count);
 #endif
 }
 

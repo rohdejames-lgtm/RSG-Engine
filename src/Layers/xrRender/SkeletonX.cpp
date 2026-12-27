@@ -95,14 +95,60 @@ void CSkeletonX::_Once_request(skin_once::Request& request, const skin_once::Use
 	request.rest_unused = ps_r2_bones_used_only && u32(RMS_bonecount) <= bone_count;
 }
 
-bool CSkeletonX::_Once_first(u32 index_first, u32 index_count, u32 vertices)
+bool CSkeletonX::_Once_first(const FSlideWindow* windows, u32 count)
 {
-	if (!m_Indices.size() || index_first > m_Indices.size() || index_count > m_Indices.size() - index_first)
+	const u32 size = u32(m_Indices.size());
+	if (!size)
 		return false;
-	const u16* const indices = &m_Indices[index_first];
-	for (u32 i = 0; i < index_count; ++i)
-		if (indices[i] >= vertices)
+	const u16* const indices = &m_Indices[0];
+	// The windows overlap almost fully. So: the largest index of every block of 64 indices, then of every 2, 4, 8...
+	// blocks. A window is then two lookups and its two edges. The table lives only during this call
+	const u32 blocks = size >> 6;
+	u32 levels = 1;
+	while ((1u << levels) <= blocks)
+		++levels;
+	xr_vector<u16> largest(blocks * levels);
+	for (u32 b = 0; b < blocks; ++b)
+	{
+		const u16* const block = indices + (b << 6);
+		u16 m = 0;
+		for (u32 i = 0; i < 64; ++i)
+			m = _max(m, block[i]);
+		largest[b] = m;
+	}
+	for (u32 level = 1; level < levels; ++level)
+	{
+		const u16* const below = &largest[(level - 1) * blocks];
+		u16* const here = &largest[level * blocks];
+		const u32 half = 1u << (level - 1);
+		for (u32 b = 0; b + 2 * half <= blocks; ++b)
+			here[b] = _max(below[b], below[b + half]);
+	}
+	for (u32 w = 0; w < count; ++w)
+	{
+		const u32 first = windows[w].offset, index_count = u32(windows[w].num_tris) * 3, vertices = windows[w].num_verts;
+		if (first > size || index_count > size - first)
 			return false;
+		const u32 last = first + index_count;
+		const u32 block_first = (first + 63) >> 6, block_last = last >> 6;
+		const bool full = block_first < block_last; // a whole block lies inside
+		const u32 edge_first = full ? block_first << 6 : last, edge_last = full ? block_last << 6 : last;
+		for (u32 i = first; i < edge_first; ++i)
+			if (indices[i] >= vertices)
+				return false;
+		for (u32 i = edge_last; i < last; ++i)
+			if (indices[i] >= vertices)
+				return false;
+		if (full)
+		{
+			u32 level = 0;
+			while ((2u << level) <= block_last - block_first)
+				++level;
+			const u16* const row = &largest[level * blocks];
+			if (_max(row[block_first], row[block_last - (1u << level)]) >= vertices)
+				return false;
+		}
+	}
 	return true;
 }
 
