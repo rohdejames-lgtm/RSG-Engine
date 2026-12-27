@@ -499,6 +499,8 @@ public:
 	void phase_smap_direct(CBackend& cmd_list, light* L, u32 sub_phase);
 	void phase_smap_direct_tsh(CBackend& cmd_list, light* L, u32 sub_phase);
 	void phase_smap_spot_clear(CBackend& cmd_list);
+	// the same for several layers of the shadow texture (r2_lamp_atlas_group)
+	void phase_smap_spot_clear(CBackend& cmd_list, const u32* layers, u32 count);
 	void phase_smap_spot(CBackend& cmd_list, light* L);
 	void phase_smap_spot_tsh(CBackend& cmd_list, light* L);
 	void phase_accumulator(CBackend& cmd_list);

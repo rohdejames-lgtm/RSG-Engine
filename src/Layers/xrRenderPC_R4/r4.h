@@ -257,6 +257,10 @@ public:
 	ClaimedJobs scene_dynamic_jobs;
 	xr_task_group light_render_tasks[CDSGraphManagerPool::WorkerContextCount - 1];
 	xr_task_group lamp_tasks[RenderContext::LampTaskCount];
+	// r2_lamp_atlas_group: how many layers of the shadow texture the lamps use while their maps are recorded and drawn;
+	// 1 at any other time. The layer of an atlas follows from its number
+	u32 lamp_atlas_group = 1;
+	u32 lamp_atlas_layer(u32 smap_ID) const { return lamp_atlas_group > 1 ? smap_ID % lamp_atlas_group : 0; }
 	bool m_mt_render_allowed = false;
 	bool m_sun_render_async = false;
 	// Written by the shadow tasks, read after their join: recorded on the render thread instead

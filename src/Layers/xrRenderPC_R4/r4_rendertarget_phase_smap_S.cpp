@@ -17,9 +17,29 @@ void CRenderTarget::phase_smap_spot_clear(CBackend& cmd_list)
 	cmd_list.ClearZB(rt_smap_depth->get_ZB(cmd_list.context_id), 1.0f);
 }
 
+void CRenderTarget::phase_smap_spot_clear(CBackend& cmd_list, const u32* layers, u32 count)
+{
+	VERIFY(count);
+	if (count == 1 && layers[0] == 0)
+	{
+		phase_smap_spot_clear(cmd_list);
+		return;
+	}
+	HW.get_context(CHW::IMM_CTX_ID)->ClearState();
+	cmd_list.Invalidate();
+	// the last one stays bound, as the one layer did
+	for (u32 i = 0; i < count; ++i)
+	{
+		rt_smap_depth->set_slice_write(cmd_list.context_id, int(layers[i]));
+		cmd_list.set_pass_targets(rt_smap_surf, nullptr, nullptr, rt_smap_depth);
+		cmd_list.ClearZB(rt_smap_depth->get_ZB(cmd_list.context_id), 1.0f);
+	}
+}
+
 void CRenderTarget::phase_smap_spot(CBackend& cmd_list, light* L)
 {
-	rt_smap_depth->set_slice_write(cmd_list.context_id, 0); // Shadowed lights currently share slice 0.
+	// Layer 0, but with r2_lamp_atlas_group the layer of the lamp's atlas
+	rt_smap_depth->set_slice_write(cmd_list.context_id, int(RImplementation.lamp_atlas_layer(L->vis.smap_ID)));
 
 	// Targets + viewport
 	//	TODO: DX10: CHeck if we don't need old-style SMAP

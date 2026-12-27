@@ -321,6 +321,7 @@ one to find which it was, and tell us.
     reflex_sleep_first 0
     trade_lists_once 0
     files_warm_list 0
+    r2_lamp_atlas_group 1
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -677,6 +678,20 @@ files_warm_list         default 1          values 0, 1
   Measured: not yet.
   When:     0 to compare, or if the disk is busy for too long after the game has started. The
             file can be deleted at any time while the game is closed.
+
+r2_lamp_atlas_group     default 3          values 1, 2, 3
+  What:     a trial. The shadows of lamps are drawn into a texture that is filled and used up
+            to 28 times in a frame of a night fight: draw the shadow maps of some lamps, light
+            the scene with them, and again. Each time the graphics card changes from writing
+            that texture to reading it and back. The texture has three layers, and with the
+            sun's own shadow textures (ssfx_core, as in GAMMA) the lamps have all three. With 3
+            the maps of three such groups are drawn, one into each layer, and then the scene is
+            lit with the three in the old order. The lamps, their order and the picture are the
+            same. Only with r2_mt_lamps_ahead on; no extra memory. 1 = one group, then its
+            light, as before.
+  Measured: not yet.
+  When:     1 if the shadow of a lamp is missing, wrong or flickers, or if the beam of a
+            volumetric lamp shows the shadows of another lamp.
 
 Tried for V1.6 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
 r2_lamp_mask_range and r2_lamp_caster_lod.

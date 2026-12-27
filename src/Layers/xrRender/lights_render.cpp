@@ -17,6 +17,7 @@ extern int ps_r2_lamp_skip_offscreen;
 extern int ps_r2_lamp_casters_in_view;
 extern int ps_r2_lamp_caster_lists;
 extern int ps_r2_lamp_skin_once;
+extern int ps_r2_lamp_atlas_group;
 #endif
 
 static constexpr u32 StaticCacheWarmupFrames = 32;
@@ -577,35 +578,69 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				Details->Render(dsgraph.cmd_list, dsgraph.get_phase(), -1.f, L, &dsgraph);
 			};
 
+			// r2_lamp_atlas_group: the shadow maps of up to three atlases are drawn, each into a layer of its own of
+			// the shadow texture, and then the scene is lit with them in the old order. With the sun's own textures
+			// (ssfx_core) the lamps have all layers for themselves. 1 = one atlas, then its light, as before.
+			const u32 max_group = light::DirectionalDataCount;
+			u32 group = u32(clampr(ps_r2_lamp_atlas_group, 1, int(max_group)));
+			if (!o.ssfx_core || !o.support_rt_arrays || Target->rt_smap_depth->n_slices < group)
+				group = 1;
+			lamp_atlas_group = group; // read by the threads that record, from start() to finish()
+
 			LampsAhead ahead(*this, lamps);
 			ahead.start(draw_lamp);
 			const u32 total = u32(lamps.size());
-			for (u32 first = 0, count; first < total; first += count)
+			for (u32 first = 0; first < total;)
 			{
-				const u16 sid = lamps[first].source->vis.smap_ID;
-				for (count = 1; first + count < total && lamps[first + count].source->vis.smap_ID == sid; ++count) {}
+				// The atlases of this round: where each ends in the line, and its layer. No layer twice in a round
+				u32 ends[max_group], layers[max_group], atlases = 0, next = first;
+				while (next < total && atlases < group)
+				{
+					const u16 sid = lamps[next].source->vis.smap_ID;
+					const u32 layer = lamp_atlas_layer(sid);
+					bool taken = false;
+					for (u32 a = 0; a < atlases; ++a)
+						taken |= layers[a] == layer;
+					if (taken)
+						break;
+					for (++next; next < total && lamps[next].source->vis.smap_ID == sid; ++next) {}
+					layers[atlases] = layer;
+					ends[atlases++] = next;
+				}
 
-				stats.s_used++;
 				{
 					PIX_EVENT(GENERATE_SHMAPS);
-					Target->phase_smap_spot_clear(cmd_list);
-					ahead.play(first, count, draw_lamp, draw_grass);
-				}
-				for (u32 i = first; i < first + count; ++i)
-				{
-					light* L = lamps[i].source;
-					if (lamps[i].casts)
-						stats.s_merged++;
-					else if (!(L->flags.bVolumetric && ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS)))
+					Target->phase_smap_spot_clear(cmd_list, layers, atlases);
+					for (u32 a = 0, begin = first; a < atlases; begin = ends[a++])
 					{
-						stats.s_finalclip++;
-						continue;
+						stats.s_used++;
+						ahead.play(begin, ends[a] - begin, draw_lamp, draw_grass);
 					}
-					L_spot_s.push_back(L);
 				}
-				light_spots();
+				for (u32 a = 0, begin = first; a < atlases; begin = ends[a++])
+				{
+					for (u32 i = begin; i < ends[a]; ++i)
+					{
+						light* L = lamps[i].source;
+						if (lamps[i].casts)
+							stats.s_merged++;
+						else if (!(L->flags.bVolumetric && ps_r2_ls_flags.test(R2FLAG_VOLUMETRIC_LIGHTS)))
+						{
+							stats.s_finalclip++;
+							continue;
+						}
+						L_spot_s.push_back(L);
+					}
+					// light_spots() binds its textures anew, so it reads this layer. After the last atlas the layer
+					// stays: whoever reads the texture later finds the last atlas there, as before
+					if (group > 1)
+						Target->rt_smap_depth->set_slice_read(int(layers[a]));
+					light_spots();
+				}
+				first = next;
 			}
 			ahead.finish();
+			lamp_atlas_group = 1;
 		}
 
 		LocalShadowAtlas atlas(*this);
