@@ -180,8 +180,42 @@ bool check_grass_shadow(light* L, CFrustum VB)
 	return true;
 }
 
+// r2_lamp_body_count: a count only, nothing is drawn differently. For the idea "one draw for a whole body in the
+// shadow maps of lamps": how many draws of skinned parts (bodies, weapons) go into those maps, and how many it
+// would be with one draw for each body. Parts with the same matrix are one body; parts of an attachment have a
+// matrix each, so the second number is rather too high. The log gets the mean of 120 frames.
+extern int ps_r2_lamp_body_count;
+static std::atomic<u32> lamp_body_parts{0}, lamp_bodies{0};
+
+template <class Passes>
+static void count_lamp_bodies(const Passes& passes)
+{
+	static thread_local xr_vector<const Fmatrix*> owners;
+	owners.clear();
+	for (const auto& pass : passes)
+		for (const auto& packet : pass)
+		{
+			const u32 type = packet.item.pVisual->Type;
+			if (type == MT_SKELETON_GEOMDEF_ST || type == MT_SKELETON_GEOMDEF_PM)
+				owners.push_back(packet.item.pMatrix);
+		}
+	std::sort(owners.begin(), owners.end());
+	lamp_body_parts += u32(owners.size());
+	lamp_bodies += u32(std::unique(owners.begin(), owners.end()) - owners.begin());
+}
+
 void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 {
+	static u32 counted_from = 0;
+	if (!ps_r2_lamp_body_count)
+		counted_from = 0;
+	else if (!counted_from || Device.dwFrame - counted_from >= 120)
+	{
+		const u32 frames = counted_from ? Device.dwFrame - counted_from : 0, parts = lamp_body_parts.exchange(0), bodies = lamp_bodies.exchange(0);
+		if (frames)
+			Msg("* r2_lamp_body_count: lamp shadow maps, a frame: %.1f draws of body parts, %.1f with one draw for each body", float(parts) / frames, float(bodies) / frames);
+		counted_from = Device.dwFrame;
+	}
 	stats.ls_shadowed_in += (u32)LP.v_shadowed.size();
 	stats.ls_unshadowed_point_in += (u32)LP.v_point.size();
 	stats.ls_unshadowed_spot_in += (u32)LP.v_spot.size();
@@ -394,6 +428,8 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				// Only the lists of r2_mt_lamps_ahead (grass_apart), and no lamp of the hands
 				dsgraph.lamp_lod.once = grass_apart && ps_r2_lamp_skin_once && !L->flags.bHudMode;
 #endif
+				if (ps_r2_lamp_body_count)
+					count_lamp_bodies(dsgraph.RGraph.mapDynamicPasses[0]);
 				dsgraph.r_dsgraph_render_dynamic(0, true);
 				dsgraph.lamp_lod.lists = dsgraph.lamp_lod.once = false;
 
