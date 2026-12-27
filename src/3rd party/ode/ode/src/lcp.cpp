@@ -914,6 +914,115 @@ void dLCP::transfer_i_from_C_to_N (int i)
 }
 
 
+// rows8 begin
+// ph_solver_rows8. dDot adds the products of one row one after the other, and each addition waits for the one
+// before it; a row of n numbers takes n times the time of an addition whatever else the processor could do. The
+// rows of one multiplication do not depend on each other, so here eight of them are added side by side (two
+// registers of four), each in the same order from the same 0 with the same single-precision operations: every
+// result has the same bits as dDot gives. SSE2 is part of every 64-bit x86 processor, so nothing is to be chosen
+// at start; other builds keep dDot. 0 = dDot for every row, 2 = both, dDot is used and the differences are counted.
+#if defined(dSINGLE) && (defined(_M_X64) || defined(__x86_64__))
+#include <emmintrin.h>
+#define dROWS8
+
+// out[r] = rows[r][0]*q[0] + rows[r][1]*q[1] + ... (n products, added in this order to 0) for four rows
+static inline __m128 dDotRows4 (dReal *const *rows, const dReal *q, int n)
+{
+  const dReal *r0 = rows[0], *r1 = rows[1], *r2 = rows[2], *r3 = rows[3];
+  __m128 z = _mm_setzero_ps();
+  int j = 0;
+  for (; j+4 <= n; j += 4) {
+    // four numbers of each row; turned so that each register holds one column of the four rows
+    __m128 a0 = _mm_loadu_ps (r0+j), a1 = _mm_loadu_ps (r1+j);
+    __m128 a2 = _mm_loadu_ps (r2+j), a3 = _mm_loadu_ps (r3+j);
+    _MM_TRANSPOSE4_PS (a0,a1,a2,a3);
+    z = _mm_add_ps (z,_mm_mul_ps (a0,_mm_load1_ps (q+j)));
+    z = _mm_add_ps (z,_mm_mul_ps (a1,_mm_load1_ps (q+j+1)));
+    z = _mm_add_ps (z,_mm_mul_ps (a2,_mm_load1_ps (q+j+2)));
+    z = _mm_add_ps (z,_mm_mul_ps (a3,_mm_load1_ps (q+j+3)));
+  }
+  for (; j < n; j++)
+    z = _mm_add_ps (z,_mm_mul_ps (_mm_set_ps (r3[j],r2[j],r1[j],r0[j]),_mm_load1_ps (q+j)));
+  return z;
+}
+
+static inline void dDotRows8 (dReal *const *rows, const dReal *q, int n, dReal *out)
+{
+  const dReal *r0 = rows[0], *r1 = rows[1], *r2 = rows[2], *r3 = rows[3];
+  const dReal *r4 = rows[4], *r5 = rows[5], *r6 = rows[6], *r7 = rows[7];
+  __m128 z = _mm_setzero_ps(), y = _mm_setzero_ps();
+  int j = 0;
+  for (; j+4 <= n; j += 4) {
+    __m128 a0 = _mm_loadu_ps (r0+j), a1 = _mm_loadu_ps (r1+j);
+    __m128 a2 = _mm_loadu_ps (r2+j), a3 = _mm_loadu_ps (r3+j);
+    __m128 b0 = _mm_loadu_ps (r4+j), b1 = _mm_loadu_ps (r5+j);
+    __m128 b2 = _mm_loadu_ps (r6+j), b3 = _mm_loadu_ps (r7+j);
+    _MM_TRANSPOSE4_PS (a0,a1,a2,a3);
+    _MM_TRANSPOSE4_PS (b0,b1,b2,b3);
+    __m128 s = _mm_load1_ps (q+j);
+    z = _mm_add_ps (z,_mm_mul_ps (a0,s));
+    y = _mm_add_ps (y,_mm_mul_ps (b0,s));
+    s = _mm_load1_ps (q+j+1);
+    z = _mm_add_ps (z,_mm_mul_ps (a1,s));
+    y = _mm_add_ps (y,_mm_mul_ps (b1,s));
+    s = _mm_load1_ps (q+j+2);
+    z = _mm_add_ps (z,_mm_mul_ps (a2,s));
+    y = _mm_add_ps (y,_mm_mul_ps (b2,s));
+    s = _mm_load1_ps (q+j+3);
+    z = _mm_add_ps (z,_mm_mul_ps (a3,s));
+    y = _mm_add_ps (y,_mm_mul_ps (b3,s));
+  }
+  for (; j < n; j++) {
+    const __m128 s = _mm_load1_ps (q+j);
+    z = _mm_add_ps (z,_mm_mul_ps (_mm_set_ps (r3[j],r2[j],r1[j],r0[j]),s));
+    y = _mm_add_ps (y,_mm_mul_ps (_mm_set_ps (r7[j],r6[j],r5[j],r4[j]),s));
+  }
+  _mm_storeu_ps (out,z);
+  _mm_storeu_ps (out+4,y);
+}
+#endif
+
+static int lcp_rows8 = 1;
+static volatile long lcp_rows8_differ = 0;
+extern "C" void dSetLCPRows8 (int mode)
+{
+  lcp_rows8 = mode;
+}
+extern "C" long dGetLCPRows8Differences (void)
+{
+  return lcp_rows8_differ;
+}
+
+// out[i] = dDot (rows[i],q,n) for count rows
+static void dDotRows (dReal *const *rows, const dReal *q, int n, int count, dReal *out)
+{
+  int i = 0;
+#ifdef dROWS8
+  if (lcp_rows8 == 1) {
+    for (; i+8 <= count; i += 8) dDotRows8 (rows+i,q,n,out+i);
+    if (i+4 <= count) {
+      _mm_storeu_ps (out+i,dDotRows4 (rows+i,q,n));
+      i += 4;
+    }
+  }
+  else if (lcp_rows8 == 2) {
+    for (; i < count; i++) out[i] = dDot (rows[i],q,n);
+    dReal both[8];
+    for (i=0; i+8 <= count; i += 8) {
+      dDotRows8 (rows+i,q,n,both);
+      if (memcmp (both,out+i,8*sizeof(dReal))) lcp_rows8_differ = lcp_rows8_differ + 1;
+    }
+    if (i+4 <= count) {
+      _mm_storeu_ps (both,dDotRows4 (rows+i,q,n));
+      if (memcmp (both,out+i,4*sizeof(dReal))) lcp_rows8_differ = lcp_rows8_differ + 1;
+    }
+    i = count;
+  }
+#endif
+  for (; i < count; i++) out[i] = dDot (rows[i],q,n);
+}
+// rows8 end
+
 void dLCP::pN_equals_ANC_times_qC (dReal *p, dReal *q)
 {
   // we could try to make this matrix-vector multiplication faster using
@@ -921,7 +1030,11 @@ void dLCP::pN_equals_ANC_times_qC (dReal *p, dReal *q)
   // but i tried it and it actually made things slower on random 100x100
   // problems because of the overhead involved. so we'll stick with the
   // simple method for now.
+# ifdef ROWPTRS
+  dDotRows (A+nC,q,nC,nN,p+nC);
+# else
   for (int i=0; i<nN; i++) p[i+nC] = dDot (AROW(i+nC),q,nC);
+# endif
 }
 
 

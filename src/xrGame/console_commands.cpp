@@ -3073,6 +3073,8 @@ void CCC_RegisterCommands()
 	CMD4(CCC_Float, "ph_heap_wake_speed", &ph_console::ph_heap_wake_speed, 0.f, 10.f);
 	// The physics solver puts its rows into a random order with a small generator (0 = with the large one, as before)
 	CMD4(CCC_Integer, "ph_quick_shuffle", &ph_console::ph_quick_shuffle, 0, 1);
+	// The big physics solver adds the sums of eight rows side by side, each with the same bits as before (0 = one row after the other, 2 = both and the log says if they differ)
+	CMD4(CCC_Integer, "ph_solver_rows8", &ph_console::ph_solver_rows8, 0, 2);
 	// Most ms per frame for the physics steps a slow frame has to catch up on, and for finding room for new characters (0 = no limit, as before)
 	CMD4(CCC_Integer, "ph_step_budget", &ph_console::ph_step_budget, 0, 1000);
 	CMD4(CCC_Integer, "ph_activate_budget", &ph_console::ph_activate_budget, 0, 1000);

@@ -408,6 +408,14 @@ void CPHWorld::Step()
 	//	m_commander						->update();
 	//////////////////////////////////////////////////////////////////////
 	dWorldSetQuickStepFastShuffle(ph_console::ph_quick_shuffle); // before any island is solved
+	dSetLCPRows8(ph_console::ph_solver_rows8);
+	if (ph_console::ph_solver_rows8 == 2)
+	{
+		static long said = 0;
+		const long differ = dGetLCPRows8Differences();
+		if (differ != said)
+			Msg("! ph_solver_rows8 2: %d sums of eight rows have other bits than one row after the other", int(said = differ));
+	}
 	// Objects that touch share one island, so the active islands can be solved side by side
 	m_step_islands.clear();
 	int work = 0;

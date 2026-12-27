@@ -53,6 +53,10 @@ void dWorldSetQuickStepNumIterations (dWorldID, int num);
 int dWorldGetQuickStepNumIterations (dWorldID);
 /* The random order of the rows comes from a small generator (1) or as before (0). For all worlds */
 void dWorldSetQuickStepFastShuffle (int on);
+/* The big solver adds the sums of eight rows side by side (1), one row after the other as before (0), or does both,
+   uses the old way and counts the sums that differ (2). For all worlds */
+void dSetLCPRows8 (int mode);
+long dGetLCPRows8Differences (void);
 void dWorldSetQuickStepW (dWorldID, dReal param);
 dReal dWorldGetQuickStepW (dWorldID);
 
