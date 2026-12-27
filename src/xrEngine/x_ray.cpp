@@ -321,9 +321,12 @@ void destroyEngine()
 	DevicePtr = nullptr;
 }
 
+ENGINE_API void rsg_settings_snapshot();
+
 void execUserScript()
 {
 	Console->Execute("default_controls");
+	rsg_settings_snapshot(); // before user.ltx: the values are still the ones the engine chose
 	Console->ExecuteScript(Console->ConfigFile);
     if (Console->GetBool("dump_cvar_enable"))
 	    Console->Execute("dump_cvar");

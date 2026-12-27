@@ -728,3 +728,7 @@ public:
 	CCC_LoadCFG_custom(LPCSTR cmd);
 	virtual bool allow(LPCSTR cmd);
 };
+
+// rsg_settings: the defaults of the settings of this engine, see xr_ioc_cmd.cpp
+ENGINE_API void rsg_settings_snapshot();
+ENGINE_API LPCSTR rsg_settings_value(LPCSTR name, int what);

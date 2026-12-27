@@ -117,6 +117,9 @@ void console_registrator::script_register(lua_State* L)
 	module(L)
 	[
 		def("get_console", &console),
+		// rsg_setting(name, what): what 0 = the default of this engine on this PC, 1 = the old way, 2 = when a change counts;
+		// nil if there is none. For the settings page of the script add-on
+		def("rsg_setting", &rsg_settings_value),
 
 		class_<CConsole>("CConsole")
 		.def("execute", &console_execute, raw<1>())

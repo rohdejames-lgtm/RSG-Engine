@@ -1148,8 +1148,323 @@ BOOL dump_cvar_enable = TRUE;
 
 extern int ps_rain_wrap;
 
+// rsg_settings: every setting this engine has added, or whose default it has changed, in one table
+// "old" is the value that does it the way of the engine before us; 0 where there is none (a size, a number of threads, a count
+// for the log). "note" says when a change counts, where that is not at once.
+// The defaults are not written here: rsg_settings_snapshot() reads them from the commands themselves before user.ltx is run,
+// so a default that the engine picks from the processor (mt_paths) is the right one for this PC.
+namespace rsg_settings
+{
+	struct setting
+	{
+		LPCSTR name;
+		LPCSTR old;
+		LPCSTR note;
+	};
+	static const char at_restart[] = "counts from the next start of the game";
+	static const char at_level[] = "counts from the next level load";
+	static const setting table[] = {
+		// drawing
+		{"r2_mt_render", "0", 0},
+		{"r2_mt_render_sun_task", 0, 0},
+		{"r2_mt_render_details", 0, 0},
+		{"r2_mt_render_lights", 0, 0},
+		{"r2_mt_render_static", 0, 0},
+		{"r2_mt_calculate", 0, 0},
+		{"r2_mt_calculate_lights", "0", 0},
+		{"r2_mt_particle_vertices", "0", 0},
+		{"r2_mt_render_dynamic", "0", 0},
+		{"r2_particles_direct", "0", 0},
+		{"r2_bones_used_only", "0", 0},
+		{"r2_sky_before_wait", "0", 0},
+		{"r2_mt_wallmarks", "0", 0},
+		{"r2_mt_wallmarks_parts", "0", 0},
+		{"r2_wallmarks_direct", "0", 0},
+		{"r2_wallmarks_indexed", "0", 0},
+		{"r2_wallmarks_seen_bodies", "0", 0},
+		{"r2_wallmarks_when_due", "0", 0},
+		{"r2_body_marks_wait", "0", 0},
+		{"mt_wallmarks", "0", 0},
+		{"r2_keep_draw_lists", "0", 0},
+		{"r2_ssfx_pos_when_read", "0", 0},
+		{"r2_ssfx_sss_ext_skip", "0", 0},
+		{"r2_copies_when_read", "0", 0},
+		{"r2_sort_keys", "0", 0},
+		{"r2_prev_matrix_when_read", "0", 0},
+		{"r2_first_key_when_added", "0", 0},
+		{"mt_bones_no_wait", "0", 0},
+		{"fast_frustum", "0", 0},
+		{"reflex_sleep_first", "0", 0},
+		{"mt_particles_split", "0", 0},
+		{"r2_detail_shared", "0", 0},
+		{"rain_wrap", "0", 0},
+		{"r__framelimit_sleep", "0", 0},
+		{"r2_lamp_body_count", 0, 0},
+		// night and lamps
+		{"r2_mt_lamps_ahead", "0", 0},
+		{"r2_mt_lamp_casters", "0", 0},
+		{"r2_lamp_skip_offscreen", "0", 0},
+		{"r2_lamp_casters_in_view", "0", 0},
+		{"r2_lamp_caster_lists", "0", 0},
+		{"r2_lamp_skin_once", "0", 0},
+		{"r2_lamp_skin_once_pays", 0, 0},
+		{"r2_lamp_atlas_group", "1", 0},
+		// NPCs, bullets, bodies
+		{"ai_priority", "0", 0},
+		{"ai_priority_target_ms", 0, 0},
+		{"ai_priority_think_share", 0, 0},
+		{"ai_priority_skip_optional", 0, 0},
+		{"mt_npc_act", "0", 0},
+		{"mt_npc_act_threads", 0, 0},
+		{"mt_fire_rays", "0", 0},
+		{"mt_npc_gather", "0", 0},
+		{"mt_hearing", "0", 0},
+		{"mt_hearing_ahead", "0", 0},
+		{"sight_rays", "0", 0},
+		{"ai_visible_native", "0", 0},
+		{"ai_planner_answers", "0", 0},
+		{"ai_evaluator_rules", "0", 0},
+		{"ai_answers_leave_dead", "0", 0},
+		{"ai_answers_look_spread", "0", 0},
+		{"mt_paths", "0", 0},
+		{"ai_obstacle_clear_time", "0", 0},
+		{"ai_obstacle_path_rounds", "0", 0},
+		{"ai_level_path_max_per_frame", "0", 0},
+		{"ai_sight_find_by_pointer", "0", 0},
+		{"vision_forget_known_only", "0", 0},
+		{"net_update_when_changed", "0", 0},
+		{"mt_net_update", "0", 0},
+		{"mt_net_update_crowd", "0", 0},
+		{"actor_pickup_near_search", "0", 0},
+		{"ai_think_ahead", "0", 0}, // ai_sense_batch is the same switch under its first name
+		{"ai_best_weapon_frame_cache", "0", 0},
+		{"ai_squad_updates_per_frame", "0", 0},
+		{"ai_unseen_update_ms", "0", 0},
+		{"ai_unseen_update_dist", 0, 0},
+		{"ai_snapshot", "0", 0},
+		{"ai_snapshot_relation", "0", 0},
+		{"g_heard_enemy_answer_ms", "0", 0},
+		{"g_enemy_manager_useful_cache_enemy_time", "0", 0},
+		{"g_visible_value_cache_time", "0", 0},
+		{"al_smart_cost_limit", "0", 0},
+		{"spawn_antifreeze_budget_ms", "0", 0},
+		{"scheduler_budget_mode", "0", 0},
+		{"scheduler_budget_ms", 0, 0},
+		{"scheduler_heavy_us", 0, 0},
+		{"scheduler_max_heavy", 0, 0},
+		{"scheduler_target_min", 0, 0},
+		{"scheduler_target_max", 0, 0},
+		{"mt_bullets_rays", "0", 0},
+		{"mt_bullets_render_copy", "0", 0},
+		{"bullet_update_lookup_once", "0", 0},
+		{"ph_islands_parallel", "0", 0},
+		{"ph_heap_wake_speed", "0", 0},
+		{"ph_quick_shuffle", "0", 0},
+		{"ph_solver_rows8", "0", 0},
+		{"ph_step_budget", "0", 0},
+		{"ph_activate_budget", "0", 0},
+		// scripts
+		{"lua_lanes", "0", 0},
+		{"lua_gc_pace", "0", 0},
+		{"lua_gc_budget_us", "0", 0},
+		{"lua_near_tables", "0", 0},
+		{"ini_text_cache", "0", 0},
+		{"shared_str_near", "0", 0},
+		{"script_quick_calls", "0", 0},
+		{"lua_object_cache", "0", 0},
+		{"lua_trace_engine_calls", "0", 0},
+		// its old way is 0, but "old" leaves it alone: the script add-on relies on 1, and with 0 a script that keeps a
+		// removed object stops the game
+		{"lua_dead_object_error", 0, "0 is the old way; \"rsg_settings old\" leaves it, the script add-on needs 1"},
+		{"lua_workers", "0", 0},
+		{"lua_workers_actor", 0, 0},
+		{"lua_workers_jit", 0, 0},
+		{"lua_workers_max_age_enemy", 0, 0},
+		{"lua_workers_max_age_script", 0, 0},
+		{"lua_workers_mem_mb", 0, 0},
+		{"ui_script_dialogs_once", "0", 0},
+		{"ui_xml_once", "0", 0},
+		{"trade_lists_once", "0", 0},
+		// loading, saving, memory
+		{"mt_save", "0", 0},
+		{"spawn_files_ahead", "0", 0},
+		{"anims_in_memory", "0", "0 counts in full from the next start of the game"},
+		{"files_warm_list", "0", at_restart},
+		{"weapon_hud_when_needed", "0", "for weapons that appear from then on"},
+		{"cdb_direct_build", "0", at_level},
+		{"r__models_idle_levels", "0", "counts when a level is left"},
+		{"r4_skies_when_needed", "0", 0},
+		{"r4_textures_direct", "0", "for textures loaded from then on"},
+		{"r4_tex_stream", "0", at_level},
+		{"r4_tex_stream_keep", 0, 0},
+		{"mt_log_long_frames", 0, 0},
+		// sound
+		{"snd_mt_update", "0", 0},
+		{"snd_batch_updates", "0", 0},
+		{"snd_occlusion_budget", "0", 0},
+		{"snd_decode_budget", "0", 0},
+		{"snd_cache_on_demand", "0", "counts after snd_restart or the next start of the game"},
+		// large maps
+		{"ai_vertex_search", "0", 0},
+		{"ai_pack_table_in_file", "0", at_level},
+		// processor cores
+		{"mt_best_cores", "0", 0},
+		{"mt_best_cores_free", 0, 0},
+		{"mt_ccd", "0", 0},
+		{"mt_game_thread", "0", 0},
+		// measuring: off by default, no old way
+		{"ai_counters", 0, 0},
+		{"ai_compare", 0, 0},
+		{"ai_compare_log_max", 0, 0},
+		{"ai_priority_log", 0, 0},
+		{"mt_frame_log", 0, 0},
+		{"prof_sample", 0, 0},
+		{"prof_sample_all", 0, 0},
+	};
+	static const u32 count = sizeof(table) / sizeof(table[0]);
+	static IConsole_Command::TStatus best[count]; // the value each command had before user.ltx was run; empty = no such command
+	static bool taken = false;
+
+	static IConsole_Command* find(LPCSTR name)
+	{
+		CConsole::vecCMD_IT it = Console->Commands.find(name);
+		return it == Console->Commands.end() ? NULL : it->second;
+	}
+
+	static const setting* find_setting(LPCSTR name, u32& index)
+	{
+		for (u32 i = 0; i < count; ++i)
+			if (0 == xr_strcmp(table[i].name, name))
+			{
+				index = i;
+				return &table[i];
+			}
+		return NULL;
+	}
+
+	// what: 0 = the engine's defaults, 1 = the old way. Returns how many values it changed
+	static u32 apply(int what)
+	{
+		u32 changed = 0;
+		for (u32 i = 0; i < count; ++i)
+		{
+			LPCSTR value = what ? table[i].old : best[i];
+			if (!value || !value[0])
+				continue;
+			IConsole_Command* c = find(table[i].name);
+			if (!c)
+				continue;
+			IConsole_Command::TStatus before, after;
+			c->Status(before);
+			c->Execute(value);
+			c->Status(after);
+			if (xr_strcmp(before, after))
+			{
+				++changed;
+				if (table[i].note)
+					Msg("- %s %s -> %s: %s", table[i].name, before, after, table[i].note);
+				else
+					Msg("- %s %s -> %s", table[i].name, before, after);
+			}
+		}
+		return changed;
+	}
+}
+
+// Called once, after every part of the game has registered its commands and before user.ltx is run
+ENGINE_API void rsg_settings_snapshot()
+{
+	using namespace rsg_settings;
+	if (taken || !Console)
+		return;
+	taken = true;
+	u32 found = 0;
+	for (u32 i = 0; i < count; ++i)
+	{
+		best[i][0] = 0;
+		if (IConsole_Command* c = find(table[i].name))
+		{
+			c->Status(best[i]);
+			++found;
+		}
+	}
+	Msg("* rsg_settings: %u of %u settings of this engine found, their defaults are kept", found, count);
+}
+
+// For scripts (rsg_setting in Lua). what: 0 = the engine's default on this PC, 1 = the old way, 2 = when a change counts.
+// 0 if there is no such setting or no such value
+ENGINE_API LPCSTR rsg_settings_value(LPCSTR name, int what)
+{
+	using namespace rsg_settings;
+	u32 i = 0;
+	if (!name || !find_setting(name, i))
+		return NULL;
+	LPCSTR r = what == 0 ? (taken ? best[i] : NULL) : what == 1 ? table[i].old : what == 2 ? table[i].note : NULL;
+	return r && r[0] ? r : NULL;
+}
+
+class CCC_RsgSettings : public IConsole_Command
+{
+public:
+	CCC_RsgSettings(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; }
+
+	virtual void Execute(LPCSTR args)
+	{
+		using namespace rsg_settings;
+		if (!taken)
+		{
+			Msg("! rsg_settings: the defaults were not read at the start of the game");
+			return;
+		}
+		if (0 == xr_strcmp(args, "best"))
+		{
+			u32 n = apply(0);
+			Msg("* rsg_settings best: the settings of this engine are at its defaults for this PC, %u changed", n);
+		}
+		else if (0 == xr_strcmp(args, "old"))
+		{
+			u32 n = apply(1);
+			Msg("* rsg_settings old: every setting of this engine that has an old way is set to it, %u changed", n);
+			Msg("* rsg_settings old: \"rsg_settings best\" brings the defaults back");
+		}
+		else if (0 == xr_strcmp(args, "list"))
+		{
+			Msg("* rsg_settings list: name, value now, default of this engine on this PC, old way");
+			for (u32 i = 0; i < count; ++i)
+			{
+				IConsole_Command* c = find(table[i].name);
+				if (!c)
+				{
+					Msg("  %-42s not in this build", table[i].name);
+					continue;
+				}
+				TStatus now;
+				c->Status(now);
+				Msg("%s %-42s now %-8s best %-8s old %-4s %s", xr_strcmp(now, best[i]) ? "~" : " ", table[i].name, now, best[i],
+				    table[i].old ? table[i].old : "-", table[i].note ? table[i].note : "");
+			}
+		}
+		else
+			InvalidSyntax();
+	}
+
+	virtual void Info(TInfo& I)
+	{
+		xr_strcpy(I, "best = the defaults of this engine for this PC, old = the old way wherever there is one, list = show them. "
+		             "Graphics, keys and the settings of the original game are not touched");
+	}
+
+	virtual void fill_tips(vecTips& tips, u32 mode)
+	{
+		tips.push_back("best");
+		tips.push_back("old");
+		tips.push_back("list");
+	}
+};
+
 void CCC_Register()
 {
+	CMD1(CCC_RsgSettings, "rsg_settings");
 	// General
 	CMD1(CCC_Help, "help");
 	CMD1(CCC_Quit, "quit");
