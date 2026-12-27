@@ -498,6 +498,8 @@ A program plays the game with real key presses and mouse movements and checks th
 
 **The crowd battle, about 160 people and new ones all the time for 5 minutes,** varies a lot from run to run: 35 fps in the full round, while other programs were working on the PC, then 65 and 77 fps on a quiet PC. V1.8.0 reached 50 and 65 fps in the same way. The longest frame was about 230 ms during the fight and 310 ms while the crowd was made.
 
+**The long session.** On 27 December 2026 a program played V1.8.3 for 3 hours and 11 minutes in one go: walking, 46 fights, 112 kills, 16 loads, 15 level changes on 11 levels, trading, sleeping, 2 emissions. No crash, no freeze, no script error. The average stayed between 179 and 227 fps in every half hour, the longest frame was 76 ms. RAM in use was 3.0 GB at most. **Memory reserved in total rose slowly,** from about 9 GB in the first minutes to 12.9 GB at the end (13.1 GB at most); part of that is textures of the levels in between. Where it stops in longer sessions is not known. For comparison: GAMMA's engine reserved 13.4 to 16.7 GB in the short scenes above. The player died once, and about a dozen bodies did not open with F.
+
 **What did not work:** eleven switches are off because they were slower, showed no gain or were not measured, see "Tried and left off" above. For example, bullet lines on other cores: 135.4 fps without, 129.5 with. Others were taken out again. Failed runs are in the [logs](docs/xray-mt/testing) too.
 
 **Known limits**
@@ -513,7 +515,7 @@ A program plays the game with real key presses and mouse movements and checks th
 
 - Other PCs: V1.8.3 ran on this one only. Version 1.0 was also tested on a Linux PC
 - Graphics cards with less memory or from other makers
-- Very long sessions: the longest single test before this release ran about 7 minutes. A 3-hour session comes next; its result will be added here.
+- Sessions of more than about 3 hours
 - Very large maps (5x5 km): only parts were tested, not a complete map
 - Modpacks other than GAMMA
 

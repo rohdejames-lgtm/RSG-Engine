@@ -13,6 +13,12 @@ ON WINDOWS (Ryzen 9 5950X, RTX 3080 Ti, 96 GB, game on an SSD, window of 1280x72
   GAMMA's engine crashed twice in these runs, both times at the last scene; V1.8.3 did not. Fault tests (weapon keys, repaired faults): GAMMA's engine
   failed 2 of 2, V1.8.3 passed both.
 
+  V1.8.3, one session of 3 h 11 min, 27 December 2026, 1920x1080, played by a program: no crash, no
+  freeze, no script error. 46 fights, 112 kills, 16 loads, 15 level changes on 11 levels, 2 emissions.
+  Average fps per half hour: 188, 179, 201, 191, 186, 192, 227. Longest frame 76 ms.
+  RAM in use 3.0 GB at most. Reserved in total: about 9 GB in the first minutes, 12.9 GB at the end.
+  It rose slowly the whole time; where it stops in longer sessions is not known.
+
   V1.5.0, full round, 26 December 2026: 24 of 24 tests passed, no crash; 142 save checks good, 0 bad.
   V1.5.1 is V1.5.0 with one repair (voice files are read before a new NPC needs them) and had a short
   round: walking, level changes, fight, crowd battle, new voices, saving, 2 save tests. All passed, no
@@ -186,6 +192,6 @@ WHAT DID NOT HELP OR WENT WRONG
 - In one scene the ground was 9 to 21 % brighter than with GAMMA's engine, sky and far trees the
   same. Not explained; it may be the clouds of that moment.
 - In an emission a few NPCs stay in their crouching animation. GAMMA's engine does the same.
-- Not tested at all: resolutions above 1920x1080, sessions of several hours.
+- Not tested at all: resolutions above 1920x1080, sessions of more than 3 hours.
 
 The full report with every test and every number is docs/xray-mt/testing/REPORT.md of the project.
