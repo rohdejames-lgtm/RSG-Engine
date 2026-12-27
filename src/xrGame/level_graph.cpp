@@ -75,6 +75,7 @@ CLevelGraph::CLevelGraph()
 	m_column_length = iFloor((header().box().max.x - header().box().min.x) / header().cell_size() + EPS_L + 1.5f);
 	m_access_mask.assign(header().vertex_count(), true);
 	unpack_xz(vertex_position(header().box().max), m_max_x, m_max_z);
+	m_sorted_begin = find_sorted_begin();
 
 #ifdef DEBUG
 #	ifndef AI_COMPILER

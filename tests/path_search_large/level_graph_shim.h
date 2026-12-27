@@ -15,6 +15,7 @@ public:
 	CVertex* m_nodes;
 	xr_vector<bool> m_access_mask;
 	u32 m_row_length;
+	u32 m_sorted_begin;
 
 	void create(void* file)
 	{
@@ -22,6 +23,9 @@ public:
 		m_nodes = (CVertex*)((char*)file + sizeof(CHeader));
 		m_row_length = iFloor((header().box().max.z - header().box().min.z) / header().cell_size() + 1.501f);
 		m_access_mask.assign(header().vertex_count(), true);
+#ifdef SORTED_BEGIN
+		m_sorted_begin = find_sorted_begin(); // as in the constructor of the engine
+#endif
 	}
 	IC const CHeader& header() const;
 #include "graph_large.inc"

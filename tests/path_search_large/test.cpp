@@ -3,6 +3,8 @@
 //   test small               levels of stock size made here: one line for every group of searches, to be compared
 //   test made                large levels made here
 //   test level FILE [PAIRS]  a level.ai of version 13
+//   test front FILE [STARTS]  is a goal given up that can be reached? Against a flood from the start
+//   test closed FILE [GOALS]  time of searches for goals that are closed in
 //   test reach FILE [PAIRS]  how many goals are found with which limit of visited nodes
 //   test obstacles FILE [PAIRS]  a way round an obstacle with different limits
 //   test lengths FILE [PAIRS]  one line for every pair: distance, from, to, cells of the path, ms
@@ -32,6 +34,7 @@ static double now() { static LARGE_INTEGER f; if (!f.QuadPart) QueryPerformanceF
 static CLevelGraph graph;
 static CGraphEngine* engine;
 static u32 N;
+static u32 front; // so many nodes lie unsorted in front of the others
 static CGameGraph game;
 
 static void make_game_graph()
@@ -58,11 +61,11 @@ static bool valid(const result& r, u32 from, u32 to)
 }
 static void hash(u64& h, u64 v) { h = (h ^ v) * 1099511628211ull; }
 static void cell(u32 id, int& x, int& z) { graph.unpack_xz(graph.vertex(id), x, z); }
-// the node of a cell, or -1; the nodes are sorted by their cell
+// the first sorted node of a cell, or -1
 static u32 node_at(int x, int z)
 {
 	if (x < 0 || z < 0 || z >= int(graph.m_row_length)) return u32(-1);
-	const u32 xz = u32(x) * graph.m_row_length + u32(z); u32 a = 0, b = N;
+	const u32 xz = u32(x) * graph.m_row_length + u32(z); u32 a = front, b = N;
 	while (a < b) { const u32 m = a + (b - a) / 2; if (graph.vertex(m)->position().xz() < xz) a = m + 1; else b = m; }
 	return a < N && graph.vertex(a)->position().xz() == xz ? a : u32(-1);
 }
@@ -109,9 +112,39 @@ static void make_level(int side, int kind, bool island, u32 seed)
 		if (kind == 3 && !r(12)) n->set_link(r(4), none);
 		n->p.xz(u32(c)); ++n;
 	}
-	graph.create(file);
+	graph.create(file); front = 0;
 	if (engine) xr_delete(engine);
 	engine = xr_new<CGraphEngine>(N);
+}
+
+static void find_front()
+{
+	front = 0;
+	for (u32 i = 1; i < N; ++i) if (graph.vertex(i)->position().xz() < graph.vertex(i - 1)->position().xz()) front = i;
+}
+// Puts nodes in front of the level in memory as the map tool does (ai_graph.py, alias): copies of nodes from anywhere,
+// one neighbour of each links to the copy instead of the node, and filler nodes without links
+static void add_front(u32 copies, u32 fillers, u32 seed)
+{
+	random_numbers r = {seed}; const u32 none = NodeCompressed13::LINK_MASK, add = copies + fillers, old_count = N; N += add;
+	hdrNODES h = *(hdrNODES*)graph.m_header; h.count = N;
+	char* const file = (char*)malloc(sizeof h + size_t(N) * sizeof(NodeCompressed13)); memcpy(file, &h, sizeof h);
+	NodeCompressed13 *n = (NodeCompressed13*)(file + sizeof h), *from = (NodeCompressed13*)graph.m_nodes;
+	memset(n, 0, add * sizeof(NodeCompressed13)); memcpy(n + add, from, size_t(old_count) * sizeof(NodeCompressed13));
+	for (u32 i = add; i < N; ++i) for (u8 l = 0; l < 4; ++l) if (n[i].link(l) != none) n[i].set_link(l, n[i].link(l) + add);
+	for (u32 i = copies; i < add; ++i) { for (u8 l = 0; l < 4; ++l) n[i].set_link(l, none); n[i].p.xz(from[u64(old_count) * (i - copies) / fillers].p.xz()); }
+	std::vector<u32> taken;
+	for (u32 i = 0; i < copies;)
+	{
+		// every second one beside the last: copies that link to copies
+		u32 o = add + r(old_count); if (i & 1) { const u32 q = n[taken.back()].link(r(4)); if (q != none && q >= add) o = q; }
+		if (std::find(taken.begin(), taken.end(), o) != taken.end()) continue;
+		static const int order[] = {0, 2, 1, 3}; int d = -1;
+		for (int k : order) { const u32 w = n[o].link(k); if (w != none && n[w].link((k + 2) & 3) == o) { d = k; break; } }
+		if (d < 0) continue;
+		n[n[o].link(d)].set_link((d + 2) & 3, i); taken.push_back(o); n[i++] = n[o];
+	}
+	free(graph.m_header); graph.create(file); find_front(); xr_delete(engine); engine = xr_new<CGraphEngine>(N);
 }
 
 static u64 game_searches(random_numbers& r)
@@ -337,6 +370,120 @@ static int gates()
 	return bad;
 }
 
+// Opens or closes all nodes of the rings; those in front stay open. Such a ring has a way through where a copy lies
+static void ring_beside(u32 id, int radius, bool left) { int x, z; cell(id, x, z); const u32 c = node_at(left ? x + radius : x - radius, z); if (c != u32(-1)) ring(c, radius, false); }
+
+#ifdef GOAL_CHECK
+typedef SBaseParameters<float, u32, u32> path_parameters;
+struct goal_check : public CPathManager<CLevelGraph, CGraphEngine::CAlgorithm::CDataStorage, path_parameters, float, u32, u32>
+{
+	bool closed(u32 a, u32 b)
+	{
+		xr_vector<u32> p; setup(&::graph, &engine->m_algorithm->data_storage(), &p, a, b, path_parameters(type_max(float), u32(-1), 65500));
+		return goal_closed_in();
+	}
+};
+
+// The check for closed in goals against a forward flood, on a level with unsorted nodes in front.
+// 1. Each single link from or to a node in front, or to a node that shares its cell: the check must see it.
+// 2. Starts of all kinds, half of them in front, among rings that are closed, or open only over a node in front
+static int front_check(int starts)
+{
+	random_numbers r = {71}; int bad = 0; std::vector<u32> copies, queue; queue.reserve(N); std::vector<u8> seen;
+	u64 far_links = 0, stacked = 0; const int row = graph.m_row_length;
+	for (u32 i = 0; i < N; ++i)
+	{
+		const int c = graph.vertex(i)->position().xz(); stacked += i > front && int(graph.vertex(i - 1)->position().xz()) == c; bool any = false;
+		for (int l = 0; l < 4; ++l) { const u32 n = graph.vertex(i)->link(l); if (n < N) { any = true; far_links += int(graph.vertex(n)->position().xz()) - c != (l == 0 ? -row : l == 1 ? 1 : l == 2 ? row : -1); } }
+		if (i < front && any) copies.push_back(i);
+	}
+	printf("%u nodes, %u in front, %zu of them with links; %llu nodes share a cell with the one before; %llu links not into the cell of their direction\n", N, front, copies.size(), stacked, far_links);
+	bad += far_links != 0; // the check relies on it
+	if (copies.empty()) { puts("no node in front"); return bad; }
+
+	u32 links = 0, unseen = 0; graph.m_access_mask.assign(N, false); // only the goal is open: nothing but the link itself can answer
+	const auto one = [&](u32 a, u32 b)
+	{
+		if (a == b) return;
+		graph.m_access_mask[b] = true; goal_check p; ++links; if (p.closed(a, b) && ++unseen < 4) printf("  link %u to %u is not seen\n", a, b);
+		graph.m_access_mask[b] = false;
+	};
+	for (u32 f : copies)
+	{
+		int x, z; cell(f, x, z); const u32 c = graph.vertex(f)->position().xz(), first = node_at(x, z);
+		for (int l = 0; l < 4; ++l) if (graph.vertex(f)->link(l) < N) one(f, graph.vertex(f)->link(l));
+		for (u32 o = first; o < N && graph.vertex(o)->position().xz() == c; ++o) for (int l = 0; l < 4; ++l) if (graph.vertex(o)->link(l) < N) one(o, graph.vertex(o)->link(l));
+		for (int k = 0; k < 4; ++k)
+		{
+			const u32 w = node_at(x + (k == 2) - (k == 0), z + (k == 1) - (k == 3)); if (w == u32(-1)) continue;
+			for (u32 o = w; o < N && graph.vertex(o)->position().xz() == graph.vertex(w)->position().xz(); ++o) for (int l = 0; l < 4; ++l)
+			{ const u32 n = graph.vertex(o)->link(l); if (n < N && graph.vertex(n)->position().xz() == c) one(o, n); }
+		}
+	}
+	printf("%u links around the nodes in front, %u not seen by the check\n", links, unseen); bad += unseen; graph.m_access_mask.assign(N, true);
+
+	int searches = 0, lost = 0;
+	for (int s = 0; s < starts; ++s)
+	{
+		graph.m_access_mask.assign(N, true); std::vector<u32> goals; u32 a;
+		// a start that leads somewhere
+		for (int tries = 0;; ++tries)
+		{
+			a = s & 1 ? front + r(N - front) : copies[r(u32(copies.size()))]; seen.assign(N, 0); queue.clear(); queue.push_back(a); seen[a] = 1;
+			for (size_t k = 0; k < queue.size() && k < N / 4; ++k) for (int l = 0; l < 4; ++l) { const u32 n = graph.vertex(queue[k])->link(l); if (n < N && !seen[n]) { seen[n] = 1; queue.push_back(n); } }
+			if (queue.size() >= N / 4 || tries == 50) break;
+		}
+		for (int i = 0; i < 240; ++i)
+		{
+			const u32 f = copies[r(u32(copies.size()))]; const int R = 2 + r(i % 4 ? 12 : 90); int x, z; cell(f, x, z);
+			if (i % 4 == 3) { const u32 c = front + r(N - front); ring(c, R, false); goals.push_back(c); continue; }
+			const bool left = !!r(2); ring_beside(f, R, left);
+			for (int k = 0; k < 4; ++k) { const u32 g = node_at((left ? x + R : x - R) + int(r(2 * R - 1)) - R + 1, z + int(r(2 * R - 1)) - R + 1); if (g != u32(-1)) goals.push_back(g); }
+		}
+		for (u32 i = 0; i < 400; ++i) goals.push_back(copies[r(u32(copies.size()))]);
+		for (u32 i = 0; i < 150; ++i) goals.push_back(front + r(N - front));
+		for (u32 i = 0; i < 150; ++i) { const u32 n = graph.vertex(copies[r(u32(copies.size()))])->link(r(4)); if (n < N) goals.push_back(n); }
+
+		seen.assign(N, 0); queue.clear(); queue.push_back(a); seen[a] = 1;
+		for (size_t k = 0; k < queue.size(); ++k) for (int l = 0; l < 4; ++l) { const u32 n = graph.vertex(queue[k])->link(l); if (graph.is_accessible(n) && !seen[n]) { seen[n] = 1; queue.push_back(n); } }
+		u32 reachable = 0, wrong = 0, closed = 0, open = 0; std::vector<u32> tried; std::vector<double> ms;
+		for (u32 b : goals)
+		{
+			if (a == b) continue; goal_check p; const double t = now(); const bool c = p.closed(a, b); ms.push_back(now() - t); reachable += seen[b]; closed += c; open += !seen[b] && !c;
+			if (seen[b] && c && ++wrong < 4) printf("  WRONG: %u to %u called closed in\n", a, b);
+			if (seen[b] && (c || tried.size() < 12)) tried.push_back(b);
+		}
+		std::sort(ms.begin(), ms.end());
+		printf("start %8u%s reaches %8zu nodes; %zu goals: %u reachable, %u of them called closed in; %u closed in, %u not reachable but too large to tell; check ms %.2f median %.2f max\n",
+			a, a < front ? " (in front)" : "           ", queue.size(), ms.size(), reachable, wrong, closed, open, ms[ms.size() / 2], ms.back());
+		for (size_t i = 0; i < tried.size() && i < 24; ++i)
+		{
+			const result q = search(a, tried[i]); ++searches;
+			if (q.found ? !valid(q, a, tried[i]) : q.visited < 2097152) { ++lost; printf("  LOST: %u to %u, visited %u\n", a, tried[i], q.visited); }
+		}
+		bad += wrong;
+	}
+	graph.m_access_mask.assign(N, true); bad += lost;
+	printf("whole searches %d, given up though reachable %d\n", searches, lost);
+	return bad;
+}
+#else
+static int front_check(int) { puts("the engine has no check for closed in goals"); return 0; }
+#endif
+
+// Times for goals nobody can reach: closed rings, near and far from the start
+static int closed_goals(int count)
+{
+	random_numbers r = {303}; total t; int found = 0;
+	for (int i = 0; i < count; ++i)
+	{
+		const u32 a = front + r(N - front), b = front + r(N - front); const int R = 3 + r(60); ring(b, R, false); const result s = search(a, b); ring(b, R, true);
+		if (s.found) { ++found; continue; } if (s.visited < 60000) continue; // start in a pocket, or a gap in the ring
+		t.ms.push_back(s.ms); t.visited.push_back(s.visited); t.steps.push_back(double(s.steps));
+	}
+	line("goals closed in", t); return 0;
+}
+
 // The goal is a few metres away behind a long wall, start and goal in its middle: f rises far above that of the start
 static int walls()
 {
@@ -394,20 +541,25 @@ int main(int argc, char** argv)
 	{
 		make_level(2600, 0, true, 3); const int bad = large_level(4);
 		make_level(2600, 4, false, 5); const int behind = walls();
-		make_level(2900, 3, false, 4); return bad + behind + gates() ? 1 : 0;
+		make_level(2900, 3, false, 4); const int gate = gates();
+		make_level(2600, 2, false, 6); add_front(900, 1000, 8); const int before = front_check(4);
+		make_level(2900, 3, false, 7); add_front(3000, 3100, 9); const int one_way = front_check(4);
+		return bad + behind + gate + before + one_way ? 1 : 0;
 	}
-	if ((mode == "level" || mode == "reach" || mode == "lengths" || mode == "obstacles") && argc > 2)
+	if ((mode == "level" || mode == "reach" || mode == "lengths" || mode == "obstacles" || mode == "front" || mode == "closed") && argc > 2)
 	{
 		printf("%s\n", argv[2]);
 		HANDLE f = CreateFileA(argv[2], GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
 		HANDLE m = f == INVALID_HANDLE_VALUE ? 0 : CreateFileMappingA(f, 0, PAGE_READONLY, 0, 0, 0);
 		void* p = m ? MapViewOfFile(m, FILE_MAP_READ, 0, 0, 0) : 0;
 		if (!p || ((hdrNODES*)p)->version != 13) { puts("cannot be read, or not version 13"); return 1; }
-		graph.create(p); N = graph.header().vertex_count(); engine = xr_new<CGraphEngine>(N);
+		graph.create(p); N = graph.header().vertex_count(); engine = xr_new<CGraphEngine>(N); find_front();
+		if (mode == "front") return front_check(argc > 3 ? atoi(argv[3]) : 6) ? 1 : 0;
+		if (mode == "closed") return closed_goals(argc > 3 ? atoi(argv[3]) : 20);
 		if (mode == "reach") return reach(argc > 3 ? atoi(argv[3]) : 100);
 		if (mode == "obstacles") return obstacles(argc > 3 ? atoi(argv[3]) : 100);
 		if (mode == "lengths") return lengths(argc > 3 ? atoi(argv[3]) : 60);
 		return large_level(argc > 3 ? atoi(argv[3]) : 8) ? 1 : 0;
 	}
-	puts("usage: small | made | level | reach | lengths | obstacles FILE [PAIRS]"); return 2;
+	puts("usage: small | made | level | front | closed | reach | lengths | obstacles FILE [PAIRS]"); return 2;
 }

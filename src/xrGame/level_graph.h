@@ -63,6 +63,7 @@ private:
 	u32 m_column_length;
 	u32 m_max_x;
 	u32 m_max_z;
+	u32 m_sorted_begin; // see sorted_begin()
 
 private:
 	u32 guess_vertex_id(u32 const& current_vertex_id, Fvector const& position) const;
@@ -131,6 +132,18 @@ public:
 	// among at most as many nodes around it. A power of two
 	enum { goal_check_node_count = 64 * 1024 };
 	IC bool large() const { return (header().vertex_count() >= u32(large_vertex_count)); }
+	// From this node on all are sorted by cell, so that the nodes of a cell lie side by side. In front of them the map
+	// tools put copies of game graph points, in cells that have nodes in the sorted part too. Looked for once, when the
+	// level is loaded
+	IC u32 sorted_begin() const { return (m_sorted_begin); }
+	IC u32 find_sorted_begin() const
+	{
+		u32 result = 0;
+		for (u32 i = 1, n = header().vertex_count(); i < n; ++i)
+			if (vertex(i)->position().xz() < vertex(i - 1)->position().xz())
+				result = i;
+		return (result);
+	}
 	// How many nodes the search for a way round an obstacle may visit. It goes on to the goal, and three to four
 	// nodes for each cell of a straight way are visited: with 4096 alone no goal beyond about 900 m is ever found
 	IC u32 obstacle_visited_node_count(const u32 start_vertex_id, const u32 dest_vertex_id) const

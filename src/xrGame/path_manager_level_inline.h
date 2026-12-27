@@ -153,71 +153,103 @@ IC bool CLevelPathManager::is_limit_reached(const _iteration_type iteration_coun
 
 // True if no way leads to the goal: all nodes are found from which it can be reached, and the start is not one of them.
 // Such a goal (inside a closed border, or a node nobody links to) would cost the whole node limit. The links are
-// followed backwards, because some lead one way only: the nodes that link to a node lie in the four cells around it.
+// followed backwards, because some lead one way only. A node that links to a found one is either sorted by cell, then
+// it lies in the four cells around it, side by side with the others of its cell; or it is one of the few unsorted nodes
+// at the front of the level (CLevelGraph::sorted_begin), and those are all looked at before the answer is true.
 // False if there are more than goal_check_node_count of them
 TEMPLATE_SPECIALIZATION
 IC bool CLevelPathManager::goal_closed_in() const
 {
-	const u32 count = graph->header().vertex_count(), row = graph->row_length();
-	const u32 table_mask = 4 * u32(_Graph::goal_check_node_count) - 1;
+	const u32 count = graph->header().vertex_count(), row = graph->row_length(), sorted = graph->sorted_begin();
+	const u32 limit = u32(_Graph::goal_check_node_count), table_mask = 4 * limit - 1;
 
 	if (!graph->is_accessible(goal_node_index))
 		return (true);
+	if (sorted > limit)
+		return (false); // a level in no order
 
 	xr_vector<u32> nodes, table; // the nodes found, and the same ones in a hash table
-	nodes.reserve(u32(_Graph::goal_check_node_count) + 1);
+	nodes.reserve(limit);
 	table.assign(table_mask + 1, u32(-1));
-	nodes.push_back(goal_node_index);
-	table[(goal_node_index * 2654435761u) & table_mask] = goal_node_index;
 
-	for (u32 i = 0; i < nodes.size(); ++i)
+	// The place of a node in the table, or the free one where it belongs
+	const auto place = [&](const u32 n)
 	{
-		const u32 id = nodes[i];
-		const _Graph::CVertex* node = graph->vertex(id);
-		const u32 xz = node->position().xz();
-		const u32 cells[4] = {xz - row, xz + 1, xz + row, xz - 1}; // in the order of the links
-		for (int k = 0; k < 4; ++k)
+		u32 i = (n * 2654435761u) & table_mask;
+		while (table[i] != u32(-1) && table[i] != n)
+			i = (i + 1) & table_mask;
+		return (i);
+	};
+	// A node that links to a found one. False if the goal is not closed in, or not provably so
+	const auto add = [&](const u32 n)
+	{
+		if (n == start_node_index)
+			return (false);
+		if (!graph->is_accessible(n))
+			return (true);
+		const u32 i = place(n);
+		if (table[i] == n)
+			return (true);
+		if (nodes.size() >= limit)
+			return (false);
+		table[i] = n;
+		nodes.push_back(n);
+		return (true);
+	};
+
+	nodes.push_back(goal_node_index);
+	table[place(goal_node_index)] = goal_node_index;
+
+	for (u32 i = 0;;)
+	{
+		for (; i < nodes.size(); ++i)
 		{
-			// The first node of the cell: near the one this node links to, else by a binary search (sorted by cell)
-			u32 n = node->link(k);
-			if (n < count && graph->vertex(n)->position().xz() == cells[k])
-				while (n && graph->vertex(n - 1)->position().xz() == cells[k])
-					--n;
-			else
+			const u32 id = nodes[i];
+			const _Graph::CVertex* node = graph->vertex(id);
+			const u32 xz = node->position().xz();
+			const u32 cells[4] = {xz - row, xz + 1, xz + row, xz - 1}; // in the order of the links
+			for (int k = 0; k < 4; ++k)
 			{
-				u32 end = count;
-				for (n = 0; n < end;)
+				// The first sorted node of the cell: near the one this node links to, else by a binary search
+				u32 n = node->link(k);
+				if (n >= sorted && n < count && graph->vertex(n)->position().xz() == cells[k])
+					while (n > sorted && graph->vertex(n - 1)->position().xz() == cells[k])
+						--n;
+				else
 				{
-					const u32 middle = n + (end - n) / 2;
-					if (graph->vertex(middle)->position().xz() < cells[k])
-						n = middle + 1;
-					else
-						end = middle;
+					u32 end = count;
+					for (n = sorted; n < end;)
+					{
+						const u32 middle = n + (end - n) / 2;
+						if (graph->vertex(middle)->position().xz() < cells[k])
+							n = middle + 1;
+						else
+							end = middle;
+					}
+				}
+
+				for (; n < count && graph->vertex(n)->position().xz() == cells[k]; ++n)
+				{
+					const _Graph::CVertex* other = graph->vertex(n);
+					if (other->link(0) != id && other->link(1) != id && other->link(2) != id && other->link(3) != id)
+						continue;
+					if (!add(n))
+						return (false);
 				}
 			}
-
-			for (; n < count && graph->vertex(n)->position().xz() == cells[k]; ++n)
-			{
-				const _Graph::CVertex* other = graph->vertex(n);
-				if (other->link(0) != id && other->link(1) != id && other->link(2) != id && other->link(3) != id)
-					continue;
-				if (n == start_node_index)
-					return (false);
-				if (!graph->is_accessible(n))
-					continue;
-				u32 place = (n * 2654435761u) & table_mask;
-				while (table[place] != u32(-1) && table[place] != n)
-					place = (place + 1) & table_mask;
-				if (table[place] == n)
-					continue;
-				if (nodes.size() >= u32(_Graph::goal_check_node_count))
-					return (false);
-				table[place] = n;
-				nodes.push_back(n);
-			}
 		}
+
+		// Nothing more among the sorted nodes. If an unsorted one links to what was found, it goes on from there
+		for (u32 n = 0; n < sorted; ++n)
+			for (int k = 0; k < 4; ++k)
+			{
+				const u32 to = graph->vertex(n)->link(k);
+				if (to < count && table[place(to)] == to && !add(n))
+					return (false);
+			}
+		if (i == nodes.size())
+			return (true);
 	}
-	return (true);
 }
 
 TEMPLATE_SPECIALIZATION

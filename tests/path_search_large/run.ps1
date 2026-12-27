@@ -1,10 +1,10 @@
 # The search for a level path on levels of 4,194,304 nodes and more: time, visited nodes, steps in the bucket lists.
 # Builds and runs the test with Visual Studio 2026.
-# usage: run.ps1 [-Src <src folder>] [-Levels a\level.ai,b\level.ai] [-Pairs 8] ; writes into %TEMP%\path_search_large
+# usage: run.ps1 [-Src <src folder>] [-Levels a\level.ai,b\level.ai] [-Pairs 8] [-Starts 6] [-BuildOnly] ; writes into %TEMP%\path_search_large
 # Without -Levels only the levels made by the test itself are searched: small ones, whose answers must be those of
 # V1.8.5 bit for bit (small.txt), and a large one with an island.
 # -Record writes small.txt anew: only with -Src pointing to V1.8.5.
-param([string]$Src = "$PSScriptRoot\..\..\src", [string[]]$Levels = @(), [int]$Pairs = 8, [switch]$Record, [string]$Out = "$env:TEMP\path_search_large")
+param([string]$Src = "$PSScriptRoot\..\..\src", [string[]]$Levels = @(), [int]$Pairs = 8, [int]$Starts = 6, [switch]$Record, [switch]$BuildOnly, [string]$Out = "$env:TEMP\path_search_large")
 $ErrorActionPreference = 'Stop'
 $o = $Out; New-Item -ItemType Directory -Force "$o\xrGame", "$o\xrCore", "$o\xrEngine" | Out-Null
 function Get-Text($file) { [IO.File]::ReadAllText("$Src\$file").Replace("`r`n", "`n") }
@@ -56,13 +56,16 @@ Copy-Item "$PSScriptRoot\level_graph_shim.h" "$o\xrGame\level_graph.h" -Force
 Copy-Item "$PSScriptRoot\test.cpp", "$PSScriptRoot\shim.h" "$o\xrGame\" -Force
 
 $define = if ((Get-Text "xrGame\level_graph.h").Contains("obstacle_visited_node_count")) { "/DOBSTACLE_LIMIT" } else { "" }
+if ((Get-Text "xrGame\level_graph.h").Contains("find_sorted_begin")) { $define += " /DSORTED_BEGIN" }
+if ((Get-Text "xrGame\path_manager_level.h").Contains("goal_closed_in")) { $define += " /DGOAL_CHECK" }
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
 cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /EHsc $define /O2 /MD /std:c++17 /permissive /w /I`"$o`" /Fo`"$o\\`" /Fe`"$o\test.exe`" `"$o\xrGame\test.cpp`""
 if ($LASTEXITCODE) { throw 'did not compile' }
+if ($BuildOnly) { exit 0 }
 if ($Record) { & "$o\test.exe" small | Set-Content -Encoding ascii "$PSScriptRoot\small.txt"; exit $LASTEXITCODE }
 $bad = 0
 $now = & "$o\test.exe" small; $was = Get-Content "$PSScriptRoot\small.txt"
 if (($now -join "`n") -eq ($was -join "`n")) { "small levels: $($was.Count) lines as in V1.8.5" } else { Compare-Object $was $now | Format-Table -AutoSize | Out-String; $bad++ }
 & "$o\test.exe" made; if ($LASTEXITCODE) { $bad++ }
-foreach ($l in $Levels) { & "$o\test.exe" level $l $Pairs; if ($LASTEXITCODE) { $bad++ } }
+foreach ($l in $Levels) { & "$o\test.exe" level $l $Pairs; if ($LASTEXITCODE) { $bad++ }; & "$o\test.exe" front $l $Starts; if ($LASTEXITCODE) { $bad++ } }
 if ($bad) { 'FAIL'; exit 1 } else { 'PASS'; exit 0 }
