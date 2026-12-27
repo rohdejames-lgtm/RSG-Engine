@@ -239,7 +239,10 @@ bool CVisualMemoryManager::visible_right_now(const CGameObject* game_object) con
 		return false;
 	}
 
-	VISIBLES::const_iterator I = std::find(objects().begin(), objects().end(), object_id(game_object));
+	// ai_sight_find_by_pointer, as in add_visible_object
+	VISIBLES::const_iterator I = g_ai_sight_find_by_pointer
+		? find_remembered(objects().begin(), objects().end(), game_object, object_id(game_object))
+		: std::find(objects().begin(), objects().end(), object_id(game_object));
 	if ((objects().end() == I))
 		return (false);
 
@@ -265,7 +268,10 @@ bool CVisualMemoryManager::visible_now(const CGameObject* game_object) const
 		return false;
 	}
 
-	VISIBLES::const_iterator I = std::find(objects().begin(), objects().end(), object_id(game_object));
+	// ai_sight_find_by_pointer, as in add_visible_object
+	VISIBLES::const_iterator I = g_ai_sight_find_by_pointer
+		? find_remembered(objects().begin(), objects().end(), game_object, object_id(game_object))
+		: std::find(objects().begin(), objects().end(), object_id(game_object));
 	return ((objects().end() != I) && (*I).visible(mask()));
 }
 
