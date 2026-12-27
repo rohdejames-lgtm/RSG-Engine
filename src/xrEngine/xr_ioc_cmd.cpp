@@ -1151,8 +1151,7 @@ extern int ps_rain_wrap;
 // rsg_settings: every setting this engine has added, or whose default it has changed, in one table
 // "old" is the value that does it the way of the engine before us; 0 where there is none (a size, a number of threads, a count
 // for the log). "note" says when a change counts, where that is not at once.
-// The defaults are not written here: rsg_settings_snapshot() reads them from the commands themselves before user.ltx is run,
-// so a default that the engine picks from the processor (mt_paths) is the right one for this PC.
+// The defaults are not written here: rsg_settings_snapshot() reads them from the commands themselves before user.ltx is run.
 namespace rsg_settings
 {
 	struct setting

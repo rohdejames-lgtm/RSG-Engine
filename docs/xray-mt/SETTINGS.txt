@@ -18,8 +18,8 @@ ALL AT ONCE (new in V1.8.1)
                           this PC. This also cures old lines in user.ltx that hide a newer default.
     rsg_settings old      sets the old way (how GAMMA's engine does it) for every setting that has one.
     rsg_settings list     shows each setting: value now, default here, old way. "~" marks a changed one.
-The defaults are read when the game starts, before user.ltx, so a default that depends on the
-processor (mt_paths) is the right one for your PC. Your graphics options, keys and all settings of
+The defaults are read when the game starts, before user.ltx, so they are
+the engine's own. Your graphics options, keys and all settings of
 the original game are not touched. Where a change does not count at once the console says when
 (next level load, next start of the game). "rsg_settings old" leaves lua_dead_object_error alone:
 the mod needs it.
@@ -426,11 +426,12 @@ g_enemy_manager_useful_cache_enemy_time 0   the same for known enemies
 g_enemy_manager_useful_cache_time 200       GAMMA's own setting of that kind, unchanged
 g_visible_value_cache_time 0   keeps the "how well seen" answer this many ms
 mt_fire_rays 0, mt_npc_gather 0    two parts of mt_npc_act alone (mt_npc_act 1 includes both)
-mt_paths 4                 routes of several NPCs at once on this many threads (0 = one after
-                           the other). The engine picks the default from the processor: 4 with
-                           16 threads or more, 3 with 12, 2 with 8, 0 below that (0 was the
-                           default everywhere up to V1.7.1). Measured in one fight on 16 cores:
-                           132.0 fps off, 134.1 fps with 4 (0.12 ms less a frame, +-0.10)
+mt_paths 0                 routes of several NPCs at once on this many threads (0 = one after
+                           the other; try 4). Measured in one fight on 16 cores: 132.0 fps off,
+                           134.1 fps with 4 (0.12 ms less a frame, +-0.10). Two later fights
+                           together with mt_particles_split did not confirm it: 146.4 off, 144.6
+                           on (0.09 ms more, +-0.21; bullet_update_lookup_once was switched with
+                           them) and 117.0 off, 114.5 on (0.19 ms more, +-0.26). So it stays off. It may help on very large levels (not measured)
 mt_bullets_rays 0          first line of every bullet on extra threads. Measured in one fight by
                            day with about 150 NPCs: 135.4 fps off, 129.5 on (0.35 ms more a
                            frame, +-0.26): slower, so it stays off
@@ -438,14 +439,12 @@ mt_bullets_render_copy 0   tracers drawn from a copy made at the start of the fr
 bullet_update_lookup_once 0    the bullet script is looked up once per pass. Measured in one
                            fight: 123.1 fps off, 121.9 on (0.07 ms, +-0.38): no clear difference.
                            It leaned to the slower side there and in a group fight, so it stays off
-mt_particles_split 1       particle effects (smoke, fire, sparks) updated on several threads
-                           (0 = one after the other). On by default since V1.8.1; the game has
-                           written the old 0 into your user.ltx, "rsg_settings best" sets the 1.
+mt_particles_split 0       particle effects (smoke, fire, sparks) updated on several threads
+                           (0 = one after the other).
                            Measured alone in one fight by day with about 150 NPCs: 125.3 fps off,
                            127.1 on (0.11 ms, +-0.23): no clear difference. Together with mt_paths
-                           in another fight: 117.0 off, 114.5 on (0.19 ms, +-0.26): no clear
-                           difference either. On, because it did no harm in the tests and may
-                           help where many effects burn at once; 0 if effects flicker or stutter
+                           in two other fights it leaned to the slower side (see mt_paths), so it
+                           stays off. It may help where many effects burn at once (not measured)
 mt_ccd 0                   1 = main and game thread on different halves of a two-part
                            processor (Ryzen 9), 2 = on the same half
 mt_best_cores -1           Windows ranks the cores of a processor.
@@ -1048,13 +1047,12 @@ ai_sight_find_by_pointer now also covers the two questions "does he see him now"
 
 NEW IN V1.8.1
 The console command rsg_settings (best, old, list) and the page "RSG Engine" in MCM, see "ALL AT
-ONCE" at the top. mt_particles_split is on by default (see there). Stay off after measuring:
+ONCE" at the top. Stay off after measuring: mt_paths, mt_particles_split,
 bullet_update_lookup_once, mt_bullets_rays, ai_think_ahead, ai_best_weapon_frame_cache (numbers
 with each).
 
-New defaults in V1.8.0, measured in the game: mt_paths (4 on a processor with 16 threads or more, see
-there), snd_occlusion_budget 1, ai_obstacle_clear_time 200. The game has written the old 0 of each
-into your user.ltx: type "rsg_settings best" once (V1.8.1), or delete the three lines while the
+New defaults in V1.8.0, measured in the game: snd_occlusion_budget 1, ai_obstacle_clear_time 200. The game has written the old 0 of each
+into your user.ltx: type "rsg_settings best" once (V1.8.1), or delete the two lines while the
 game is closed.
 
 Looked at for V1.8.0 and not built: the two triangle solves of the ragdoll solver with eight rows
