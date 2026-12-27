@@ -214,6 +214,9 @@ public:
 	ref_rt rt_ssfx_sss_ext;
 	ref_rt rt_ssfx_sss_ext2;
 	ref_rt rt_ssfx_sss_tmp;
+	// r2_ssfx_sss_ext_skip: the three pictures above are white and nobody has drawn into them since; forgotten
+	// when they are made anew
+	bool ssfx_sss_ext_white[3] = {false, false, false};
 	ref_rt rt_ssfx_bloom1;
 	ref_rt rt_ssfx_bloom_emissive;
 	ref_rt rt_ssfx_bloom_lens;

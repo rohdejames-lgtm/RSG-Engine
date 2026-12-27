@@ -426,6 +426,7 @@ void CRender::Render()
 					sss_extended_rendered = false;
 					FLOAT ColorRGBA[4] = { 1,1,1,1 };
 					RCache.ClearRT(Target->rt_ssfx_sss_tmp->pRT, ColorRGBA);
+					Target->ssfx_sss_ext_white[2] = true;
 				}
 			}
 		}

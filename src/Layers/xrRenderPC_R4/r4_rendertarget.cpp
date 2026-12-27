@@ -655,6 +655,7 @@ CRenderTarget::CRenderTarget()
 			rt_ssfx_sss_ext.create(r2_RT_ssfx_sss_ext, w, h, D3DFMT_A8R8G8B8); // SSS EXT Acc
 			rt_ssfx_sss_ext2.create(r2_RT_ssfx_sss_ext2, w, h, D3DFMT_A8R8G8B8); // SSS EXT Acc
 			rt_ssfx_sss_tmp.create(r2_RT_ssfx_sss_tmp, w, h, D3DFMT_A8R8G8B8); // SSS EXT Acc
+			ssfx_sss_ext_white[0] = ssfx_sss_ext_white[1] = ssfx_sss_ext_white[2] = false;
 		}
 
 		if (RImplementation.o.ssfx_bloom)

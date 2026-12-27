@@ -959,12 +959,57 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 	}
 
 	RCache.set_Geometry(g_combine);
-	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_sss_ext->pTexture->surface_borrow(), rt_ssfx_sss_tmp->pTexture->surface_borrow());
+	// r2_ssfx_sss_ext_skip: the eight slots are two groups of four, each with a full-screen draw and a full-screen
+	// copy, and a third draw packs both. A lamp reads its part of the result only while it has a slot (sss_id above
+	// -1), and a slot that is held has its values set above in this frame. So a group with no slot held is read by
+	// nobody: its picture is made white once (1 = no shadow, as the engine clears it when the effect is off) and its
+	// draw and copy are left out; with both groups empty the packed picture is made white once and nothing is drawn.
+	// A lamp that takes a slot later begins from white. The slots themselves are worked as before.
+	extern int ps_r2_ssfx_sss_ext_skip;
+	const bool skip = ps_r2_ssfx_sss_ext_skip && Lights_Array;
+	bool held[2] = {true, true};
+	Fvector4 lights[8];
+	if (skip)
+	{
+		CopyMemory(lights, Lights_Array, sizeof(lights));
+		for (u32 group = 0; group < 2; ++group)
+		{
+			light** slots = LightSlot + group * 4;
+			held[group] = slots[0] || slots[1] || slots[2] || slots[3];
+		}
+	}
+	const FLOAT White[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+	if (!held[0] && !held[1])
+	{
+		for (u32 i = 0; i < 3; ++i)
+		{
+			if (ssfx_sss_ext_white[i])
+				continue;
+			RCache.ClearRT((i == 0 ? rt_ssfx_sss_ext : i == 1 ? rt_ssfx_sss_ext2 : rt_ssfx_sss_tmp)->pRT, White);
+			ssfx_sss_ext_white[i] = true;
+		}
+		return;
+	}
+	ssfx_sss_ext_white[2] = false;
+
+	if (held[0])
+	{
+		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+
+		HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_sss_ext->pTexture->surface_borrow(), rt_ssfx_sss_tmp->pTexture->surface_borrow());
+		ssfx_sss_ext_white[0] = false;
+	}
+	else if (!ssfx_sss_ext_white[0])
+	{
+		RCache.ClearRT(rt_ssfx_sss_ext->pRT, White);
+		ssfx_sss_ext_white[0] = true;
+	}
 
 	// SSS Ext 2 -------------------------------------------------------
 
+	if (held[1])
+	{
 	u_setrt(RCache, rt_ssfx_sss_tmp, nullptr, nullptr, nullptr);
 
 	RCache.set_CullMode(CULL_NONE);
@@ -985,11 +1030,21 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 	RCache.set_c("m_previous", Matrix_previous);
 	RCache.set_c("id_offset", 1);
 	RCache.get_ConstantDirect(strLights, 4 * sizeof(Fvector4) * 2, 0, 0, &LightData);
+	// the values of this frame, also if the first draw, which used to leave them here, was left out
+	if (skip && LightData)
+		CopyMemory(LightData, lights, sizeof(lights));
 
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 	HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_sss_ext2->pTexture->surface_borrow(), rt_ssfx_sss_tmp->pTexture->surface_borrow());
+	ssfx_sss_ext_white[1] = false;
+	}
+	else if (!ssfx_sss_ext_white[1])
+	{
+		RCache.ClearRT(rt_ssfx_sss_ext2->pRT, White);
+		ssfx_sss_ext_white[1] = true;
+	}
 
 	// Combine ---------------------------------------------------------
 
