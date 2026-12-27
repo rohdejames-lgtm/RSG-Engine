@@ -64,7 +64,7 @@ BOOL g_bLoaded = FALSE;
 ref_light precache_light = 0;
 
 BOOL mt_calc_bones = TRUE;
-ENGINE_API int mt_particles_split = 0;
+ENGINE_API int mt_particles_split = 1;
 BOOL psLua_ParallelGC = TRUE;
 BOOL psLua_ParallelGC_debug = FALSE;
 

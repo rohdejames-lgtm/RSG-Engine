@@ -1167,7 +1167,7 @@ void CCC_Register()
 	CMD1(CCC_RenderDocOverlay, "rdoc_overlay");
 
 	CMD3(CCC_Mask, "mt_particles", &psDeviceFlags, mtParticles);
-	// Update the particle systems on several cores (0 = one by one, as before)
+	// Update the particle systems on several cores (0 = one by one, as before). On by default since V1.8.1
 	CMD4(CCC_Integer, "mt_particles_split", &mt_particles_split, 0, 1);
 	// Who hears the sounds (mt_hearing) is worked out beside the start of the frame, before the game thread runs (0 = by the game thread)
 	extern int g_mt_hearing_ahead;
