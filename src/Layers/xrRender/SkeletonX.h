@@ -16,6 +16,7 @@ class CKinematics;
 class Fvisual;
 class CBackend;
 struct SkinnedCaster;
+namespace skin_once { struct Use; struct Request; }
 
 //.#pragma pack(push,4)
 
@@ -56,14 +57,28 @@ protected:
 	void _Copy(CSkeletonX* V);
 	void _Render_soft(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount);
 	// indices: another list for the same vertices
+	// once: r2_lamp_skin_once, see SkinOnce.h
 	void _Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u32 phase,
-	             ID3DIndexBuffer* indices = nullptr);
+	             ID3DIndexBuffer* indices = nullptr, skin_once::Use* once = nullptr);
 #if RENDER == R_R4
 	std::shared_ptr<SkinnedCaster> Caster; // shared, null for a mesh that is always drawn in full
 	void _Load_caster(u32 index_first, u32 index_count);
 	// Draws the shadow with a shorter list, nowhere farther than error (metres) from the mesh; false: nothing drawn.
 	// most: the triangles the list may have at most
-	bool _Render_caster(CBackend& cmd_list, ref_geom& hGeom, float error, u32 most, u32 phase);
+	bool _Render_caster(CBackend& cmd_list, ref_geom& hGeom, float error, u32 most, u32 phase,
+	                    skin_once::Use* once = nullptr);
+
+	// r2_lamp_skin_once. All vertices of the mesh; 0: never skinned once
+	u32 OnceVertices = 0;
+	// Under the lock of the skeleton: where the places of this body lie in the buffer of the frame OnceStamp, which
+	// shader made them and from which pose. OnceJob is skin_once::NoJob if they are not there
+	u32 OnceStamp = 0;
+	u32 OncePose = 0;
+	u32 OnceJob = 0;
+	u32 OnceOffset = 0;
+	SVS* OnceVS = nullptr;
+	void _Once_request(skin_once::Request& request, const skin_once::Use& once, ref_geom& hGeom, u32 pose, u32 bone_count);
+	bool _Once_claim(const skin_once::Use& once, ref_geom& hGeom, u32 pose, u32 bone_count);
 #endif
 	void _Load(const char* N, IReader* data, u32& dwVertCount);
 
@@ -113,6 +128,10 @@ protected:
 public:
 	BOOL has_visible_bones();
 	bool uses_software_skinning() const { return RenderMode == RM_SKINNING_SOFT; }
+#if RENDER == R_R4
+	// r2_lamp_skin_once: skinned by the graphics card, with a vertex buffer of its own
+	bool once_ready() const { return OnceVertices && RenderMode >= RM_SKINNING_1B && RenderMode <= RM_SKINNING_4B; }
+#endif
 
 	//--DSR-- SilencerOverheat_start
 	BOOL has_bone_id(u16 bone_id)

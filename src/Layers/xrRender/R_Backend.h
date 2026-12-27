@@ -348,7 +348,9 @@ public:
 	{
 		ID3D11CommandList* list = nullptr;
 		_stats stat = {};
+		xr_vector<u32> bodies; // r2_lamp_skin_once: what the render thread has to skin before it plays the list
 	};
+	xr_vector<u32> once_bodies; // of the list that is being recorded
 	void take_recording(Recording& recording); // the thread that recorded
 	static void play_recording(Recording& recording); // render thread
 #endif

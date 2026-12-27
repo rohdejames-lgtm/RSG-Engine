@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../xrEngine/frame_log.h"
+#include "../xrRender/SkinOnce.h"
 #include <atomic>
 #include <thread>
 
@@ -128,6 +129,7 @@ public:
 	void start(const Draw& draw)
 	{
 		started = now();
+		skin_once::begin();
 		const u32 count = u32(lamps.size());
 		parts.reset(new Part[count]);
 		for (u32 i = 0; i < count; ++part_count)
@@ -214,6 +216,7 @@ public:
 		VERIFY(played == part_count);
 		for (u32 i = 1; i < recorders; ++i)
 			renderer.lamp_tasks[i - 1].wait();
+		skin_once::end();
 		for (u32 i = 0; i < recorders; ++i)
 			renderer.DSGraphPool.release_context(graph_id(i));
 		renderer.DSGraphPool.release_context(Late);

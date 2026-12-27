@@ -2,6 +2,7 @@
 #include "r4.h"
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/fbasicvisual.h"
+#include "../xrRender/SkinOnce.h"
 #include "../../xrEngine/fmesh.h"
 #include "../../xrEngine/xrLevel.h"
 #include "../../xrEngine/x_ray.h"
@@ -244,6 +245,7 @@ void CRender::level_Unload()
 	if (!b_loaded) return;
 
 	tex_streaming::clear();
+	skin_once::release();
 
 	DSGraphPool.reset_all();
 

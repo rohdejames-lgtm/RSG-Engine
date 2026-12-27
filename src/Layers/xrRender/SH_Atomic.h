@@ -3,6 +3,7 @@
 #pragma once
 #include "../../xrCore/xr_resource.h"
 #include "tss_def.h"
+#include <atomic>
 
 #if defined(USE_DX10) || defined(USE_DX11)
 #include "../xrRenderDX10/StateManager/dx10State.h"
@@ -35,6 +36,12 @@ struct ECORE_API SVS : public xr_resource_named
 	bool bus_uv_first = false;
 	// all it reads of a vertex is its place and its bones
 	bool place_only = false;
+#if RENDER == R_R4
+	// r2_lamp_skin_once: keeps the places this shader gives out; null if it reads more than matrices and bones
+	ID3DGeometryShader* once_capture = nullptr;
+	// whether it has passed the test for that: see SkinOnce.cpp
+	std::atomic<u32> once_state{ 0 };
+#endif
 	SVS();
 	~SVS();
 };

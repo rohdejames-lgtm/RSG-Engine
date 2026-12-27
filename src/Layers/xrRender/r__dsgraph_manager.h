@@ -12,6 +12,7 @@ struct LampCasterLod
 	Fvector axis; // the lamp looks along it
 	float axis_d;
 	bool lists = false; // r2_lamp_caster_lists: shorter index lists may be used
+	bool once = false; // r2_lamp_skin_once: the render thread skins the bodies before it plays this list
 	float texel; // metres of a texel of the map, one metre before the lamp
 	float bias; // metres the shadow begins behind the surface, one metre before the lamp; grows with the square
 
@@ -293,7 +294,7 @@ public:
 		bus_mask_only = false;
 		no_draws = false;
 		lamp_view.on = lamp_view.culled = false;
-		lamp_lod.lists = false;
+		lamp_lod.lists = lamp_lod.once = false;
 		first_object = 0;
 		val_busTag = 0;
 		renderable_ui.clear();

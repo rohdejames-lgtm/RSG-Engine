@@ -21,6 +21,7 @@
 #include "../../xrCPU_Pipe/xrCPU_Pipe.h"
 #if RENDER == R_R4
 #include "SkinnedCaster.h"
+#include "SkinOnce.h"
 #endif
 
 
@@ -56,6 +57,7 @@ void CSkeletonX::_Copy(CSkeletonX* B)
 #endif	//	USE_DX10
 #if RENDER == R_R4
 	Caster = B->Caster;
+	OnceVertices = B->OnceVertices;
 #endif
 }
 
@@ -77,7 +79,41 @@ void CSkeletonX::_Load_caster(u32 index_first, u32 index_count)
 	Caster->index_count = index_count;
 }
 
-bool CSkeletonX::_Render_caster(CBackend& cmd_list, ref_geom& hGeom, float error, u32 most, u32 phase)
+void CSkeletonX::_Once_request(skin_once::Request& request, const skin_once::Use& once, ref_geom& hGeom, u32 pose,
+                               u32 bone_count)
+{
+	request.vs = once.vs;
+	request.constants = once.constants;
+	request.format = &*hGeom->dcl;
+	request.vertices = hGeom->vb;
+	request.stride = hGeom->vb_stride;
+	request.count = OnceVertices;
+	// As _Render sends them
+	request.rows = Parent->palette.current(Parent->bone_instances, bone_count, pose);
+	request.row_count = _min(u32(RMS_bonecount), bone_count) * 3;
+	request.rest_unused = ps_r2_bones_used_only && u32(RMS_bonecount) <= bone_count;
+}
+
+// True if this body is, or will be, in the buffer of places with the bones a draw would send now
+bool CSkeletonX::_Once_claim(const skin_once::Use& once, ref_geom& hGeom, u32 pose, u32 bone_count)
+{
+	const u32 stamp = skin_once::stamp();
+	if (OnceStamp != stamp)
+	{
+		// The first draw of the frame decides: its bones are kept for the render thread
+		OnceStamp = stamp;
+		OncePose = pose;
+		OnceVS = once.vs;
+		skin_once::Request request;
+		_Once_request(request, once, hGeom, pose, bone_count);
+		OnceJob = skin_once::add(request, OnceOffset);
+	}
+	// Bones that moved since then, or another shader: this draw goes the old way
+	return OnceJob != skin_once::NoJob && OncePose == pose && OnceVS == once.vs;
+}
+
+bool CSkeletonX::_Render_caster(CBackend& cmd_list, ref_geom& hGeom, float error, u32 most, u32 phase,
+                                skin_once::Use* once)
 {
 	if (!Caster)
 		return false;
@@ -92,16 +128,19 @@ bool CSkeletonX::_Render_caster(CBackend& cmd_list, ref_geom& hGeom, float error
 	const caster_simplify::Level* const level = SkinnedCaster::pick(Caster, error);
 	if (!level || level->triangles > most)
 		return false;
-	_Render(cmd_list, hGeom, level->vertices, level->offset, level->triangles, phase, Caster->ib);
+	_Render(cmd_list, hGeom, level->vertices, level->offset, level->triangles, phase, Caster->ib, once);
 	return true;
 }
 #endif
 
 void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount, u32 phase,
-                         ID3DIndexBuffer* indices)
+                         ID3DIndexBuffer* indices, skin_once::Use* once)
 {
 	cmd_list.stat.r.s_dynamic.add(vCount);
 	Fmatrix W;
+#if RENDER == R_R4
+	u32 once_job = 0, once_offset = 0;
+#endif
 	{
 		// For what is read from the skeleton. The draw itself uses only what is in cmd_list by then
 		xrCriticalSectionGuard guard(&Parent->UCalc_Mutex);
@@ -160,6 +199,29 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 		case RM_SKINNING_3B:
 		case RM_SKINNING_4B:
 			{
+#if RENDER == R_R4
+				if (once && once->test)
+				{
+					// The shader is new: the render thread tests it with this body, which is drawn the old way
+					skin_once::Request request;
+					_Once_request(request, *once, hGeom, pose, bone_count);
+					skin_once::add_test(request);
+				}
+				else if (once)
+				{
+					if (_Once_claim(*once, hGeom, pose, bone_count))
+					{
+						// No bones: the render thread skins it before this list is played
+						once->drawn = true;
+						once_job = OnceJob;
+						once_offset = OnceOffset;
+						break;
+					}
+					// Not in the buffer: the shader of the game after all
+					cmd_list.set_VS(once->vs);
+					cmd_list.set_Constants(once->constants);
+				}
+#endif
 				// Transfer matrices ( current and previous )
 				PROF_EVENT("SEND_MATRICES", PROF_CAT(Rendering));
 				const CBackend::SkinnedConstants& known = cmd_list.skinned_constants();
@@ -182,16 +244,21 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 	if (RM_SINGLE == RenderMode)
 		cmd_list.set_xform_world(W);
 #if RENDER == R_R4
-	if (indices)
+	if (once && once->drawn)
+		skin_once::draw(cmd_list, once_job, once_offset, indices ? indices : hGeom->ib, vCount, iOffset, pCount);
+	else if (indices)
 	{
 		cmd_list.set_Format(&*hGeom->dcl);
 		cmd_list.set_Vertices(hGeom->vb, hGeom->vb_stride);
 		cmd_list.set_Indices(indices);
+		cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
 	}
 	else
 #endif
+	{
 		cmd_list.set_Geometry(hGeom);
-	cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
+		cmd_list.Render(D3DPT_TRIANGLELIST, 0, 0, vCount, iOffset, pCount);
+	}
 	switch (RenderMode)
 	{
 	case RM_SINGLE: cmd_list.stat.r.s_dynamic_inst.add(vCount); break;

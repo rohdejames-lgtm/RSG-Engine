@@ -7,6 +7,7 @@
 #include "../../xrEngine/environment.h"
 #include "../xrRender/SkeletonCustom.h"
 #include "../xrRender/SkinnedCaster.h"
+#include "../xrRender/SkinOnce.h"
 #include "../xrRender/LightTrack.h"
 #include "../xrRender/dxRenderDeviceRender.h"
 #include "../xrRender/ParticleVertices.h"
@@ -639,6 +640,7 @@ void CRender::destroy()
 
 	HWOCC.occq_destroy();
 	SkinnedCaster::stop();
+	skin_once::release();
 	xr_delete(Models);
 	xr_delete(Target);
 	gpu_timeline::destroy();
@@ -650,6 +652,7 @@ void CRender::destroy()
 void CRender::reset_begin()
 {
 	discard_calculations();
+	skin_once::release();
 	GMUI3D.clear();
 	dxRenderDeviceRender::Instance().Resources->reset_begin();
 
@@ -1336,6 +1339,10 @@ static HRESULT create_shader(
 				0 == xr_strcmp(d.SemanticName, "TEXCOORD") && d.SemanticIndex == 0 && d.Register == 0 &&
 				(d.Mask & 3) == 3 && !(d.ReadWriteMask & 3);
 			svs_result->place_only = reads_place_only(pReflection);
+			// r2_lamp_skin_once
+			_RELEASE(svs_result->once_capture);
+			if (svs_result->place_only)
+				svs_result->once_capture = skin_once::make_capture(buffer, buffer_size, pReflection, svs_result->constants);
 
 			_RELEASE(pReflection);
 		}

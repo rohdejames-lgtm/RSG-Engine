@@ -7,6 +7,9 @@
 #pragma warning(pop)
 
 #include "../../xrCDB/frustum.h"
+#if RENDER == R_R4
+#include "SkinOnce.h"
+#endif
 
 void CBackend::gpu_mark_begin(LPCWSTR name)
 {
@@ -36,6 +39,10 @@ void CBackend::submit()
 	ID3D11CommandList* command_list = nullptr;
 	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &command_list));
 	VERIFY(command_list);
+#if RENDER == R_R4
+	skin_once::prepare(once_bodies);
+	once_bodies.clear();
+#endif
 	HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(command_list, FALSE);
 	_RELEASE(command_list);
 
@@ -59,6 +66,8 @@ void CBackend::take_recording(Recording& recording)
 	Invalidate(); // the finished context starts empty, and so does what the backend remembers of it
 	recording.stat = stat;
 	stat = {};
+	recording.bodies.clear();
+	recording.bodies.swap(once_bodies);
 	// Nothing drawn means no constants sent either, so nothing is lost
 	if (!recording.stat.calls)
 		_RELEASE(recording.list);
@@ -68,6 +77,10 @@ void CBackend::play_recording(Recording& recording)
 {
 	if (recording.list)
 	{
+#if RENDER == R_R4
+		// r2_lamp_skin_once: the bodies the list draws from the buffer of places are put there first
+		skin_once::prepare(recording.bodies);
+#endif
 		HW.get_context(CHW::IMM_CTX_ID)->ExecuteCommandList(recording.list, FALSE);
 		_RELEASE(recording.list);
 		RCache.stat.merge(recording.stat);
@@ -87,6 +100,7 @@ void CBackend::discard()
 	CHK_DX(HW.get_context(context_id)->FinishCommandList(FALSE, &command_list));
 	VERIFY(command_list);
 	_RELEASE(command_list);
+	once_bodies.clear();
 
 	// CPU time was spent even when culling produced an empty recording.
 	Device.Statistic->RenderDUMP_DT_Render.accum += stat.detail_render_ticks;

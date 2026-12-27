@@ -287,6 +287,7 @@ one to find which it was, and tell us.
     r2_mt_lamps_ahead 0
     r2_lamp_casters_in_view 0
     r2_lamp_caster_lists 0
+    r2_lamp_skin_once 0
     mt_wallmarks 0
     mt_bones_no_wait 0
     sight_rays 0
@@ -550,6 +551,21 @@ r2_lamp_caster_lists    default 1          values 0, 1
             keep the full mesh. Up to 64 MB of video memory. 0 = the full mesh, as before.
   Measured: not yet.
   When:     0 if a body in the light of a lamp shows dark spots, or if light shines through it.
+
+r2_lamp_skin_once       default 1          values 0, 1
+  What:     a trial. Many lamps draw the same animated model (people, mutants) into their shadow
+            maps, and each time the graphics card moves every corner of it with its bones again.
+            With 1 the card does that once per frame for each part of a body, with the game's own
+            shadow shader, and keeps the result; all lamps then draw the body from there with a
+            very small shader, and no bones are sent for those draws. Only with r2_mt_lamps_ahead on. Each shadow shader is tested once when it is first used
+            (a short halt of a few milliseconds is possible then): if it gives another picture
+            than the small shader, as a shader of a mod may, it keeps the old way. Materials with
+            holes, the hands, lamps of the hands, the sun and bodies whose bones move again in
+            the same frame also keep the old way. Up to 64 MB of video memory and 4 MB of
+            memory; what does not fit is drawn the old way. 0 = as before.
+  Measured: not yet.
+  When:     0 if the shadow of a body from a lamp is missing, torn, in the wrong place or behind
+            its movement, or if the log shows "r2_lamp_skin_once: no shader".
 
 Tried for V1.6 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
 r2_lamp_mask_range and r2_lamp_caster_lod.

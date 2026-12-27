@@ -16,6 +16,7 @@ extern int ps_r2_mt_lamp_casters;
 extern int ps_r2_lamp_skip_offscreen;
 extern int ps_r2_lamp_casters_in_view;
 extern int ps_r2_lamp_caster_lists;
+extern int ps_r2_lamp_skin_once;
 #endif
 
 static constexpr u32 StaticCacheWarmupFrames = 32;
@@ -125,7 +126,7 @@ void begin_lamp_view(LampView& lamp, const light& L, const CFrustum& view)
 // For r2_lamp_caster_lists: how far the shadow of a body may be off in the map of this lamp
 void begin_lamp_caster_lod(LampCasterLod& lod, const light& L, bool decorative)
 {
-	lod.lists = false;
+	lod.lists = lod.once = false;
 	// Lamps of the hands are drawn with another projection
 	if (!ps_r2_lamp_caster_lists || decorative || L.flags.bHudMode || L.flags.bOrtho)
 		return;
@@ -389,9 +390,11 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 					dsgraph.r_dsgraph_render_lamp_static();
 #if RENDER == R_R4
 				begin_lamp_caster_lod(dsgraph.lamp_lod, *L, entry.decorative);
+				// Only the lists of r2_mt_lamps_ahead (grass_apart), and no lamp of the hands
+				dsgraph.lamp_lod.once = grass_apart && ps_r2_lamp_skin_once && !L->flags.bHudMode;
 #endif
 				dsgraph.r_dsgraph_render_dynamic(0, true);
-				dsgraph.lamp_lod.lists = false;
+				dsgraph.lamp_lod.lists = dsgraph.lamp_lod.once = false;
 
 				if (bGrassShadows && ahead)
 					entry.grass_left = true;

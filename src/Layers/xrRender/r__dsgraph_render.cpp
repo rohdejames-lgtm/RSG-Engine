@@ -34,6 +34,7 @@ extern float r_ssaHZBvsTEX;
 extern float r_ssaGLOD_start, r_ssaGLOD_end;
 #if RENDER == R_R4
 extern int ps_r2_lamp_caster_lists;
+#include "SkinOnce.h"
 #endif
 
 ICF bool R4FullDetailRejectSpatial(ISpatial* spatial, bool normalPhase)
@@ -152,12 +153,16 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 #if RENDER == R_R4
 	// r2_lamp_caster_lists: shadows of bodies with shorter index lists
 	const bool short_lists = !BusMask && phase == CRender::PHASE_SMAP && ps_r2_lamp_caster_lists;
+	// r2_lamp_skin_once: bodies are drawn from the places the render thread keeps of them, without a pixel shader.
+	// Only into a map that has no colour target
+	const bool once_pass = !BusMask && phase == CRender::PHASE_SMAP && caster_lod && caster_lod->once &&
+		!render_backend.get_RT(0) && !render_backend.get_RT(1) && !render_backend.get_RT(2) && !render_backend.get_RT(3);
 	// Shadow queues and scene ranges can share a backend. The local cache
 	// starts null, so clear optional stages absent on the first draw.
 	if constexpr (!BusMask)
 	{
 		const auto& first = packets[0];
-		if (!first.pPS) render_backend.set_PS(nullptr);
+		if (!first.pPS || once_pass) render_backend.set_PS(nullptr);
 		if (!first.pGS) render_backend.set_GS(nullptr);
 		if (!first.pHS) render_backend.set_HS(nullptr);
 		if (!first.pDS) render_backend.set_DS(nullptr);
@@ -228,25 +233,60 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 #endif
 		}
 
-		// Compare low key stuff regardless, too high collision probability
-		if (packet.pVS != pVS)
+		vs_type packet_vs = packet.pVS;
+		R_constant_table* packet_cs = packet.pCS;
+#if RENDER == R_R4
+		skin_once::Use once = {};
+		if constexpr (!BusMask)
 		{
-			pVS = packet.pVS;
+			const auto& body = packet.item;
+			if (once_pass && packet.pVS && packet.pVS->once_capture && (!packet.pPS || body.ps_colours_only) &&
+				!packet.pGS && !packet.pHS && !packet.pDS && body.fov == 0.f && !body.b_hud_mode)
+			{
+				const u32 type = body.pVisual->Type;
+				const bool ready = type == MT_SKELETON_GEOMDEF_PM ? static_cast<CSkeletonX_PM*>(body.pVisual)->once_ready() :
+					type == MT_SKELETON_GEOMDEF_ST && static_cast<CSkeletonX_ST*>(body.pVisual)->once_ready();
+				const skin_once::Mode mode = ready ? skin_once::mode(packet.pVS) : skin_once::Off;
+				if (mode != skin_once::Off)
+				{
+					once.vs = packet.pVS;
+					once.constants = packet.pCS;
+					once.test = mode == skin_once::Test;
+					if (!once.test)
+					{
+						// Its own shader, which only takes the kept place into the map
+						packet_vs = skin_once::shader();
+						packet_cs = &packet_vs->constants;
+					}
+				}
+			}
+		}
+#endif
+		// Compare low key stuff regardless, too high collision probability
+		if (packet_vs != pVS)
+		{
+			pVS = packet_vs;
 			render_backend.set_VS(pVS);
 		}
 
 		if constexpr (!BusMask)
 		{
-			if (packet.pPS != pPS)
+			ps_type packet_ps = packet.pPS;
+#if RENDER == R_R4
+			// Drawn from the kept places: its pixel shader could only write colours
+			if (once.vs && !once.test)
+				packet_ps = nullptr;
+#endif
+			if (packet_ps != pPS)
 			{
-				pPS = packet.pPS;
+				pPS = packet_ps;
 				render_backend.set_PS(pPS);
 			}
 		}
 
-		if (packet.pCS != pCS)
+		if (packet_cs != pCS)
 		{
-			pCS = packet.pCS;
+			pCS = packet_cs;
 			render_backend.set_Constants(pCS);
 		}
 
@@ -292,13 +332,24 @@ void CDSGraphManager::render_queue_range(CBackend& render_backend, const RenderP
 		}
 #if RENDER == R_R4
 		// Only shaders known to take nothing but the place of a vertex, and no holes in the material
-		if (short_lists && body && packet.pVS && packet.pVS->place_only && (!packet.pPS || item.ps_colours_only) &&
-			!packet.pGS && !packet.pHS && !packet.pDS)
+		const bool lists = short_lists && body && packet.pVS && packet.pVS->place_only &&
+			(!packet.pPS || item.ps_colours_only) && !packet.pGS && !packet.pHS && !packet.pDS;
+		if (lists || once.vs)
 		{
+			skin_once::Use* const use = once.vs ? &once : nullptr;
 			if (item.pVisual->Type == MT_SKELETON_GEOMDEF_PM)
-				static_cast<CSkeletonX_PM*>(item.pVisual)->RenderCaster(render_backend, LOD, picture_LOD, error, phase);
+				static_cast<CSkeletonX_PM*>(item.pVisual)->RenderCaster(render_backend, LOD, picture_LOD, error, phase,
+					lists, use);
 			else
-				static_cast<CSkeletonX_ST*>(item.pVisual)->RenderCaster(render_backend, error, phase);
+				static_cast<CSkeletonX_ST*>(item.pVisual)->RenderCaster(render_backend, error, phase, lists, use);
+			// Not in the buffer of places after all: the draw went through the shader of the game
+			if (use && !once.test && !once.drawn)
+			{
+				pVS = packet.pVS;
+				pCS = packet.pCS;
+				render_backend.set_VS(pVS);
+				render_backend.set_Constants(pCS);
+			}
 			continue;
 		}
 #endif
@@ -318,7 +369,7 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 		if constexpr (!BusMask)
 			sort_render_queue(queue);
 		render_queue_range<BusMask>(cmd_list, queue.data(), u32(queue.size()), i_phase, static_geometry,
-			!static_geometry && lamp_lod.lists ? &lamp_lod : nullptr);
+			!static_geometry && (lamp_lod.lists || lamp_lod.once) ? &lamp_lod : nullptr);
 		if (_clear)
 			queue.clear();
 	}
