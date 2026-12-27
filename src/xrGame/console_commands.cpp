@@ -3753,6 +3753,8 @@ void CCC_RegisterCommands()
 	// The add-on's look at everyone it has told zones about ("is this my enemy") leaves out the dead (0 = looks at them every frame)
 	extern int g_ai_answers_leave_dead;
 	CMD4(CCC_Integer, "ai_answers_leave_dead", &g_ai_answers_leave_dead, 0, 1);
+	extern int g_ai_answers_look_spread;
+	CMD4(CCC_Integer, "ai_answers_look_spread", &g_ai_answers_look_spread, 0, 2);
 	// An upgrade loads the first-person model of a weapon only where it changes it, or for the player (0 = for every weapon)
 	// What an NPC remembers of a seen object is found by the pointer of the object (0 = by the ids of all it remembers)
 	extern int g_ai_sight_find_by_pointer;

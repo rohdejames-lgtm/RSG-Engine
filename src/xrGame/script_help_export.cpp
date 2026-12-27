@@ -330,8 +330,12 @@ static bool enemy_answers_counting() { return ai_counters::enabled != 0; }
 //   alife():object(id) is there; its group_id, false for none (65535) or no such field; alife():object(group_id) is there;
 //   alife():has_info(id, "npcx_is_companion"); object:character_community() of the object online, false without one.
 // Second result: whether the dead may be left out from now on (console variable ai_answers_leave_dead)
+// Third result: console variable ai_answers_look_spread. 1: the scripts look at each of their objects once in a while
+// and ask here only for those of the frame; 0: at all of them in every frame; 2: at all, and they log what 1 would
+// have seen later. A script that knows nothing of it does as with 0.
 // Returns false, and writes nothing, without a simulator
 int g_ai_answers_leave_dead = 1;
+int g_ai_answers_look_spread = 1;
 static int enemy_answers_facts(lua_State* L)
 {
 	luaL_checktype(L, 1, LUA_TTABLE);
@@ -377,7 +381,8 @@ static int enemy_answers_facts(lua_State* L)
 	}
 	lua_pushboolean(L, 1);
 	lua_pushboolean(L, g_ai_answers_leave_dead != 0);
-	return (2);
+	lua_pushnumber(L, lua_Number(g_ai_answers_look_spread));
+	return (3);
 }
 
 static u32 level_frame()
