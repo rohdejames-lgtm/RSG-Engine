@@ -127,6 +127,9 @@ public:
 	// From this size on the path search works with its large-level settings (paged table, node limit,
 	// bucket range). Smaller levels keep the original ones
 	enum { large_vertex_count = 4 * 1024 * 1024, large_visited_node_count = 2 * 1024 * 1024 };
+	// A level path search on a large level that has visited this many nodes looks whether the goal is closed in,
+	// among at most as many nodes around it. A power of two
+	enum { goal_check_node_count = 64 * 1024 };
 	IC bool large() const { return (header().vertex_count() >= u32(large_vertex_count)); }
 	ICF bool valid_vertex_id(u32 vertex_id) const;
 	IC const GameGraph::_LEVEL_ID& level_id() const;

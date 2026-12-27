@@ -1,0 +1,21 @@
+level 0, 1225800 nodes, group 0: found 60, visited 199454, list steps 102678, 2f97508cc291e0f4
+level 0, 1225800 nodes, group 1: found 0, visited 3930003, list steps 285113051, aded6fbb95531c83
+level 0, 1225800 nodes, group 2: found 50, visited 170718, list steps 40442, b9b55743affa6991
+level 0, 1225800 nodes, group 3: found 60, visited 191953, list steps 81309, 535208ecd6d60367
+level 0, 1225800 nodes, group 4: found 0, visited 7354332, list steps 2199622327, 187ed4501a8a9ae8
+level 0, 1225800 nodes, group 5: found 60, visited 77333, list steps 334, 8111d4734070d6c4
+level 0: floods 4586513076392d02, game graph 2600a54021522a68
+level 1, 1402954 nodes, group 0: found 54, visited 1332621, list steps 25435282, cec478b83e1d443b
+level 1, 1402954 nodes, group 1: found 0, visited 3826405, list steps 156185326, b9a8936b8f156742
+level 1, 1402954 nodes, group 2: found 2, visited 242775, list steps 970178, a8eda6d99b0c3223
+level 1, 1402954 nodes, group 3: found 52, visited 7013026, list steps 2125428697, 0a469fe9d388ad7b
+level 1, 1402954 nodes, group 4: found 0, visited 8121351, list steps 3386832630, e60285f82e3ee278
+level 1, 1402954 nodes, group 5: found 57, visited 851853, list steps 13226833, fc537abae99fc8b7
+level 1: floods 9d7d1edb17511139, game graph ca8b39bd943544b2
+level 2, 880146 nodes, group 0: found 60, visited 117998, list steps 4641, 9cca251b6e02a8fd
+level 2, 880146 nodes, group 1: found 0, visited 3930014, list steps 268847347, dd1854d65c641e7a
+level 2, 880146 nodes, group 2: found 57, visited 137727, list steps 5427, e5cd13db122ac2cb
+level 2, 880146 nodes, group 3: found 60, visited 121299, list steps 6121, 110c9838f1214dec
+level 2, 880146 nodes, group 4: found 0, visited 5279337, list steps 966426838, 15bc3eccb254ad5e
+level 2, 880146 nodes, group 5: found 60, visited 70880, list steps 3870, b36df54a1691ac5e
+level 2: floods 967567fdb4d248b0, game graph 0551eb123313ac59

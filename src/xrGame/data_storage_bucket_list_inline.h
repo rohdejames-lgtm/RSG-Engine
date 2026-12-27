@@ -28,6 +28,7 @@ IC CBucketList::CDataStorage(const u32 vertex_count) :
 {
 	m_min_bucket_value = _dist_type(0);
 	m_max_bucket_value = _dist_type(1000);
+	m_sorted = true;
 	ZeroMemory(m_buckets, bucket_count*sizeof(CGraphVertex*));
 }
 
@@ -131,7 +132,7 @@ IC void CBucketList::add_to_bucket(CGraphVertex& vertex, u32 m_bucket_id)
 	vertex.m_bucket_id = m_bucket_id;
 	vertex.m_path_id = current_path_id();
 
-	if (i->f() >= vertex.f())
+	if (i->f() >= vertex.f() || (!m_sorted && m_bucket_id != bucket_count - 1))
 	{
 		m_buckets[m_bucket_id] = &vertex;
 		vertex.next() = i;
@@ -242,6 +243,12 @@ TEMPLATE_SPECIALIZATION
 IC void CBucketList::set_max_bucket_value(const _dist_type max_bucket_value)
 {
 	m_max_bucket_value = max_bucket_value;
+}
+
+TEMPLATE_SPECIALIZATION
+IC void CBucketList::set_sorted(const bool sorted)
+{
+	m_sorted = sorted;
 }
 
 #undef TEMPLATE_SPECIALIZATION

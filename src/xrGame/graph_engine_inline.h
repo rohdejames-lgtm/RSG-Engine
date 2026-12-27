@@ -89,6 +89,7 @@ IC bool CGraphEngine::search(
 			// The range of the engine; the path search of a large level sets its own in setup
 			m_algorithm->data_storage().set_min_bucket_value(_dist_type(0));
 			m_algorithm->data_storage().set_max_bucket_value(_dist_type(2000));
+			m_algorithm->data_storage().set_sorted(true);
 			path_manager.setup(
 				&graph,
 				&m_algorithm->data_storage(),
@@ -138,6 +139,7 @@ IC bool CGraphEngine::search(
 			// The range of the engine; the path search of a large level sets its own in setup
 			m_algorithm->data_storage().set_min_bucket_value(_dist_type(0));
 			m_algorithm->data_storage().set_max_bucket_value(_dist_type(2000));
+			m_algorithm->data_storage().set_sorted(true);
 			path_manager.setup(
 				&graph,
 				&m_algorithm->data_storage(),
@@ -184,6 +186,7 @@ IC bool CGraphEngine::search(
 			// The range of the engine; the path search of a large level sets its own in setup
 			m_algorithm->data_storage().set_min_bucket_value(_dist_type(0));
 			m_algorithm->data_storage().set_max_bucket_value(_dist_type(2000));
+			m_algorithm->data_storage().set_sorted(true);
 			path_manager.setup(
 				&graph,
 				&m_algorithm->data_storage(),

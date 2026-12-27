@@ -58,6 +58,7 @@ IC void CNearestVertexPathManager::setup(
 	{
 		_data_storage->set_min_bucket_value(_dist_type(0));
 		_data_storage->set_max_bucket_value(_dist_type(2000));
+		_data_storage->set_sorted(true);
 	}
 #endif // AI_COMPILER
 

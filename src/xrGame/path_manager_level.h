@@ -71,6 +71,10 @@ protected:
 	float m_sqr_distance_xz;
 	float m_distance_xz;
 	_Graph::CVertex* best_node;
+	// At this number of visited nodes the search asks once whether the goal is closed in; -1: never (small levels)
+	mutable u32 m_goal_check_count;
+
+	IC bool goal_closed_in() const;
 
 public:
 	virtual ~CPathManager();

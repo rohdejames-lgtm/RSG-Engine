@@ -51,6 +51,7 @@ struct CDataStorageBucketList
 		_dist_type m_max_bucket_value;
 		CGraphVertex* m_buckets[bucket_count];
 		u32 m_min_bucket_id;
+		bool m_sorted;
 
 	public:
 		IC CDataStorage(const u32 vertex_count);
@@ -67,6 +68,10 @@ struct CDataStorageBucketList
 		IC CGraphVertex& get_best();
 		IC void set_min_bucket_value(const _dist_type min_bucket_value);
 		IC void set_max_bucket_value(const _dist_type max_bucket_value);
+		// false: a vertex goes to the front of its bucket, whatever its f. The best one is then the best but for the
+		// width of a bucket, and no search walks through a bucket. The last bucket has no width (all from its start
+		// on) and stays in order: without it the search would go on in depth and return paths of any length
+		IC void set_sorted(const bool sorted);
 	};
 };
 
