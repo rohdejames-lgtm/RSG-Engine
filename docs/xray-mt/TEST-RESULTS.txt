@@ -18,6 +18,9 @@ ON WINDOWS (Ryzen 9 5950X, RTX 3080 Ti, 96 GB, game on an SSD, window of 1280x72
   Average fps per half hour: 188, 179, 201, 191, 186, 192, 227. Longest frame 76 ms.
   RAM in use 3.0 GB at most. Reserved in total: about 9 GB in the first minutes, 12.9 GB at the end.
   It rose slowly the whole time; where it stops in longer sessions is not known.
+  Tour of 16 level changes on both engines, one run each, reserved memory on Cordon at the start, after
+  8 and after 16 changes: V1.8.3 8.9, 9.7, 9.7 GB; GAMMA's engine 13.8, 15.4, 15.5 GB. Without the
+  textures both still gain about 10 MB per level change in the second half.
 
   V1.5.0, full round, 26 December 2026: 24 of 24 tests passed, no crash; 142 save checks good, 0 bad.
   V1.5.1 is V1.5.0 with one repair (voice files are read before a new NPC needs them) and had a short
