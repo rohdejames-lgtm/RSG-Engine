@@ -1,4 +1,4 @@
-RSG ENGINE, version V1.8.3: SETTINGS
+RSG ENGINE, version V1.8.7: SETTINGS
 
 You need none of these to play: the engine starts with the values under "default".
 This file is for when you want to try something, or when you look for the cause of a fault.
@@ -1045,6 +1045,13 @@ Without a switch, same result: where a part of the world is seen through several
 windows), every tested piece took a small list from the memory manager and gave it back; the list
 is on the stack now, and the test of a piece ends at the first opening that sees it. And
 ai_sight_find_by_pointer now also covers the two questions "does he see him now".
+
+NEW IN V1.8.7
+No new settings. ai_obstacle_path_rounds 0 means 3 on very large levels.
+Own walks for each person: norm_walk_fwd_1_p1, _p2, ... and norm_run_fwd_1_p1, ... for the legs,
+norm_torso_<weapon slot>_walk_1_p1, ... and ..._run_1_p1, ... for the upper body. Numbers from 1
+without a gap. With extra versions only those are used, picked by the person's ID. Only for calm
+people who stand upright. Footsteps follow the usual motion unless step_params has an own line.
 
 NEW IN V1.8.3
 Faults repaired, no settings. Most are old ones of the original engine that need an unusual call

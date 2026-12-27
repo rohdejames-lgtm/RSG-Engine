@@ -1,4 +1,4 @@
-RSG ENGINE for S.T.A.L.K.E.R. Anomaly / GAMMA, version V1.8.3 (until 1.0.1: X-Ray MT)
+RSG ENGINE for S.T.A.L.K.E.R. Anomaly / GAMMA, version V1.8.7 (until 1.0.1: X-Ray MT)
 Engine 5daa639b (on GitHub: a076b0c6), script add-on c54a6a6
 
 WHAT THIS IS
@@ -7,6 +7,16 @@ that makes GAMMA's busiest scripts cheaper. Made for GAMMA 0.9.5.1 on Anomaly 1.
 No mod of GAMMA is changed. In the Anomaly folder one program and 20 game files are replaced
 and 20 files are added (step 2); that is why you make a backup first.
 Version 1.0 was tested on Linux (Proton), V1.8.3 on one Windows PC. Numbers: TEST-RESULTS.txt.
+
+NEW IN V1.8.7 (compared with V1.8.3)
+- For very large maps: a level.geom file of more than 2 GB loads. Before, the game crashed.
+- A route search over more than 65,536 points can no longer crash the game.
+- On levels of 4,194,304 AI points and more, a search for a place that nobody can reach ends after
+  about 6 to 8 thousandths of a second, before it took up to about 4 seconds. Ways round an obstacle are
+  also found when the goal is far away.
+- For makers of animations: calm people can each have their own walk and run. Extra versions are
+  named <name>_p1, <name>_p2 and so on; without them nothing changes. See SETTINGS.txt.
+GAMMA's own maps are smaller than that. Fps there was not measured again with V1.8.7.
 
 NEW IN V1.8.3 (compared with V1.5.1, the last public version)
 Fps without and with the change, inside the same fight with about 150 NPCs on one PC:
@@ -24,7 +34,7 @@ Fps without and with the change, inside the same fight with about 150 NPCs on on
 - With MCM (Mod Configuration Menu) the same is on a page: main menu, "Mod Configuration Menu",
   "RSG Engine", with a switch for each main improvement and what it brought.
 The loading screen (top, middle) and the debug screen (console command rs_stats 1, off again:
-rs_stats 0) show "RSG Engine V1.8.3" and a funny line, another one at every start. The build number
+rs_stats 0) show "RSG Engine V1.8.7" and a funny line, another one at every start. The build number
 stands in the log.
 
 WHOEVER HAS AN OLDER VERSION
@@ -63,7 +73,7 @@ INSTALL (try it on a copy of your GAMMA first)
    makes the folder again; the first start and the first load take longer.
 5. Start the game as always from Mod Organizer, with "Anomaly (DX11-AVX)". The other programs in
    Anomaly\bin (DirectX 8, 9, 10, and DirectX 11 without AVX) are still GAMMA's own engine.
-6. Look at the loading screen: "RSG Engine V1.8.3" must stand at the top. If it is
+6. Look at the loading screen: "RSG Engine V1.8.7" must stand at the top. If it is
    missing, another engine runs. More is in the log (Anomaly\appdata\logs, the file
    xray_<your name>.log). Near its top stands
    "Modded Exes MT version" with the date of this build; GAMMA's own engine writes "MT-TEST

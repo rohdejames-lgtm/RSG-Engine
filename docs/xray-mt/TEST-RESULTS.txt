@@ -3,6 +3,15 @@ Version V1.8.3, engine 5daa639b (on GitHub: a076b0c6), script add-on c54a6a6. Te
 The numbers from Linux below are those of X-Ray MT 1.0 and 1.0.1. Engine 6e689514, script add-on fa94dee
 
 ON WINDOWS (Ryzen 9 5950X, RTX 3080 Ti, 96 GB, game on an SSD, window of 1280x720 unless a line says otherwise)
+  V1.8.7, short run, 27 December 2026. The full round and all numbers further down are from the version
+  named beside them, they were NOT repeated with V1.8.7.
+  Engine 3badfddd, GAMMA with a very large map of its own (more than 10 million AI points on the level):
+  4 of 4 level changes, 11 companions came along each time, no crash. A level.geom of more than 2 GB was
+  loaded in the game with V1.8.5, the same code for that.
+  Average fps in the open there 140 (lowest second 132), RTX 3080 Ti, 1920x1080. Loading 6 to 8 seconds.
+  Route search: on 11 very large levels no reachable place was refused (tests/path_search_large).
+  Own walks: only the choice was tested (tests/person_motion), not yet with real animations.
+
   V1.8.3, full round, 26 December 2026, 1920x1080: 26 of 26 tests passed, no crash apart from the one the
   save test causes on purpose; 142 save checks good, 0 bad.
   Average fps: walking 213, fight 183, anomalies 211, emission 205, saving and loading 228, car test 72.
