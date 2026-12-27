@@ -191,6 +191,10 @@ void CDSGraphManagerPool::reset_all()
 	}
 
 	reset_context(ContextImmediate);
+
+	// r2_keep_draw_lists: here the kept memory of all draw lists goes back, also of the contexts nobody holds now
+	for (u32 context_id = ContextImmediate; context_id < ContextCount; ++context_id)
+		m_contexts[context_id].clear_scene(true);
 }
 
 template <typename Func>

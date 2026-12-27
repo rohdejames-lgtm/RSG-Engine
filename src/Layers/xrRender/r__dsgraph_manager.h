@@ -6,6 +6,7 @@
 #include "r__sector.h"
 #include "render_context_defs.h"
 #include "../../xrCore/FixedMap.h"
+extern int ps_r2_keep_draw_lists; // xrRender_console.cpp
 // How exact the shadow of a body must be in the shadow map of a lamp (r2_lamp_caster_lists)
 struct LampCasterLod
 {
@@ -280,10 +281,16 @@ public:
 	}
 
 	// An atlas can reuse the graph for another light in the same command list.
-	void clear_scene()
+	// r2_keep_draw_lists: the lists are emptied and keep their memory for the next lamp, sun map or rain map, as
+	// the lists of the main view do. Only plain pointers are in them. free_lists gives the memory back (level
+	// unload, shutdown).
+	void clear_scene(bool free_lists = false)
 	{
 		xrSRWLockGuard guard(&S_LC, false);
-		RGraph.clear();
+		if (free_lists || !ps_r2_keep_draw_lists)
+			RGraph.clear();
+		else
+			RGraph.clear<false>();
 		bus_hidden.clear();
 		bus_hidden_rects.clear();
 		bus_hidden_xforms.clear();
