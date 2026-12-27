@@ -64,6 +64,7 @@ void CSkeletonX::_Copy(CSkeletonX* B)
 
 //////////////////////////////////////////////////////////////////////
 extern int ps_r2_bones_used_only;
+extern int ps_r2_prev_matrix_when_read;
 
 #if RENDER == R_R4
 void CSkeletonX::_Load_caster(u32 index_first, u32 index_count)
@@ -237,23 +238,28 @@ void CSkeletonX::_Render(CBackend& cmd_list, ref_geom& hGeom, u32 vCount, u32 iO
 				Parent->palette.next_frame(Parent->bone_instances, bone_count, pose);
 			}
 
-			// Build previous WV & WVP
-			if (RenderMode == RM_SINGLE)
+			// Build previous WV & WVP. r2_prev_matrix_when_read: only if the bound shader reads it; a shadow shader
+			// does not, and the result went nowhere then
+			R_constant* const wvp_prev = cmd_list.skinned_constants().wvp_prev;
+			if (wvp_prev || !ps_r2_prev_matrix_when_read)
 			{
-				Fmatrix Bone_Prev, Bone_Rows;
-				BonePalette::read(Parent->palette.previous() + RMS_boneid * 3, Bone_Rows);
-				Bone_Prev.mul_43(Parent->Matrix_Prev, Bone_Rows);
-				p_WV.mul_43(cmd_list.xforms.m_v_prev, Bone_Prev);
-				p_WVP.mul(cmd_list.xforms.m_p_prev, p_WV);
-			}
-			else
-			{
-				// RM_SKINNING_1B ~ RM_SKINNING_4B
-				p_WV.mul_43(cmd_list.xforms.m_v_prev, Parent->Matrix_Prev);
-				p_WVP.mul(cmd_list.xforms.m_p_prev, p_WV);
-			}
+				if (RenderMode == RM_SINGLE)
+				{
+					Fmatrix Bone_Prev, Bone_Rows;
+					BonePalette::read(Parent->palette.previous() + RMS_boneid * 3, Bone_Rows);
+					Bone_Prev.mul_43(Parent->Matrix_Prev, Bone_Rows);
+					p_WV.mul_43(cmd_list.xforms.m_v_prev, Bone_Prev);
+					p_WVP.mul(cmd_list.xforms.m_p_prev, p_WV);
+				}
+				else
+				{
+					// RM_SKINNING_1B ~ RM_SKINNING_4B
+					p_WV.mul_43(cmd_list.xforms.m_v_prev, Parent->Matrix_Prev);
+					p_WVP.mul(cmd_list.xforms.m_p_prev, p_WV);
+				}
 
-			cmd_list.set_c(cmd_list.skinned_constants().wvp_prev, p_WVP); // Apply prev matrix
+				cmd_list.set_c(wvp_prev, p_WVP); // Apply prev matrix
+			}
 		}
 #endif
 
