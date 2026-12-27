@@ -310,6 +310,9 @@ float GetMonitorRefresh()
 
 extern int ps_framelimiter;
 extern int ps_framelimiter_sleep;
+// reflex_sleep_first: NVIDIA Reflex holds a frame back so that the card never queues; 1 = that wait is taken before the
+// keys and the mouse are read, so they are as fresh as can be when the picture shows them; 0 = after, as before
+int ps_reflex_sleep_first = 1;
 extern u32 g_screenmode;
 
 CTimer FreezeTimer;
@@ -426,6 +429,12 @@ void CRenderDevice::on_idle()
 		frame_loads::next_frame(played && plays);
 		played = plays;
 	}
+#if defined(STATIC_RENDERER_R4)
+	// reflex_sleep_first: the wait Reflex asks for comes before the input of the frame is read, not after it
+	const bool reflex_slept = ps_reflex_sleep_first != 0;
+	if (reflex_slept && PCL_currentFrame)
+		slReflexSleep(*PCL_currentFrame);
+#endif
 	XRay::Engine::PlaceThreads();
 
 	if (!Device.dwPrecacheFrame && !g_SASH.IsBenchmarkRunning() && g_bLoaded)
@@ -569,7 +578,7 @@ void CRenderDevice::on_idle()
 	Device.LuaGCCount = 0;
 
 #if defined(STATIC_RENDERER_R4)
-    if (PCL_currentFrame)
+    if (!reflex_slept && PCL_currentFrame)
         slReflexSleep(*PCL_currentFrame);
 #endif
 
