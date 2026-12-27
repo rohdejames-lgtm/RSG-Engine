@@ -22,6 +22,14 @@ namespace WallmarksEngine
         ref_shader shader;
         StaticWMSectorMap static_items;
         xr_vector<intrusive_ptr<CSkeletonWallmark>> skeleton_items;
+        // r2_wallmarks_when_due: no mark of static_items ends before this time; kept with every setting
+        float static_due = flt_max;
+
+        void static_added(CWallmarksEngine::static_wallmark* W)
+        {
+            if (W->TimeEnd() != -1.f)
+                static_due = _min(static_due, W->TimeStart() + W->TimeEnd());
+        }
 
         wm_slot(ref_shader sh)
         {
@@ -325,6 +333,7 @@ void CWallmarksEngine::AddWallmark_internal(CDB::TRI* pTri, const Fvector* pVert
 #endif
 					static_wm_destroy(wm);
 					*it = W;
+					slot->static_added(W);
 					return;
 				}
 			}
@@ -336,6 +345,7 @@ void CWallmarksEngine::AddWallmark_internal(CDB::TRI* pTri, const Fvector* pVert
 
 		// no similar - register _new_
 		slot->static_items[S].push_back(W);
+		slot->static_added(W);
 
 	}
 	//else
@@ -453,6 +463,8 @@ void CWallmarksEngine::RemoveSkeletonWallmarksFromObject(CKinematics* obj)
     }
 }
 
+extern int ps_r2_wallmarks_when_due;
+
 // demonized: Remove expired wallmarks before rendering
 void CWallmarksEngine::UpdateWallmarks()
 {
@@ -463,8 +475,11 @@ void CWallmarksEngine::UpdateWallmarks()
     // xrCriticalSectionGuard g(lock);
     for (wm_slot* slot : marks)
     {
-        // static wallmarks
-        for (auto it_sect = slot->static_items.begin(); it_sect != slot->static_items.end();)
+        // static wallmarks. A mark lives for minutes, so the lists are walked only when the first one is due: the same
+        // sum and the same compare as below, so every mark goes in the same frame as before.
+        const bool walk = !ps_r2_wallmarks_when_due || RDEVICE.fTimeGlobal > slot->static_due;
+        float due = flt_max;
+        for (auto it_sect = slot->static_items.begin(); walk && it_sect != slot->static_items.end();)
         {
             auto& [sector, static_vec] = *it_sect;
 
@@ -480,6 +495,8 @@ void CWallmarksEngine::UpdateWallmarks()
                     continue;
                 }
 
+                if (W->TimeEnd() != -1.f)
+                    due = _min(due, W->TimeStart() + W->TimeEnd());
                 i++;
             }
 
@@ -491,6 +508,8 @@ void CWallmarksEngine::UpdateWallmarks()
 
             ++it_sect;
         }
+        if (walk)
+            slot->static_due = due;
 
         // dynamic wallmarks
         slot->skeleton_items.erase(
