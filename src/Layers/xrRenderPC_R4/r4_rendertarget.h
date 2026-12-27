@@ -204,6 +204,7 @@ public:
 	//ref_rt rt_ssfx_hud; // DEPRECATED
 	ref_rt rt_ssfx_ssr;
 	ref_rt rt_ssfx_water;
+	bool ssfx_water_black = false; // r2_copies_when_read: rt_ssfx_water is the cleared picture; forgotten when it is made anew
 	ref_rt rt_ssfx_water_waves;
 	ref_rt rt_ssfx_water_waves_tmp;
 		

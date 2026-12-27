@@ -390,7 +390,13 @@ void CRenderTarget::phase_combine()
 		set_viewport_size(HW.get_context(CHW::IMM_CTX_ID), w, h);
 
 		// Save Frame
-		HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_water->pTexture->surface_borrow(), rt_ssfx_temp->pTexture->surface_borrow());
+		// r2_copies_when_read: without water in view nothing was drawn above, the picture is the cleared one, and
+		// after one copy of it the saved picture is the same; then the copy is left out until water is drawn again
+		extern int ps_r2_copies_when_read;
+		const bool no_water = RImplementation.GMBase.RGraph.mapWater.empty();
+		if (!(ps_r2_copies_when_read && no_water && ssfx_water_black))
+			HW.get_context(CHW::IMM_CTX_ID)->CopyResource(rt_ssfx_water->pTexture->surface_borrow(), rt_ssfx_temp->pTexture->surface_borrow());
+		ssfx_water_black = no_water;
 
         phase_ssfx_rain_ripples();
 

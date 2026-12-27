@@ -241,6 +241,7 @@ int ps_r2_body_marks_wait = 1; // old marks on bodies are looked for twice a sec
 int ps_r2_keep_draw_lists = 1; // the draw lists of lamp, sun and rain maps keep their memory from one map to the next
 int ps_r2_ssfx_pos_when_read = 1; // the upscaled position and heat are made only in frames in which night vision, heat vision or a scope reads them
 int ps_r2_ssfx_sss_ext_skip = 1; // no screen shadow pass for a group of four lamp slots that holds no lamp
+int ps_r2_copies_when_read = 1; // the depth copy for 3D scopes and the copy of the water reflection are made only when somebody reads them
 int ps_r2_prev_matrix_when_read = 1; // a skinned draw works out last frame's matrix only for a shader that reads it
 int ps_r2_lamp_atlas_group = 3; // the shadow maps of up to this many atlases of lamps are drawn before the scene is lit with them
 int ps_r2_first_key_when_added = 1; // the first key of a motion is unpacked only for a channel that is added on top
@@ -1876,6 +1877,7 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r2_wallmarks_when_due", &ps_r2_wallmarks_when_due, 0, 1);
 	CMD4(CCC_Integer, "r2_body_marks_wait", &ps_r2_body_marks_wait, 0, 1);
 	CMD4(CCC_Integer, "r2_keep_draw_lists", &ps_r2_keep_draw_lists, 0, 1);
+	CMD4(CCC_Integer, "r2_copies_when_read", &ps_r2_copies_when_read, 0, 1);
 	CMD4(CCC_Integer, "r2_ssfx_sss_ext_skip", &ps_r2_ssfx_sss_ext_skip, 0, 1);
 	CMD4(CCC_Integer, "r2_ssfx_pos_when_read", &ps_r2_ssfx_pos_when_read, 0, 1);
 	CMD4(CCC_Integer, "r2_prev_matrix_when_read", &ps_r2_prev_matrix_when_read, 0, 1);

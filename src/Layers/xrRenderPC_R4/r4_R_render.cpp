@@ -10,6 +10,7 @@
 
 #include	"../xrRender/dxRenderDeviceRender.h"
 #include	"../xrRender/ParticleVertices.h"
+#include	"../xrRender/CopyReaders.h"
 #include "../xrRenderDX10/dx10GpuTimeline.h"
 #include "r4_scene.h"
 
@@ -295,7 +296,16 @@ void CRender::Render()
 	}
 
 	//  Redotix99: for 3D Shader Based Scopes 	
-	if (scope_3D_fake_enabled)
+	// r2_copies_when_read: this copy of the depth is sampled by the glass of 3D scopes (scopelense(2) and (3), drawn
+	// from the four lists below). Later users (upscaler, depth of the hands) fill the texture themselves before they
+	// read it, where Screen Space Shaders are installed. Without a scope in view it is left out, unless a shader the
+	// engine does not know binds the texture (CopyReaders.h).
+	extern int ps_r2_copies_when_read;
+	const auto& scope_lists = GMBase.RGraph;
+	if (scope_3D_fake_enabled
+		&& (!ps_r2_copies_when_read || !o.ssfx_core || (CopyReaders::seen.load(std::memory_order_relaxed) & CopyReaders::zb_other)
+			|| !scope_lists.mapScopeHUD.empty() || !scope_lists.mapScopeCamAttached.empty()
+			|| !scope_lists.mapScopeHUDSorted.empty() || !scope_lists.mapScopeCamAttachedSorted.empty()))
 	{
 		PIX_EVENT(DEFER_SCOPE_ZB_COPY);
 		ID3D11Resource* zbuffer_res;
