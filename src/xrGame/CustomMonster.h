@@ -82,6 +82,8 @@ protected:
 
 public:
 	bool net_export_left_out() const { return m_net_export_left_out; }
+	// The next copy is a full one that nothing is compared with
+	void net_export_forget() { m_net_export.forget(); m_net_export_left_out = false; }
 
 public:
 	// Eyes

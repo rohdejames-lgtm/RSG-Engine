@@ -95,7 +95,10 @@ void CALifeSwitchManager::remove_online(CSE_ALifeDynamicObject* object, bool upd
 		if (g_pGameLevel)
 			if (CCustomMonster* const monster = smart_cast<CCustomMonster*>(Level().Objects.net_Find(object->ID)))
 				if (monster->net_export_left_out() && monster->net_Relevant() && !monster->getDestroy())
+				{
+					monster->net_export_forget();
 					server().Update_from_object(monster, object);
+				}
 
 		server().Perform_destroy(object, net_flags(TRUE,TRUE));
 		VERIFY(object->children.empty());
