@@ -68,7 +68,8 @@ namespace path_batch
 				running[i]->object().prepare_level_path();
 
 		const u32 count = running.size();
-		const u32 used = _min(count, u32(_max(workers, 1)));
+		// never more search spaces than threads to run them, whatever a settings file from another PC says
+		const u32 used = _min(count, _min(u32(_max(workers, 1)), _max(CPU::pool_threads, u32(1))));
 		const u32 vertex_count = ai().level_graph().header().vertex_count();
 		while (contexts.size() < used)
 		{

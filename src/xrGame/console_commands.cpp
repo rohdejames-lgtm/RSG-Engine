@@ -3663,6 +3663,9 @@ void CCC_RegisterCommands()
 
 	// Monster Stuck Fix
 	// Build the paths of several NPCs at once on up to this many cores (0 = one by one, as before)
+	// The default is chosen from the threads the worker pool may use: measured with 4 on 16 cores. A smaller
+	// processor gets fewer, and with fewer than 8 threads it stays off, as it was everywhere up to V1.7.1
+	path_batch::workers = CPU::pool_threads >= 16 ? 4 : CPU::pool_threads >= 12 ? 3 : CPU::pool_threads >= 8 ? 2 : 0;
 	CMD4(CCC_Integer, "mt_paths", &path_batch::workers, 0, 16);
 	// The table "AI node -> travel point" of a level from a level pack stays in its file and is read through a small
 	// list of numbers. 0 = written anew into memory, as before. Counts from the next level load on

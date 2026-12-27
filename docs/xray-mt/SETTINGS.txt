@@ -364,15 +364,16 @@ lua_workers_actor 0, lua_workers_jit 1, lua_workers_max_age_enemy 200,
 lua_workers_max_age_script 50, lua_workers_mem_mb 3      details of lua_workers
 ai_evaluator_rules 0       NPC decision checks answered by rules of the mod (2 = compare); no gain
 ai_best_weapon_frame_cache 0   an NPC's best weapon is worked out once a frame (2 = compare)
-ai_think_ahead 0           sight of all NPCs before their updates (same switch: ai_sense_batch);
-                           never measured: the build of the two runs that were noted here as
-                           slower did not contain it
+ai_think_ahead 0           sight of all NPCs before their updates (same switch: ai_sense_batch).
+                           Measured 2026-12-26, fight by day with about 150 NPCs: 126.4 fps off
+                           and 121.9 fps on, so it stays off
 ai_priority_think_share 1  share of the target frame that thinking always gets (try 0.3)
 ai_priority_skip_optional 1    under the heaviest overload the least important NPCs skip extras
 ai_squad_updates_per_frame 0   at most so many groups work out "who fights whom" per frame (0 = all)
 ai_unseen_update_ms 0      NPCs out of sight update movement only every so many ms; changes behaviour
 ai_unseen_update_dist 10   ... if farther away than this many metres
-ai_obstacle_clear_time 0   a walking NPC with a free way does not look again for this many ms
+ai_obstacle_clear_time 200 a walking NPC with a free way does not look again for this many ms
+                           (0 = looks every time, the default up to V1.7.1)
 ai_obstacle_path_rounds 0  limit of searches around obstacles per path (0 = no limit)
 ai_level_path_max_per_frame 0  limit of route searches started per frame (0 = no limit)
 ai_snapshot 0, ai_snapshot_relation 0   "who is whose enemy" from a list made once per frame
@@ -381,7 +382,11 @@ g_enemy_manager_useful_cache_enemy_time 0   the same for known enemies
 g_enemy_manager_useful_cache_time 200       GAMMA's own setting of that kind, unchanged
 g_visible_value_cache_time 0   keeps the "how well seen" answer this many ms
 mt_fire_rays 0, mt_npc_gather 0    two parts of mt_npc_act alone (mt_npc_act 1 includes both)
-mt_paths 0                 routes of several NPCs at once on this many threads
+mt_paths 4                 routes of several NPCs at once on this many threads (0 = one after
+                           the other). The engine picks the default from the processor: 4 with
+                           16 threads or more, 3 with 12, 2 with 8, 0 below that (0 was the
+                           default everywhere up to V1.7.1). Measured in one fight on 16 cores:
+                           132.0 fps off, 134.1 fps with 4
 mt_bullets_rays 0          first line of every bullet on extra threads
 mt_bullets_render_copy 0   tracers drawn from a copy made at the start of the frame
 bullet_update_lookup_once 0    the bullet script is looked up once per pass
@@ -400,7 +405,8 @@ r4_tex_stream 0            textures loaded in full only when needed (next level 
 rain_wrap 0                1 = rain drops far from the player are moved over less often
 r__framelimit_sleep 0      with r__framelimit: the wait is slept, not spun (saves power)
 snd_decode_budget 0        ms per update for unpacking starting sounds (0 = all at the start)
-snd_occlusion_budget 0     limit of "is the sound behind a wall" checks per update
+snd_occlusion_budget 1     limit of "is the sound behind a wall" checks per update (0 = no
+                           limit, the default up to V1.7.1)
 spawn_antifreeze_budget_ms 0   ms per frame for starting postponed new objects (0 = all at once)
 al_smart_cost_limit 0      limit for the far-away simulation per update (0 = no limit)
 scheduler_budget_mode 0    fixed time budget for NPC updates (older than ai_priority);

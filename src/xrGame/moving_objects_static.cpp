@@ -16,7 +16,7 @@
 #include "ai_counters.h"
 #include "npc_act.h"
 
-int g_ai_obstacle_clear_time = 0; // console variable ai_obstacle_clear_time, ms, 0 = off
+int g_ai_obstacle_clear_time = 200; // console variable ai_obstacle_clear_time, ms, 0 = off
 int g_mt_npc_gather = 0; // console variable mt_npc_gather, 0 = off
 
 namespace
