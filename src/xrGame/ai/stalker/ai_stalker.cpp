@@ -873,6 +873,7 @@ void CAI_Stalker::net_Export(NET_Packet& P)
 		R_ASSERT(!NET.empty());
 	}
 	net_update& N = NET.back();
+	const u32 export_start = P.w_tell();
 	//	P.w_float						(inventory().TotalWeight());
 	//	P.w_u32							(m_dwMoney);
 
@@ -894,6 +895,7 @@ void CAI_Stalker::net_Export(NET_Packet& P)
 	GameGraph::_GRAPH_ID l_game_vertex_id = ai_location().game_vertex_id();
 	P.w_id(l_game_vertex_id);
 	P.w_id(l_game_vertex_id);
+	const u32 export_distance_at = P.w_tell();
 	//	P.w						(&f1,						sizeof(f1));
 	//	P.w						(&f1,						sizeof(f1));
 	if (ai().game_graph().valid_vertex_id(l_game_vertex_id))
@@ -910,6 +912,7 @@ void CAI_Stalker::net_Export(NET_Packet& P)
 	}
 
 	P.w_stringZ(m_sStartDialog);
+	net_export_written(P, export_start, export_distance_at);
 }
 
 void CAI_Stalker::net_Import(NET_Packet& P)

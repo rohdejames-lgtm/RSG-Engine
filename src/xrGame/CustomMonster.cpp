@@ -5,6 +5,7 @@
 #include "pch_script.h"
 #include "ai_debug.h"
 #include "CustomMonster.h"
+#include <atomic>
 #include "ai_space.h"
 #include "ai/monsters/BaseMonster/base_monster.h"
 #include "xrserver_objects_alife_monsters.h"
@@ -274,6 +275,70 @@ void CCustomMonster::mk_orientation(Fvector& dir, Fmatrix& mR)
 BOOL CCustomMonster::net_Relevant()
 {
 	return inherited::net_Relevant() && !NET.empty(); // NET is filled at end of net_Spawn, skip export until then
+}
+
+// Console variable net_update_when_changed. Every frame each NPC and monster wrote its state to its ALife record:
+// place and angles of its last scheduled update, health, team, game vertex. Between two scheduled updates that is the
+// same again. 1: it is written when one of these changed, and at least every half second for the distances to the
+// graph point. 0: every frame, as before. 2: every frame, and the log says when a copy that 1 would have left out
+// held something new.
+int g_net_update_when_changed = 1;
+// A save or a level change is about to read every record: all of them are written in this frame
+bool g_net_export_everything = false;
+
+bool CCustomMonster::net_export_changed(const void* dialog)
+{
+	const int mode = g_net_update_when_changed;
+	// a class made by a script writes what the script says
+	if (!mode || NET.empty() || net_Export_scripted())
+	{
+		m_net_export.forget();
+		m_net_export_left_out = false;
+		return true;
+	}
+
+	net_export_rule::facts facts;
+	facts.stamp = NET.back().dwTimeStamp;
+	facts.health = GetfHealth();
+	facts.team_squad_group = u32(u8(g_Team())) | (u32(u8(g_Squad())) << 8) | (u32(u8(g_Group())) << 16);
+	facts.game_vertex = ai_location().game_vertex_id().value();
+	facts.dialog = dialog;
+	const bool due = m_net_export.due(Device.dwTimeGlobal, ID().value(), facts, g_net_export_everything);
+	m_net_export_left_out = !due;
+	return due || (mode == 2);
+}
+
+void CCustomMonster::net_export_written(NET_Packet& P, u32 start, u32 distance_at)
+{
+	if (g_net_update_when_changed != 2)
+	{
+		if (!m_net_export_bytes.empty())
+			m_net_export_bytes.clear();
+		return;
+	}
+
+	const u32 size = P.w_tell() - start;
+	const u8* const bytes = P.B.data + start;
+	if (!m_net_export_left_out)
+	{
+		m_net_export_bytes.assign(bytes, bytes + size);
+		return;
+	}
+
+	// The rule would have left this copy out: but for the two distances it has to be the last one again
+	const u32 skip_from = distance_at - start, skip_to = skip_from + 2 * sizeof(float);
+	u32 at = 0;
+	if (m_net_export_bytes.size() == size)
+		for (; at < size; ++at)
+			if ((at < skip_from || at >= skip_to) && (bytes[at] != m_net_export_bytes[at]))
+				break;
+	if (at == size && m_net_export_bytes.size() == size)
+		return;
+
+	static std::atomic<u32> lines{0};
+	if (lines.fetch_add(1, std::memory_order_relaxed) < 50)
+		Msg("! net_update_when_changed: %s [%u] wrote something new at byte %u of %u (before: %u bytes) with nothing changed that the rule looks at",
+		    cName().c_str(), ID().value(), at, size, u32(m_net_export_bytes.size()));
 }
 
 void CCustomMonster::net_Export(NET_Packet& P) // export to server
@@ -814,6 +879,10 @@ void CCustomMonster::Die(CObject* who)
 
 BOOL CCustomMonster::net_Spawn(CSE_Abstract* DC)
 {
+	// net_update_when_changed: a new life of this object begins with a copy
+	m_net_export.forget();
+	m_net_export_left_out = false;
+	m_net_export_bytes.clear();
 	memory().reload(*cNameSect());
 	memory().reinit();
 

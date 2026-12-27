@@ -312,7 +312,8 @@ public:
 	// Game
 	void InitializeClientGame(NET_Packet& P);
 	void ClientReceive();
-	void ClientSend();
+	// everything: also the records that net_update_when_changed would leave as they are in this frame
+	void ClientSend(bool everything = false);
 	void ClientSendProfileData();
 	void ClientSave();
 	u32 Objects_net_Save(NET_Packet* _Packet, u32 start, u32 count);

@@ -100,6 +100,7 @@ public:
 	virtual void net_Save(NET_Packet& P);
 	virtual BOOL net_SaveRelevant();
 	virtual void net_Export(NET_Packet& P);
+	virtual bool net_ExportDue() { return net_export_changed(nullptr); }
 	virtual void net_Import(NET_Packet& P);
 	virtual void net_Relcase(CObject* O);
 

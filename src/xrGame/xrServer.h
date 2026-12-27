@@ -194,6 +194,7 @@ public:
 	void Process_update(NET_Packet& P, ClientID sender);
 	// The same for all online objects without the packets between, on up to so many threads
 	void Update_from_objects(u32 threads);
+	void Update_from_object(CObject* O, CSE_Abstract* E);
 	void Process_save(NET_Packet& P, ClientID sender);
 	void Process_event(NET_Packet& P, ClientID sender);
 	void Process_event_ownership(NET_Packet& P, ClientID sender, u32 time, xr_object_id ID, BOOL bForced = FALSE);

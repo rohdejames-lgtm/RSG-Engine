@@ -91,6 +91,9 @@ void xrServer::Update_from_objects(u32 threads)
 			if (!game_object || game_object->net_Export_scripted())
 				return false;
 		}
+		// net_update_when_changed: nothing new for the record
+		if (!O->net_ExportDue())
+			return true;
 
 		P.write_start();
 		P.r_pos = 0;
@@ -124,6 +127,17 @@ void xrServer::Update_from_objects(u32 threads)
 	NET_Packet P;
 	split.finish([&](u32 index) { return update(index, P, false); });
 	csMessage.Leave();
+}
+
+// One object at once, whatever net_update_when_changed says: its record is needed as the object is now
+void xrServer::Update_from_object(CObject* O, CSE_Abstract* E)
+{
+	NET_Packet P;
+	P.write_start();
+	P.r_pos = 0;
+	O->net_Export(P);
+	E->net_Ready = TRUE;
+	E->UPDATE_Read(P);
 }
 
 void xrServer::Process_save(NET_Packet& P, ClientID sender)

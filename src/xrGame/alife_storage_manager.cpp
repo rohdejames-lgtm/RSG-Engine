@@ -427,6 +427,6 @@ void CALifeStorageManager::save(NET_Packet& net_packet)
 void CALifeStorageManager::prepare_objects_for_save()
 {
 	PROF_EVENT(PROF_CAT(IO));
-	Level().ClientSend();
+	Level().ClientSend(true); // every record as it is now
 	Level().ClientSave();
 }

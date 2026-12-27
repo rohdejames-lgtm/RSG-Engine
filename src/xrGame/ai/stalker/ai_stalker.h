@@ -208,6 +208,7 @@ public:
 
 	virtual BOOL net_Spawn(CSE_Abstract* DC);
 	virtual void net_Export(NET_Packet& P);
+	virtual bool net_ExportDue() { return net_export_changed(m_sStartDialog._get()); }
 	virtual void net_Import(NET_Packet& P);
 	virtual void net_Destroy();
 	virtual void net_Save(NET_Packet& P);

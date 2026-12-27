@@ -14,6 +14,8 @@
 #include "alife_schedule_registry.h"
 #include "game_level_cross_table.h"
 #include "xrserver.h"
+#include "Level.h"
+#include "CustomMonster.h"
 #include "ai_space.h"
 #include "level_graph.h"
 
@@ -87,6 +89,13 @@ void CALifeSwitchManager::remove_online(CSE_ALifeDynamicObject* object, bool upd
 			),
 			m_saved_chidren.end()
 		);
+
+		// net_update_when_changed: an NPC or monster whose last copy was left out writes its record once more
+		// before it goes, so that the offline one begins where the online one stood
+		if (g_pGameLevel)
+			if (CCustomMonster* const monster = smart_cast<CCustomMonster*>(Level().Objects.net_Find(object->ID)))
+				if (monster->net_export_left_out() && monster->net_Relevant() && !monster->getDestroy())
+					server().Update_from_object(monster, object);
 
 		server().Perform_destroy(object, net_flags(TRUE,TRUE));
 		VERIFY(object->children.empty());

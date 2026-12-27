@@ -14,6 +14,7 @@
 #include "trajectories.h"
 #include "ai_sense_stamp.h"
 #include "ai_priority.h"
+#include "net_export_rule.h"
 
 
 namespace MonsterSpace
@@ -66,6 +67,21 @@ protected:
 
 private:
 	xr_vector<CLASS_ID> m_killer_clsids;
+
+	// net_update_when_changed. Written by the one thread that copies this object in a frame
+	net_export_rule m_net_export;
+	bool m_net_export_left_out = false; // the last copy was left out
+	xr_vector<u8> m_net_export_bytes; // test mode: what the last copy wrote
+
+protected:
+	// For net_ExportDue of the classes whose net_Export writes the last scheduled update, health, team, game vertex
+	// and this dialog, and nothing else but the distances to the graph point
+	bool net_export_changed(const void* dialog);
+	// Test mode, at the end of such a net_Export: start and distance_at are places in the packet
+	void net_export_written(NET_Packet& P, u32 start, u32 distance_at);
+
+public:
+	bool net_export_left_out() const { return m_net_export_left_out; }
 
 public:
 	// Eyes

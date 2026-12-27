@@ -318,6 +318,9 @@ public:
 	{
 	};
 	virtual BOOL net_Relevant() { return FALSE; }; // relevant for export to server
+	// net_update_when_changed: false if net_Export would only repeat what the object's record holds already.
+	// Asked once before each net_Export of the per-frame copy; the object remembers the answer
+	virtual bool net_ExportDue() { return true; }
 	virtual void net_MigrateInactive(NET_Packet& P) { Props.net_Local = FALSE; };
 	virtual void net_MigrateActive(NET_Packet& P) { Props.net_Local = TRUE; };
 

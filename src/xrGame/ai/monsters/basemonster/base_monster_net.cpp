@@ -26,6 +26,7 @@ void CBaseMonster::net_Export(NET_Packet& P)
 	// export last known packet
 	R_ASSERT(!NET.empty());
 	net_update& N = NET.back();
+	const u32 export_start = P.w_tell();
 	P.w_float(GetfHealth());
 	P.w_u32(N.dwTimeStamp);
 	P.w_u8(0);
@@ -41,6 +42,7 @@ void CBaseMonster::net_Export(NET_Packet& P)
 	GameGraph::_GRAPH_ID l_game_vertex_id = ai_location().game_vertex_id();
 	P.w_id(l_game_vertex_id);
 	P.w_id(l_game_vertex_id);
+	const u32 export_distance_at = P.w_tell();
 	//	P.w						(&m_fGoingSpeed,			sizeof(m_fGoingSpeed));
 	//	P.w						(&m_fGoingSpeed,			sizeof(m_fGoingSpeed));
 	float f1 = 0;
@@ -56,6 +58,7 @@ void CBaseMonster::net_Export(NET_Packet& P)
 		P.w(&f1, sizeof(f1));
 		P.w(&f1, sizeof(f1));
 	}
+	net_export_written(P, export_start, export_distance_at);
 }
 
 void CBaseMonster::net_Import(NET_Packet& P)

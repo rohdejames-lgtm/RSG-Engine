@@ -375,7 +375,7 @@ u32 CObjectList::net_Export(NET_Packet* _Packet, u32 start, u32 max_object_size)
 		CObject* P = (start < objects_active.size())
 			             ? objects_active[start]
 			             : objects_sleeping[start - objects_active.size()];
-		if (P->net_Relevant() && !P->getDestroy())
+		if (P->net_Relevant() && !P->getDestroy() && P->net_ExportDue())
 		{
 			Packet.w_id(P->ID());
 			Packet.w_chunk_open8(position);

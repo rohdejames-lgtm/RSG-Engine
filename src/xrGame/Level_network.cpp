@@ -200,9 +200,17 @@ void CLevel::net_Stop()
 extern int g_mt_net_update;
 extern int g_mt_net_update_crowd;
 extern int g_Dump_Update_Read;
+extern bool g_net_export_everything;
 
-void CLevel::ClientSend()
+void CLevel::ClientSend(bool everything)
 {
+	// game thread; the threads that copy read it only while this function runs
+	struct everything_scope
+	{
+		everything_scope(bool on) { g_net_export_everything = on; }
+		~everything_scope() { g_net_export_everything = false; }
+	} scope(everything);
+
 	if (GameID() != eGameIDSingle && OnClient())
 	{
 		if (!net_HasBandwidth()) return;
