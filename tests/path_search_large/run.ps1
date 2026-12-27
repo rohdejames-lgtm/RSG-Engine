@@ -55,8 +55,9 @@ Copy-Item "$Src\xrGame\level_graph_space.h" "$o\xrGame\" -Force
 Copy-Item "$PSScriptRoot\level_graph_shim.h" "$o\xrGame\level_graph.h" -Force
 Copy-Item "$PSScriptRoot\test.cpp", "$PSScriptRoot\shim.h" "$o\xrGame\" -Force
 
+$define = if ((Get-Text "xrGame\level_graph.h").Contains("obstacle_visited_node_count")) { "/DOBSTACLE_LIMIT" } else { "" }
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /EHsc /O2 /MD /std:c++17 /permissive /w /I`"$o`" /Fo`"$o\\`" /Fe`"$o\test.exe`" `"$o\xrGame\test.cpp`""
+cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /EHsc $define /O2 /MD /std:c++17 /permissive /w /I`"$o`" /Fo`"$o\\`" /Fe`"$o\test.exe`" `"$o\xrGame\test.cpp`""
 if ($LASTEXITCODE) { throw 'did not compile' }
 if ($Record) { & "$o\test.exe" small | Set-Content -Encoding ascii "$PSScriptRoot\small.txt"; exit $LASTEXITCODE }
 $bad = 0

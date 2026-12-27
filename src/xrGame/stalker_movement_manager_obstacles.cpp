@@ -128,7 +128,10 @@ bool stalker_movement_manager_obstacles::can_build_restricted_path(const obstacl
 			evaluator_type(
 				type_max(_dist_type),
 				_iteration_type(-1),
-				4096
+				ai().level_graph().obstacle_visited_node_count(
+					object().ai_location().level_vertex_id(),
+					level_path().dest_vertex_id()
+				)
 			)
 		);
 

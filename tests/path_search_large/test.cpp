@@ -4,6 +4,7 @@
 //   test made                large levels made here
 //   test level FILE [PAIRS]  a level.ai of version 13
 //   test reach FILE [PAIRS]  how many goals are found with which limit of visited nodes
+//   test obstacles FILE [PAIRS]  a way round an obstacle with different limits
 //   test lengths FILE [PAIRS]  one line for every pair: distance, from, to, cells of the path, ms
 #include "shim.h"
 u64 g_list_steps = 0;
@@ -353,11 +354,37 @@ static int walls()
 	return bad;
 }
 
-int main(
+// A way round an obstacle of 7 x 7 cells in the path, with different limits (stalker_movement_manager_obstacles.cpp)
+#ifdef OBSTACLE_LIMIT
+static int obstacles(int pairs)
+{
+	random_numbers r = {33}; const float cs = graph.header().cell_size();
+	static const float distances[] = {100, 200, 500, 800, 1000, 2000, 3000};
+	puts("   m | pairs | found with 4096, with the limit of the engine, with 65536 | ms max of each");
+	for (float d : distances)
+	{
+		int found[3] = {}, n = 0; double ms[3] = {};
+		for (int tries = 0; n < pairs && tries < 100000; ++tries)
+		{
+			const u32 a = r(N); int x, z; cell(a, x, z); const float w = r(100000) * 6.2831853f / 100000;
+			const int gx = x + int(cosf(w) * d / cs), gz = z + int(sinf(w) * d / cs);
+			const u32 b = node_at(gx, gz); if (b == u32(-1)) continue;
+			const result s = search(a, b); if (!s.found || s.path.size() < 60) continue;
+			++n; int ox, oz; cell(s.path[15], ox, oz);
+			for (int k = 0; k < 49; ++k) { const u32 o = node_at(ox - 3 + k % 7, oz - 3 + k / 7); if (o != u32(-1)) graph.m_access_mask[o] = false; }
+			const u32 limits[3] = {4096, graph.obstacle_visited_node_count(a, b), 65536};
+			for (int l = 0; l < 3; ++l) { const result q = search(a, b, limits[l]); found[l] += q.found; ms[l] = _max(ms[l], q.ms); }
+			for (int k = 0; k < 49; ++k) { const u32 o = node_at(ox - 3 + k % 7, oz - 3 + k / 7); if (o != u32(-1)) graph.m_access_mask[o] = true; }
+		}
+		printf("%4.0f | %5d | %4d %4d %4d | %5.2f %5.2f %5.2f\n", d, n, found[0], found[1], found[2], ms[0], ms[1], ms[2]);
+	}
+	return 0;
+}
+#else
+static int obstacles(int) { puts("the engine has no limit of its own for obstacles"); return 0; }
+#endif
 
-
-
-int argc, char** argv)
+int main(int argc, char** argv)
 {
 	setvbuf(stdout, 0, _IONBF, 0);
 	make_game_graph();
@@ -369,7 +396,7 @@ int argc, char** argv)
 		make_level(2600, 4, false, 5); const int behind = walls();
 		make_level(2900, 3, false, 4); return bad + behind + gates() ? 1 : 0;
 	}
-	if ((mode == "level" || mode == "reach" || mode == "lengths") && argc > 2)
+	if ((mode == "level" || mode == "reach" || mode == "lengths" || mode == "obstacles") && argc > 2)
 	{
 		printf("%s\n", argv[2]);
 		HANDLE f = CreateFileA(argv[2], GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
@@ -378,8 +405,9 @@ int argc, char** argv)
 		if (!p || ((hdrNODES*)p)->version != 13) { puts("cannot be read, or not version 13"); return 1; }
 		graph.create(p); N = graph.header().vertex_count(); engine = xr_new<CGraphEngine>(N);
 		if (mode == "reach") return reach(argc > 3 ? atoi(argv[3]) : 100);
+		if (mode == "obstacles") return obstacles(argc > 3 ? atoi(argv[3]) : 100);
 		if (mode == "lengths") return lengths(argc > 3 ? atoi(argv[3]) : 60);
 		return large_level(argc > 3 ? atoi(argv[3]) : 8) ? 1 : 0;
 	}
-	puts("usage: small | made | level | reach | lengths FILE [PAIRS]"); return 2;
+	puts("usage: small | made | level | reach | lengths | obstacles FILE [PAIRS]"); return 2;
 }

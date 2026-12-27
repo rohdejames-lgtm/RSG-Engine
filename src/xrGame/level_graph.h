@@ -131,6 +131,17 @@ public:
 	// among at most as many nodes around it. A power of two
 	enum { goal_check_node_count = 64 * 1024 };
 	IC bool large() const { return (header().vertex_count() >= u32(large_vertex_count)); }
+	// How many nodes the search for a way round an obstacle may visit. It goes on to the goal, and three to four
+	// nodes for each cell of a straight way are visited: with 4096 alone no goal beyond about 900 m is ever found
+	IC u32 obstacle_visited_node_count(const u32 start_vertex_id, const u32 dest_vertex_id) const
+	{
+		if (!large() || !valid_vertex_id(start_vertex_id) || !valid_vertex_id(dest_vertex_id))
+			return (4096);
+		int x0, z0, x1, z1;
+		unpack_xz(vertex(start_vertex_id), x0, z0);
+		unpack_xz(vertex(dest_vertex_id), x1, z1);
+		return (_min(u32(4096 + 8 * (_abs(x1 - x0) + _abs(z1 - z0))), u32(32768)));
+	}
 	ICF bool valid_vertex_id(u32 vertex_id) const;
 	IC const GameGraph::_LEVEL_ID& level_id() const;
 	IC void unpack_xz(const CLevelGraph::CPosition& vertex_position, u32& x, u32& z) const;
