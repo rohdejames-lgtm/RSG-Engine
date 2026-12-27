@@ -75,7 +75,9 @@ BOOL CWeaponMagazinedWGrenade::net_Spawn(CSE_Abstract* DC)
 	R_ASSERT(weapon);
 	if (IsGameTypeSingle())
 	{
+		m_spawn_parent_id = weapon->ID_Parent;
 		inherited::net_Spawn_install_upgrades(weapon->m_upgrades);
+		m_spawn_parent_id = u16(-1);
 	}
 
 	BOOL l_res = inherited::net_Spawn(DC);

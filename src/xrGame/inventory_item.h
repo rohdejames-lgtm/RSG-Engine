@@ -403,6 +403,8 @@ protected:
 	void net_Import_PH_Params(NET_Packet& P, net_update_IItem& N, mask_inv_num_items& num_items);
 
 	bool m_just_after_spawn;
+	// weapon_hud_when_needed: the owner the spawn names, while the saved upgrades are installed; u16(-1) at any other time
+	u16 m_spawn_parent_id = u16(-1);
 	bool m_activated;
 	float m_fLowestBatteryCharge;
 public:

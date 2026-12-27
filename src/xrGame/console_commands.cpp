@@ -3751,6 +3751,9 @@ void CCC_RegisterCommands()
 	// The add-on's look at everyone it has told zones about ("is this my enemy") leaves out the dead (0 = looks at them every frame)
 	extern int g_ai_answers_leave_dead;
 	CMD4(CCC_Integer, "ai_answers_leave_dead", &g_ai_answers_leave_dead, 0, 1);
+	// An upgrade loads the first-person model of a weapon only where it changes it, or for the player (0 = for every weapon)
+	extern int g_weapon_hud_when_needed;
+	CMD4(CCC_Integer, "weapon_hud_when_needed", &g_weapon_hud_when_needed, 0, 1);
 	// How much more an NPC sees of an object in a look: worked out by the engine where the script add-on allows it (0 = off, the
 	// script is called; 1 = on; 2 = the script is asked, too, and decides, differences go to the log; numbers with ai_counters 1)
 	CMD4(CCC_Integer, "ai_visible_native", &visible_rules::setting, 0, 2);

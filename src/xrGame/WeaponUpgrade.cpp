@@ -142,9 +142,35 @@ bool CWeapon::install_upgrade_disp(LPCSTR section, bool test)
 }
 
 #include "player_hud.h"
+#include "Actor.h"
+
+// weapon_hud_when_needed: an upgrade creates the first-person model of a weapon only if it changes something in it, or if
+// the weapon is the player's. 0 = every upgraded weapon creates it when it appears, also in the hands of an NPC.
+int g_weapon_hud_when_needed = 1;
+
+static bool upgrade_line_set(LPCSTR section, LPCSTR name)
+{
+	// the same test as process_if_exists
+	if (!pSettings->line_exist(section, name))
+		return false;
+	LPCSTR str = pSettings->r_string(section, name);
+	return str && xr_strlen(str);
+}
 
 bool CWeapon::install_upgrade_hud(LPCSTR section, bool test)
 {
+	if (g_weapon_hud_when_needed && !upgrade_line_set(section, "inertion_tendto_speed") &&
+		!upgrade_line_set(section, "inertion_tendto_aim_speed"))
+	{
+		// Nothing to change: the answer is false with or without the model. The player's weapons still get theirs now,
+		// so that they are ready before he draws them. At spawn the parent is not set yet, only its number is known.
+		const CActor* actor = g_actor;
+		const bool players = actor && ((H_Parent() && H_Parent()->ID() == actor->ID()) ||
+			(m_spawn_parent_id != u16(-1) && m_spawn_parent_id == actor->ID()));
+		if (!players)
+			return false;
+	}
+
 	if (!HudItemData())
 		return false;
 

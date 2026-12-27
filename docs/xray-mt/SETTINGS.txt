@@ -312,6 +312,7 @@ one to find which it was, and tell us.
     r__models_idle_levels 0
     r4_skies_when_needed 0
     r4_textures_direct 0
+    weapon_hud_when_needed 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -580,6 +581,17 @@ r2_lamp_skin_once_pays  default 2          values 0 to 32
             old way for one frame. 0 = every body, as V1.6.3 did. A higher number = fewer bodies.
   Measured: not yet.
   When:     for measuring. The picture is the same with every value.
+
+NEW IN V1.7.0
+
+weapon_hud_when_needed  default 1          values 0, 1
+  What:     a weapon with upgrades loaded its first-person model (the one you see in your own
+            hands) the moment it appeared, also in the hands of an NPC, where nobody ever sees
+            it. With 1 an upgrade loads that model only if it changes something in it, or if the
+            weapon is the player's. A weapon taken from an NPC loads it when it is first drawn,
+            as weapons without upgrades always did. 0 = as before.
+  Measured: not yet.
+  When:     0 to compare, or if a weapon taken from an NPC handles differently from one bought.
 
 Tried for V1.6 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
 r2_lamp_mask_range and r2_lamp_caster_lod.
