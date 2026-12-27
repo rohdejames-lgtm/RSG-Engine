@@ -262,6 +262,21 @@ void  CSoundRender_CoreA::_restart()
 	inherited::_restart();
 }
 
+bool CSoundRender_CoreA::updates_defer()
+{
+	if (!m_updates_defer)
+		return false;
+	m_updates_defer();
+	return true;
+}
+
+void CSoundRender_CoreA::updates_process()
+{
+	// of the context that is current now: after a change of device the new one has nothing held back, and this does nothing
+	if (m_updates_process)
+		m_updates_process();
+}
+
 void CSoundRender_CoreA::refresh_devices()
 {
 	if (!pDeviceList)
@@ -482,6 +497,17 @@ void CSoundRender_CoreA::_initialize(int stage)
 	Listener.accVelocity.set(0.0f, 0.0f, 0.0f);
 	Listener.orientation[0].set(0.0f, 0.0f, 0.0f);
 	Listener.orientation[1].set(0.0f, 0.0f, 0.0f);
+
+	// snd_batch_updates
+	m_updates_defer = m_updates_process = nullptr;
+	if (alIsExtensionPresent("AL_SOFT_deferred_updates"))
+	{
+		m_updates_defer = FUNCTION_CAST(updates_proc, alGetProcAddress("alDeferUpdatesSOFT"));
+		m_updates_process = FUNCTION_CAST(updates_proc, alGetProcAddress("alProcessUpdatesSOFT"));
+		if (!m_updates_defer || !m_updates_process)
+			m_updates_defer = m_updates_process = nullptr;
+	}
+	Msg("* sound: updates of one frame are handed over together (snd_batch_updates): %s", m_updates_defer ? "yes" : "not with this OpenAL");
 
 	inherited::_initialize(stage);
 

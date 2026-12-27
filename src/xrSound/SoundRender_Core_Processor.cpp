@@ -138,6 +138,12 @@ void CSoundRender_Core::update_sounds(const Fvector& P, const Fvector& D, const 
 	m_target_prime_time_ticks = 0;
 	m_target_prime_time_budget_ticks = CPU::qpc_freq * u64(_max(psSoundDecodeBudget, 0)) / 1000ull;
 	// u32 PU				= s_targets_pu%s_targets.size();
+	// snd_batch_updates: every value set on a playing source, on the listener or on the effect made OpenAL build and
+	// hand over a whole block of settings, six to eight blocks for each playing sound in every update. From here to
+	// the listener below OpenAL only notes the values and hands them over together, one block for each sound. All
+	// values are still sent every time, so nothing can be out of date after a new device or a reused source. Sounds
+	// that start in this update start after that, as before.
+	const bool batch = psSoundBatchUpdates && updates_defer();
 	for (it = 0; it < s_targets.size(); it++)
 	{
 		CSoundRender_Target* T = s_targets[it];
@@ -188,6 +194,8 @@ void CSoundRender_Core::update_sounds(const Fvector& P, const Fvector& D, const 
 
 	// update listener
 	update_listener(P, D, N, dt_sec);
+	if (batch)
+		updates_process();
 
 	// Start rendering of pending targets
 	if (!s_targets_defer.empty())

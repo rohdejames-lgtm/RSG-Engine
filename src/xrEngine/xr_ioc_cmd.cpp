@@ -1285,6 +1285,7 @@ void CCC_Register()
 	CMD4(CCC_Integer, "snd_cache_on_demand", &psSoundCacheOnDemand, 0, 1); // with snd_restart, see SoundRender_Cache.cpp
 	CMD4(CCC_Integer, "snd_occlusion_budget", &psSoundOcclusionBudget, 0, 1);
 	CMD4(CCC_Integer, "snd_decode_budget", &psSoundDecodeBudget, 0, 10);
+	CMD4(CCC_Integer, "snd_batch_updates", &psSoundBatchUpdates, 0, 1); // OpenAL gets the changes of one update together
 	CMD4(CCC_Integer, "snd_mt_update", &psSoundMTUpdate, 0, 1); // the sound update as a task beside the game thread
 
 	// Distance based delay power

@@ -35,6 +35,11 @@ class CSoundRender_CoreA : public CSoundRender_Core
 
 	SListener Listener;
 
+	// snd_batch_updates: AL_SOFT_deferred_updates, null if the library has not got it
+	typedef void (AL_APIENTRY* updates_proc)(void);
+	updates_proc m_updates_defer{};
+	updates_proc m_updates_process{};
+
 	/* Filter object functions */
 	LPALGENFILTERS alGenFilters{};
 	LPALDELETEFILTERS alDeleteFilters{};
@@ -92,6 +97,8 @@ public:
 	virtual void _initialize(int stage);
 	virtual void _clear();
 	virtual void _restart();
+	virtual bool updates_defer() override;
+	virtual void updates_process() override;
 	virtual void refresh_devices() override;
 	virtual void default_device_changed() override;
 	virtual void switch_device(LPCSTR device_name) override;

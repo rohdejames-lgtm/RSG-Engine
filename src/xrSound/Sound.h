@@ -42,6 +42,7 @@ XRSOUND_API extern float psSoundMaxAIDistanceMultiplier;
 XRSOUND_API extern float psSoundOcclusionScale;
 XRSOUND_API extern int psSoundOcclusionBudget;
 XRSOUND_API extern int psSoundDecodeBudget;
+XRSOUND_API extern int psSoundBatchUpdates;
 XRSOUND_API extern int psSoundMTUpdate;
 XRSOUND_API extern Flags32 psSoundFlags;
 XRSOUND_API extern int psSoundTargets;

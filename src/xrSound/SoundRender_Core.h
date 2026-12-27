@@ -151,6 +151,11 @@ public:
 	virtual void get_listener(CSoundRender_Environment& env)=0;
 	virtual void commit()=0;
 
+	// snd_batch_updates: the sound library keeps what is set from now on and hands it over in one go at
+	// updates_process(). False: it cannot, nothing is held back
+	virtual bool updates_defer() { return false; }
+	virtual void updates_process() {}
+
 #ifdef _EDITOR
 	virtual SoundEnvironment_LIB*		get_env_library			()																{ return s_environment; }
 	virtual void						refresh_env_library		();
