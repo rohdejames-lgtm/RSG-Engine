@@ -17,6 +17,7 @@ namespace frame_log
 		unsigned long long update; // objects destroyed, FrameMove begins
 		unsigned long long prepare; // FrameMove ended: particle lists, matrices, starting tasks
 		unsigned long long launch; // the game thread was started
+		unsigned long long reflex[2]; // the wait Reflex asks for, 0 without one; before "update" or before "launch"
 		unsigned long long render[2];
 		unsigned long long present[2]; // CRenderDevice::End
 		unsigned long long joined_bones, joined;
@@ -27,7 +28,7 @@ namespace frame_log
 
 	enum column
 	{
-		frame, destroy, frame_move, prepare_tasks, limit, render_time, present_time, wait_bones, wait_game,
+		frame, destroy, frame_move, prepare_tasks, reflex_wait, limit, render_time, present_time, wait_bones, wait_game,
 		game_delay, game_time, game_hud, game_sched, game_par, game_mt, game_lua_gc, bones_time, particles_time,
 		pre_render_time, parallel_render_time, serial_time, pipelined, column_count
 	};
@@ -35,7 +36,8 @@ namespace frame_log
 	inline const char* name(int c)
 	{
 		static const char* const names[column_count] = {
-			"frame", "main: destroy objects", "main: FrameMove", "main: matrices, starting tasks", "main: frame limit",
+			"frame", "main: destroy objects", "main: FrameMove", "main: matrices, starting tasks",
+			"main: Reflex wait", "main: frame limit",
 			"main: render", "main:   of it End/Present", "main: wait for bones", "main: wait for game and tasks",
 			"game: start delay", "game: total", "game:   hud, sound events", "game:   scheduler (AI, scripts)",
 			"game:   seqParallel", "game:   seqFrameMT (physics, sound)", "game:   Lua GC", "task: bones", "task: particles",
@@ -61,6 +63,14 @@ namespace frame_log
 			v[destroy] = ms(s.start, s.update);
 			v[frame_move] = ms(s.update, s.prepare);
 			v[prepare_tasks] = ms(s.prepare, s.launch);
+			// The wait of Reflex is no work: its own row, and not in the row of the place where it is taken
+			// (reflex_sleep_first 1: before the objects are destroyed, 0: before the tasks start)
+			v[reflex_wait] = ms(s.reflex[0], s.reflex[1]);
+			if (v[reflex_wait] > 0)
+			{
+				float& around = s.reflex[0] < s.update ? v[destroy] : v[prepare_tasks];
+				around = (std::max)(0.f, around - v[reflex_wait]);
+			}
 			v[limit] = ms(s.launch, s.render[0]);
 			v[render_time] = ms(s.render[0], s.render[1]);
 			v[present_time] = ms(s.present[0], s.present[1]);

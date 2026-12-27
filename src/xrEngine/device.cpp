@@ -433,7 +433,11 @@ void CRenderDevice::on_idle()
 	// reflex_sleep_first: the wait Reflex asks for comes before the input of the frame is read, not after it
 	const bool reflex_slept = ps_reflex_sleep_first != 0;
 	if (reflex_slept && PCL_currentFrame)
+	{
+		frame_log::mark(frame_log::current.reflex[0]);
 		slReflexSleep(*PCL_currentFrame);
+		frame_log::mark(frame_log::current.reflex[1]);
+	}
 #endif
 	XRay::Engine::PlaceThreads();
 
@@ -579,7 +583,11 @@ void CRenderDevice::on_idle()
 
 #if defined(STATIC_RENDERER_R4)
     if (!reflex_slept && PCL_currentFrame)
+    {
+        frame_log::mark(frame_log::current.reflex[0]);
         slReflexSleep(*PCL_currentFrame);
+        frame_log::mark(frame_log::current.reflex[1]);
+    }
 #endif
 
 	if (frame_log::on)

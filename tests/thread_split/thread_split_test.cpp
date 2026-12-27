@@ -148,6 +148,23 @@ static void log_table()
 	assert(near_to(t.mean(bones_time), 1.0) && t.mean(particles_time) == 0);
 	assert(near_to(t.mean(serial_time), 3.39)); // 8.4 - (9.31 - 4.3)
 	assert(near_to(t.mean(pipelined), 8.39)); // the game side is the longer one: a render thread would gain 0.01 ms
+	assert(t.mean(reflex_wait) == 0);
+	// the wait of Reflex has its own row and is in no other: early (before "update") and late (before "launch")
+	{
+		table early, late;
+		stamps s = ramp(0, 1);
+		const float destroy_before = t.mean(destroy), prepare_before = t.mean(prepare_tasks);
+		s.reflex[0] = s.start + 10;
+		s.reflex[1] = s.start + 60;
+		early.add(s, 9400, 0.001);
+		assert(near_to(early.mean(reflex_wait), 0.05) && near_to(early.mean(destroy), destroy_before - 0.05));
+		assert(near_to(early.mean(prepare_tasks), prepare_before) && near_to(early.mean(frame), 8.4));
+		s.reflex[0] = s.prepare + 20;
+		s.reflex[1] = s.prepare + 120;
+		late.add(s, 9400, 0.001);
+		assert(near_to(late.mean(reflex_wait), 0.1) && near_to(late.mean(prepare_tasks), prepare_before - 0.1));
+		assert(near_to(late.mean(destroy), destroy_before));
+	}
 	t.add(ramp(0, 0), 19400, 0.001);
 	t.add(ramp(1, 0), 9400, 0.001);
 	assert(near_to(t.percentile(frame, 0.95), 18.4) && near_to(t.percentile(frame, 0.5), 8.4));
