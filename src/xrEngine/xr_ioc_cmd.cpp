@@ -15,6 +15,7 @@
 #include "../Include/xrRender/RenderDeviceRender.h"
 
 #include "xr_object.h"
+#include "../xrCore/files_warm.h"
 #include "MonitorList.h"
 #include "renderdoc_integration.h"
 
@@ -1377,6 +1378,8 @@ void CCC_Register()
 	CMD4(CCC_Integer, "r__framelimit", &ps_framelimiter, 0, 500);
 	CMD4(CCC_Integer, "r__framelimit_sleep", &ps_framelimiter_sleep, 0, 1);
 	// Others are told to forget an object whose model changes only if they can have seen it (0 = always)
+	// Files that earlier sessions opened in the middle of play are opened ahead by a thread beside the game (0 = off)
+	CMD4(CCC_Integer, "files_warm_list", &files_warm::on, 0, 1);
 	extern int ps_reflex_sleep_first;
 	CMD4(CCC_Integer, "reflex_sleep_first", &ps_reflex_sleep_first, 0, 1);
 	extern ENGINE_API int g_vision_forget_known_only;

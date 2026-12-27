@@ -234,6 +234,9 @@
     <ClCompile Include="anim_files.cpp">
       <Filter>Kernel</Filter>
     </ClCompile>
+    <ClCompile Include="files_warm.cpp">
+      <Filter>Kernel</Filter>
+    </ClCompile>
     <ClCompile Include="frame_loads.cpp">
       <Filter>Kernel</Filter>
     </ClCompile>
@@ -319,6 +322,12 @@
       <Filter>Kernel</Filter>
     </ClInclude>
     <ClInclude Include="anim_files.h">
+      <Filter>Kernel</Filter>
+    </ClInclude>
+    <ClInclude Include="files_warm.h">
+      <Filter>Kernel</Filter>
+    </ClInclude>
+    <ClInclude Include="files_warm_list.h">
       <Filter>Kernel</Filter>
     </ClInclude>
     <ClInclude Include="frame_loads.h">

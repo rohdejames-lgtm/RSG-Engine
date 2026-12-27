@@ -7,6 +7,7 @@
 //-----------------------------------------------------------------------------
 #include "stdafx.h"
 #include "../xrCore/anim_files.h"
+#include "../xrCore/files_warm.h"
 #include "igame_level.h"
 #include "igame_persistent.h"
 
@@ -588,6 +589,24 @@ void clearDiscordPresence()
 		discord_core->ActivityManager().ClearActivity([](discord::Result result) {});
 }
 
+// files_warm_list: a sound of the list is made ready as the game does it at the first use. Runs beside the game
+static bool warm_sound(LPCSTR full_name)
+{
+	LPCSTR ext = strext(full_name);
+	if (!ext || xr_strcmp(ext, ".ogg") || !::Sound)
+		return false;
+	string_path root;
+	FS.update_path(root, "$game_sounds$", "");
+	const size_t length = xr_strlen(root);
+	if (!length || _strnicmp(full_name, root, length))
+		return false;
+	string_path name;
+	xr_strcpy(name, full_name + length);
+	*strext(name) = 0;
+	::Sound->prefetch_file(name);
+	return true;
+}
+
 void Startup()
 {
 #ifndef DEDICATED_SERVER
@@ -673,9 +692,11 @@ void Startup()
 	// Main cycle
 	Msg("* [x-ray]: Starting Main Loop");
 	anim_files::start_reading();
+	files_warm::start(warm_sound);
 	//Memory.mem_usage();
 
 	Device.Run();
+	files_warm::stop();
 	anim_files::stop();
 
 	// Discord

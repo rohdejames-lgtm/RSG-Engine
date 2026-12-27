@@ -61,6 +61,8 @@ namespace
 game_scope::game_scope() : m_before(is_game) { is_game = true; }
 game_scope::~game_scope() { is_game = m_before; }
 
+bool holds_frame() { return is_game || GetCurrentThreadId() == main_thread.load(std::memory_order_relaxed); }
+
 void add(kind k, LPCSTR name, u64 ticks)
 {
 	if (!limit_ms || load_times::running())

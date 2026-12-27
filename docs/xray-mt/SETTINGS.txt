@@ -320,6 +320,7 @@ one to find which it was, and tell us.
     ai_sight_find_by_pointer 0
     reflex_sleep_first 0
     trade_lists_once 0
+    files_warm_list 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -660,6 +661,22 @@ trade_lists_once        default 1          values 0, 1
             write to is never kept. 0 = worked out for each NPC, as before.
   Measured: not yet.
   When:     0 to compare, or if an NPC buys or sells at wrong prices, or things it should not.
+
+files_warm_list         default 1          values 0, 1
+  What:     a file that the game opens for the first time in the middle of play (a sound, a
+            model, a shader) can hold the picture for a moment, with a slow or cold disk for a
+            second and more. With 1 the engine notes the names of loose files that the main or
+            the game thread opened while no level was loading, and writes them to
+            appdata\files_warm_list.txt when the game closes. In the next session one thread of
+            low priority opens them one by one before the game asks: sounds are made ready as at
+            their first use, other files are read once so that Windows has them in memory. It
+            waits while a level loads. At most 4000 names; a name goes after 5 sessions in which
+            it was not used, or when its file is gone. Files over 64 MB are not read ahead, nor
+            more than 1 GB in a session. The first session with this version only notes.
+            0 = nothing is noted, read ahead or written.
+  Measured: not yet.
+  When:     0 to compare, or if the disk is busy for too long after the game has started. The
+            file can be deleted at any time while the game is closed.
 
 Tried for V1.6 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
 r2_lamp_mask_range and r2_lamp_caster_lod.

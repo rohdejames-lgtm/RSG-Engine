@@ -14,6 +14,7 @@
 
 #include "FS_internal.h"
 #include "frame_loads.h"
+#include "files_warm.h"
 #include "stream_reader.h"
 #include "file_stream_reader.h"
 #include "disk_files.h"
@@ -1486,7 +1487,10 @@ T* CLocatorAPI::r_open_impl(LPCSTR path, LPCSTR _fname)
 	// OK, analyse
 	const u64 opening = frame_loads::limit_ms ? CPU::QPC() : 0;
 	if (0xffffffff == data.desc.vfs)
+	{
+		files_warm::note(fname);
 		file_from_cache(R, fname, sizeof(fname), data.desc, source_name);
+	}
 	else
 		file_from_archive(R, fname, data);
 	if (opening)

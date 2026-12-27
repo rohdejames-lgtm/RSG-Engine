@@ -13,6 +13,8 @@ namespace frame_loads
 	// Main thread, at the start of every frame. played: the frame that ends here was one of the running game
 	XRCORE_API void next_frame(bool played);
 	XRCORE_API void add(kind k, LPCSTR name, u64 ticks);
+	// The calling thread is the main thread or does the work of the game thread: what it waits for holds up the frame
+	XRCORE_API bool holds_frame();
 
 	// Around the work of the game thread, whichever thread does it
 	class XRCORE_API game_scope

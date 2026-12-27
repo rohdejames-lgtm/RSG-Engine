@@ -1,0 +1,147 @@
+#include "stdafx.h"
+#pragma hdrstop
+#include "files_warm.h"
+#include "files_warm_list.h"
+#include "frame_loads.h"
+#include "load_times.h"
+#include <atomic>
+#include <mutex>
+#include <thread>
+
+namespace files_warm
+{
+int on = 1;
+
+namespace
+{
+	using namespace files_warm_rules;
+
+	const LPCSTR list_name = "files_warm_list.txt";
+	const u64 max_file = 64ull * 1024 * 1024; // a larger file is not read ahead
+	const u64 max_total = 1024ull * 1024 * 1024; // nor more than this in a session
+
+	std::mutex guard; // used, used_set, ready, gone
+	std::vector<std::string> used;
+	std::unordered_set<std::string> used_set, ready, gone;
+	std::vector<entry> before; // written by start(), then read only
+	std::atomic<bool> started{false};
+	std::atomic<bool> stopping{false};
+	std::thread* reading = nullptr; // on the heap: an exit without stop() must not find a running thread in a destructor
+
+	bool wait_for_play()
+	{
+		// a level that loads needs the disk for itself
+		while (!stopping.load(std::memory_order_relaxed) && (load_times::running() || !on))
+			Sleep(200);
+		return !stopping.load(std::memory_order_relaxed);
+	}
+
+	void read_all(bool (*sound)(LPCSTR))
+	{
+		SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+		u64 total = 0;
+		u32 opened = 0, sounds = 0, missing = 0;
+		for (const entry& e : before)
+		{
+			if (!wait_for_play())
+				break;
+			LPCSTR name = e.name.c_str();
+			if (!FS.exist(name))
+			{
+				std::lock_guard<std::mutex> lock(guard);
+				gone.insert(e.name);
+				++missing;
+				continue;
+			}
+			if (sound && sound(name))
+			{
+				std::lock_guard<std::mutex> lock(guard);
+				ready.insert(e.name);
+				++sounds;
+				continue;
+			}
+			if (total >= max_total)
+				continue;
+			IReader* F = FS.r_open(name);
+			if (!F)
+				continue;
+			const u64 size = u64(F->length());
+			if (size <= max_file)
+			{
+				// one byte of every page brings the file into the memory of Windows
+				const volatile char* data = static_cast<const char*>(F->pointer());
+				char sum = 0;
+				for (u64 i = 0; i < size && !stopping.load(std::memory_order_relaxed); i += 4096)
+					sum ^= data[i];
+				(void)sum;
+				total += size;
+				++opened;
+			}
+			FS.r_close(F);
+			Sleep(1);
+		}
+		if (!stopping.load(std::memory_order_relaxed))
+			Msg("* files_warm_list: %u sounds made ready, %u other files read (%u MB), %u no longer there", sounds, opened,
+			    u32(total >> 20), missing);
+	}
+}
+
+void note(LPCSTR full_name)
+{
+	if (!on || !started.load(std::memory_order_relaxed) || load_times::running() || !frame_loads::holds_frame())
+		return;
+	std::lock_guard<std::mutex> lock(guard);
+	if (used.size() >= max_names)
+		return;
+	std::string name(full_name);
+	if (used_set.insert(name).second)
+		used.push_back(std::move(name));
+}
+
+void start(bool (*sound)(LPCSTR))
+{
+	if (reading || started.load(std::memory_order_relaxed))
+		return;
+	string_path file;
+	FS.update_path(file, "$app_data_root$", list_name);
+	if (FS.exist(file))
+		if (IReader* F = FS.r_open(file))
+		{
+			before = parse(std::string(static_cast<const char*>(F->pointer()), size_t(F->length())));
+			FS.r_close(F);
+		}
+	stopping.store(false, std::memory_order_relaxed);
+	started.store(true, std::memory_order_relaxed);
+	if (!before.empty())
+		reading = new std::thread(read_all, sound);
+}
+
+void stop()
+{
+	if (!started.exchange(false))
+		return;
+	if (reading)
+	{
+		stopping.store(true, std::memory_order_relaxed);
+		reading->join();
+		delete reading;
+		reading = nullptr;
+	}
+	if (!on)
+		return;
+	std::string text;
+	{
+		std::lock_guard<std::mutex> lock(guard);
+		if (used.empty())
+			return; // nothing was played: the list stays as it is
+		text = print(next(before, used, ready, gone));
+	}
+	string_path file;
+	FS.update_path(file, "$app_data_root$", list_name);
+	if (IWriter* W = FS.w_open(file))
+	{
+		W->w(text.data(), u32(text.size()));
+		FS.w_close(W);
+	}
+}
+}
