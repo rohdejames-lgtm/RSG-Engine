@@ -3,6 +3,7 @@
 
 float r_ssaDISCARD = .00001f, ps_r__WallmarkTTL = 50, ps_r__WallmarkSHIFT = 0, ps_r__WallmarkSHIFT_V = 0;
 int ps_r2_mt_wallmarks = 0, ps_r2_mt_wallmarks_parts = 0, ps_r2_wallmarks_direct = 0, ps_r2_wallmarks_indexed = 0, ps_r2_wallmarks_seen_bodies = 1;
+int ps_r2_wallmarks_when_due = 1;
 static bool g_throws = true, g_switching = false;
 static const int Shaders = 5;
 

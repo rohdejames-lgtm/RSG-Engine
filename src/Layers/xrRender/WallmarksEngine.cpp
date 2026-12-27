@@ -4,6 +4,7 @@
 
 #include "stdafx.h"
 #include "WallmarksEngine.h"
+#include <limits>
 
 #include "../../xrEngine/xr_object.h"
 #include "../../xrEngine/x_ray.h"
@@ -23,7 +24,7 @@ namespace WallmarksEngine
         StaticWMSectorMap static_items;
         xr_vector<intrusive_ptr<CSkeletonWallmark>> skeleton_items;
         // r2_wallmarks_when_due: no mark of static_items ends before this time; kept with every setting
-        float static_due = flt_max;
+        float static_due = std::numeric_limits<float>::max();
 
         void static_added(CWallmarksEngine::static_wallmark* W)
         {
@@ -478,7 +479,7 @@ void CWallmarksEngine::UpdateWallmarks()
         // static wallmarks. A mark lives for minutes, so the lists are walked only when the first one is due: the same
         // sum and the same compare as below, so every mark goes in the same frame as before.
         const bool walk = !ps_r2_wallmarks_when_due || RDEVICE.fTimeGlobal > slot->static_due;
-        float due = flt_max;
+        float due = std::numeric_limits<float>::max();
         for (auto it_sect = slot->static_items.begin(); walk && it_sect != slot->static_items.end();)
         {
             auto& [sector, static_vec] = *it_sect;

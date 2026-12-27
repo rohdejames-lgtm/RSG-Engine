@@ -67,6 +67,7 @@ struct
 } Debug;
 #define DEBUG_INFO 0
 int psSkeletonUpdate = 32;
+int ps_r2_first_key_when_added = 1;
 struct
 {
 	int randI(int n) { return n / 2; }
