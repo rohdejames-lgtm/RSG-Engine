@@ -38,6 +38,37 @@
 #include <xmmintrin.h>
 static thread_local auto rng = std::mt19937(std::random_device()());
 
+// ph_quick_shuffle. The rows of an island are put into a random order several times in a step. The generator above
+// is a large one, made for every thread, and the shuffle of the library draws from it with care that this needs
+// not: any order will do, and it never was the same in two runs. A small generator of the thread and a plain loop
+// give an order that is as random for this purpose. 0 = as before.
+static int quick_shuffle = 1;
+extern "C" void dWorldSetQuickStepFastShuffle (int on)
+{
+	quick_shuffle = on;
+}
+
+struct QuickRandom
+{
+	unsigned state;
+	QuickRandom()
+	{
+		state = std::random_device()();
+		if (!state) state = 0x9E3779B9u; // 0 would stay 0
+	}
+	unsigned next() // xorshift
+	{
+		unsigned x = state;
+		x ^= x << 13;
+		x ^= x >> 17;
+		x ^= x << 5;
+		return state = x;
+	}
+	// 0 to n - 1; n above 0
+	unsigned below(unsigned n) { return unsigned(((unsigned long long)next() * n) >> 32); }
+};
+static thread_local QuickRandom quick_rng;
+
 
 #define ALLOCA dALLOCA16
 
@@ -447,7 +478,16 @@ static void SOR_LCP (int m, int nb, dRealMutablePtr J, int *jb, dxBody * const *
 #endif
 #ifdef RANDOMLY_REORDER_CONSTRAINTS
 		if ((iteration & 3) == 0) {
-			std::shuffle(order, order + m, rng);
+			if (quick_shuffle) {
+				for (int k = m - 1; k > 0; --k) {
+					const int swapk = int(quick_rng.below(unsigned(k) + 1));
+					const IndexError tmp = order[k];
+					order[k] = order[swapk];
+					order[swapk] = tmp;
+				}
+			}
+			else
+				std::shuffle(order, order + m, rng);
 			/*
 			for (i=1; i<m; ++i) {
 				IndexError tmp = order[i];

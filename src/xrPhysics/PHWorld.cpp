@@ -407,6 +407,7 @@ void CPHWorld::Step()
 	m_update_callback->update_step();
 	//	m_commander						->update();
 	//////////////////////////////////////////////////////////////////////
+	dWorldSetQuickStepFastShuffle(ph_console::ph_quick_shuffle); // before any island is solved
 	// Objects that touch share one island, so the active islands can be solved side by side
 	m_step_islands.clear();
 	int work = 0;

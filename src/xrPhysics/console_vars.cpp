@@ -14,5 +14,6 @@ float ph_console::ph_step_time = fixed_step;
 
 int ph_console::ph_mt_islands = 1;
 float ph_console::ph_heap_wake_speed = 0.1f;
+int ph_console::ph_quick_shuffle = 1; // the solver shuffles its rows with a small generator
 int ph_console::ph_step_budget = 15;
 int ph_console::ph_activate_budget = 15;

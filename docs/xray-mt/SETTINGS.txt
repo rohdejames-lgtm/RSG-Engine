@@ -322,6 +322,7 @@ one to find which it was, and tell us.
     trade_lists_once 0
     files_warm_list 0
     r2_lamp_atlas_group 1
+    ph_quick_shuffle 0
   and start the game with  -max-threads 2  to see whether the number of threads matters.
   Do not set lua_dead_object_error 0 while the mod is on.
 
@@ -694,6 +695,15 @@ r2_lamp_atlas_group     default 3          values 1, 2, 3
   Measured: not yet.
   When:     1 if the shadow of a lamp is missing, wrong or flickers, or if the beam of a
             volumetric lamp shows the shadows of another lamp.
+
+ph_quick_shuffle        default 1          values 0, 1
+  What:     the physics solver puts the contacts and joints of each group of bodies into a
+            random order several times in a step. It drew that order from a large random
+            generator; with 1 it uses a small one. The order was never the same in two runs, so
+            bodies fall as before, only not in exactly the same way as with 0 (nor did they with
+            0 twice). 0 = as before.
+  Measured: not yet.
+  When:     0 to compare, or if bodies or ragdolls shake or fall in a strange way.
 
 Tried for V1.6 and left out, because no gain could be shown: r2_sun_box_once, r2_shadow_depth_only,
 r2_lamp_mask_range and r2_lamp_caster_lod.

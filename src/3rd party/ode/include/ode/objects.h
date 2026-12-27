@@ -51,6 +51,8 @@ void dWorldImpulseToForce (dWorldID, dReal stepsize,
 void dWorldQuickStep (dWorldID w, dReal stepsize);
 void dWorldSetQuickStepNumIterations (dWorldID, int num);
 int dWorldGetQuickStepNumIterations (dWorldID);
+/* The random order of the rows comes from a small generator (1) or as before (0). For all worlds */
+void dWorldSetQuickStepFastShuffle (int on);
 void dWorldSetQuickStepW (dWorldID, dReal param);
 dReal dWorldGetQuickStepW (dWorldID);
 

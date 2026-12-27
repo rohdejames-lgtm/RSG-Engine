@@ -10,6 +10,7 @@ struct XRPHYSICS_API ph_console
 	static float ph_step_time; //=fixed_step;
 	static int ph_mt_islands; //= 1;
 	static float ph_heap_wake_speed; //= 0.1f;
+	static int ph_quick_shuffle; //= 1;
 	static int ph_step_budget; //= 15;
 	static int ph_activate_budget; //= 15;
 };
