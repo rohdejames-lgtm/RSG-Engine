@@ -1,4 +1,4 @@
-RSG ENGINE, version V1.8.1: SETTINGS
+RSG ENGINE, version V1.8.3: SETTINGS
 
 You need none of these to play: the engine starts with the values under "default".
 This file is for when you want to try something, or when you look for the cause of a fault.
@@ -1048,7 +1048,7 @@ ai_sight_find_by_pointer now also covers the two questions "does he see him now"
 NEW IN V1.8.3
 Faults repaired, no settings. Most are old ones of the original engine that need an unusual call
 from a mod or an old save:
-- restore_weapon called once too often locked the weapon for good
+- after restore_weapon was called once too often, the weapon keys no longer drew a weapon
 - a sound file that is not 44100 Hz (GAMMA has some music like that) left a half-built sound; it is
   silence now
 - a saved ammunition type, grenade type or scope that the weapon no longer has

@@ -1,4 +1,4 @@
-Tests on the Windows PC, 25 and 26 December 2026, local time. One line per finished test, in order. Copied from the test queue, shortened.
+Tests on the Windows PC, 25 to 27 December 2026, local time. One line per finished test, in order. Copied from the test queue, shortened.
 Engine ff29582b = version 1.0 (final11), e7a57931 = version 1.0.1 (final12). The test tool compares the program's MD5 before each start.
 The game copy lay on a slow hard disk, and other programs used up to about 7 processor threads during the first runs.
 
@@ -517,6 +517,197 @@ V1.5.1
 26 14:32  play:saves                  passed. 331.2 fps, over 100 ms: 0
 26 14:33  save:saves                  18 good, 0 bad
 26 14:36  save:kill                   36 good, 0 bad
+
+From V1.5.2 on at 1920x1080 unless a test changes it; before that at 1280x720.
+
+V1.5.2
+26 14:43  ab:120:40:best1             154 NPCs: 129.4 fps, slowest 1 % 11 ms, longest 20 ms
+26 14:47  ab:120:40:best3             150 NPCs: 113.7 fps, slowest 1 % 13 ms, longest 78 ms
+26 14:50  ab:120:40:best2             147 NPCs: 154.5 fps, slowest 1 % 9 ms, longest 13 ms
+26 14:53  ab:120:40:best3             149 NPCs: 124.8 fps, slowest 1 % 11 ms, longest 17 ms
+26 14:57  ab:120:40:best1             148 NPCs: 123.6 fps, slowest 1 % 11 ms, longest 17 ms
+26 15:09  ab:120:40:free4             151 NPCs: 128.1 fps, slowest 1 % 11 ms, longest 30 ms
+26 15:12  ab:120:40:free3             148 NPCs: 117.1 fps, slowest 1 % 12 ms, longest 16 ms
+26 15:16  ab:120:40:free2             147 NPCs: 149.3 fps, slowest 1 % 9 ms, longest 14 ms
+26 15:19  ab:120:40:free1             149 NPCs: 128.1 fps, slowest 1 % 11 ms, longest 19 ms
+26 15:27  ab:120:40:free2             149 NPCs: 122.4 fps, slowest 1 % 11 ms, longest 16 ms
+26 15:29  fight:120:40                155 NPCs: 130.3 fps, slowest 1 % 10 ms, longest 13 ms
+26 15:31  fight:120:40                156 NPCs: 111.6 fps, slowest 1 % 12 ms, longest 18 ms
+26 15:32  fight:120:40                153 NPCs: 57.6 fps, slowest 1 % 22 ms, longest 24 ms
+26 15:34  fight:8:4                   10 NPCs: 163.1 fps, slowest 1 % 7 ms, longest 14 ms
+26 15:38  fight:120:40                154 NPCs: 92.0 fps, slowest 1 % 21 ms, longest 28 ms
+26 15:40  fight:120:40                158 NPCs: 45.7 fps, slowest 1 % 26 ms, longest 29 ms
+
+V1.6.0
+26 15:55  smoke                       48 NPCs: 311.7 fps, slowest 1 % 4 ms, longest 8 ms
+26 15:57  play:cardpics               passed. 288.3 fps, over 100 ms: 1, longest 127 ms
+26 16:01  ab:120:40:g160n             147 NPCs: 56.8 fps, slowest 1 % 21 ms, longest 31 ms
+26 16:04  ab:120:40:g160d             151 NPCs: 114.8 fps, slowest 1 % 12 ms, longest 23 ms
+
+V1.6.1
+26 16:11  smoke                       50 NPCs: 291.4 fps, slowest 1 % 5 ms, longest 9 ms
+26 16:13  play:cardpics               passed. 290.3 fps, over 100 ms: 1, longest 130 ms
+26 16:16  ab:120:40:lists             149 NPCs: 79.0 fps, slowest 1 % 16 ms, longest 38 ms
+26 16:20  ab:120:40:mrange            154 NPCs: 65.0 fps, slowest 1 % 18 ms, longest 22 ms
+26 16:23  ab:120:40:clod              151 NPCs: 73.8 fps, slowest 1 % 17 ms, longest 25 ms
+26 16:26  ab:120:40:donly             149 NPCs: 82.8 fps, slowest 1 % 15 ms, longest 25 ms
+26 16:30  ab:120:40:box               149 NPCs: 145.4 fps, slowest 1 % 10 ms, longest 17 ms
+26 16:33  ab:120:40:wmarks            152 NPCs: 128.1 fps, slowest 1 % 11 ms, longest 16 ms
+26 16:39  play:fighthunt              passed, 1 warning. 299.4 fps, over 100 ms: 0, longest 86 ms
+26 16:42  ab:120:40:mrange2           147 NPCs: 72.4 fps, slowest 1 % 17 ms, longest 30 ms
+26 16:46  ab:120:40:clod2             151 NPCs: 71.5 fps, slowest 1 % 17 ms, longest 26 ms
+
+V1.6.2
+26 16:53  smoke                       46 NPCs: 292.3 fps, slowest 1 % 4 ms, longest 9 ms
+26 16:55  fight:120:40                153 NPCs: 63.5 fps, slowest 1 % 18 ms, longest 22 ms
+26 17:00  play:levels                 passed. 321.9 fps, over 100 ms: 0 / 287.7 fps, over 100 ms: 0 / 289.9 fps, over 100 ms: 2, longest 238 ms
+
+V1.6.3
+26 17:07  play:cardpics               passed. 284.6 fps, over 100 ms: 1, longest 131 ms
+26 17:11  ab:120:40:once1             145 NPCs: 74.4 fps, slowest 1 % 16 ms, longest 36 ms
+26 17:12  ab:30:10:oncefew            not valid: the player died in step 4
+26 17:15  ab:120:40:once2             not valid: the player died in step 4
+26 17:17  smoke                       50 NPCs: 335.4 fps, slowest 1 % 4 ms, longest 16 ms
+26 17:21  ab:120:40:once3             145 NPCs: 73.6 fps, slowest 1 % 17 ms, longest 45 ms
+26 17:24  ab:120:40:once4             153 NPCs: 66.8 fps, slowest 1 % 19 ms, longest 35 ms
+26 17:27  fight:10:30                 38 NPCs: 125.4 fps, slowest 1 % 9 ms, longest 21 ms
+26 17:29  fight:10:30                 39 NPCs: 122.3 fps, slowest 1 % 9 ms, longest 14 ms
+26 17:30  fight:120:40                155 NPCs: 66.3 fps, slowest 1 % 18 ms, longest 22 ms
+26 17:32  fight:120:40                153 NPCs: 66.3 fps, slowest 1 % 18 ms, longest 39 ms
+
+V1.6.4
+26 17:38  smoke                       49 NPCs: 293.5 fps, slowest 1 % 4 ms, longest 8 ms
+26 17:40  play:cardpics               passed. 278.4 fps, over 100 ms: 1, longest 150 ms
+26 17:44  ab:120:40:once164           146 NPCs: 75.8 fps, slowest 1 % 16 ms, longest 42 ms
+26 17:47  ab:10:30:few164             36 NPCs: 127.6 fps, slowest 1 % 9 ms, longest 14 ms
+26 17:53  play:levels                 passed. 190.3 fps, over 100 ms: 0 / 271.8 fps, over 100 ms: 2, longest 3584 ms / 328.0 fps, over 100 ms: 0, longest 47 ms
+26 17:57  play:saves                  passed. 352.9 fps, over 100 ms: 0
+
+V1.7.0
+26 19:01  smoke                       48 NPCs: 314.1 fps, slowest 1 % 4 ms, longest 8 ms
+26 19:07  play:levels                 passed. 361.4 fps, over 100 ms: 0 / 309.3 fps, over 100 ms: 0 / 340.2 fps, over 100 ms: 0
+26 19:11  play:saves                  passed. 367.2 fps, over 100 ms: 0
+26 19:13  play:cardpics               passed. 286.8 fps, over 100 ms: 1, longest 123 ms
+26 19:17  ab:120:40:small170d         154 NPCs: 127.6 fps, slowest 1 % 11 ms, longest 26 ms
+26 19:20  ab:120:40:atlas170          154 NPCs: 79.3 fps, slowest 1 % 15 ms, longest 21 ms
+26 19:24  ab:120:40:old4              150 NPCs: 122.9 fps, slowest 1 % 11 ms, longest 17 ms
+26 19:26  play:gunpics                2 FAILURES. 195.6 fps, over 100 ms: 2, longest 142 ms
+26 19:29  play:gunpics                passed. 194.5 fps, over 100 ms: 0, longest 48 ms
+26 19:31  play:gunpics                passed. 189.4 fps, over 100 ms: 0, longest 45 ms
+26 19:35  ab:120:40:old3              151 NPCs: 133.9 fps, slowest 1 % 10 ms, longest 21 ms
+26 19:38  ab:120:40:ahead1            153 NPCs: 124.1 fps, slowest 1 % 12 ms, longest 18 ms
+26 19:42  ab:120:40:paths4            150 NPCs: 132.9 fps, slowest 1 % 10 ms, longest 22 ms
+26 19:45  ab:120:40:later3            149 NPCs: 123.4 fps, slowest 1 % 11 ms, longest 19 ms
+26 19:47  fight:120:40                156 NPCs: 66.5 fps, slowest 1 % 43 ms, longest 54 ms
+26 19:53  play:levels                 passed. 156.7 fps, over 100 ms: 0, longest 62 ms / 100.8 fps, over 100 ms: 0 / 183.3 fps, over 100 ms: 0
+26 19:57  ab:120:40:rays1             151 NPCs: 132.9 fps, slowest 1 % 11 ms, longest 21 ms
+26 20:00  ab:120:40:split1            148 NPCs: 126.2 fps, slowest 1 % 11 ms, longest 18 ms
+26 20:03  ab:120:40:lookup1           154 NPCs: 122.4 fps, slowest 1 % 11 ms, longest 16 ms
+26 20:07  ab:120:40:bestw             154 NPCs: 145.8 fps, slowest 1 % 10 ms, longest 16 ms
+
+V1.7.1
+26 20:09  smoke                       52 NPCs: 166.7 fps, slowest 1 % 7 ms, longest 9 ms
+26 20:11  fight:120:40                154 NPCs: 120.1 fps, slowest 1 % 12 ms, longest 16 ms
+26 20:16  play:levels                 passed. 205.8 fps, over 100 ms: 0 / 185.2 fps, over 100 ms: 0 / 193.1 fps, over 100 ms: 0
+26 20:21  play:saves                  passed. 234.3 fps, over 100 ms: 0
+26 20:23  play:gunpics                passed. 188.2 fps, over 100 ms: 0
+26 20:29  play:levels                 passed. 213.2 fps, over 100 ms: 0 / 199.3 fps, over 100 ms: 0 / 188.3 fps, over 100 ms: 0
+26 20:31  play:gunpics                passed. 182.8 fps, over 100 ms: 0
+26 20:36  play:saves                  passed. 188.7 fps, over 100 ms: 0
+
+V1.8.0
+26 20:41  smoke                       47 NPCs: 167.4 fps, slowest 1 % 7 ms, longest 8 ms
+26 20:46  play:levels                 passed. 188.6 fps, over 100 ms: 0 / 174.5 fps, over 100 ms: 0 / 178.4 fps, over 100 ms: 0
+26 20:48  fight:120:40                154 NPCs: 142.0 fps, slowest 1 % 10 ms, longest 14 ms
+26 20:50  play:gunpics                passed. 194.4 fps, over 100 ms: 0, longest 51 ms
+26 20:52  play:cardpics               passed. 178.0 fps, over 100 ms: 1, longest 128 ms
+26 20:57  play:saves                  passed. 237.4 fps, over 100 ms: 0
+26 21:00  ab:120:40:g180night         not valid: the player died in step 4
+26 21:04  ab:120:40:g180day           152 NPCs: 134.7 fps, slowest 1 % 10 ms, longest 21 ms
+26 21:07  ab:120:40:g180slow          151 NPCs: 128.0 fps, slowest 1 % 11 ms, longest 17 ms
+26 21:10  ab:120:40:g180old           146 NPCs: 145.6 fps, slowest 1 % 10 ms, longest 17 ms
+26 21:16  play:crowdrows              passed. 164.5 fps, over 100 ms: 1, longest 317 ms / 72.7 fps, over 100 ms: 1, longest 255 ms
+26 21:21  ab:120:40:g180nightb        147 NPCs: 75.9 fps, slowest 1 % 15 ms, longest 19 ms
+26 21:24  ab:120:40:g180oldb          151 NPCs: 116.2 fps, slowest 1 % 11 ms, longest 17 ms
+26 21:30  play:crowd                  passed. 165.2 fps, over 100 ms: 1, longest 331 ms / 50.3 fps, over 100 ms: 1, longest 233 ms
+26 21:33  play:scopepics              passed. 189.4 fps, over 100 ms: 1, longest 109 ms
+26 21:35  play:visionpics             passed. 176.2 fps, over 100 ms: 0, longest 51 ms
+26 21:38  play:thermpics              passed. 147.5 fps, over 100 ms: 3, longest 200 ms
+
+V1.8.1
+26 22:01  play:versusa                no proper end (stopped or crashed)
+26 22:04  smoke                       49 NPCs: 178.3 fps, slowest 1 % 6 ms, longest 8 ms
+26 22:05  play:mcmpage                passed, 2 warnings. 143.0 fps, over 100 ms: 0, longest 61 ms
+26 22:12  play:versusa                passed. 189.6 fps, over 100 ms: 0, longest 42 ms
+26 22:18  play:versusb                passed, 1 warning. 70.4 fps, over 100 ms: 0, longest 45 ms
+26 22:30  play:weaponlock             1 FAILURES. 217.7 fps, over 100 ms: 0
+
+V1.8.3
+26 22:32  smoke                       50 NPCs: 178.6 fps, slowest 1 % 6 ms, longest 9 ms
+26 22:33  play:weaponlock             passed. 220.8 fps, over 100 ms: 0
+26 22:34  play:faults                 passed. 231.8 fps, over 100 ms: 0
+26 22:36  play:mcmpage                passed, 2 warnings. 146.2 fps, over 100 ms: 0, longest 56 ms
+26 22:41  play:levels                 passed. 205.3 fps, over 100 ms: 0 / 197.4 fps, over 100 ms: 0 / 178.9 fps, over 100 ms: 0
+26 22:45  play:saves                  passed. 227.6 fps, over 100 ms: 0
+26 22:48  save:kill                   36 good, 0 bad
+26 22:49  save:crash                  4 good, 0 bad
+26 22:55  play:crowd                  passed. 187.0 fps, over 100 ms: 1, longest 305 ms / 35.2 fps, over 100 ms: 2, longest 233 ms
+26 23:02  play:walk                   passed, 1 warning. 213.2 fps, over 100 ms: 0
+26 23:08  play:fighthunt              passed. 182.8 fps, over 100 ms: 1, longest 126 ms
+26 23:12  play:system                 passed. 265.8 fps, over 100 ms: 0, longest 49 ms
+26 23:15  play:zone                   passed. 211.1 fps, over 100 ms: 0
+26 23:22  play:emission               passed, 2 warnings. 205.4 fps, over 100 ms: 0, longest 51 ms
+26 23:24  play:marks                  passed. 233.4 fps, over 100 ms: 0
+26 23:27  play:windows                passed. 191.8 fps, over 100 ms: 0, longest 79 ms
+26 23:31  play:deadload               passed. 216.3 fps, over 100 ms: 0
+26 23:33  play:resolution             passed. 262.8 fps, over 100 ms: 0
+26 23:36  play:gunpics                passed. 187.1 fps, over 100 ms: 0
+26 23:37  save:saves                  18 good, 0 bad
+26 23:38  save:exchange               12 good, 0 bad
+26 23:39  save:dead                   32 good, 0 bad
+26 23:40  save:protect                19 good, 0 bad
+26 23:41  save:change                 12 good, 0 bad
+26 23:42  save:rename                 9 good, 0 bad
+26 23:47  play:carstress              passed. 72.3 fps, over 100 ms: 0, longest 84 ms
+
+V1.8.1
+26 23:48  play:weaponkeys             2 FAILURES. 191.0 fps, over 100 ms: 0, longest 44 ms
+
+V1.8.3
+26 23:49  play:weaponkeys             passed. 227.5 fps, over 100 ms: 0
+
+GAMMA's own engine
+26 23:56  compare:play:versusa        passed. 121.6 fps, over 100 ms: 154, longest 958 ms
+
+V1.8.3
+27 00:02  play:versusa                passed. 189.9 fps, over 100 ms: 0
+
+GAMMA's own engine
+27 00:08  compare:play:versusb        CRASH | FAIL lines 0, WARN 0, OK 6
+
+V1.8.3
+27 00:14  play:versusb                passed. 118.2 fps, over 100 ms: 0
+
+GAMMA's own engine
+27 00:15  compare:play:weaponkeys     2 FAILURES. 175.8 fps, over 100 ms: 1, longest 139 ms
+27 00:16  compare:play:faults         CRASH | FAIL lines 2, WARN 0, OK 1
+27 00:19  compare:play:versusc        passed. 38.4 fps, over 100 ms: 49, longest 513 ms
+
+V1.8.3
+27 00:21  play:versusc                passed. 132.3 fps, over 100 ms: 0
+27 00:27  play:crowd                  passed. 187.9 fps, over 100 ms: 1, longest 311 ms / 65.1 fps, over 100 ms: 1, longest 222 ms
+
+V1.8.0
+27 00:33  play:crowd                  passed. 156.3 fps, over 100 ms: 1, longest 307 ms / 64.6 fps, over 100 ms: 1, longest 214 ms
+
+V1.8.3
+27 00:39  play:crowd                  passed. 177.8 fps, over 100 ms: 1, longest 310 ms / 76.9 fps, over 100 ms: 1, longest 221 ms
+
+GAMMA's own engine
+27 00:42  compare:play:versusc        CRASH | FAIL lines 0, WARN 0, OK 2
+
+V1.8.3
+27 00:44  play:versusc                passed. 125.7 fps, over 100 ms: 0
 
 SWITCHED OFF AND ON INSIDE THE SAME FIGHT
   about 150 NPCs, Windows PC                                                             off     on   ms per frame  fights

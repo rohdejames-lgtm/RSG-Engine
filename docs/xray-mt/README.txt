@@ -1,34 +1,41 @@
-RSG ENGINE for S.T.A.L.K.E.R. Anomaly / GAMMA, version V1.5.1 (until 1.0.1: X-Ray MT)
-Engine be499a44, script add-on a58b5a8
+RSG ENGINE for S.T.A.L.K.E.R. Anomaly / GAMMA, version V1.8.3 (until 1.0.1: X-Ray MT)
+Engine 5daa639b (on GitHub: a076b0c6), script add-on 2592c63
 
 WHAT THIS IS
 An engine that spreads the work of big NPC fights over the cores of your processor, and a mod
 that makes GAMMA's busiest scripts cheaper. Made for GAMMA 0.9.5.1 on Anomaly 1.5.3.
 No mod of GAMMA is changed. In the Anomaly folder one program and 20 game files are replaced
 and 20 files are added (step 2); that is why you make a backup first.
-Version 1.0 was tested on Linux (Proton), V1.5.1 on one Windows PC. Numbers: TEST-RESULTS.txt.
+Version 1.0 was tested on Linux (Proton), V1.8.3 on one Windows PC. Numbers: TEST-RESULTS.txt.
 
-NEW IN V1.5.1 (compared with V1.3.6, the last public version)
-- About a third less memory: at most 9.3 GB instead of 14.8 GB reserved (RAM and video memory
-  together) in the test with 8 level changes. Skies are loaded when the weather needs them, unused
-  models are given back, textures go straight into video memory where there is room.
-- Repaired: a freeze of 0.8 to 0.9 seconds when the first mercenary of a game appeared.
-- The functions that mods call most often are a little faster.
+NEW IN V1.8.3 (compared with V1.5.1, the last public version)
+Fps without and with the change, inside the same fight with about 150 NPCs on one PC:
+- Lamp shadows at night use simpler copies of the bodies: 76.0 to 81.8. Bodies are posed once for
+  all lamps: 74.3 to 77.5.
+- Bullet and blood marks: 126.0 to 130.0.
+- Processors with 16 or more equal cores: the game stays off the two best ones: 131.7 to 134.8
+  (measured on one Ryzen 9 5950X only).
+- Many small savings without a clear difference in fps. SETTINGS.txt says why each is in.
+- 13 faults of the original engine repaired, most of them met only with an unusual call from a mod
+  or an old save. SETTINGS.txt has the list, under NEW IN V1.8.3.
+- The console command "rsg_settings best" puts every setting of this engine back to its default,
+  "rsg_settings old" sets the way of GAMMA's engine, "rsg_settings list" shows them all.
+- With MCM (Mod Configuration Menu) the same is on a page: main menu, "Mod Configuration Menu",
+  "RSG Engine", with a switch for each main improvement and what it brought.
+The loading screen (top, middle) and the debug screen (console command rs_stats 1, off again:
+rs_stats 0) show "RSG Engine V1.8.3" and a funny line, another one at every start. The build number
+stands in the log.
 
-NEW IN V1.3.6 (compared with X-Ray MT 1.0.1, the last public version)
-- Faster: fights at night with many lamps, bullet and blood marks, battles with hundreds of bodies.
-  The numbers of every change are in TEST-RESULTS.txt.
-- Repaired: a crash that could happen while a new level was loading.
-- Repaired: freezes of one to two seconds when many bodies lay in one heap.
-- Quick saves are packed and written beside the game.
-- Larger levels: up to 67 million AI nodes, level files over 2 GB.
-- A frame of more than 250 ms leaves a line "* long frame" in the log with what was loaded in it.
-- New name. The loading screen (top, middle) and the debug screen (first line; console command
-  rs_stats 1, off again: rs_stats 0) show "RSG Engine V1.5.1" and a funny line, another one at
-  every start. The build number stands in the log.
-Whoever has 1.0 or 1.0.1: do steps 2 to 4 again, the mod is new too. Delete the lines that start
-with mt_save and r2_mt_render_dynamic from Anomaly\appdata\user.ltx if they are there: the game
-keeps old values, and these two are on by default now.
+WHOEVER HAS AN OLDER VERSION
+Do steps 2 to 4 below again, engine and mod are both new. Then type  rsg_settings best  once into the
+console of the game (the key left of 1). The game keeps old values in user.ltx, and they hide the
+newer defaults. Your graphics options and keys are not touched.
+
+INSTALLER
+Instead of the steps below there is one line for PowerShell. It makes a backup, installs engine and
+mod, checks every file, and can undo it all. The line and how to read the script before it runs:
+github.com/rohdejames-lgtm/RSG-Engine . It asks for administrator rights; that window of Windows
+could not be tried in our tests.
 
 WHAT IS IN HERE
 1-engine      bin: the game program AnomalyDX11AVX.exe (DirectX 11, processor with AVX) and its
@@ -55,7 +62,7 @@ INSTALL (try it on a copy of your GAMMA first)
    makes the folder again; the first start and the first load take longer.
 5. Start the game as always from Mod Organizer, with "Anomaly (DX11-AVX)". The other programs in
    Anomaly\bin (DirectX 8, 9, 10, and DirectX 11 without AVX) are still GAMMA's own engine.
-6. Look at the loading screen: "RSG Engine V1.5.1" must stand at the top. If it is
+6. Look at the loading screen: "RSG Engine V1.8.3" must stand at the top. If it is
    missing, another engine runs. More is in the log (Anomaly\appdata\logs, the file
    xray_<your name>.log). Near its top stands
    "Modded Exes MT version" with the date of this build; GAMMA's own engine writes "MT-TEST

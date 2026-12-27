@@ -1,8 +1,18 @@
 RSG ENGINE (until 1.0.1: X-Ray MT): TEST RESULTS
-Version V1.5.1, engine 2a535162, script add-on a58b5a8. Tested on the Windows PC, see the next part.
+Version V1.8.3, engine 5daa639b (on GitHub: a076b0c6), script add-on 2592c63. Tested on the Windows PC, see the next part.
 The numbers from Linux below are those of X-Ray MT 1.0 and 1.0.1. Engine 6e689514, script add-on fa94dee
 
 ON WINDOWS (Ryzen 9 5950X, RTX 3080 Ti, 96 GB, game on an SSD, window of 1280x720)
+  V1.8.3, full round, 26 December 2026, 1920x1080: 26 of 26 tests passed, no crash apart from the one the
+  save test causes on purpose; 142 save checks good, 0 bad.
+  Average fps: walking 213, fight 183, anomalies 211, emission 205, saving and loading 228, car test 72.
+  Crowd battle, about 160 people, 5 minutes: 35 fps while other programs were working, 65 and 77 on a quiet PC.
+  These are lower than the numbers of V1.5.0 below because the picture is bigger: 1920x1080 here, 1280x720
+  there. Do not compare them.
+  Against GAMMA's own engine, 25 scenes, one short run each: faster in 25 of 25, see the project page.
+  GAMMA's engine crashed twice in these runs, both times at the last scene; V1.8.3 did not. Fault tests (weapon keys, repaired faults): GAMMA's engine
+  failed 2 of 2, V1.8.3 passed both.
+
   V1.5.0, full round, 26 December 2026: 24 of 24 tests passed, no crash; 142 save checks good, 0 bad.
   V1.5.1 is V1.5.0 with one repair (voice files are read before a new NPC needs them) and had a short
   round: walking, level changes, fight, crowd battle, new voices, saving, 2 save tests. All passed, no
@@ -176,6 +186,6 @@ WHAT DID NOT HELP OR WENT WRONG
 - In one scene the ground was 9 to 21 % brighter than with GAMMA's engine, sky and far trees the
   same. Not explained; it may be the clouds of that moment.
 - In an emission a few NPCs stay in their crouching animation. GAMMA's engine does the same.
-- Not tested at all: resolutions above 1280x720, sessions of several hours.
+- Not tested at all: resolutions above 1920x1080, sessions of several hours.
 
 The full report with every test and every number is docs/xray-mt/testing/REPORT.md of the project.
