@@ -12,7 +12,7 @@ NEW IN V1.8.8 (compared with V1.8.7)
 - The game no longer stops when a person's body model was changed by a mod and he then uses a smart
   cover (a place where people look out and shoot from behind cover). A motion that the new model does
   not have is written to the log once and left out.
-Nothing else was changed. Fps was not measured again.
+Nothing else was changed. Fps was not measured again. Tested on Linux only, not yet on Windows.
 
 NEW IN V1.8.7 (compared with V1.8.3)
 - For very large maps: a level.geom file of more than 2 GB loads. Before, the game crashed.

@@ -4,7 +4,7 @@
 
 **79 improvements are switched on, each with its own switch and a note on what it brought · 13 faults of the original engine are repaired · it arranges its work on your processor's cores by itself.**
 
-Created and led by **[@rohdejames-lgtm](https://github.com/rohdejames-lgtm)** · Version **V1.8.7** · [all credits](#credits)
+Created and led by **[@rohdejames-lgtm](https://github.com/rohdejames-lgtm)** · Version **V1.8.7** · test version **V1.8.8** ([what is new](#test-version-v188)) · [all credits](#credits)
 
 **[Install](#install) · [Many NPCs](#built-for-many-npcs) · [Processor cores](#how-it-uses-the-cores-of-your-processor) · [Settings](#settings-in-the-game) · [Repaired faults](#faults-of-the-original-engine-that-are-repaired) · [Test PC and load](#test-pc-and-load) · [Tests and limits](#how-it-was-tested) · [Older versions](docs/xray-mt/HISTORY.md)**
 
@@ -224,6 +224,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\Downloads\rsg-install
 "Bypass" counts only for this one start. The installer takes the release only from this page, compares its check sum, sends no data about you or your PC, and changes no Windows or antivirus setting. If the game was not found, add `-GamePath "D:\Games\Anomaly"` (with your folder) to the last line.
 
 **Not tested:** Windows' own window that asks for administrator rights could not be tried in our tests. Instead, the same script ran in a normal PowerShell window on a folder with real GAMMA files: installing, checking every file and going back all worked. If the line does not work for you, install by hand.
+
+### Test version V1.8.8
+
+**Not yet tested on Windows.** The line above installs V1.8.7; V1.8.8 is only put in by hand: take `rsg-engine-1.8.8.zip` from the [releases](../../releases) and follow the steps below. The loading screen then shows `RSG Engine V1.8.8`.
+
+- **New:** the game no longer stops when a mod has changed a person's body model and he then uses a smart cover (a place where people look out and shoot from behind cover). Nothing else was changed.
+- **Tested:** one short run on Linux (Wine) with smart covers, 15 of 15 checks passed. Fps was not measured again.
+- If V1.8.7 runs well for you, there is no hurry to update.
 
 ### By hand
 
