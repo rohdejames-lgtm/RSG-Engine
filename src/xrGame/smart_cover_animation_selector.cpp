@@ -32,8 +32,6 @@ animation_selector::animation_selector(CAI_Stalker* object) :
 	m_first_time(true),
 	m_previous_time(flt_max)
 {
-	m_skeleton_animated = smart_cast<IKinematicsAnimated*>(object->Visual());
-	VERIFY(m_skeleton_animated);
 	m_planner = xr_new<animation_planner>(object, "animation planner");
 }
 
@@ -113,11 +111,11 @@ MotionID animation_selector::select_animation(bool& animation_movement_controlle
 
 		VERIFY(m_object->movement().current_params().cover());
 		if (!m_object->movement().current_params().cover()->can_fire())
-			return (m_skeleton_animated->ID_Cycle(m_animation.c_str()));
+			return (m_object->animation().global_cycle(m_animation));
 
 #if 0//ndef MASTER_GOLD
 		if (!psAI_Flags.test((u32)aiUseSmartCoversAnimationSlot))
-			return			(m_skeleton_animated->ID_Cycle( m_animation.c_str()));
+			return			(m_object->animation().global_cycle(m_animation));
 
 		VERIFY				( m_object->inventory().ActiveItem() );
 		CHudItem* const		hud_item = smart_cast<CHudItem*>(m_object->inventory().ActiveItem());
@@ -129,22 +127,22 @@ MotionID animation_selector::select_animation(bool& animation_movement_controlle
 		LPSTR				result;
 		STRCONCAT			( result, m_animation, "_slot_", animation_slot_string);
 
-		MotionID			animation_id = m_skeleton_animated->ID_Cycle_Safe( result );
+		MotionID			animation_id = m_object->animation().skeleton_animated().ID_Cycle_Safe( result );
 		if (animation_id)
 			return			(animation_id);
 
 		STRCONCAT			( result, m_animation, "_slot_2" );
-		animation_id		= m_skeleton_animated->ID_Cycle_Safe( result );
+		animation_id		= m_object->animation().skeleton_animated().ID_Cycle_Safe( result );
 		VERIFY				(animation_id);
 		return				(animation_id);
 #else // #ifndef MASTER_GOLD
-		return (m_skeleton_animated->ID_Cycle(m_animation.c_str()));
+		return (m_object->animation().global_cycle(m_animation));
 #endif // #ifndef MASTER_GOLD
 	}
 
 	VERIFY(m_animation._get());
 	//	VERIFY				(m_first_time || m_object->animation().global().blend());
-	MotionID result = m_skeleton_animated->ID_Cycle(m_animation.c_str());
+	MotionID result = m_object->animation().global_cycle(m_animation);
 	if (m_first_time)
 	{
 		m_first_time = false;
@@ -154,7 +152,7 @@ MotionID animation_selector::select_animation(bool& animation_movement_controlle
 	}
 
 	CBlend const* const blend = m_object->animation().global().blend();
-	if (!blend)
+	if (!blend || !result)
 	{
 		m_previous_time = 0.f;
 		current_operator()->on_no_mark();
@@ -162,7 +160,7 @@ MotionID animation_selector::select_animation(bool& animation_movement_controlle
 	}
 
 	VERIFY(blend->motionID == result);
-	CMotionDef* motion_def = m_skeleton_animated->LL_GetMotionDef(result);
+	CMotionDef* motion_def = m_object->animation().skeleton_animated().LL_GetMotionDef(result);
 
 	typedef xr_vector<motion_marks> Marks;
 	Marks const& marks = motion_def->marks;
@@ -201,7 +199,7 @@ void animation_selector::modify_animation(CBlend* blend)
 	if (!blend)
 		return;
 
-	CMotionDef* motion_def = m_skeleton_animated->LL_GetMotionDef(blend->motionID);
+	CMotionDef* motion_def = m_object->animation().skeleton_animated().LL_GetMotionDef(blend->motionID);
 	VERIFY(motion_def);
 	blend->speed = motion_def->Speed() * g_smart_cover_animation_speed_factor;
 

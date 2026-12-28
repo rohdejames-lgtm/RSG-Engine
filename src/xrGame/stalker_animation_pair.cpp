@@ -72,8 +72,12 @@ void CStalkerAnimationPair::play_global_animation(IKinematicsAnimated* skeleton_
 		{
 			blend = skeleton_animated->LL_PlayCycle(i, animation(), mix_animations ? TRUE : FALSE, callback, m_object);
 
-			if (blend && !m_blend)
-				m_blend = blend;
+			// The model has no such motion or no such bone part, or its blend pool is full: nothing plays here that could
+			// move the object, and the motion id may be one that the model cannot even be asked about
+			if (!blend)
+				continue;
+
+			m_blend = blend;
 
 			if (use_animation_movement_control || this->use_animation_movement_control(skeleton_animated, animation()))
 			{

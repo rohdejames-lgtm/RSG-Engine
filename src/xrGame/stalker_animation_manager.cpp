@@ -117,6 +117,8 @@ void CStalkerAnimationManager::reload()
 	m_torso.reset();
 	m_legs.reset();
 	m_script.reset();
+
+	renew_script_animations();
 };
 
 void CStalkerAnimationManager::play_fx(float power_factor, int fx_index)

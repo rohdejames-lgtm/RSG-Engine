@@ -79,7 +79,7 @@ void CStalkerAnimationManager::add_script_animation(LPCSTR animation, bool hand_
 	rotation.mul(PI / 180.f);
 	transform.setXYZ(rotation);
 	transform.c = position;
-	m_script_animations.push_back(CStalkerAnimationScript(motion, hand_usage, true, &transform, local_animation));
+	m_script_animations.push_back(CStalkerAnimationScript(animation, motion, hand_usage, true, &transform, local_animation));
 }
 
 void CStalkerAnimationManager::add_script_animation(LPCSTR animation, bool hand_usage, bool use_movement_controller)
@@ -92,7 +92,29 @@ void CStalkerAnimationManager::add_script_animation(LPCSTR animation, bool hand_
 		return;
 	}
 
-	m_script_animations.push_back(CStalkerAnimationScript(motion, hand_usage, use_movement_controller));
+	m_script_animations.push_back(CStalkerAnimationScript(animation, motion, hand_usage, use_movement_controller));
+}
+
+// The model was changed: the ids in the queue belong to the old one
+void CStalkerAnimationManager::renew_script_animations()
+{
+	SCRIPT_ANIMATIONS renewed;
+	for (CStalkerAnimationScript& animation : m_script_animations)
+	{
+		const MotionID motion = m_skeleton_animated->ID_Cycle_Safe(animation.name().c_str());
+		if (!motion)
+		{
+			Msg("! NPC %d [%s]: its new model [%s] does not have the script animation [%s], left out",
+			    u32(object().ID()), object().cName().c_str(), object().cNameVisual().c_str(),
+			    animation.name().c_str());
+			// The script waits for the end of each animation. m_script is reset, so this takes out no other one
+			m_script_animation_ended.store(true, std::memory_order_release);
+			continue;
+		}
+		animation.animation(motion);
+		renewed.push_back(animation);
+	}
+	m_script_animations.swap(renewed);
 }
 
 const CStalkerAnimationScript& CStalkerAnimationManager::assign_script_animation()

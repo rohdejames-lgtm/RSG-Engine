@@ -66,6 +66,25 @@ MotionID CStalkerAnimationManager::global_critical_hit()
 	);
 }
 
+// For those who choose the global animation: the id of a cycle in the model that is about to play it. An id must not be
+// kept, it means another motion, or none, after the model was changed. If the model does not have the cycle, the
+// chooser is told in the next update that it is over, as nothing would ever end
+MotionID CStalkerAnimationManager::global_cycle(shared_str const& name)
+{
+	const MotionID motion = m_skeleton_animated->ID_Cycle_Safe(name.c_str());
+	if (motion)
+		return (motion);
+
+	static std::atomic<u32> told{0};
+	if (told.load(std::memory_order_relaxed) < 20 && told++ < 20)
+		Msg("! NPC %d [%s]: its model [%s] does not have the animation [%s], left out", u32(object().ID()),
+		    object().cName().c_str(), object().cNameVisual().c_str(), name.c_str());
+
+	if (m_global_callback)
+		m_call_global_callback = true;
+	return (motion);
+}
+
 MotionID CStalkerAnimationManager::assign_global_animation(bool& animation_movement_controller)
 {
 	if (m_global_selector)

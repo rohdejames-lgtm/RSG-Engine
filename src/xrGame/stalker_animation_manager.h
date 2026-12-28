@@ -182,6 +182,7 @@ private:
 
 public:
 	MotionID assign_global_animation(bool& animation_movement_controller);
+	MotionID global_cycle(shared_str const& name);
 	IC bool non_script_need_update() const;
 
 private:
@@ -225,6 +226,7 @@ public:
 
 private:
 	void take_ended_script_animation();
+	void renew_script_animations();
 
 public:
 	void add_script_animation(LPCSTR animation, bool hand_usage = false, bool use_movement_controller = false);
@@ -242,6 +244,7 @@ public:
 	IC CStalkerAnimationPair& legs();
 	IC CStalkerAnimationPair& script();
 	IC CAI_Stalker& object() const;
+	IC IKinematicsAnimated& skeleton_animated() const;
 	IC const float& target_speed() const;
 	IC const bool& special_danger_move() const;
 

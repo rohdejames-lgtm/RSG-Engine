@@ -58,6 +58,12 @@ IC void CStalkerAnimationManager::clear_script_animations()
 	script().reset();
 }
 
+IC IKinematicsAnimated& CStalkerAnimationManager::skeleton_animated() const
+{
+	VERIFY(m_skeleton_animated);
+	return (*m_skeleton_animated);
+}
+
 IC bool CStalkerAnimationManager::non_script_need_update() const
 {
 	return (

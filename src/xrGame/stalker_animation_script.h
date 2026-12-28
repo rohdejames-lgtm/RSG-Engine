@@ -13,16 +13,19 @@ class CStalkerAnimationScript
 private:
 	Fmatrix m_transform;
 	Fmatrix const* m_transform_ptr;
+	shared_str m_name;
 	MotionID m_animation;
 	bool m_hand_usage;
 	bool m_use_movement_controller;
 	bool m_local_animation;
 
 public:
-	IC CStalkerAnimationScript(const MotionID& animation, bool hand_usage, bool use_movement_controller,
-	                           Fmatrix const* transform = 0, bool local_animation = true);
+	IC CStalkerAnimationScript(shared_str const& name, const MotionID& animation, bool hand_usage,
+	                           bool use_movement_controller, Fmatrix const* transform = 0, bool local_animation = true);
 	IC CStalkerAnimationScript(CStalkerAnimationScript const& object);
+	IC shared_str const& name() const;
 	IC const MotionID& animation() const;
+	IC void animation(const MotionID& animation);
 	IC const bool& hand_usage() const;
 	IC const bool& use_movement_controller() const;
 	IC const bool& local_animation() const;

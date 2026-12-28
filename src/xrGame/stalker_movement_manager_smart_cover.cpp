@@ -144,7 +144,7 @@ MotionID stalker_movement_manager_smart_cover::select_animation(bool& animation_
 
 	animation_movement_controller = true;
 	VERIFY(m_entering_smart_cover_with_animation || current_transition().animation().has_animation());
-	return (m_enter_animation);
+	return (object().animation().global_cycle(m_enter_animation));
 }
 
 void stalker_movement_manager_smart_cover::on_animation_end()
@@ -295,8 +295,7 @@ void stalker_movement_manager_smart_cover::reach_enter_location(u32 const& time_
 	VERIFY(m_enter_cover_id != "");
 	VERIFY(m_enter_loophole_id != "");
 
-	m_enter_animation = smart_cast<IKinematicsAnimated*>(object().Visual())->ID_Cycle(
-		current_transition().animation().animation_id());
+	m_enter_animation = current_transition().animation().animation_id();
 
 	CStalkerAnimationManager& animation = object().animation();
 

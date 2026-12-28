@@ -9,12 +9,14 @@
 #pragma once
 
 IC CStalkerAnimationScript::CStalkerAnimationScript(
+	shared_str const& name,
 	const MotionID& animation,
 	bool hand_usage,
 	bool use_movement_controller,
 	Fmatrix const* transform,
 	bool local_animation
 ) :
+	m_name(name),
 	m_animation(animation),
 	m_hand_usage(hand_usage),
 	m_use_movement_controller(use_movement_controller),
@@ -38,15 +40,26 @@ IC CStalkerAnimationScript::CStalkerAnimationScript(CStalkerAnimationScript cons
 {
 	m_transform = object.m_transform;
 	m_transform_ptr = object.m_transform_ptr ? &m_transform : 0;
+	m_name = object.m_name;
 	m_animation = object.m_animation;
 	m_hand_usage = object.m_hand_usage;
 	m_use_movement_controller = object.m_use_movement_controller;
 	m_local_animation = object.m_local_animation;
 }
 
+IC shared_str const& CStalkerAnimationScript::name() const
+{
+	return (m_name);
+}
+
 IC const MotionID& CStalkerAnimationScript::animation() const
 {
 	return (m_animation);
+}
+
+IC void CStalkerAnimationScript::animation(const MotionID& animation)
+{
+	m_animation = animation;
 }
 
 IC const bool& CStalkerAnimationScript::hand_usage() const

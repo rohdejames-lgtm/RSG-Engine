@@ -93,6 +93,10 @@ IC void CStalkerAnimationManager::play_script_impl()
 		m_script_bone_part_mask
 	);
 
+	// Nothing plays, so nothing would end: take it out of the queue, or the NPC waits for it for ever
+	if (!script().blend())
+		m_script_animation_ended.store(true, std::memory_order_release);
+
 	head().animation(assign_head_animation());
 	head().play(m_skeleton_animated, head_play_callback, false, false);
 }
@@ -154,6 +158,14 @@ IC void CStalkerAnimationManager::play_global_impl(const MotionID& animation, bo
 
 	head().animation(assign_head_animation());
 	head().play(m_skeleton_animated, head_play_callback, false, false);
+
+	// Nothing plays, so nothing would end: go on as global_play_callback does
+	if (!global().blend())
+	{
+		global().on_animation_end();
+		if (m_global_callback)
+			m_call_global_callback = true;
+	}
 }
 #else // USE_HEAD_BONE_PART_FAKE
 IC	void CStalkerAnimationManager::play_global_impl			(const MotionID &animation, bool const &animation_movement_controller)
