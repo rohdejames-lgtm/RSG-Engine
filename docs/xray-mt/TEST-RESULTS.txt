@@ -7,6 +7,9 @@ V1.8.8 ON LINUX
   Microsoft's compiler. NOT run on Windows. Smart covers: 2 people, one of them with a changed body
   model, went in, looked out, shot, left: 15 of 15 checks passed, no crash. The same repair on V1.8.7:
   before it the game stood still in this test, after it 4 people with a changed model passed.
+  The program in the release was built once more from the same source (build 1e4e3d9d) and ran this test
+  three times: 15, 15 and 14 of 15, no crash. The one miss: the person with the UNCHANGED model did not
+  fire in one run (6 and 8 rounds in the two others); why was not found out.
   Not seen in the game: the new log line for a missing motion, script motions during a change of model.
 
 ON WINDOWS (Ryzen 9 5950X, RTX 3080 Ti, 96 GB, game on an SSD, window of 1280x720 unless a line says otherwise)

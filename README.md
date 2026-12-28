@@ -230,7 +230,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\Downloads\rsg-install
 **Not yet tested on Windows.** The line above installs V1.8.7; V1.8.8 is only put in by hand: take `rsg-engine-1.8.8.zip` from the [releases](../../releases) and follow the steps below. The loading screen then shows `RSG Engine V1.8.8`.
 
 - **New:** the game no longer stops when a mod has changed a person's body model and he then uses a smart cover (a place where people look out and shoot from behind cover). Nothing else was changed.
-- **Tested:** one short run on Linux (Wine) with smart covers, 15 of 15 checks passed. Fps was not measured again.
+- **Tested:** three short runs on Linux (Wine) with smart covers: 15, 15 and 14 of 15 checks passed, no crash. In one run the person with the unchanged body did not fire; in the two others he did. Fps was not measured again.
 - If V1.8.7 runs well for you, there is no hurry to update.
 
 ### By hand
