@@ -1,4 +1,4 @@
-RSG ENGINE for S.T.A.L.K.E.R. Anomaly / GAMMA, version V1.8.7 (until 1.0.1: X-Ray MT)
+RSG ENGINE for S.T.A.L.K.E.R. Anomaly / GAMMA, version V1.8.8 (until 1.0.1: X-Ray MT)
 Engine 5daa639b (on GitHub: a076b0c6), script add-on c54a6a6
 
 WHAT THIS IS
@@ -7,6 +7,12 @@ that makes GAMMA's busiest scripts cheaper. Made for GAMMA 0.9.5.1 on Anomaly 1.
 No mod of GAMMA is changed. In the Anomaly folder one program and 20 game files are replaced
 and 20 files are added (step 2); that is why you make a backup first.
 Version 1.0 was tested on Linux (Proton), V1.8.3 on one Windows PC. Numbers: TEST-RESULTS.txt.
+
+NEW IN V1.8.8 (compared with V1.8.7)
+- The game no longer stops when a person's body model was changed by a mod and he then uses a smart
+  cover (a place where people look out and shoot from behind cover). A motion that the new model does
+  not have is written to the log once and left out.
+Nothing else was changed. Fps was not measured again.
 
 NEW IN V1.8.7 (compared with V1.8.3)
 - For very large maps: a level.geom file of more than 2 GB loads. Before, the game crashed.
@@ -34,7 +40,7 @@ Fps without and with the change, inside the same fight with about 150 NPCs on on
 - With MCM (Mod Configuration Menu) the same is on a page: main menu, "Mod Configuration Menu",
   "RSG Engine", with a switch for each main improvement and what it brought.
 The loading screen (top, middle) and the debug screen (console command rs_stats 1, off again:
-rs_stats 0) show "RSG Engine V1.8.7" and a funny line, another one at every start. The build number
+rs_stats 0) show "RSG Engine V1.8.8" and a funny line, another one at every start. The build number
 stands in the log.
 
 WHOEVER HAS AN OLDER VERSION
@@ -73,7 +79,7 @@ INSTALL (try it on a copy of your GAMMA first)
    makes the folder again; the first start and the first load take longer.
 5. Start the game as always from Mod Organizer, with "Anomaly (DX11-AVX)". The other programs in
    Anomaly\bin (DirectX 8, 9, 10, and DirectX 11 without AVX) are still GAMMA's own engine.
-6. Look at the loading screen: "RSG Engine V1.8.7" must stand at the top. If it is
+6. Look at the loading screen: "RSG Engine V1.8.8" must stand at the top. If it is
    missing, another engine runs. More is in the log (Anomaly\appdata\logs, the file
    xray_<your name>.log). Near its top stands
    "Modded Exes MT version" with the date of this build; GAMMA's own engine writes "MT-TEST
