@@ -4,7 +4,7 @@
 
 **79 improvements are switched on, each with its own switch and a note on what it brought · 13 faults of the original engine are repaired · it arranges its work on your processor's cores by itself.**
 
-Created and led by **[@rohdejames-lgtm](https://github.com/rohdejames-lgtm)** · Version **V1.8.7** · test version **V1.8.8** ([what is new](#test-version-v188)) · [all credits](#credits)
+Created and led by **[@rohdejames-lgtm](https://github.com/rohdejames-lgtm)** · Version **V1.8.8** ([what is new](#new-in-v188)) · [all credits](#credits)
 
 **[Install](#install) · [Many NPCs](#built-for-many-npcs) · [Processor cores](#how-it-uses-the-cores-of-your-processor) · [Settings](#settings-in-the-game) · [Repaired faults](#faults-of-the-original-engine-that-are-repaired) · [Test PC and load](#test-pc-and-load) · [Tests and limits](#how-it-was-tested) · [Older versions](docs/xray-mt/HISTORY.md)**
 
@@ -211,7 +211,7 @@ You need S.T.A.L.K.E.R. **GAMMA 0.9.5.1** (Anomaly 1.5.3) with Mod Organizer, Di
 
    ![Done](docs/xray-mt/pictures/install-3.png)
 
-8. Start "Anomaly (DX11-AVX)" from Mod Organizer. The first start takes longer. The top of the loading screen must show **`RSG Engine V1.8.7`**.
+8. Start "Anomaly (DX11-AVX)" from Mod Organizer. The first start takes longer. The top of the loading screen must show **`RSG Engine V1.8.8`**.
 
 **You would rather read it first?** The line runs a text from the internet, so it is fair to look before. The script is [installer/install.ps1](installer/install.ps1). These three lines load it, show it and then run it:
 
@@ -225,19 +225,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\Downloads\rsg-install
 
 **Not tested:** Windows' own window that asks for administrator rights could not be tried in our tests. Instead, the same script ran in a normal PowerShell window on a folder with real GAMMA files: installing, checking every file and going back all worked. If the line does not work for you, install by hand.
 
-### Test version V1.8.8
+### New in V1.8.8
 
-**Not yet tested on Windows.** The line above installs V1.8.7; V1.8.8 is only put in by hand: take `rsg-engine-1.8.8.zip` from the [releases](../../releases) and follow the steps below. The loading screen then shows `RSG Engine V1.8.8`.
-
-- **New:** the game no longer stops when a mod has changed a person's body model and he then uses a smart cover (a place where people look out and shoot from behind cover). Nothing else was changed.
-- **Tested:** three short runs on Linux (Wine) with smart covers: 15, 15 and 14 of 15 checks passed, no crash. In one run the person with the unchanged body did not fire; in the two others he did. Fps was not measured again.
-- If V1.8.7 runs well for you, there is no hurry to update.
+- The game no longer stops when a mod has changed a person's body model and he then uses a smart cover (a place where people look out and shoot from behind cover). Nothing else was changed.
+- **Tested:** three short runs on Linux (Wine) with smart covers: 15, 15 and 14 of 15 checks passed, no crash. In one run the person with the unchanged body did not fire; in the two others he did. On Windows the project's author has played it for 20 hours and it worked. Fps was not measured again.
 
 ### By hand
 
 1. **Close** the game and Mod Organizer.
 2. **Make a backup** of `Anomaly\bin`, `Anomaly\gamedata` and `Anomaly\appdata`. You need it to go back.
-3. **Download** `rsg-engine-1.8.7.zip` from the [releases](../../releases) and unpack it.
+3. **Download** `rsg-engine-1.8.8.zip` from the [releases](../../releases) and unpack it.
 
    ![The unpacked package](docs/xray-mt/pictures/install-4.png)
 
@@ -245,7 +242,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$HOME\Downloads\rsg-install
 5. **Copy the mod:** put the folder `GAMMA Script Performance` from `2-mod` into the `mods` folder in your GAMMA folder (the folder Mod Organizer is in). Press F5 in Mod Organizer and tick the mod.
 
 6. **Delete** the folder `Anomaly\appdata\shaders_cache` once. The game makes it again.
-7. **Start** "Anomaly (DX11-AVX)" from Mod Organizer and look at the top of the loading screen. If **`RSG Engine V1.8.7`** is missing, another engine is running.
+7. **Start** "Anomaly (DX11-AVX)" from Mod Organizer and look at the top of the loading screen. If **`RSG Engine V1.8.8`** is missing, another engine is running.
 
    ![The loading screen with the version](docs/xray-mt/pictures/install-6.png)
 
