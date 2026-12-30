@@ -1,0 +1,247 @@
+-- Test-copy module. Place under gamedata/scripts in the isolated install only.
+local command_path = "appdata\\play\\physics_walk_command.txt"
+local result_path = "appdata\\play\\physics_walk_result.txt"
+local seen, active, next_poll
+local pending_release, update_fault_logged, shutdown_fault_logged
+
+local function write(mode, line)
+    local file = io.open(result_path, mode)
+    if not file then return false end
+    local written = file:write(line, "\n")
+    local closed = file:close()
+    return written ~= nil and closed ~= nil
+end
+
+local function read_command()
+    local file = io.open(command_path, "r")
+    if not file then return end
+    local line = file:read(513)
+    file:close()
+    if not line or #line > 512 then return end
+    local body = line:match("^([^\r\n]+)\r?\n$")
+    local digits, args
+    if body then digits, args = body:match("^(%d+)%s+(.+)$") end
+    if not digits or #digits > 10 then return end
+    return tonumber(digits), args:match("^(.-)%s*$")
+end
+
+local function distance(dx, dz)
+    return math.sqrt(dx * dx + dz * dz)
+end
+
+local function position_text(map, p)
+    return string.format("LEVEL %s XYZ %.3f %.3f %.3f", map, p.x, p.y, p.z)
+end
+
+local function retry_release()
+    local pending = pending_release
+    if not pending then return true end
+    local ok, released = pcall(function()
+        if not level.present() then return false end
+        return level.release_action(pending.key)
+    end)
+    if ok and released ~= false then
+        pending_release = nil
+        if pending.reported then pcall(printf, "RSG physics walk: forward input release recovered") end
+        return true
+    end
+    if not pending.reported then
+        pending.reported = true
+        pcall(printf, "RSG physics walk: forward input release pending (%s)", tostring(released))
+    end
+    return false
+end
+
+local function finish(status, reason)
+    local run = active
+    if not run then return end
+    pending_release = { key = run.key }
+    active = nil
+    if not retry_release() then status, reason = "FAIL", reason .. "; input release pending" end
+    if run.map == "rsg_outlands_junction" or run.map == "wm04_works" then
+        printf("[RSG-JUNCTION] walk_end id=%s result=%s game_ms=%s",
+            tostring(run.id), status, tostring(time_global()))
+        exec_console_cmd("flush")
+    end
+    local p = run.last
+    write("a", string.format("DONE %s %s | %s | WAYPOINTS %d/%d | TRAVEL_M %.3f | HOLDS %d",
+        status, reason, position_text(run.map, p), run.index - 1, #run.points, run.travel, run.holds))
+end
+
+local function readiness()
+    local actor = db.actor
+    if not actor then return nil, "actor missing" end
+    if not actor:alive() then return nil, "actor dead" end
+    if level.name() == "fake_start" or (device().precache_frame or 0) > 0
+        or (wmkmap_cross and wmkmap_cross.is_busy()) then
+        return nil, "level loading"
+    end
+    return actor
+end
+
+local function accept(id, args, now)
+    seen = id
+    update_fault_logged = false
+    if not write("w", "ID " .. string.format("%.0f", id)) then
+        printf("RSG physics walk: cannot write %s", result_path)
+        return
+    end
+    if pending_release then
+        write("a", "DONE FAIL input release pending; send a new command after release")
+        return
+    end
+    if args == "stop" then
+        write("a", "DONE PASS stopped")
+        return
+    end
+    local actor, reason = readiness()
+    if not actor then write("a", "DONE FAIL " .. reason); return end
+    local map, p = level.name(), actor:position()
+    if args == "status" then
+        write("a", "DONE PASS READY " .. position_text(map, p))
+        return
+    end
+
+    local tokens = {}
+    for token in args:gmatch("%S+") do tokens[#tokens + 1] = token end
+    if tokens[1] ~= map then write("a", "DONE FAIL wrong level; " .. position_text(map, p)); return end
+    if #tokens < 3 or #tokens > 17 or #tokens % 2 == 0 then
+        write("a", "DONE FAIL expected one to eight waypoint X Z pairs")
+        return
+    end
+    local points, previous = {}, p
+    for i = 2, #tokens, 2 do
+        local x, z = tonumber(tokens[i]), tonumber(tokens[i + 1])
+        if not x or not z or not (math.abs(x) <= 100000 and math.abs(z) <= 100000) then
+            write("a", "DONE FAIL invalid waypoint")
+            return
+        end
+        local length = distance(x - previous.x, z - previous.z)
+        if length < 2 or length > 50 then
+            write("a", "DONE FAIL each segment must be 2 to 50 metres")
+            return
+        end
+        previous = { x = x, z = z }
+        points[#points + 1] = previous
+    end
+
+    local forward = key_bindings.kFWD
+    local ok, key = pcall(bind_to_dik, forward, -1)
+    if not ok then key = bind_to_dik(forward) end
+    if not key or key == 0 or dik_to_bind(key) ~= forward then
+        write("a", "DONE FAIL forward movement is unbound")
+        return
+    end
+    if not write("a", string.format("START %s | SEGMENTS %d | FORWARD_DIK %d",
+        position_text(map, p), #points, key)) then return end
+    active = { id = id, args = args, map = map, actor = actor:id(), key = key, points = points,
+        index = 1, started = now, progressed = now, best = math.huge, last = p, last_time = now,
+        next_sample = now + 1000, holds = 0, travel = 0 }
+    if map == "rsg_outlands_junction" or map == "wm04_works" then
+        printf("[RSG-JUNCTION] walk_start id=%s game_ms=%s", tostring(id), tostring(now))
+    end
+    level.press_action(key)
+end
+
+local function walk(now)
+    local run = active
+    local actor, reason = readiness()
+    if not actor then finish("FAIL", reason); return end
+    if level.name() ~= run.map or actor:id() ~= run.actor then
+        finish("FAIL", "level or actor changed")
+        return
+    end
+    if now < run.last_time or now - run.started >= 120000 then finish("FAIL", "route timed out"); return end
+    if dik_to_bind(run.key) ~= key_bindings.kFWD then finish("FAIL", "forward binding changed"); return end
+
+    local p = actor:position()
+    local step = distance(p.x - run.last.x, p.z - run.last.z)
+    local vertical = math.abs(p.y - run.last.y)
+    if math.max(step, vertical) > math.max(3, (now - run.last_time) * 0.012) then
+        write("a", "JUMP " .. position_text(run.map, p))
+        finish("FAIL", "position discontinuity")
+        return
+    end
+    run.last, run.last_time, run.travel = p, now, run.travel + step
+
+    local target = run.points[run.index]
+    local dx, dz = target.x - p.x, target.z - p.z
+    local left = distance(dx, dz)
+    if left <= 0.8 then
+        if not write("a", string.format("WAYPOINT %d | %s | ERROR_M %.3f",
+            run.index, position_text(run.map, p), left)) then finish("FAIL", "result write failed"); return end
+        run.index = run.index + 1
+        if run.index > #run.points then
+            if run.holds == 0 or run.travel < 1 then finish("FAIL", "insufficient movement evidence")
+            else finish("PASS", "route complete") end
+            return
+        end
+        run.best, run.progressed = math.huge, now
+        target = run.points[run.index]
+        dx, dz = target.x - p.x, target.z - p.z
+        left = distance(dx, dz)
+    end
+    if left <= run.best - 0.2 then run.best, run.progressed = left, now end
+    if now - run.progressed >= 3000 then finish("FAIL", "no forward progress for 3 seconds"); return end
+    if now >= run.next_sample then
+        run.next_sample = now + 1000
+        if not write("a", string.format("SAMPLE %d MS | %s | REMAINING_M %.3f | TRAVEL_M %.3f",
+            now - run.started, position_text(run.map, p), left, run.travel)) then
+            finish("FAIL", "result write failed")
+            return
+        end
+    end
+    actor:set_actor_direction(-vector():set(dx, 0, dz):getH())
+    level.hold_action(run.key)
+    run.holds = run.holds + 1
+end
+
+local function update()
+    local now = time_global()
+    if not next_poll or now >= next_poll then
+        next_poll = now + 200
+        retry_release()
+        local id, args = read_command()
+        if active and (active.id ~= id or active.args ~= args) then
+            finish("FAIL", "command withdrawn or changed")
+        end
+        if id and id > seen then accept(id, args, now) end
+    end
+    if active then walk(now) end
+end
+
+local function shutdown(reason)
+    local ok, fault = pcall(function()
+        if active then finish("FAIL", reason)
+        else retry_release() end
+    end)
+    if not ok and not shutdown_fault_logged then
+        shutdown_fault_logged = true
+        pcall(printf, "RSG physics walk: cleanup fault: %s", tostring(fault))
+    end
+end
+
+local function guarded_update()
+    local ok, reason = pcall(update)
+    if not ok then
+        local message = "script fault: " .. tostring(reason)
+        if active then shutdown(message)
+        elseif not update_fault_logged then
+            update_fault_logged = true
+            pcall(write, "a", "DONE FAIL " .. message)
+        end
+    end
+end
+
+function on_game_start()
+    local previous = io.open(result_path, "r")
+    local header = previous and (previous:read(32) or "") or ""
+    if previous then previous:close() end
+    seen = tonumber(header:match("^ID (%d+)")) or 0
+
+    RegisterScriptCallback("actor_on_update", guarded_update)
+    RegisterScriptCallback("actor_on_net_destroy", function() shutdown("actor unloaded") end)
+    RegisterScriptCallback("actor_on_before_death", function() shutdown("actor dying") end)
+    RegisterScriptCallback("on_before_level_changing", function() shutdown("level changing") end)
+    RegisterScriptCallback("load_state", function() shutdown("save loaded") end)
+end
