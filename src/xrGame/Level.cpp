@@ -1426,6 +1426,9 @@ void CLevel::OnFrame()
 	}
 	
 	ProcessGameEvents();
+	if (auto* model = ObjectSpace.GetStaticModel(); model->is_junction())
+		if (const auto* actor = Actor())
+			model->update_junction(actor->Position(), Device.dwFrame);
 #ifdef SPAWN_ANTIFREEZE
 	{
 		bool queueEmpty = false;

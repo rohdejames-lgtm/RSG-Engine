@@ -71,6 +71,24 @@ int SetBackTrajectoryCnt(const dReal* p, const dReal* last_pos, Triangle& neg_tr
 	return 1;
 }
 
+// A pushing contact can outlive the AABB that originally found it. Its pointer is
+// into the immutable level array, but the owning tree may have been retired.
+static bool junction_contact_resident(const CDB::MODEL& model, const CDB::TRI* contact)
+{
+	u32 mask = model.junction_mask();
+	for (u32 i = 0; mask; ++i, mask >>= 1)
+	{
+		if (!(mask & 1u)) continue;
+		const Fvector* vertices;
+		const CDB::TRI* faces;
+		u32 vertex_count, count;
+		if (model.junction_geometry(i, vertices, vertex_count, faces, count) &&
+			contact >= faces && contact < faces + count)
+			return true;
+	}
+	return false;
+}
+
 template <class T>
 IC int dcTriListCollider::dSortTriPrimitiveCollide(
 	T primitive,
@@ -92,7 +110,23 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 	//VERIFY( g_pGameLevel );
 	CDB::TRI* T_array = inl_ph_world().ObjectSpace().GetStaticTris();
 	const Fvector* V_array = inl_ph_world().ObjectSpace().GetStaticVerts();
-	if (no_last_pos || !last_box.contains(box))
+	const auto* model = inl_ph_world().ObjectSpace().GetStaticModel();
+	// On the six-cell fixture, query a fresh snapshot even within the cached AABB.
+	// This also covers retirement and republish between two physics steps.
+	if (model->is_junction())
+	{
+		if (data->pushing_neg && !junction_contact_resident(*model, data->neg_tri))
+		{
+			data->pushing_neg = false;
+			data->neg_tri = nullptr;
+		}
+		if (data->pushing_b_neg && !junction_contact_resident(*model, data->b_neg_tri))
+		{
+			data->pushing_b_neg = false;
+			data->b_neg_tri = nullptr;
+		}
+	}
+	if (model->is_junction() || no_last_pos || !last_box.contains(box))
 	{
 		Fvector aabb;
 		aabb.set(AABB);

@@ -339,8 +339,13 @@ void CCustomZone::Load(LPCSTR section)
 	if (m_zone_flags.test(eIdleLight))
 	{
 		m_fIdleLightRange = pSettings->r_float(section, "idle_light_range");
-		LPCSTR light_anim = pSettings->r_string(section, "idle_light_anim");
-		m_pIdleLAnim = LALib.FindItem(light_anim);
+		LPCSTR light_anim = READ_IF_EXISTS(pSettings, r_string, section, "idle_light_anim", nullptr);
+		m_pIdleLAnim = light_anim && *light_anim ? LALib.FindItem(light_anim) : nullptr;
+		if (!m_pIdleLAnim)
+		{
+			Msg("! Zone %s has no idle light animation '%s'; idle light disabled", section, light_anim ? light_anim : "");
+			m_zone_flags.set(eIdleLight, FALSE);
+		}
 		m_fIdleLightHeight = pSettings->r_float(section, "idle_light_height");
 
 		m_zone_flags.set(eIdleLightVolumetric, pSettings->r_bool(section, "idle_light_volumetric"));
@@ -857,11 +862,8 @@ void CCustomZone::StopIdleLight()
 void CCustomZone::UpdateIdleLight()
 {
 	if (!m_zone_flags.test(eFastMode)) return;
-	if (!m_pIdleLight || !m_pIdleLight->get_active())
+	if (!m_pIdleLAnim || !m_pIdleLight || !m_pIdleLight->get_active())
 		return;
-
-
-	VERIFY(m_pIdleLAnim);
 
 	int frame = 0;
 	u32 clr = m_pIdleLAnim->CalculateBGR(Device.fTimeGlobal, frame); // возвращает в формате BGR

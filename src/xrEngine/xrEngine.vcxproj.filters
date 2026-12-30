@@ -183,6 +183,15 @@
     <ClInclude Include="x_ray.h">
       <Filter>General</Filter>
     </ClInclude>
+    <ClInclude Include="rsg_streaming_prototype.h">
+      <Filter>General</Filter>
+    </ClInclude>
+    <ClInclude Include="rsg_streaming_terrain_lod.h">
+      <Filter>General</Filter>
+    </ClInclude>
+    <ClInclude Include="rsg_streaming_policy.h">
+      <Filter>General</Filter>
+    </ClInclude>
     <ClInclude Include="resource.h">
       <Filter>General\Resources</Filter>
     </ClInclude>
@@ -537,6 +546,12 @@
       <Filter>General</Filter>
     </ClCompile>
     <ClCompile Include="x_ray.cpp">
+      <Filter>General</Filter>
+    </ClCompile>
+    <ClCompile Include="rsg_streaming_prototype.cpp">
+      <Filter>General</Filter>
+    </ClCompile>
+    <ClCompile Include="rsg_streaming_terrain_lod.cpp">
       <Filter>General</Filter>
     </ClCompile>
     <ClCompile Include="IInputReceiver.cpp">

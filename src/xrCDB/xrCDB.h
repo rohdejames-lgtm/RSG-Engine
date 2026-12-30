@@ -62,6 +62,9 @@ namespace CDB
 	typedef void __stdcall build_callback(Fvector* V, int Vcnt, TRI* T, int Tcnt, void* params);
 
 	// Model definition
+	struct JunctionLayout;
+	struct JunctionState;
+	struct JunctionTrees;
 	class XRCDB_API MODEL
 	{
 		friend class COLLIDER;
@@ -83,7 +86,16 @@ namespace CDB
 		int tris_count;
 		Fvector* verts;
 		int verts_count;
+		JunctionState* junction = nullptr;
+		std::shared_ptr<const JunctionTrees> junction_snapshot() const;
+		template<class Visit> void visit_roots(Visit visit) const;
 	public:
+		bool is_junction() const { return junction != nullptr; }
+		void build_junction(const JunctionLayout& layout);
+		void update_junction(const Fvector& actor, u32 frame);
+		u32 junction_mask() const;
+		bool junction_geometry(u32 tile, const Fvector*& vertices, u32& vertex_count,
+			const TRI*& faces, u32& face_count) const;
 		MODEL();
 		~MODEL();
 

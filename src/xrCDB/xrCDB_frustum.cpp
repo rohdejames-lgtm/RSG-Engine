@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #pragma hdrstop
 
-#include "xrCDB.h"
+#include "rsg_junction.h"
 #include "frustum.h"
 
 using namespace CDB;
@@ -104,11 +104,14 @@ void COLLIDER::frustum_query(const MODEL* m_def, const CFrustum& F)
 	const_cast<MODEL*>(m_def)->syncronize();
 
 	// Get nodes
-	const AABBNoLeafNode* pNodes = ((AABBNoLeafTree*)m_def->tree->GetTree())->GetNodes();
 	const DWORD mask = F.getMask();
 	r_clear();
 
 	cform_frustum_collider BC(!!(frustum_mode&OPT_FULL_TEST), !!(frustum_mode&OPT_ONLYFIRST));
 	BC._init(this, m_def->verts, m_def->tris, &F);
-	BC.Stab(pNodes, mask);
+	m_def->visit_roots([&](const AABBNoLeafNode* root)
+	{
+		BC.Stab(root, mask);
+		return !BC.bFirst || !r_count();
+	});
 }

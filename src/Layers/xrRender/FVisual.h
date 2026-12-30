@@ -15,6 +15,10 @@ class Fvisual : public dxRender_Visual, public IRender_Mesh
 {
 public:
 	IRender_Mesh* m_fast;
+#if defined(RENDER) && RENDER == R_R4
+private:
+	u32 original_vb = u32(-1);
+#endif
 public:
 	virtual void Render(CBackend& cmd_list, float LOD, u32 phase); // LOD - Level Of Detail  [0.0f - min, 1.0f - max], Ignored ?
 	virtual void Load(LPCSTR N, IReader* data, u32 dwFlags);

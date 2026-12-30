@@ -4,7 +4,7 @@
 #include "stdafx.h"
 #pragma hdrstop
 
-#include "xrCDB.h"
+#include "rsg_junction.h"
 #include "profiler.h"
 #include "cdb_tree_cache.h"
 #include <io.h>
@@ -22,6 +22,8 @@ namespace Opcode
 
 using namespace CDB;
 using namespace Opcode;
+
+#include "rsg_junction.inl"
 
 //BOOL APIENTRY DllMain( HANDLE hModule, 
 BOOL DllMainIgnore1(HANDLE hModule,
@@ -59,6 +61,7 @@ MODEL::~MODEL()
 	syncronize(); // maybe model still in building
 	async_cform_load.wait(); // a ready model's task may still be writing the tree cache
 	status = S_INIT;
+	xr_delete(junction);
 	CDELETE(tree);
 	CFREE(tris);
 	tris_count = 0;
@@ -256,6 +259,14 @@ u32 MODEL::memory()
 	}
 	u32 V = verts_count * sizeof(Fvector);
 	u32 T = tris_count * sizeof(TRI);
+	if (junction)
+	{
+		const auto active = junction_snapshot();
+		u32 bytes = V + T + sizeof(*this) + sizeof(*junction) + sizeof(*active);
+		for (const auto& tile : active->tiles)
+			if (tile) bytes += tile->GetUsedBytes() + sizeof(*tile);
+		return bytes;
+	}
 	return tree->GetUsedBytes() + V + T + sizeof(*this) + sizeof(*tree);
 }
 

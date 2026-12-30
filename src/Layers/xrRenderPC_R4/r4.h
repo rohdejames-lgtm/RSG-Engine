@@ -283,6 +283,24 @@ private:
 	void LoadSWIs(CStreamReader* fs, BOOL _append = FALSE);
 	void Load3DFluid();
 
+	static constexpr u32 junction_tile_count = 6;
+	struct JunctionRenderTile
+	{
+		ID3DVertexBuffer* buffer = nullptr;
+		ref_geom geometry;
+		u32 bytes = 0;
+		u32 source_faces = 0;
+		bool submitted = false;
+		bool upload_failed = false;
+	};
+	JunctionRenderTile m_junction_tiles[junction_tile_count];
+	ref_shader m_junction_materials[3];
+	void load_junction_materials();
+	void render_junction_tiles(CBackend& commands);
+	void retire_junction_tile(u32 index, LPCSTR reason);
+	void release_junction_tiles(LPCSTR reason);
+	bool upload_junction_tile(const CDB::MODEL& model, u32 index);
+
 public:
 	IRender_Sector* rimp_detectSector(Fvector& P, Fvector& D);
 	void render_forward();

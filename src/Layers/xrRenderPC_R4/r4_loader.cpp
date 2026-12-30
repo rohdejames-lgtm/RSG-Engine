@@ -23,6 +23,9 @@
 #include <malloc.h>
 #pragma warning(pop)
 
+#include "r4_original_vb.h"
+#include "r4_original_vb.inl"
+
 void CRender::level_Load(IReader* fs)
 {
     // demonized: Hack, disallow mt render before level loading, shitty fix for occasional crashes
@@ -75,6 +78,7 @@ void CRender::level_Load(IReader* fs)
 			load_times::step time("geometry (level.geom)");
 			CStreamReader* geom = FS.rs_open("$level$", "level.geom");
 			R_ASSERT2(geom, "level.geom");
+			rsg_original_vb::prepare(fs, geom);
 			LoadBuffers(geom,FALSE);
 			LoadSWIs(geom);
 			FS.r_close(geom);
@@ -180,6 +184,8 @@ void CRender::level_Load(IReader* fs)
 	}
 
 	// End
+	if (!g_dedicated_server && g_pGameLevel->ObjectSpace.GetStaticModel()->is_junction())
+		load_junction_materials();
 	pApp->LoadEnd();
 
 	// signal loaded
@@ -244,6 +250,10 @@ void CRender::level_Unload()
 	if (0 == g_pGameLevel) return;
 	if (!b_loaded) return;
 
+	release_junction_tiles("level_unload");
+	for (auto& material : m_junction_materials)
+		material.destroy();
+
 	tex_streaming::clear();
 	skin_once::release();
 
@@ -287,6 +297,7 @@ void CRender::level_Unload()
 	SWIs.clear();
 
 	//*** VB/IB
+	rsg_original_vb::unload();
 	// the further pieces of split vertex buffers; the first piece of each is released as the entry in nVB / xVB
 	for (xr_map<u32, split_vb>::iterator S = nVBsplit.begin(); S != nVBsplit.end(); ++S)
 		for (u32 P = 1; P < S->second.pieces.size(); P++) _RELEASE(S->second.pieces[P]);
@@ -373,6 +384,12 @@ void CRender::LoadBuffers(CStreamReader* base_fs, BOOL _alternative, BOOL _appen
 			const u64 vBytes = u64(vCount) * u64(vSize); // the u32 product wraps from 4 GB on
 			Msg("* [Loading VB] %d verts, %d Kb", vCount, u32(vBytes / 1024));
 
+			if (!_alternative && !_append && rsg_original_vb::deferred(i))
+			{
+				_VB[i] = nullptr;
+				rsg_original_vb::skip(*fs, i, vCount, vSize);
+				continue;
+			}
 			if (vBytes > u64(vb_split_from_bytes))
 			{
 				// too large for one D3D11 buffer

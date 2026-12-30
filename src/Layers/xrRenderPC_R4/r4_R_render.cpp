@@ -12,13 +12,210 @@
 #include	"../xrRender/ParticleVertices.h"
 #include	"../xrRender/CopyReaders.h"
 #include "../xrRenderDX10/dx10GpuTimeline.h"
+#include "blender_deffer_flat.h"
 #include "r4_scene.h"
+#include "r4_original_vb.h"
 
 namespace
 {
 bool ui_3d_icon_atlas_active = false;
 Fmatrix ui_3d_icon_project_saved;
 Fmatrix ui_3d_icon_full_transform_saved;
+
+// The stock deferred static shaders unpack D3DCOLOR vectors and signed short UVs.
+struct JunctionVertex
+{
+	Fvector position;
+	u32 normal, tangent, binormal, color;
+	s16 u, v;
+};
+
+static_assert(sizeof(JunctionVertex) == 32);
+D3DVERTEXELEMENT9 junction_vertex_declaration[] = {
+	{0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
+	{0, 12, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_NORMAL, 0},
+	{0, 16, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TANGENT, 0},
+	{0, 20, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_BINORMAL, 0},
+	{0, 24, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_COLOR, 0},
+	{0, 28, D3DDECLTYPE_SHORT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0},
+	D3DDECL_END()
+};
+
+u32 pack_junction_direction(const Fvector& direction, u32 alpha)
+{
+	const auto pack = [](float component)
+	{
+		return static_cast<u32>((_max(-1.f, _min(1.f, component)) + 1.f) * 127.5f + 0.5f);
+	};
+	return color_rgba(pack(direction.x), pack(direction.y), pack(direction.z), alpha);
+}
+}
+
+void CRender::load_junction_materials()
+{
+	// Alternate the two deck finishes across shared edges so the 16 m tiles read in play.
+	static constexpr LPCSTR textures[3][2] = {
+		{"detail\\detail_grnd_grass", "detail\\detail_grnd_earth"},
+		{"crete\\crete_beton_4", "detail\\detail_grnd_earth"},
+		{"grnd\\grnd_asphalt2", "detail\\detail_grnd_grass"}
+	};
+	CBlender_deffer_flat blender;
+	for (u32 index = 0; index < std::size(textures); ++index)
+	{
+		auto& material = m_junction_materials[index];
+		for (LPCSTR texture : textures[index])
+		{
+			string_path filename;
+			if (!FS.exist(filename, "$game_textures$", texture, ".dds"))
+				continue;
+			material.create(&blender, "rsg_junction_surface", texture);
+			if (material._get() && material->E[SE_R2_NORMAL_LQ]._get())
+			{
+				Msg("[RSG-R4] event=material slot=%u texture=%s", index, texture);
+				break;
+			}
+			material.destroy();
+		}
+		if (material._get())
+			continue;
+		Msg("! [RSG-R4] event=material_failed slot=%u", index);
+		for (auto& entry : m_junction_materials)
+			entry.destroy();
+		return;
+	}
+}
+
+bool CRender::upload_junction_tile(const CDB::MODEL& model, u32 index)
+{
+	const Fvector* vertices;
+	const CDB::TRI* faces;
+	u32 vertex_count, face_count;
+	if (!model.junction_geometry(index, vertices, vertex_count, faces, face_count) || face_count < 3)
+	{
+		Msg("! [RSG-R4] event=rsg_junction_render_upload_failed tile=%u frame=%u reason=geometry", index, Device.dwFrame);
+		return false;
+	}
+
+	xr_vector<JunctionVertex> render_vertices;
+	render_vertices.reserve(face_count * 3);
+	for (u32 face = 0; face < face_count; ++face)
+	{
+		const auto& triangle = faces[face];
+		const Fvector& a = vertices[triangle.verts[0]];
+		const Fvector& b = vertices[triangle.verts[1]];
+		const Fvector& c = vertices[triangle.verts[2]];
+		Fvector ab, ac, normal, tangent, binormal;
+		normal.crossproduct(ab.sub(b, a), ac.sub(c, a)).normalize_safe();
+		tangent.set(fabsf(normal.x) < 0.9f ? 1.f : 0.f, 0.f, fabsf(normal.x) < 0.9f ? 0.f : 1.f);
+		Fvector parallel;
+		parallel.mul(normal, tangent.dotproduct(normal));
+		tangent.sub(parallel).normalize_safe();
+		binormal.crossproduct(tangent, normal);
+		const u32 packed_normal = pack_junction_direction(normal, 255);
+		const u32 packed_tangent = pack_junction_direction(tangent, 0);
+		const u32 packed_binormal = pack_junction_direction(binormal, 0);
+		for (const u32 vertex : triangle.verts)
+		{
+			const auto& position = vertices[vertex];
+			// Repeat the base texture every four metres. The validated CFORM bounds fit SHORT2.
+			render_vertices.push_back({position, packed_normal, packed_tangent, packed_binormal,
+				color_rgba(255, 255, 255, 255), static_cast<s16>(position.x * 256.f), static_cast<s16>(position.z * 256.f)});
+		}
+	}
+
+	const u32 bytes = static_cast<u32>(render_vertices.size() * sizeof(JunctionVertex));
+	D3D11_BUFFER_DESC descriptor = {};
+	descriptor.ByteWidth = bytes;
+	descriptor.Usage = D3D11_USAGE_IMMUTABLE;
+	descriptor.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+	D3D11_SUBRESOURCE_DATA initial = {};
+	initial.pSysMem = render_vertices.data();
+	auto& tile = m_junction_tiles[index];
+	const HRESULT result = HW.pDevice->CreateBuffer(&descriptor, &initial, &tile.buffer);
+	if (FAILED(result))
+	{
+		Msg("! [RSG-R4] event=rsg_junction_render_upload_failed tile=%u frame=%u bytes=%u hresult=%08x",
+			index, Device.dwFrame, bytes, static_cast<u32>(result));
+		return false;
+	}
+
+	tile.geometry.create(junction_vertex_declaration, tile.buffer, nullptr);
+	tile.bytes = bytes;
+	// The derived junction generator appends the two deck faces after the clipped source faces.
+	tile.source_faces = face_count - 2;
+	return true;
+}
+
+void CRender::retire_junction_tile(u32 index, LPCSTR reason)
+{
+	auto& tile = m_junction_tiles[index];
+	if (tile.buffer)
+	{
+		tile.geometry.destroy();
+		_RELEASE(tile.buffer);
+		Msg("[RSG-R4] event=rsg_junction_render_retire tile=%u frame=%u bytes=%u reason=%s",
+			index, Device.dwFrame, tile.bytes, reason);
+	}
+	tile = {};
+}
+
+void CRender::release_junction_tiles(LPCSTR reason)
+{
+	for (u32 index = 0; index < junction_tile_count; ++index)
+		retire_junction_tile(index, reason);
+}
+
+void CRender::render_junction_tiles(CBackend& commands)
+{
+	if (!m_junction_materials[0]._get())
+		return;
+	const CDB::MODEL& model = *g_pGameLevel->ObjectSpace.GetStaticModel();
+	const u32 mask = model.junction_mask();
+	for (u32 index = 0; index < junction_tile_count; ++index)
+		if (!(mask & (1u << index)))
+			retire_junction_tile(index, "collision_retire");
+
+	bool drew_tile = false;
+	for (u32 index = 0; index < junction_tile_count; ++index)
+	{
+		auto& tile = m_junction_tiles[index];
+		if (!(mask & (1u << index)) || tile.upload_failed)
+			continue;
+		if (!tile.buffer && !upload_junction_tile(model, index))
+		{
+			tile.upload_failed = true;
+			continue;
+		}
+		if (!drew_tile)
+		{
+			Target->bind_scene_targets(commands);
+			rmNormal(commands);
+			commands.set_xform_world(Fidentity);
+			commands.set_xform_world_prev(Fidentity);
+			drew_tile = true;
+		}
+		commands.set_Geometry(tile.geometry);
+		commands.set_Element(m_junction_materials[0]->E[SE_R2_NORMAL_LQ]);
+		commands.set_CullMode(CULL_NONE);
+		commands.apply_lmaterial();
+		commands.Render(D3DPT_TRIANGLELIST, 0, tile.source_faces);
+		commands.set_Element(m_junction_materials[1 + index % 2]->E[SE_R2_NORMAL_LQ]);
+		commands.set_CullMode(CULL_NONE);
+		commands.apply_lmaterial();
+		commands.Render(D3DPT_TRIANGLELIST, tile.source_faces * 3, 2);
+		if (!tile.submitted)
+		{
+			tile.submitted = true;
+			Msg("[RSG-R4] event=rsg_junction_render_publish tile=%u frame=%u bytes=%u source_faces=%u deck_faces=2 mask=%02x",
+				index, Device.dwFrame, tile.bytes, tile.source_faces, mask);
+		}
+	}
+	if (drew_tile)
+	{
+		// Do not leave the last tile's buffer bound to the immediate context.
+		commands.set_Vertices(nullptr, 0);
+		commands.set_CullMode(CULL_CCW);
+	}
 }
 
 #if XRCORE_PROFILER == PROFILER_OPTICK
@@ -282,6 +479,7 @@ void CRender::Render()
 		Target->phase_scene_begin();
 		details.start(*this);
 		MainScenePass(*this).render();
+		render_junction_tiles(cmd_list);
 
         if (RImplementation.o.ssfx_ice)
         {
@@ -524,6 +722,7 @@ void CRender::Render()
 		Target->phase_combine();
 	}
 	particle_vertices::finish();
+	rsg_original_vb::end_frame();
 
 #if XRCORE_PROFILER == PROFILER_OPTICK
 	// Device Begin resets these counters each frame, independently of rs_stats.

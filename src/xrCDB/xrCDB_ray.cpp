@@ -5,7 +5,7 @@
 #include <xmmintrin.h>
 #pragma warning(pop)
 
-#include "xrCDB.h"
+#include "rsg_junction.h"
 #include "sse_intersect.h"
 
 using namespace CDB;
@@ -342,15 +342,17 @@ void COLLIDER::ray_query_sight(const MODEL* m_def, const Fvector& r_start, const
 
 	const_cast<MODEL*>(m_def)->syncronize();
 
-	const AABBNoLeafTree* T = (const AABBNoLeafTree*)m_def->tree->GetTree();
-	const AABBNoLeafNode* N = T->GetNodes();
 
 	cform_ray_collider RC(true, !!(ray_mode & OPT_CULL), false, false);
 	RC._init(this, m_def->verts, m_def->tris, r_start, r_dir, r_range);
 	RC.opaque = opaque;
 
-	float d;
-	if (RC._sight_box(N, d)) RC._sight(N);
+	m_def->visit_roots([&](const AABBNoLeafNode* root)
+	{
+		float d;
+		if (RC._sight_box(root, d)) RC._sight(root);
+		return true;
+	});
 }
 
 void COLLIDER::ray_query(const MODEL* m_def, const Fvector& r_start, const Fvector& r_dir, float r_range)
@@ -368,8 +370,6 @@ void COLLIDER::ray_query(const MODEL* m_def, const Fvector& r_start, const Fvect
 	const_cast<MODEL*>(m_def)->syncronize();
 
 	// Get nodes
-	const AABBNoLeafTree* T = (const AABBNoLeafTree*)m_def->tree->GetTree();
-	const AABBNoLeafNode* N = T->GetNodes();
 	r_clear();
 
 	// SSE
@@ -380,5 +380,9 @@ void COLLIDER::ray_query(const MODEL* m_def, const Fvector& r_start, const Fvect
 
 	cform_ray_collider RC(CPU::ID.feature && _CPU_FEATURE_SSE, !!(ray_mode&OPT_CULL), !!(ray_mode&OPT_ONLYFIRST), !!(ray_mode&OPT_ONLYNEAREST));
 	RC._init(this, m_def->verts, m_def->tris, r_start, r_dir, r_range);
-	RC._stab(N);
+	m_def->visit_roots([&](const AABBNoLeafNode* root)
+	{
+		RC._stab(root);
+		return !OptFirst || !r_count();
+	});
 }

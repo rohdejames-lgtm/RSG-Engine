@@ -11,6 +11,9 @@
 
 #include "../../xrEngine/fmesh.h"
 #include "fvisual.h"
+#if RENDER == R_R4
+#include "../xrRenderPC_R4/r4_original_vb.h"
+#endif
 
 #include "../xrRenderDX10/dx10BufferUtils.h"
 
@@ -54,12 +57,19 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 
 		VERIFY(NULL==p_rm_Vertices);
 
-		p_rm_Vertices = RImplementation.getVB(ID);
 #if RENDER == R_R4
-		RImplementation.getVB_piece(ID, vBase, p_rm_Vertices); // only for a vertex buffer that lies in pieces
+		if (!N && Type == MT_NORMAL && !dwFlags && rsg_original_vb::deferred(ID))
+			original_vb = ID;
+		else
 #endif
-		p_rm_Vertices->AddRef();
-		vFormat = RImplementation.getVB_Format(ID);
+		{
+			p_rm_Vertices = RImplementation.getVB(ID);
+#if RENDER == R_R4
+			RImplementation.getVB_piece(ID, vBase, p_rm_Vertices);
+#endif
+			p_rm_Vertices->AddRef();
+			vFormat = RImplementation.getVB_Format(ID);
+		}
 		loaded_v = true;
 
 		// indices
@@ -209,6 +219,10 @@ void Fvisual::Load(const char* N, IReader* data, u32 dwFlags)
 		}
 	}
 
+#if RENDER == R_R4
+	if (original_vb != u32(-1))
+		return; // Never put an evictable buffer in the persistent geometry cache.
+#endif
 	if (dwFlags & VLOAD_NOVERTICES)
 		return;
 	else
@@ -226,7 +240,15 @@ void Fvisual::Render(CBackend& cmd_list, float, u32 phase)
 	}
 	else
 	{
-		cmd_list.set_Geometry(rm_geom);
+#if RENDER == R_R4
+		if (original_vb != u32(-1))
+		{
+			if (!rsg_original_vb::bind(cmd_list, original_vb, p_rm_Indices))
+				return;
+		}
+		else
+#endif
+			cmd_list.set_Geometry(rm_geom);
 		cmd_list.Render(D3DPT_TRIANGLELIST, vBase, 0, vCount, iBase, dwPrimitives);
 		cmd_list.stat.r.s_static.add(vCount);
 	}
@@ -246,6 +268,9 @@ void Fvisual::Copy(dxRender_Visual* pSrc)
 	Fvisual* pFrom = fast_dynamic_cast<Fvisual*>(pSrc);
 
 	PCOPY(rm_geom);
+#if RENDER == R_R4
+	PCOPY(original_vb);
+#endif
 
 	PCOPY(p_rm_Vertices);
 	if (p_rm_Vertices) p_rm_Vertices->AddRef();

@@ -1,7 +1,7 @@
 #include "stdafx.h"
 #pragma hdrstop
 
-#include "xrCDB.h"
+#include "rsg_junction.h"
 
 using namespace CDB;
 using namespace Opcode;
@@ -253,13 +253,15 @@ void COLLIDER::box_query(const MODEL* m_def, const Fvector& b_center, const Fvec
 	const_cast<MODEL*>(m_def)->syncronize();
 
 	// Get nodes
-	const AABBNoLeafTree* T = (const AABBNoLeafTree*)m_def->tree->GetTree();
-	const AABBNoLeafNode* N = T->GetNodes();
 	r_clear();
 
 	cform_box_collider BC(!!(box_mode&OPT_FULL_TEST), !!(box_mode&OPT_ONLYFIRST));
 	BC._init(this, m_def->verts, m_def->tris, b_center, b_dim);
-	BC._stab(N);
+	m_def->visit_roots([&](const AABBNoLeafNode* root)
+	{
+		BC._stab(root);
+		return !BC.bFirst || !r_count();
+	});
 }
 
 struct obb_collider
@@ -319,10 +321,12 @@ void COLLIDER::obb_query(const MODEL* m_def, const Fobb& obb)
 	const_cast<MODEL*>(m_def)->syncronize();
 
 	// Get nodes
-	const AABBNoLeafTree* T = (const AABBNoLeafTree*)m_def->tree->GetTree();
-	const AABBNoLeafNode* N = T->GetNodes();
 	r_clear();
 
 	obb_collider OC{ this, m_def->tris, m_def->verts, obb, !!(box_mode & OPT_FULL_TEST), !!(box_mode & OPT_ONLYFIRST) };
-	OC._stab(N);
+	m_def->visit_roots([&](const AABBNoLeafNode* root)
+	{
+		OC._stab(root);
+		return !OC.bFirst || !r_count();
+	});
 }

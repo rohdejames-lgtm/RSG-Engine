@@ -169,9 +169,8 @@ void CZoneCampfire::UpdateWorkload(u32 dt)
 			StopIdleParticles(false);
 		}
 
-		if (m_pIdleLight && m_pIdleLight->get_active())
+		if (m_pIdleLAnim && m_pIdleLight && m_pIdleLight->get_active())
 		{
-			VERIFY(m_pIdleLAnim);
 			int frame = 0;
 			u32 clr = m_pIdleLAnim->CalculateBGR(Device.fTimeGlobal, frame);
 			Fcolor fclr;

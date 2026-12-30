@@ -9,6 +9,7 @@
 #ifdef USE_DX11
 # include <d3d11_4.h>
 # include <dxgi1_5.h>
+# include <wrl/client.h>
 #endif
 #pragma warning(default:4995)
 #include "../xrRender/HW.h"
@@ -558,12 +559,23 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
         create_device_flags |= D3D11_CREATE_DEVICE_DEBUG;
     }
 
-    // create device
+    const bool junction_test = Core.ParamsData.test(ECoreParams::rsg_outlands_junction);
+    DXGI_ADAPTER_DESC1 junction_adapter{};
+    if (junction_test)
+    {
+        CHECK_OR_EXIT(m_pAdapter && SUCCEEDED(m_pAdapter->GetDesc1(&junction_adapter)), "Could not read the junction output adapter");
+        CHECK_OR_EXIT(junction_adapter.VendorId == 0x10de &&
+            !(junction_adapter.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) &&
+            wcscmp(junction_adapter.Description, L"NVIDIA GeForce RTX 3080 Ti") == 0,
+            "The Outlands junction test must use the monitor attached to the RTX 3080 Ti");
+    }
+
+    // Pin only the junction test to the verified output adapter.
     ID3D11Device* device;
     ID3D11DeviceContext* context;
-    R_CHK(D3D11CreateDevice(
-        nullptr,
-        D3D_DRIVER_TYPE_HARDWARE,
+    const HRESULT device_result = D3D11CreateDevice(
+        junction_test ? m_pAdapter : nullptr,
+        junction_test ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE,
         nullptr,
         create_device_flags,
         pFeatureLevels,
@@ -571,7 +583,29 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
         D3D11_SDK_VERSION,
         &device,
         &FeatureLevel,
-        &context));
+        &context);
+    if (junction_test)
+        CHECK_OR_EXIT(SUCCEEDED(device_result), "Could not create the RTX 3080 Ti junction device");
+    R_CHK(device_result);
+
+    if (junction_test)
+    {
+        Microsoft::WRL::ComPtr<IDXGIDevice> dxgi_device;
+        Microsoft::WRL::ComPtr<IDXGIAdapter> actual_adapter;
+        CHECK_OR_EXIT(SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(dxgi_device.GetAddressOf()))), "Could not query the junction DXGI device");
+        CHECK_OR_EXIT(SUCCEEDED(dxgi_device->GetAdapter(actual_adapter.GetAddressOf())), "Could not query the junction device adapter");
+        DXGI_ADAPTER_DESC actual{};
+        CHECK_OR_EXIT(SUCCEEDED(actual_adapter->GetDesc(&actual)), "Could not identify the junction rendering adapter");
+        CHECK_OR_EXIT(actual.VendorId == junction_adapter.VendorId &&
+            actual.DeviceId == junction_adapter.DeviceId &&
+            wcscmp(actual.Description, junction_adapter.Description) == 0 &&
+            actual.AdapterLuid.HighPart == junction_adapter.AdapterLuid.HighPart &&
+            actual.AdapterLuid.LowPart == junction_adapter.AdapterLuid.LowPart,
+            "The Outlands junction device does not match the selected RTX 3080 Ti adapter");
+        Msg("[RSG-JUNCTION] gpu=%S vendor=0x%X device=0x%X luid=%ld:%lu",
+            actual.Description, actual.VendorId, actual.DeviceId,
+            actual.AdapterLuid.HighPart, actual.AdapterLuid.LowPart);
+    }
 
     R_CHK(device->QueryInterface(&pDevice));
     R_CHK(context->QueryInterface(&pContext));

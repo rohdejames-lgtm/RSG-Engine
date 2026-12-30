@@ -18,6 +18,7 @@
 #include "xr_input.h"
 #include "xr_ioconsole.h"
 #include "x_ray.h"
+#include "rsg_streaming_prototype.h"
 #include "../xrCore/load_times.h"
 #include "std_classes.h"
 #include "GameFont.h"
@@ -1303,6 +1304,12 @@ int APIENTRY WinMain(HINSTANCE hInstance,
                      char* lpCmdLine,
                      int nCmdShow)
 {
+#ifndef DEDICATED_SERVER
+	const auto streaming_mode = rsg_streaming::requested_mode();
+	if (streaming_mode != rsg_streaming::PrototypeMode::none)
+		return rsg_streaming::run_prototype(hInstance, nCmdShow, streaming_mode);
+#endif
+
   // Initialize LuaJIT low-memory pool FIRST, before any DLLs load and fragment
 	// the lower 2GB address space.
 	XR_EARLY_INIT();
@@ -1566,6 +1573,8 @@ void CApplication::LoadBegin()
 	ll_dwReference++;
 	if (1 == ll_dwReference)
 	{
+		if (Core.ParamsData.test(ECoreParams::rsg_outlands_junction))
+			Msg("[RSG-JUNCTION] load_begin frame=%u", Device.dwFrame);
 		g_appLoaded = FALSE;
 
 		//AVO:
@@ -1590,6 +1599,8 @@ void CApplication::LoadEnd()
 	ll_dwReference--;
 	if (0 == ll_dwReference)
 	{
+		if (Core.ParamsData.test(ECoreParams::rsg_outlands_junction))
+			Msg("[RSG-JUNCTION] load_end frame=%u", Device.dwFrame);
 		Msg("* phase time: %d ms", phase_timer.GetElapsed_ms());
 		load_times::end();
 		if (Core.isDebug())

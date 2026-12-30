@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "xr_area.h"
+#include "rsg_junction.h"
 #include "../xrengine/xr_object.h"
 #include "../xrengine/xrLevel.h"
 #include "../xrengine/xr_collide_form.h"
@@ -83,11 +84,6 @@ int CObjectSpace::GetNearest(xr_vector<CObject*>& q_nearest, ICollisionForm* obj
 //----------------------------------------------------------------------
 
 
-void CObjectSpace::Load(CDB::build_callback build_callback)
-{
-	Load("$level$", "level.cform", build_callback);
-}
-
 // Name of the folder a file is in: "...\\levels\\l01_escape\\level.cform" gives "l01_escape"
 static bool folder_name(LPCSTR file, string_path& name)
 {
@@ -107,6 +103,97 @@ static bool folder_name(LPCSTR file, string_path& name)
 	CopyMemory(name, file + begin + 1, length);
 	name[length] = 0;
 	return true;
+}
+
+// This fixed fixture has six 16 m cells. Refuse malformed ranges before touching the
+// game material table or starting collision jobs. Deck corners also check winding.
+static bool valid_junction(const CDB::JunctionLayout& layout, const hdrCFORM& H,
+	const Fvector* verts, const CDB::TRI* faces)
+{
+	if (memcmp(layout.magic, "RSGJCD01", 8) != 0 || layout.spawn_x != -24.f || layout.spawn_z != -8.f)
+		return false;
+	const Fbox& box = H.aabb;
+	if (box.x1 != -40.f || box.x2 != 40.f || box.z1 != -24.f || box.z2 != 24.f ||
+		!_finite(box.y1) || box.y1 < -512.f || box.y1 > 24.f || box.y2 != 64.f)
+		return false;
+	for (u32 v = 0; v < H.vertcount; ++v)
+	{
+		const auto& p = verts[v];
+		if (!_finite(p.x) || !_finite(p.y) || !_finite(p.z) || p.y < box.y1 || p.y > 32.f)
+			return false;
+	}
+	static const int cells[][2] = {{-2,-1}, {-1,-1}, {0,-1}, {1,-1}, {-1,0}, {0,0}};
+	static const int corners[][2] = {{0,0}, {0,16}, {16,16}, {0,0}, {16,16}, {16,0}};
+	u32 first = 0;
+	for (u32 i = 0; i < CDB::junction_tiles; ++i)
+	{
+		const auto& tile = layout.tiles[i];
+		if (tile.x != cells[i][0] || tile.z != cells[i][1] || tile.first != first ||
+			tile.count < 3 || tile.count > 512 || first + tile.count > H.facecount)
+			return false;
+		const u32 end = first + tile.count;
+		for (u32 j = first; j < end; ++j)
+		{
+			if (faces[j].sector != 0) return false;
+			for (u32 k = 0; k < 3; ++k)
+			{
+				if (faces[j].verts[k] >= H.vertcount) return false;
+				const auto& p = verts[faces[j].verts[k]];
+				if (j < end - 2)
+				{
+					if (p.y > 31.851f || tile.distance_sq(p.x, p.z) > 0.000001f)
+						return false;
+				}
+				else
+				{
+					const auto& c = corners[(j - (end - 2)) * 3 + k];
+					if (p.x != tile.x * 16 + c[0] || p.y != 32.f || p.z != tile.z * 16 + c[1])
+						return false;
+				}
+			}
+		}
+		first = end;
+	}
+	return first == H.facecount;
+}
+
+void CObjectSpace::Load(CDB::build_callback build_callback)
+{
+	if (Core.ParamsData.test(ECoreParams::rsg_outlands_junction))
+	{
+		string_path level_file, level_name;
+		FS.update_path(level_file, "$level$", "level.cform");
+		if (folder_name(level_file, level_name) && _stricmp(level_name, "rsg_outlands_junction") == 0)
+		{
+			CDB::JunctionLayout layout;
+			auto* index = FS.r_open("$level$", "level.rsgcdb");
+			CHECK_OR_EXIT(index && index->length() == sizeof(layout), "Missing or truncated junction index");
+			index->r(&layout, sizeof(layout));
+			FS.r_close(index);
+
+			hdrCFORM H;
+			auto* file = FS.r_open("$level$", "level.cform");
+			CHECK_OR_EXIT(file && file->length() >= sizeof(H), "Missing junction CFORM");
+			file->r(&H, sizeof(H));
+			CHECK_OR_EXIT(H.version == CFORM_CURRENT_VERSION && H.vertcount >= 4 && H.vertcount <= 4096 &&
+				H.facecount <= CDB::junction_tiles * 512 &&
+				file->length() == sizeof(H) + H.vertcount * sizeof(Fvector) + H.facecount * sizeof(CDB::TRI),
+				"Invalid junction CFORM header");
+			auto* verts = static_cast<Fvector*>(file->pointer());
+			auto* faces = reinterpret_cast<CDB::TRI*>(verts + H.vertcount);
+			CHECK_OR_EXIT(valid_junction(layout, H, verts, faces), "Invalid junction tile ranges or geometry");
+
+			m_BoundingVolume.set(H.aabb);
+			g_SpatialSpace->initialize(m_BoundingVolume);
+			g_SpatialSpacePhysic->initialize(m_BoundingVolume);
+			g_SpatialSpaceLights->initialize(m_BoundingVolume);
+			Static.build_arrays(verts, H.vertcount, faces, H.facecount, build_callback);
+			FS.r_close(file);
+			Static.build_junction(layout);
+			return;
+		}
+	}
+	Load("$level$", "level.cform", build_callback);
 }
 
 void CObjectSpace::Load(LPCSTR path, LPCSTR fname, CDB::build_callback build_callback)

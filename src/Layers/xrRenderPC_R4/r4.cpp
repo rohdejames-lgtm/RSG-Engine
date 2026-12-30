@@ -628,6 +628,9 @@ void CRender::destroy()
 	m_bMakeAsyncSS = false;
 	FluidManager.Destroy();
 	discard_calculations();
+	release_junction_tiles("device_destroy");
+	for (auto& material : m_junction_materials)
+		material.destroy();
 	particle_vertices::release();
 	GMUI3D.clear();
 	for (auto& commands : scene_dynamic_cmd_lists)
@@ -652,6 +655,7 @@ void CRender::destroy()
 void CRender::reset_begin()
 {
 	discard_calculations();
+	release_junction_tiles("device_reset");
 	skin_once::release();
 	GMUI3D.clear();
 	dxRenderDeviceRender::Instance().Resources->reset_begin();

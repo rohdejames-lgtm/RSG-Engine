@@ -103,6 +103,7 @@ enum class ECoreParams : u8
     volumetric4,
 
 	cpu_affinity,
+	rsg_outlands_junction,
 };
 
 namespace xrParams {
