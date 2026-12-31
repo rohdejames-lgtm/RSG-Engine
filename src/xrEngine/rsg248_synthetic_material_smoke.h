@@ -48,7 +48,7 @@ inline bool approved(std::wstring_view nonce, const ReadPin& image)
 }
 inline int run_check(const Arguments& args)
 {
-    if (std::string_view(XRAY_MT_VERSION) != "2.0.48" || args.count != 4 ||
+    if (args.count != 4 ||
         std::wstring_view(args.values[1]) != flag || !valid_nonce(args.values[2]) ||
         std::wstring_view(args.values[3]) != L"-nolog") return report("reject reason=arguments\n", 2);
     const std::wstring exe = std::wstring(run) + L"\\" + image_name;

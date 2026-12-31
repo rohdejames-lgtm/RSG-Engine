@@ -4,13 +4,24 @@
 // get_modded_exes_name() stays "Modded Exes MT": scripts of mods look for it.
 // "git archive" (every build is made from one) puts the commit into the line below, see export-subst in .gitattributes.
 // A build straight from a working tree keeps the mark and says "not from a commit".
-#define XRAY_MT_VERSION "2.0.58"
+#define XRAY_MT_VERSION "2.0.59"
+// tools\build.ps1 writes the commit of the tree it builds into this file (ignored by git)
+#if __has_include("engine_commit.generated.h")
+#include "engine_commit.generated.h"
+#endif
 
 namespace engine_name
 {
 	constexpr char commit[] = "$Format:%h$";
 
-	inline const char* build() { return commit[0] == '$' ? "not from a commit" : commit; }
+	inline const char* build()
+	{
+#ifdef XRAY_MT_COMMIT
+		return XRAY_MT_COMMIT;
+#else
+		return commit[0] == '$' ? "not from a commit" : commit;
+#endif
+	}
 
 	// a line for the loading screen and the debug screen, another one at every start of the game, the same one until it ends
 	inline const char* splash()

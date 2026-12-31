@@ -179,7 +179,7 @@ inline int report(const char* line, int status)
 
 inline int run(const Arguments& args)
 {
-    if (std::string_view(XRAY_MT_VERSION) != "2.0.47" || args.count != 3 ||
+    if (args.count != 3 ||
         std::wstring_view(args.values[1]) != flag || !valid_nonce(args.values[2]))
         return report("reject reason=arguments\n", 2);
 

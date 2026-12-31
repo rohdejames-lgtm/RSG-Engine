@@ -51,3 +51,5 @@ compressor/mod/
 *~
 
 __pycache__/
+
+src/xrCore/engine_commit.generated.h
