@@ -147,6 +147,8 @@ namespace CDB
 		// Number of the present set of pages, never 0. missing: the world has a page at x, z, but its ground is not loaded
 		// Then top is a height that ground there does not reach above
 		u32 world_ground(float x, float z, bool& missing, float& top) const;
+		// The pages whose ground came after the set of pages `seen` (0: all), as boxes; seen becomes the present set. Only if is_world()
+		void world_came(u32& seen, xr_vector<Fbox>& to) const;
 		// Where objects need ground, near or far from the focus: all of them each time. The pages come with later updates
 		void pin_world(const Fvector* at, u32 count);
 		// The end of a ray query: the coarse ground where no page is loaded. Only if is_world()

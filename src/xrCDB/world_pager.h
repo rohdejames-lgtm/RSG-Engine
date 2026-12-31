@@ -42,6 +42,7 @@ struct WorldRoots
 	struct Tree { std::shared_ptr<const Opcode::OPCODE_Model> tree; u32 tag; }; // tag: the generation bits of its triangles
 	std::vector<Tree> trees;
 	std::vector<std::pair<s32, s32>> pages; // sorted
+	std::vector<u32> since; // the number of the set that each page came with
 	u32 number = 1;
 };
 }

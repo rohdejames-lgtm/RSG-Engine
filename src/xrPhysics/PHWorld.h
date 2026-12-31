@@ -57,6 +57,8 @@ class CPHWorld : public pureFrame,
 	CPHMesh Mesh;
 	PH_OBJECT_STORAGE m_objects;
 	xr_vector<CPHObject*> m_step_islands;
+	u32 m_world_seen = 0; // the set of pages of the paged world at the last WakeHeld
+	xr_vector<Fbox> m_world_came;
 	PH_OBJECT_STORAGE m_freezed_objects;
 	PH_OBJECT_STORAGE m_recently_disabled_objects;
 	PH_UPDATE_OBJECT_STORAGE m_update_objects;
@@ -111,6 +113,7 @@ public:
 	IC float FrameTime(bool frame_mark) { return b_frame_mark == frame_mark ? m_frame_time : m_previous_frame_time; }
 
 	void FrameStep(dReal step = 0.025f);
+	void WakeHeld();
 	void Step();
 	void StepTouch();
 	void CutVelocity(float l_limit, float a_limit);

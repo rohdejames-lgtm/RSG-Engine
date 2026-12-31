@@ -191,7 +191,7 @@ struct WorldPager
 	using Clock = std::chrono::steady_clock;
 
 	struct Request { JobHandle job; std::shared_ptr<WorldLoad> load; bool full; Clock::time_point start; };
-	struct Solid { u32 slot, tag; std::shared_ptr<const OPCODE_Model> tree; };
+	struct Solid { u32 slot, tag; std::shared_ptr<const OPCODE_Model> tree; u32 since; };
 	struct Pin { u32 count = 0, seen = 0; }; // objects now; the last frame there was one
 	struct Slot { bool used = false; u32 frame = 0; u64 published = 0; };
 
@@ -435,7 +435,7 @@ struct WorldPager
 			else
 				--stale; // this question does not count
 		}
-		solid[key] = {number, now * world_tris_max, std::move(tree)};
+		solid[key] = {number, now * world_tris_max, std::move(tree), u32(published) + 1};
 		return true;
 	}
 
@@ -783,6 +783,7 @@ struct WorldPager
 			{
 				next->trees.push_back({s.tree, s.tag});
 				next->pages.push_back(key);
+				next->since.push_back(s.since);
 			}
 			next->number = u32(published) + 1;
 			old_roots.push_back({published, std::atomic_load(&roots)});
@@ -843,6 +844,22 @@ u32 MODEL::world_ground(float x, float z, bool& missing, float& top) const
 		top = world->top_at(x, z, *entry);
 	world->held += missing;
 	return active->number;
+}
+
+void MODEL::world_came(u32& seen, xr_vector<Fbox>& to) const
+{
+	to.clear();
+	const auto active = world_roots();
+	if (active->number == seen)
+		return;
+	const float size = float(world->index->header.page_size);
+	for (size_t i = 0; i < active->pages.size(); ++i)
+		if (active->since[i] > seen)
+		{
+			const float x = active->pages[i].first * size - world->offset.x, z = active->pages[i].second * size - world->offset.z;
+			to.push_back(Fbox().set(x, -1e4f, z, x + size, 1e4f, z + size));
+		}
+	seen = active->number;
 }
 
 void MODEL::pin_world(const Fvector* at, u32 count)

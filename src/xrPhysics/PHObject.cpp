@@ -5,6 +5,7 @@
 #include "PHMoveStorage.h"
 #include "dRayMotions.h"
 #include "PHCollideValidator.h"
+#include "ExtendedGeom.h"
 #include "console_vars.h"
 #ifdef DEBUG
 #include "debug_output.h"
@@ -67,6 +68,38 @@ void CPHObject::remove_from_recently_deactivated()
 	m_check_count = 0;
 	m_flags.set(st_recently_deactivated,FALSE);
 	ph_world->RemoveFromRecentlyDisabled(PH_OBJECT_I(this));
+}
+
+template <class Visit>
+static void visit_geoms(dGeomID geom, const Visit& visit)
+{
+	if (!geom)
+		return;
+	if (!dGeomIsSpace(geom))
+		return visit(geom);
+	for (int i = 0, count = dSpaceGetNumGeoms((dSpaceID)geom); i < count; ++i)
+		visit_geoms(dSpaceGetGeom((dSpaceID)geom, i), visit);
+}
+
+bool CPHObject::wake_held()
+{
+	if (m_flags.test(st_activated) || m_flags.test(st_freezed))
+		return false;
+	bool held = false;
+	visit_geoms(dSpacedGeom(), [&held](dGeomID geom)
+	{
+		const dxGeomUserData* data = retrieveGeomUserData(geom);
+		held |= data && data->hold_y != -dInfinity; // see dSortTriPrimitiveCollide
+	});
+	if (!held)
+		return false;
+	EnableObject(0);
+	visit_geoms(dSpacedGeom(), [](dGeomID geom)
+	{
+		if (const dBodyID body = dGeomGetBody(geom))
+			dBodyEnable(body);
+	});
+	return true;
 }
 
 void CPHObject::check_recently_deactivated()

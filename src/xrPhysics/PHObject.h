@@ -116,6 +116,8 @@ public:
 	void deactivate();
 	void put_in_recently_deactivated();
 	void remove_from_recently_deactivated();
+	// Fell asleep while it was held over ground that was not loaded: wakes it. False: it lies on something, or is awake
+	bool wake_held();
 	void check_recently_deactivated();
 	void collision_disable();
 	void collision_enable();

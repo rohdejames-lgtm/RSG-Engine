@@ -549,6 +549,30 @@ u32 CPHWorld::CalcNumSteps(u32 dTime)
 	return res;
 };
 
+// A body over ground that is not loaded is held in the air and falls asleep there. Asleep it does not collide, so it does not
+// notice that the ground has come. The pages are published by the game thread, this runs where the steps run
+void CPHWorld::WakeHeld()
+{
+	const CDB::MODEL* model = ObjectSpace().GetStaticModel();
+	if (!model->is_world())
+		return;
+	model->world_came(m_world_seen, m_world_came);
+	u32 woken = 0;
+	for (const Fbox& page : m_world_came)
+	{
+		Fvector center, size;
+		page.get_CD(center, size);
+		g_SpatialSpacePhysic->q_box(r_spatial, 0, STYPE_PHYSIC, center, size);
+		for (const ISpatialShared& found : r_spatial)
+			if (CPHObject* object = found->dcast_CPHObject())
+				woken += object->wake_held();
+	}
+	if (woken)
+		Msg("[RSG-WORLD] event=wake bodies=%u pages=%u set=%u", woken, u32(m_world_came.size()), m_world_seen);
+	if (!m_world_came.empty())
+		r_spatial.clear_not_free();
+}
+
 void CPHWorld::FrameStep(dReal step)
 {
 	if (IsFreezed()) return;
@@ -597,6 +621,7 @@ void CPHWorld::FrameStep(dReal step)
 #endif
 	CStepsGuard steps(*this);
 	b_processing = true;
+	WakeHeld();
 
 	if (ph_console::g_bDebugDumpPhysicsStep && it_number > 20)
 		Msg("!!!TOO MANY PHYSICS STEPS PER FRAME = %d !!!", it_number);
