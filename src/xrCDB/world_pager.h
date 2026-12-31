@@ -2,7 +2,7 @@
 // The paged world (docs/WORLD_FORMAT.md, task M3): ground collision and ground meshes around the actor, read from the
 // cooked pages. A level uses it when its folder holds level.rsgworld:
 //   [world]
-//   index  = X:\...\world.wmi
+//   index  = "X:\...\world.wmi"
 //   offset = x, y, z   ; world metres = level metres + offset; x and z whole
 //   spawn  = x, z      ; level metres
 #include <memory>

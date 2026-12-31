@@ -162,7 +162,8 @@ struct WorldPager
 			return refuse("offset x and z must be whole metres");
 		auto opened = std::make_shared<wf::Index>();
 		std::string error;
-		if (!opened->open(ini.r_string("world", "index"), error))
+		const shared_str file = ini.r_string_wb("world", "index"); // in quotes: a plain value loses its spaces
+		if (!opened->open(file.c_str(), error))
 			return refuse(error.c_str());
 		for (const auto& m : opened->materials)
 		{
@@ -198,7 +199,7 @@ struct WorldPager
 			box.max[axis] = _min(box.max[axis], wf::half_size_limit - 64.f);
 		}
 		Msg("[RSG-WORLD] event=open index=%s pages=%ux%u page=%um offset=%.3f,%.3f,%.3f box=%.0f,%.0f,%.0f..%.0f,%.0f,%.0f",
-			ini.r_string("world", "index"), h.pages_x, h.pages_z, h.page_size, VPUSH(offset), VPUSH(box.min), VPUSH(box.max));
+			file.c_str(), h.pages_x, h.pages_z, h.page_size, VPUSH(offset), VPUSH(box.min), VPUSH(box.max));
 		return true;
 	}
 
