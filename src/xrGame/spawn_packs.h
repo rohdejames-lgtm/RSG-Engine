@@ -130,6 +130,8 @@ namespace spawn_overlays
 		u32 add_paths(CPatrolPathStorage& storage, const CGameGraph& graph);
 		// Spawn GUID of base_guid plus every contributing pack; logs each pack's summary.
 		void finish(const xrGUID& base_guid, xrGUID& result) const;
+		// How many packs add or rebuild a level. Saves of one set of such packs do not load with another.
+		u32 level_packs() const;
 		// Marks the pack whose own spawn GUID is save_guid: the save was made with that all.spawn as the base
 		// spawn and its ids need translating. Call before append_levels.
 		void legacy_save(const xrGUID& save_guid);

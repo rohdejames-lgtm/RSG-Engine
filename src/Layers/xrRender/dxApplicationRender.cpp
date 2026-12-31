@@ -241,6 +241,8 @@ void dxApplicationRender::load_draw_internal(CApplication& owner)
 	owner.pFontSystem->SetAligment(CGameFont::alCenter);
 	owner.pFontSystem->OutSet(_w / 2, 12.0f * k.y);
 	owner.pFontSystem->OutNext(XRAY_MT_SPLASH_FMT, engine_name::splash());
+	if (owner.ls_note[0])
+		owner.pFontSystem->OutNext("%s", owner.ls_note);
 
 	owner.pFontSystem->SetColor(color_rgba(103, 103, 103, 255));
 	owner.pFontSystem->SetAligment(CGameFont::alCenter);

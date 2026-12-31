@@ -1161,6 +1161,14 @@ u32 CSpawnPacks::add_paths(CPatrolPathStorage& storage, const CGameGraph& graph)
 	return total;
 }
 
+u32 CSpawnPacks::level_packs() const
+{
+	u32 count = 0;
+	for (const auto* pack : m_packs)
+		count += !pack->appended.empty() || !pack->substituted.empty();
+	return count;
+}
+
 void CSpawnPacks::finish(const xrGUID& base_guid, xrGUID& result) const
 {
 	result = base_guid;

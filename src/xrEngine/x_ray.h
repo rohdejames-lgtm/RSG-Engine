@@ -25,6 +25,7 @@ public:
 	string2048 ls_header;
 	string2048 ls_tip_number;
 	string2048 ls_tip;
+	string512 ls_note{}; // under the engine's name on the loading screen, empty: none
 private:
 	FactoryPtr<IApplicationRender> m_pRender;
 	string_path m_loading_logo_level{};

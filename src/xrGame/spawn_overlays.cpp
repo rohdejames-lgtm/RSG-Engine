@@ -11,6 +11,7 @@
 #include "patrol_path_storage.h"
 #include "restriction_space.h"
 #include "ai_space.h"
+#include "../xrEngine/x_ray.h"
 #include "../xrServerEntities/script_engine.h"
 #include "../xrServerEntities/xrServer_Objects_ALife_Smartcovers.h"
 
@@ -1877,6 +1878,16 @@ void CSpawnOverlays::add_paths(CPatrolPathStorage& storage, const CGameGraph& gr
 void CSpawnOverlays::spawn_guid(const xrGUID& base, xrGUID& result) const
 {
 	m_packs.finish(base, result);
+	const u32 count = m_packs.level_packs();
+	if (count)
+		Msg("* [spawn_overlays] %d level packs are part of this game. Saves made without them, or with other versions of them, do not load: start a new game.", count);
+	if (pApp)
+	{
+		if (count)
+			xr_sprintf(pApp->ls_note, "%d level packs installed: older saves do not load, start a new game", count);
+		else
+			pApp->ls_note[0] = 0;
+	}
 }
 
 void CSpawnOverlays::legacy_save(const xrGUID& save_guid)

@@ -227,7 +227,7 @@ void CALifeSpawnRegistry::load(IReader& file_stream, xrGUID* save_guid)
 	m_header.set_guid(guid);
 	const bool legacy = save_guid && !(*save_guid == header().guid()) && overlays.take_legacy(m_legacy_vertices, m_legacy_spawn_ids);
 	R_ASSERT2(!save_guid || (*save_guid == header().guid()) || legacy || ignore_save_incompatibility(),
-	          "Saved game doesn't correspond to the spawn : DELETE SAVED GAME!");
+	          "This saved game was made with other level packs (spawns\\*.spawn) than the ones installed now. Start a new game, or put back the packs it was made with.");
 
 	build_story_spawns();
 
