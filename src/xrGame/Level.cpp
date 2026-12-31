@@ -1386,6 +1386,29 @@ void CLevel::OnAfterFrameMove()
 	SoundEvent_Ahead();
 }
 
+// The ground under everything online with physics or AI stays loaded, also far from the actor: an object that may not
+// switch offline (alife_dynamic_object.cpp) is online at any distance
+static void pin_world_pages(CObjectList& objects, CDB::MODEL& model)
+{
+	static xr_vector<Fvector> at;
+	at.clear();
+	for (u32 i = 0, count = objects.o_count(); i < count; ++i)
+	{
+		CObject* object = objects.o_get_by_iterator(i);
+		if (!object || object->getDestroy() || object->H_Parent())
+			continue;
+		CPhysicsShellHolder* holder = object->cast_physics_shell_holder();
+		if (!holder || (!holder->PPhysicsShell() && !holder->cast_entity_alive()))
+			continue;
+		at.push_back(object->Position());
+		Fvector velocity;
+		holder->PHGetLinearVell(velocity);
+		if (velocity.square_magnitude() > 1.f)
+			at.push_back(Fvector().mad(object->Position(), velocity, 1.5f)); // there before it arrives
+	}
+	model.pin_world(at.data(), u32(at.size()));
+}
+
 void CLevel::OnFrame()
 {
 	PROF_EVENT("CLevel::OnFrame()", PROF_CAT(GameLogic));
@@ -1438,7 +1461,11 @@ void CLevel::OnFrame()
 			model->update_junction(actor->Position(), Device.dwFrame);
 	if (auto* model = ObjectSpace.GetStaticModel(); model->is_world())
 		if (const auto* actor = Actor())
+		{
+			if (Device.dwFrame % 8 == 0)
+				pin_world_pages(Objects, *model);
 			model->update_world(actor->Position(), Device.dwFrame);
+		}
 #ifdef SPAWN_ANTIFREEZE
 	{
 		bool queueEmpty = false;

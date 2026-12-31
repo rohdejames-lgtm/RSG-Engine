@@ -353,6 +353,8 @@ void COLLIDER::ray_query_sight(const MODEL* m_def, const Fvector& r_start, const
 		if (RC._sight_box(root, d)) RC._sight(root);
 		return true;
 	});
+	if (m_def->is_world())
+		m_def->ray_beyond(*this, r_start, r_dir, r_range, false, false);
 }
 
 void COLLIDER::ray_query(const MODEL* m_def, const Fvector& r_start, const Fvector& r_dir, float r_range)
@@ -385,4 +387,6 @@ void COLLIDER::ray_query(const MODEL* m_def, const Fvector& r_start, const Fvect
 		RC._stab(root);
 		return !OptFirst || !r_count();
 	});
+	if (m_def->is_world())
+		m_def->ray_beyond(*this, r_start, r_dir, r_range, OptFirst, OptNearest);
 }

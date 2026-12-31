@@ -120,6 +120,7 @@ struct dxGeomUserData
 	bool pushing_neg, pushing_b_neg, b_static_colide;
 	CDB::StaticTri neg_tri, b_neg_tri; // the contact is kept between steps, longer than a page may stay
 	u32 world_pages; // the set of pages that cashed_tries come from, CDB::MODEL::world_ground
+	dReal hold_y; // kept at this height while the ground under it is not loaded; -dInfinity: it is loaded
 	CPHObject* ph_object;
 	IPhysicsShellHolder* ph_ref_object;
 	Iscript_attachment* ph_ref_attachment;
@@ -190,6 +191,7 @@ IC void dGeomCreateUserData(dxGeom* geom)
 	(dGeomGetUserData(geom))->pushing_b_neg = false;
 	(dGeomGetUserData(geom))->b_static_colide = true;
 	(dGeomGetUserData(geom))->world_pages = 0;
+	(dGeomGetUserData(geom))->hold_y = -dInfinity;
 
 	(dGeomGetUserData(geom))->last_pos[0] = -dInfinity;
 	(dGeomGetUserData(geom))->last_pos[1] = -dInfinity;
@@ -298,6 +300,7 @@ IC void dGeomUserDataResetLastPos(dxGeom* geom)
 	(dGeomGetUserData(geom))->pushing_b_neg = false;
 	(dGeomGetUserData(geom))->b_static_colide = true;
 	(dGeomGetUserData(geom))->world_pages = 0;
+	(dGeomGetUserData(geom))->hold_y = -dInfinity;
 
 	(dGeomGetUserData(geom))->last_aabb_size.set(0, 0, 0);
 }

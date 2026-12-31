@@ -127,26 +127,39 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 	if (model->is_world())
 	{
 		bool missing;
-		const u32 pages = model->world_ground(p[0], p[2], missing);
+		float top;
+		const u32 pages = model->world_ground(p[0], p[2], missing, top);
 		if (missing)
 		{
-			// The ground here is unloaded or not loaded yet: hold the body where it is, or it falls out of the world.
+			// The ground here is unloaded or not loaded yet (its page has no place among the pinned ones, or is on its
+			// way): hold the body where it is, or it falls out of the world. What flies above all ground flies on.
 			// It is met again as if it had just been put there
 			data->pushing_neg = data->pushing_b_neg = false;
 			last_pos[0] = last_pos[1] = last_pos[2] = -dInfinity;
 			data->world_pages = 0;
+			const dBodyID body = dGeomGetBody(o1);
+			const dReal* v = body ? dBodyGetLinearVel(body) : nullptr;
+			if (v && dDOT(v, v) > 9.f && p[1] - AABB.y > top + .5f)
+			{
+				data->hold_y = -dInfinity;
+				return 0;
+			}
+			// A contact is soft: with the depth below a fixed height the weight finds its balance and does not sink on
+			if (data->hold_y == -dInfinity || p[1] > data->hold_y + .1f)
+				data->hold_y = p[1];
 			contact->g1 = o2;
 			contact->g2 = o1;
 			contact->normal[0] = 0.f;
 			contact->normal[1] = -1.f;
 			contact->normal[2] = 0.f;
-			contact->depth = 0.f;
+			contact->depth = _min(_max(data->hold_y - p[1], 0.f), .05f);
 			dVectorSet(contact->pos, p);
 			// Not that of water or a bush the body touched last: a passable contact holds nothing
 			const bool holds = !GMLibrary().GetMaterialByIdx(data->tri_material)->Flags.test(SGameMtl::flPassable);
 			SURFACE(contact, 0)->mode = holds ? data->tri_material : 0;
 			return 1;
 		}
+		data->hold_y = -dInfinity;
 		if (data->world_pages != pages)
 		{
 			pages_changed = true;

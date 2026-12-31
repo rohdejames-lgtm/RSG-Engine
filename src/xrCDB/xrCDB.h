@@ -90,7 +90,7 @@ namespace CDB
 	// Name of a game material -> the low 16 bits of TRI::dummy. Returns false for an unknown name. Set by the game.
 	using WorldMaterial = bool(LPCSTR name, u16& bits);
 	extern WorldMaterial* world_material;
-	constexpr u32 world_tris_max = 1u << 22; // of all page places; the bits above are the generation, 1..511
+	constexpr u32 world_tris_max = 1u << 22; // of all page places; the bits above are the generation, 1..510; 511: the coarse world
 	struct WorldPager;
 	struct WorldRoots;
 	struct WorldDrawSet;
@@ -145,7 +145,12 @@ namespace CDB
 			return true;
 		}
 		// Number of the present set of pages, never 0. missing: the world has a page at x, z, but its ground is not loaded
-		u32 world_ground(float x, float z, bool& missing) const;
+		// Then top is a height that ground there does not reach above
+		u32 world_ground(float x, float z, bool& missing, float& top) const;
+		// Where objects need ground, near or far from the focus: all of them each time. The pages come with later updates
+		void pin_world(const Fvector* at, u32 count);
+		// The end of a ray query: the coarse ground where no page is loaded. Only if is_world()
+		void ray_beyond(COLLIDER& to, const Fvector& from, const Fvector& dir, float range, bool first, bool nearest) const;
 		bool is_junction() const { return junction != nullptr; }
 		// The paged world, world_pager.h
 		bool is_world() const { return world != nullptr; }
