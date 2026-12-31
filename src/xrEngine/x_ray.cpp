@@ -19,9 +19,11 @@
 #include "xr_ioconsole.h"
 #include "x_ray.h"
 #include "rsg_streaming_prototype.h"
+#ifdef RSG_TEST
 #ifndef DEDICATED_SERVER
 #include "rsg_loners_bench_geometry_probe.h"
 #include "rsg248_synthetic_material_smoke.h"
+#endif
 #endif
 #include "../xrCore/load_times.h"
 #include "std_classes.h"
@@ -1308,6 +1310,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
                      char* lpCmdLine,
                      int nCmdShow)
 {
+#ifdef RSG_TEST
 #ifndef DEDICATED_SERVER
 	int material_status = 3;
 	if (rsg::synthetic_material_smoke::try_run(material_status))
@@ -1319,6 +1322,7 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 	const auto streaming_mode = rsg_streaming::requested_mode(paths);
 	if (streaming_mode != rsg_streaming::PrototypeMode::none)
 		return rsg_streaming::run_prototype(hInstance, nCmdShow, streaming_mode, paths);
+#endif
 #endif
 
   // Initialize LuaJIT low-memory pool FIRST, before any DLLs load and fragment
@@ -1584,8 +1588,10 @@ void CApplication::LoadBegin()
 	ll_dwReference++;
 	if (1 == ll_dwReference)
 	{
+#ifdef RSG_TEST
 		if (Core.ParamsData.test(ECoreParams::rsg_outlands_junction))
 			Msg("[RSG-JUNCTION] load_begin frame=%u", Device.dwFrame);
+#endif
 		g_appLoaded = FALSE;
 
 		//AVO:
@@ -1610,8 +1616,10 @@ void CApplication::LoadEnd()
 	ll_dwReference--;
 	if (0 == ll_dwReference)
 	{
+#ifdef RSG_TEST
 		if (Core.ParamsData.test(ECoreParams::rsg_outlands_junction))
 			Msg("[RSG-JUNCTION] load_end frame=%u", Device.dwFrame);
+#endif
 		Msg("* phase time: %d ms", phase_timer.GetElapsed_ms());
 		load_times::end();
 		if (Core.isDebug())

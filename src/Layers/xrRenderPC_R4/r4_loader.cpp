@@ -193,11 +193,13 @@ void CRender::level_Load(IReader* fs)
 	// End
 	if (!g_dedicated_server && g_pGameLevel->ObjectSpace.GetStaticModel()->is_junction())
 		load_junction_materials();
+#ifdef RSG_TEST // hard-wired 4-cell LOD and its check
 	if (!g_dedicated_server && Core.ParamsData.test(ECoreParams::rsg_portable_r4_check))
 		check_portable_terrain_conversion();
 	if (!g_dedicated_server && (Core.ParamsData.test(ECoreParams::rsg_portable_r4_lod) ||
 		Core.ParamsData.test(ECoreParams::rsg_portable_r4_lod_async)))
 		load_portable_lod();
+#endif
 	pApp->LoadEnd();
 
 	// signal loaded

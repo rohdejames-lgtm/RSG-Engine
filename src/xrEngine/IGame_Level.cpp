@@ -443,11 +443,15 @@ bool is_wm14_wall_intact_level(u32 id)
 
 bool IGame_Level::WantsWm14WallIntactLoad(u32 id) const
 {
+#ifndef RSG_TEST
+    return false; // WM14 preview is test-only
+#else
     if (!is_wm14_wall_intact_level(id))
         return false;
     const rsg_wm14_preview::detail::Arguments argv;
     using namespace rsg_wm14_preview::detail;
     return opt_in_count(argv) != 0 || opt_in_count(argv, mounted_flag) != 0;
+#endif
 }
 
 void IGame_Level::RunWm14MountedPrivateSphereProbe()
@@ -518,6 +522,7 @@ bool IGame_Level::Load(u32 dwNum)
     using namespace rsg_wm14_preview;
     std::unique_ptr<LoadPins> preview;
     bool mounted = false;
+#ifdef RSG_TEST // WM14 gate
     if (is_wm14_wall_intact_level(dwNum))
     {
         auto pins = std::make_unique<LoadPins>();
@@ -566,6 +571,7 @@ bool IGame_Level::Load(u32 dwNum)
             preview = std::move(pins);
         }
     }
+#endif
 
 	string_path temp;
 	if (!FS.exist(temp, "$level$", "level.ltx"))

@@ -559,6 +559,7 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
         create_device_flags |= D3D11_CREATE_DEVICE_DEBUG;
     }
 
+#ifdef RSG_TEST
     const bool junction_test = Core.ParamsData.test(ECoreParams::rsg_outlands_junction);
     DXGI_ADAPTER_DESC1 junction_adapter{};
     if (junction_test)
@@ -606,6 +607,12 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
             actual.Description, actual.VendorId, actual.DeviceId,
             actual.AdapterLuid.HighPart, actual.AdapterLuid.LowPart);
     }
+#else
+    ID3D11Device* device;
+    ID3D11DeviceContext* context;
+    R_CHK(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, create_device_flags,
+        pFeatureLevels, ARRAYSIZE(pFeatureLevels), D3D11_SDK_VERSION, &device, &FeatureLevel, &context));
+#endif
 
     R_CHK(device->QueryInterface(&pDevice));
     R_CHK(context->QueryInterface(&pContext));

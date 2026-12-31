@@ -102,6 +102,7 @@ void CGameMtlLibrary::Load()
 	// consume that same snapshot. No other game mode copies the material input.
 	std::vector<unsigned char> mounted_bytes;
 	using rsg_wm14_preview::detail::mounted_material_size;
+#ifdef RSG_TEST
 	if (global_library && F && F->tell64() == 0 && F->length64() == mounted_material_size && F->pointer() &&
 		rsg_wm14_preview::detail::opt_in_count(rsg_wm14_preview::detail::Arguments{},
 			rsg_wm14_preview::detail::mounted_flag) == 1)
@@ -113,6 +114,7 @@ void CGameMtlLibrary::Load()
 			std::string_view(digest.data(), digest.size()) != rsg_wm14_preview::detail::mounted_material_sha)
 			mounted_bytes.clear();
 	}
+#endif
 	IReader mounted_reader(mounted_bytes.data(), static_cast<s64>(mounted_bytes.size()), 0);
 	IReader& fs = mounted_bytes.empty() ? *F : mounted_reader;
 	bool material_override = false;
