@@ -8,7 +8,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $src = Join-Path $repo 'src'
 $ledger = Join-Path $PSScriptRoot 'versions.txt'
 function Fail($m) { Write-Host "BUILD FAILED: $m"; exit 1 }
-function Git { $r = & git -C $repo @args; if ($LASTEXITCODE -ne 0) { Fail "git $args" }; $r }
+function Git { $r = & git.exe -C $repo @args; if ($LASTEXITCODE -ne 0) { Fail "git $args" }; $r }
 
 # 1. no game and no other build while we work
 $busy = Get-Process -Name 'Anomaly*', 'RSG*', 'xrEngine*', 'MSBuild' -ErrorAction SilentlyContinue
