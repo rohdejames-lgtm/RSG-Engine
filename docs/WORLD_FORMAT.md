@@ -121,7 +121,7 @@ Code: `xrCDB/world_pager.h`, `world_pager.inl` (loading, collision), `xrRenderPC
 3. **Loading:** Stream jobs with a `Reader` each; the results are polled in `CLevel::OnFrame`. `main_apply` is not used: it does not drain in load frames and has no cancel. `~WorldPager` cancels its jobs and waits for them, so nothing runs after the level is gone.
 4. **Collision:** 128 page slots in the arrays of the one static `CDB::MODEL`. `OPCODE_Model::Adopt` takes ownership and frees the nodes with CFREE: give it CALLOC memory, never that of a vector, and CFREE it when Adopt fails.
 5. **Publishing:** one immutable list of trees, swapped at once; ray, box and frustum queries walk it (`visit_roots`).
-6. **Slot reuse:** only when every list that held the slot is gone (weak pointers) and 120 frames have passed. Triangle numbers held longer than that (none known) would need a generation.
+6. **Slot reuse:** only when every list that held the slot is gone (weak pointers) and 120 frames have passed. Since 2.0.65 a triangle number carries the generation of its page: `resolve_tri(id)` gives the triangle by value, or none when the page has left. All users and the rules: `docs/TRI_USERS.md`. A body above a page that exists but is not loaded is held where it is.
 7. **Materials:** by name through `CDB::world_material`, set by CLevel. Names, material ids and draw ranges are checked.
 8. **Ground now:** `update_world` waits for the pages within 24 m of the actor: each frame, in `CActor::net_Spawn` and in `set_actor_position`.
 9. **Distances:** collision and all LODs 320 m, coarse LODs 1536 m. LOD 0 to 160 m, 1 to 400 m, 2 to 800 m, then 3.
