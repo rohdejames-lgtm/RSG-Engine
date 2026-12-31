@@ -191,7 +191,7 @@ void CRender::level_Load(IReader* fs)
 	}
 
 	// End
-	if (!g_dedicated_server && g_pGameLevel->ObjectSpace.GetStaticModel()->is_junction())
+	if (!g_dedicated_server && g_pGameLevel->ObjectSpace.GetStaticModel()->is_paged())
 		load_junction_materials();
 #ifdef RSG_TEST // hard-wired 4-cell LOD and its check
 	if (!g_dedicated_server && Core.ParamsData.test(ECoreParams::rsg_portable_r4_check))

@@ -334,6 +334,8 @@ namespace crash_saving {
     }
 }
 
+bool world_material_bits(LPCSTR name, u16& bits); // Level_load.cpp
+
 CLevel::CLevel() :
     IPureClient(Device.GetTimerGlobal())
 #ifdef PROFILE_CRITICAL_SECTIONS
@@ -342,6 +344,7 @@ CLevel::CLevel() :
 {
     PROF_EVENT("CLevel::CLevel", PROF_CAT(Scene));
     g_bDebugEvents = Core.ParamsData.test(ECoreParams::debug_ge);
+    CDB::world_material = &world_material_bits;
     game_events = xr_new<NET_Queue_Event>();
 
     eChangeRP = Engine.Event.Handler_Attach("LEVEL:ChangeRP", this);
@@ -1433,6 +1436,9 @@ void CLevel::OnFrame()
 	if (auto* model = ObjectSpace.GetStaticModel(); model->is_junction())
 		if (const auto* actor = Actor())
 			model->update_junction(actor->Position(), Device.dwFrame);
+	if (auto* model = ObjectSpace.GetStaticModel(); model->is_world())
+		if (const auto* actor = Actor())
+			model->update_world(actor->Position(), Device.dwFrame);
 #ifdef SPAWN_ANTIFREEZE
 	{
 		bool queueEmpty = false;

@@ -68,6 +68,12 @@ namespace CDB
 	struct JunctionLayout;
 	struct JunctionState;
 	struct JunctionTrees;
+	// Name of a game material -> the low 16 bits of TRI::dummy. Returns false for an unknown name. Set by the game.
+	using WorldMaterial = bool(LPCSTR name, u16& bits);
+	extern WorldMaterial* world_material;
+	struct WorldPager;
+	struct WorldRoots;
+	struct WorldDrawSet;
 	class XRCDB_API MODEL
 	{
 		friend class COLLIDER;
@@ -94,9 +100,17 @@ namespace CDB
 		int verts_count;
 		JunctionState* junction = nullptr;
 		std::shared_ptr<const JunctionTrees> junction_snapshot() const;
+		WorldPager* world = nullptr;
+		std::shared_ptr<const WorldRoots> world_roots() const;
 		template<class Visit> void visit_roots(Visit visit) const;
 	public:
 		bool is_junction() const { return junction != nullptr; }
+		// The paged world, world_pager.h
+		bool is_world() const { return world != nullptr; }
+		bool is_paged() const { return junction || world; } // no triangle may be remembered between queries
+		bool open_world(LPCSTR path, u16 sector, Fbox& box);
+		void update_world(const Fvector& focus, u32 frame, bool first = false); // ground at the focus is there on return
+		std::shared_ptr<const WorldDrawSet> world_drawn() const;
 		void build_junction(const JunctionLayout& layout);
 		void update_junction(const Fvector& actor, u32 frame);
 		void junction_residency(JunctionMask& out) const;

@@ -232,6 +232,36 @@ void CObjectSpace::AdoptReadyWallIntactPreview(CDB::MODEL& candidate, Fbox bound
 
 void CObjectSpace::Load(CDB::build_callback build_callback)
 {
+	string_path world_file;
+	if (FS.exist(world_file, "$level$", "level.rsgworld"))
+	{
+		// The level's own collision only tells the sector of its ground
+		u16 sector = 0;
+		if (IReader* file = FS.r_open("$level$", "level.cform"))
+		{
+			hdrCFORM H;
+			const size_t length = file->length();
+			if (length >= sizeof(H))
+			{
+				file->r(&H, sizeof(H));
+				if (H.facecount && length >= sizeof(H) + size_t(H.vertcount) * sizeof(Fvector) + sizeof(CDB::TRI))
+					sector = reinterpret_cast<const CDB::TRI*>(static_cast<const Fvector*>(file->pointer()) + H.vertcount)->sector;
+			}
+			FS.r_close(file);
+		}
+		if (Static.open_world(world_file, sector, m_BoundingVolume))
+		{
+			g_SpatialSpace->initialize(m_BoundingVolume);
+			g_SpatialSpacePhysic->initialize(m_BoundingVolume);
+			g_SpatialSpaceLights->initialize(m_BoundingVolume);
+			CInifile ini(world_file, TRUE, TRUE, FALSE);
+			Fvector2 spawn{0.f, 0.f};
+			if (ini.line_exist("world", "spawn"))
+				spawn = ini.r_fvector2("world", "spawn");
+			Static.update_world(Fvector().set(spawn.x, 0.f, spawn.y), 0, true);
+			return;
+		}
+	}
 	if (Core.ParamsData.test(ECoreParams::rsg_outlands_junction))
 	{
 		string_path level_file, level_name;

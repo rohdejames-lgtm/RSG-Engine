@@ -359,6 +359,10 @@ public:
 			if (p.bytes && (p.pack >= packs.size() || p.bytes < sizeof(PageHeader) || p.far_bytes > p.bytes ||
 				p.offset > packs[p.pack].bytes || p.bytes > packs[p.pack].bytes - p.offset))
 				return fail(error, "world index: page outside its pack");
+		for (const auto& m : materials)
+			for (const auto* text : {m.game_material, m.texture, m.detail})
+				if (std::memchr(m.name, 0, sizeof(m.name)) == nullptr || std::memchr(text, 0, sizeof(m.texture)) == nullptr)
+					return fail(error, "world index: bad material name");
 		for (auto& p : packs)
 			if (std::memchr(p.name, 0, sizeof(p.name)) == nullptr || std::strpbrk(p.name, "/\\:"))
 				return fail(error, "world index: bad pack name");

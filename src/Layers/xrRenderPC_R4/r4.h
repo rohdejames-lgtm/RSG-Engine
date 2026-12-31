@@ -305,6 +305,10 @@ private:
 	void load_junction_materials();
 	void check_portable_terrain_conversion();
 	void render_junction_tiles(CBackend& commands);
+	struct WorldPages; // r4_world_pages.inl
+	WorldPages* m_world_pages = nullptr;
+	void render_world_pages(CBackend& commands);
+	void release_world_pages();
 	void retire_junction_tile(u32 index, LPCSTR reason);
 	void release_junction_tiles(LPCSTR reason);
 	bool upload_junction_tile(const CDB::MODEL& model, u32 index);

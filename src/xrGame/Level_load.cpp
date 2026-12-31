@@ -338,6 +338,21 @@ void CLevel::Load_GameSpecific_CFORM(CDB::TRI* tris, u32 count)
 		Debug.fatal(DEBUG_INFO, "Game material '%d' not found", tris[unknown].material);
 }
 
+// The paged world names its materials (CDB::world_material)
+bool world_material_bits(LPCSTR name, u16& bits)
+{
+	const u16 index = u16(GMLib.GetMaterialIt(name) - GMLib.FirstMaterial());
+	if (index >= GMLib.CountMaterial())
+		return false;
+	const SGameMtl* mtl = GMLib.GetMaterialByIdx(index);
+	CDB::TRI tri{};
+	tri.material = index;
+	tri.suppress_shadows = mtl->Flags.is(SGameMtl::flSuppressShadows) ? 1 : 0;
+	tri.suppress_wm = mtl->Flags.is(SGameMtl::flSuppressWallmarks) ? 1 : 0;
+	bits = u16(tri.dummy);
+	return true;
+}
+
 void CLevel::BlockCheatLoad()
 {
 #ifndef	DEBUG

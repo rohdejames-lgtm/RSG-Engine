@@ -4,6 +4,8 @@
 #include <memory>
 #include <vector>
 
+#include "world_pager.h"
+
 namespace CDB
 {
 constexpr u32 junction_tiles = 6; // RSGJCD01 fixture; RSGJCD02 terrain has 1..junction_max_tiles
@@ -52,6 +54,14 @@ void MODEL::visit_roots(Visit visit) const
 	{
 		return static_cast<const Opcode::AABBNoLeafTree*>(model->GetTree())->GetNodes();
 	};
+	if (world)
+	{
+		const auto active = world_roots();
+		for (const auto& page : active->trees)
+			if (!visit(nodes(page.get())))
+				break;
+		return;
+	}
 	if (!junction)
 	{
 		visit(nodes(tree));

@@ -26,6 +26,7 @@ using namespace CDB;
 using namespace Opcode;
 
 #include "rsg_junction.inl"
+#include "world_pager.inl"
 
 //BOOL APIENTRY DllMain( HANDLE hModule, 
 BOOL DllMainIgnore1(HANDLE hModule,
@@ -64,6 +65,7 @@ MODEL::~MODEL()
 	async_cform_load.wait(); // a ready model's task may still be writing the tree cache
 	status = S_INIT;
 	xr_delete(junction);
+	xr_delete(world);
 	CDELETE(tree);
 	CFREE(tris);
 	tris_count = 0;
@@ -142,7 +144,7 @@ bool MODEL::build_preview_arrays(const Fvector* V, u32 Vcnt, const TRI* T, u32 T
 
 bool MODEL::preview_tree_ready() const
 {
-	return (status == S_READY || status == S_PREVIEW_READY) && tree && !junction && !tree->HasLeafNodes() && !tree->IsQuantized() &&
+	return (status == S_READY || status == S_PREVIEW_READY) && tree && !junction && !world && !tree->HasLeafNodes() && !tree->IsQuantized() &&
 		tree->GetNbNodes() == u32(tris_count) - 1;
 }
 
@@ -397,6 +399,8 @@ u32 MODEL::memory()
 	}
 	u32 V = verts_count * sizeof(Fvector);
 	u32 T = tris_count * sizeof(TRI);
+	if (world)
+		return V + T + sizeof(*this) + sizeof(*world);
 	if (junction)
 	{
 		const auto active = junction_snapshot();

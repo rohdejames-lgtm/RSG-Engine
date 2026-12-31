@@ -75,7 +75,7 @@ BOOL CObjectSpace::_RayTest(const Fvector& start, const Fvector& dir, float rang
 	if (tgt & rqtStatic)
 	{
 		// If we get here - test static model
-		if (cache && !Static.is_junction())
+		if (cache && !Static.is_paged())
 		{
 			// 0. similar query???
 			if (cache->similar(start, dir, range))

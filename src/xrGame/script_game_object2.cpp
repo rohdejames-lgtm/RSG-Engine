@@ -459,6 +459,7 @@ void CScriptGameObject::SetActorPosition(Fvector pos, bool bskip_collision_corre
 	CActor* actor = smart_cast<CActor*>(&object());
 	if (actor)
 	{
+		Level().ObjectSpace.GetStaticModel()->update_world(pos, Device.dwFrame); // the paged ground there, before physics
 		if (bskip_collision_correct)
 		{
 			Fmatrix F = actor->XFORM();

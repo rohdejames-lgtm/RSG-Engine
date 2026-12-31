@@ -17,6 +17,8 @@
 #include "r4_original_vb.h"
 #include "r4_junction_vertices.h"
 #include "r4_junction_material.h"
+#include "../../xrCDB/world_pager.h"
+#include <map>
 
 
 namespace
@@ -29,6 +31,8 @@ using rsg_r4::JunctionVertex;
 namespace portable = rsg_r4::portable;
 using namespace rsg_r4::junction_material;
 }
+
+#include "r4_world_pages.inl"
 
 void CRender::load_junction_materials()
 {
@@ -262,6 +266,7 @@ void CRender::load_junction_road()
 
 void CRender::release_junction_tiles(LPCSTR reason)
 {
+	release_world_pages();
 	if (m_road_buffer)
 	{
 		m_road_geometry.destroy();
@@ -607,7 +612,10 @@ void CRender::Render()
 		Target->phase_scene_begin();
 		details.start(*this);
 		MainScenePass(*this).render();
-		render_junction_tiles(cmd_list);
+		if (g_pGameLevel->ObjectSpace.GetStaticModel()->is_world())
+			render_world_pages(cmd_list);
+		else
+			render_junction_tiles(cmd_list);
 		render_portable_lod_tiles(cmd_list);
 		if (m_road_pilot)
 			render_road_pilot(cmd_list);
