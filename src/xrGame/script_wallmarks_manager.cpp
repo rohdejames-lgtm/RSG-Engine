@@ -79,17 +79,16 @@ void ScriptWallmarksManager::PlaceWallmark(Fvector dir, Fvector start_pos,
 
 	if (reach_wall)
 	{
-		CDB::TRI* pTri = Level().ObjectSpace.GetStaticTris() + result.element;
-		SGameMtl* pMaterial = GMLib.GetMaterialByIdx(pTri->material);
+		const CDB::StaticTri tri = Level().ObjectSpace.resolve_tri(result.element);
+		SGameMtl* pMaterial = GMLib.GetMaterialByIdx(tri.material);
 
-		if (!pMaterial->Flags.is(SGameMtl::flSuppressWallmarks))
+		if (tri.found() && !pMaterial->Flags.is(SGameMtl::flSuppressWallmarks))
 		{
-			Fvector* pVerts = Level().ObjectSpace.GetStaticVerts();
 			Fvector end_point;
 			end_point.set(0, 0, 0);
 			end_point.mad(start_pos, dir, result.range);
 
-			::Render->add_StaticWallmark(FindSection(section), end_point, wallmark_size, pTri, pVerts, ttl, true, rotation);
+			::Render->add_StaticWallmark(FindSection(section), end_point, wallmark_size, tri, ttl, true, rotation);
 		}
 	}
 }

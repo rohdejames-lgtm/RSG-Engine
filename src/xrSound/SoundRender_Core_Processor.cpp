@@ -625,11 +625,9 @@ float CSoundRender_Core::get_occlusion(Fvector& P, float R, Fvector* occ)
 				// cache polygon
 				const CDB::RESULT* R = geom_DB.r_begin();
 #endif
-				const CDB::TRI& T = geom_MODEL->get_tris()[R->id];
-				const Fvector* V = geom_MODEL->get_verts();
-				occ[0].set(V[T.verts[0]]);
-				occ[1].set(V[T.verts[1]]);
-				occ[2].set(V[T.verts[2]]);
+				occ[0].set(R->verts[0]);
+				occ[1].set(R->verts[1]);
+				occ[2].set(R->verts[2]);
 				occ_value = psSoundOcclusionScale;
 			}
 		}

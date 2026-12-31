@@ -108,17 +108,15 @@ namespace
 		if (!Level().ObjectSpace.RayQuery(R, rd, nullptr, nullptr, nullptr, nullptr) || !R.r_count())
 			return false;
 
-		const CDB::TRI* tris = Level().ObjectSpace.GetStaticTris();
-		const Fvector* verts = Level().ObjectSpace.GetStaticVerts();
 		xr_vector<item_placement_event> events;
 		events.reserve(R.r_count());
 		for (const collide::rq_result* it = R.r_begin(); it != R.r_end(); ++it)
 		{
-			const CDB::TRI& tri = tris[it->element];
-			if (GMLib.GetMaterialByIdx(tri.material)->Flags.is(SGameMtl::flPassable))
+			const CDB::StaticTri tri = Level().ObjectSpace.resolve_tri(it->element);
+			if (!tri.found() || GMLib.GetMaterialByIdx(tri.material)->Flags.is(SGameMtl::flPassable))
 				continue;
 			Fvector n;
-			n.mknormal_non_normalized(verts[tri.verts[0]], verts[tri.verts[1]], verts[tri.verts[2]]);
+			n.mknormal_non_normalized(tri.v[0], tri.v[1], tri.v[2]);
 			if (fis_zero(n.y))
 				continue; // edge-on to the ray
 			events.push_back({ rd.start.y - it->range, n.y > 0.f });

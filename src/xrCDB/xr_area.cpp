@@ -342,8 +342,8 @@ void CObjectSpace::Load(IReader* F, CDB::build_callback build_callback, LPCSTR t
 	g_SpatialSpacePhysic->initialize(m_BoundingVolume);
 	g_SpatialSpaceLights->initialize(m_BoundingVolume);
 
-	// Copy the geometry out of the reader on this thread, so GetStaticVerts() and
-	// GetStaticTris() return usable arrays before Load returns. The reader can then
+	// Copy the geometry out of the reader on this thread, so the vertices and
+	// triangles are usable before Load returns. The reader can then
 	// be closed here instead of from the task.
 	Fvector* verts = (Fvector*)F->pointer();
 	CDB::TRI* tris = (CDB::TRI*)(verts + H.vertcount);

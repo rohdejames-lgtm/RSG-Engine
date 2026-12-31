@@ -148,22 +148,20 @@ class CPHWallMarksCall :
 	//ref_shader pWallmarkShader;
 	wm_shader pWallmarkShader;
 	Fvector pos;
-	CDB::TRI* T;
+	const CDB::StaticTri T; // by value: this runs a frame later
 public:
 	//CPHWallMarksCall(const Fvector &p,CDB::TRI* Tri,ref_shader s)
-	CPHWallMarksCall(const Fvector& p, CDB::TRI* Tri, const wm_shader& s)
+	CPHWallMarksCall(const Fvector& p, const CDB::StaticTri& Tri, const wm_shader& s) : T(Tri)
 	{
 		pWallmarkShader = s;
 		pos.set(p);
-		T = Tri;
 	}
 
 	virtual void run()
 	{
 		//добавить отметку на материале
 		::Render->add_StaticWallmark(pWallmarkShader, pos,
-		                             0.09f, T,
-		                             Level().ObjectSpace.GetStaticVerts());
+		                             0.09f, T);
 	};
 	virtual bool obsolete() const { return false; }
 };
@@ -236,7 +234,7 @@ void play_particles(float vel_cret, dxGeomUserData* data, const dContactGeom* c,
 }
 
 template <class Pars>
-void TContactShotMark(CDB::TRI* T, dContactGeom* c)
+void TContactShotMark(const CDB::StaticTri* T, dContactGeom* c)
 {
 	//dBodyID b=dGeomGetBody(c->g1);
 	//dxGeomUserData* data =0;
@@ -281,7 +279,7 @@ void TContactShotMark(CDB::TRI* T, dContactGeom* c)
 				wm_shader WallmarkShader = mtl_pair->m_pCollideMarks->GenerateWallmark();
 				//ref_shader pWallmarkShader = mtl_pair->CollideMarks[::Random.randI(0,mtl_pair->CollideMarks.size())];
 				Level().ph_commander().add_call(xr_new<CPHOnesCondition>(),
-				                                xr_new<CPHWallMarksCall>(*((Fvector*)c->pos), T, WallmarkShader));
+				                                xr_new<CPHWallMarksCall>(*((Fvector*)c->pos), *T, WallmarkShader));
 			}
 			////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 			if (square_cam_dist < SQUARE_SOUND_EFFECT_DIST)

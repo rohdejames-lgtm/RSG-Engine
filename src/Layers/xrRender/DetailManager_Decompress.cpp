@@ -102,8 +102,6 @@ void CDetailManager::cache_Decompress(Slot* S)
 	xrc.box_options(CDB::OPT_FULL_TEST);
 	xrc.box_query(g_pGameLevel->ObjectSpace.GetStaticModel(), bC, bD);
 	u32 triCount = xrc.r_count();
-	CDB::TRI* tris = g_pGameLevel->ObjectSpace.GetStaticTris();
-	Fvector* verts = g_pGameLevel->ObjectSpace.GetStaticVerts();
 #endif
 
 	if (0 == triCount) return;
@@ -222,7 +220,7 @@ RDEVICE.Statistic->TEST0.End		();
 					}
 				}
 #else
-				CDB::TRI& T = tris[xrc.r_begin()[tid].id];
+				const CDB::RESULT& T = xrc.r_begin()[tid];
 				SGameMtl* mtl = GMLib.GetMaterialByIdx(T.material);
 				
 				if (mtl->Flags.test(SGameMtl::flPassable))
@@ -239,7 +237,7 @@ RDEVICE.Statistic->TEST0.End		();
 					}
 				}
 
-				Fvector Tv[3] = {verts[T.verts[0]], verts[T.verts[1]], verts[T.verts[2]]};
+				Fvector Tv[3] = {T.verts[0], T.verts[1], T.verts[2]};
 				if (CDB::TestRayTri(Item_P, dir, Tv, r_u, r_v, r_range,TRUE))
 				{
 					if (r_range >= 0)

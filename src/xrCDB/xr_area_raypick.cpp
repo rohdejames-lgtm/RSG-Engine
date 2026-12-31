@@ -102,11 +102,9 @@ BOOL CObjectSpace::_RayTest(const Fvector& start, const Fvector& dir, float rang
 				// cache polygon
 				cache->set(start, dir, range, TRUE);
 				CDB::RESULT* R = CObjectSpaceThreadData::xrc.r_begin();
-				CDB::TRI& T = Static.get_tris()[R->id];
-				Fvector* V = Static.get_verts();
-				cache->verts[0].set(V[T.verts[0]]);
-				cache->verts[1].set(V[T.verts[1]]);
-				cache->verts[2].set(V[T.verts[2]]);
+				cache->verts[0].set(R->verts[0]);
+				cache->verts[1].set(R->verts[1]);
+				cache->verts[2].set(R->verts[2]);
 				return TRUE;
 			}
 		}
@@ -279,7 +277,7 @@ int g_sight_rays = 1;
 
 // sight_rays 2: both lists must be the same up to the first opaque triangle, where every callback ends. Hits at the
 // same distance may change places, that is not counted
-static void compare_sight_hits(collide::rq_results& sight, collide::rq_results& full, const CDB::TRI* tris,
+static void compare_sight_hits(collide::rq_results& sight, collide::rq_results& full, const CDB::MODEL& model,
                                CDB::tri_opaque* opaque)
 {
 	static xr_atomic_u32 rays, differences;
@@ -291,7 +289,8 @@ static void compare_sight_hits(collide::rq_results& sight, collide::rq_results& 
 	{
 		const collide::rq_result& expected = full.r_begin()[i];
 		same = (i < sight.r_count()) && (sight.r_begin()[i].range == expected.range);
-		if (opaque(tris[expected.element]))
+		CDB::StaticTri tri;
+		if (model.resolve(expected.element, tri) && opaque(tri))
 			break;
 	}
 	if (same && !full.r_count())
@@ -328,7 +327,7 @@ BOOL CObjectSpace::RayQuerySight(collide::rq_results& dest, const collide::ray_d
 	if (g_sight_rays > 1)
 	{
 		RayQueryStatic(CObjectSpaceThreadData::r_sight_full, R);
-		compare_sight_hits(hits, CObjectSpaceThreadData::r_sight_full, Static.get_tris(), opaque);
+		compare_sight_hits(hits, CObjectSpaceThreadData::r_sight_full, Static, opaque);
 	}
 	BOOL _res = _RayQuery2(dest, R, CB, user_data, tb, ignore_object, &hits, objects, ray);
 	CObjectSpaceThreadData::r_spatial.clear_not_free();

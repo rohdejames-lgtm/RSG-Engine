@@ -149,8 +149,9 @@ void CPoltergeist::StrangeSounds(const Fvector& position)
 			if (l_rq.range < TRACE_DISTANCE)
 			{
 				// Получить пару материалов
-				CDB::TRI* pTri = Level().ObjectSpace.GetStaticTris() + l_rq.element;
-				SGameMtlPair* mtl_pair = GMLib.GetMaterialPair(material().self_material_idx(), pTri->material);
+				const CDB::StaticTri tri = Level().ObjectSpace.resolve_tri(l_rq.element);
+				if (!tri.found()) continue;
+				SGameMtlPair* mtl_pair = GMLib.GetMaterialPair(material().self_material_idx(), tri.material);
 				if (!mtl_pair) continue;
 
 				// Играть звук

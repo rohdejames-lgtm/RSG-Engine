@@ -248,7 +248,7 @@ void CWallmarksEngine::BuildMatrix(Fmatrix& mView, float invsz, const Fvector& f
 }
 
 // demonized: add user defined rotation to wallmark
-void CWallmarksEngine::AddWallmark_internal(CDB::TRI* pTri, const Fvector* pVerts, const Fvector& contact_point,
+void CWallmarksEngine::AddWallmark_internal(const CDB::StaticTri& tri, const Fvector& contact_point,
                                             ref_shader hShader, float sz, float ttl, float rotation)
 {
 	// query for polygons in bounding box
@@ -265,21 +265,20 @@ void CWallmarksEngine::AddWallmark_internal(CDB::TRI* pTri, const Fvector* pVert
         return;
 
     u32 real_tcnt = triCount + 1u;
-    CDB::TRI* tris = g_pGameLevel->ObjectSpace.GetStaticTris();
     sml_collector.clear();
     sml_collector.reserve(real_tcnt);
-    sml_collector.add_face_packed_D(pVerts[pTri->verts[0]], pVerts[pTri->verts[1]], pVerts[pTri->verts[2]], 0);
+    sml_collector.add_face_packed_D(tri.v[0], tri.v[1], tri.v[2], 0);
     for (u32 t = 0; t < triCount; t++)
     {
-        CDB::TRI* T = tris + xrc.r_begin()[t].id;
-        if (T == pTri) continue;
-        sml_collector.add_face_packed_D(pVerts[T->verts[0]], pVerts[T->verts[1]], pVerts[T->verts[2]], 0);
+        const CDB::RESULT& T = xrc.r_begin()[t];
+        if (T.id == tri.id) continue;
+        sml_collector.add_face_packed_D(T.verts[0], T.verts[1], T.verts[2], 0);
     }
     sml_collector.calc_adjacency(sml_adjacency);
 
 	// calc face normal
 	Fvector N;
-	N.mknormal(pVerts[pTri->verts[0]], pVerts[pTri->verts[1]], pVerts[pTri->verts[2]]);
+	N = tri.normal();
 	sml_normal.set(N);
 
 	// build 3D ortho-frustum
@@ -361,10 +360,10 @@ void CWallmarksEngine::AddWallmark_internal(CDB::TRI* pTri, const Fvector* pVert
 	//}
 }
 
-void CWallmarksEngine::AddWallmark_internal(CDB::TRI* pTri, const Fvector* pVerts, const Fvector& contact_point,
+void CWallmarksEngine::AddWallmark_internal(const CDB::StaticTri& tri, const Fvector& contact_point,
 	ref_shader hShader, float sz, float ttl, bool random_rotation)
 {
-	AddWallmark_internal(pTri, pVerts, contact_point, hShader, sz, ttl, random_rotation ? ::Random.randF(-20.f, 20.f) : 0.f);
+	AddWallmark_internal(tri, contact_point, hShader, sz, ttl, random_rotation ? ::Random.randF(-20.f, 20.f) : 0.f);
 }
 
 extern int ps_r2_mt_wallmarks;
@@ -374,13 +373,13 @@ extern int ps_r2_wallmarks_indexed;
 extern int ps_r2_wallmarks_seen_bodies;
 BOOL r_wallmarks_static = TRUE;
 BOOL r_wallmarks_dynamic = TRUE;
-void CWallmarksEngine::AddStaticWallmark(CDB::TRI* pTri, const Fvector* pVerts, const Fvector& contact_point,
+void CWallmarksEngine::AddStaticWallmark(const CDB::StaticTri& tri, const Fvector& contact_point,
                                          ref_shader hShader, float sz, float ttl, bool ignore_opt, bool random_rotation)
 {
-	AddStaticWallmark(pTri, pVerts, contact_point, hShader, sz, ttl, ignore_opt, random_rotation ? ::Random.randF(-20.f, 20.f) : 0.f);
+	AddStaticWallmark(tri, contact_point, hShader, sz, ttl, ignore_opt, random_rotation ? ::Random.randF(-20.f, 20.f) : 0.f);
 }
 
-void CWallmarksEngine::AddStaticWallmark(CDB::TRI* pTri, const Fvector* pVerts, const Fvector& contact_point,
+void CWallmarksEngine::AddStaticWallmark(const CDB::StaticTri& tri, const Fvector& contact_point,
 	ref_shader hShader, float sz, float ttl, bool ignore_opt, float rotation)
 {
     if (!r_wallmarks_static)
@@ -391,11 +390,11 @@ void CWallmarksEngine::AddStaticWallmark(CDB::TRI* pTri, const Fvector* pVerts, 
 	if (ps_r2_mt_wallmarks)
 	{
 		// Only the steps that touch the lists take the lock, so drawing does not wait for a mark being cut
-		AddWallmark_internal(pTri, pVerts, contact_point, hShader, sz, ttl, rotation);
+		AddWallmark_internal(tri, contact_point, hShader, sz, ttl, rotation);
 		return;
 	}
 	xrCriticalSectionGuard g(lock);
-	AddWallmark_internal(pTri, pVerts, contact_point, hShader, sz, ttl, rotation);
+	AddWallmark_internal(tri, contact_point, hShader, sz, ttl, rotation);
 }
 
 void CWallmarksEngine::AddSkeletonWallmark(const Fmatrix* xf, CKinematics* obj, ref_shader& sh, const Fvector& start,

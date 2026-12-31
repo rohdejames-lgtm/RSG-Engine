@@ -29,8 +29,6 @@ void light::gi_generate()
 
 	xrXRC& xrc = RImplementation.Sectors_xrc;
 	CDB::MODEL* model = g_pGameLevel->ObjectSpace.GetStaticModel();
-	CDB::TRI* tris = g_pGameLevel->ObjectSpace.GetStaticTris();
-	Fvector* verts = g_pGameLevel->ObjectSpace.GetStaticVerts();
 	xrc.ray_options(CDB::OPT_CULL | CDB::OPT_ONLYNEAREST);
 
 	for (int it = 0; it < int(indirect_photons * 8); it++)
@@ -57,8 +55,7 @@ void light::gi_generate()
 		
 		//Start actual raytracing
 		CDB::RESULT* R = RImplementation.Sectors_xrc.r_begin();
-		CDB::TRI& T = tris[R->id];
-		Fvector Tv[3] = {verts[T.verts[0]], verts[T.verts[1]], verts[T.verts[2]]};
+		const Fvector* Tv = R->verts;
 		Fvector TN;
 		TN.mknormal(Tv[0], Tv[1], Tv[2]);
 		float dot = TN.dotproduct(idir.invert(dir));

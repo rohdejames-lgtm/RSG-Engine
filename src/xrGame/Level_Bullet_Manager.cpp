@@ -879,8 +879,8 @@ BOOL CBulletManager::firetrace_callback(collide::rq_result& result, LPVOID param
 	//статический объект
 	if (!result.O)
 	{
-		CDB::TRI const& triangle = *(Level().ObjectSpace.GetStaticTris() + result.element);
-		bullet_manager.RegisterEvent(EVENT_HIT, FALSE, &bullet, collide_position, result, triangle.material);
+		const CDB::StaticTri triangle = Level().ObjectSpace.resolve_tri(result.element);
+		bullet_manager.RegisterEvent(EVENT_HIT, FALSE, &bullet, collide_position, result, u16(triangle.material));
 		return (FALSE);
 	}
 

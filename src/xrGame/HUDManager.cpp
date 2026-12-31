@@ -395,9 +395,11 @@ ICF static BOOL pick_trace_callback(collide::rq_result& result, LPVOID params)
 	else
 	{
 		//получить треугольник и узнать его материал
-		CDB::TRI* T = Level().ObjectSpace.GetStaticTris() + result.element;
+		const CDB::StaticTri T = Level().ObjectSpace.resolve_tri(result.element);
+		if (!T.found())
+			return TRUE;
 
-		SGameMtl* mtl = GMLib.GetMaterialByIdx(T->material);
+		SGameMtl* mtl = GMLib.GetMaterialByIdx(T.material);
 		pp->power *= mtl->fVisTransparencyFactor;
 		if (pp->power > 0.34f)
 		{

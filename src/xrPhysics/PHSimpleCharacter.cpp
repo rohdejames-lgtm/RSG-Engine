@@ -53,9 +53,10 @@ float IC sgn(float v)
 bool test_sides(const Fvector& center, const Fvector& side_dir, const Fvector& fv_dir, const Fvector& box, int tri_id)
 {
 	Triangle tri;
-	CalculateInitTriangle(inl_ph_world().ObjectSpace().GetStaticTris() + tri_id, tri,
-	                      inl_ph_world().ObjectSpace().GetStaticVerts());
-	Fvector* verts = inl_ph_world().ObjectSpace().GetStaticVerts();
+	const CDB::StaticTri data = inl_ph_world().ObjectSpace().resolve_tri(tri_id);
+	if (!data.found())
+		return false;
+	CalculateInitTriangle(data, tri);
 	{
 		float dist = cast_fv(tri.norm).dotproduct(center) - tri.dist;
 		//if(dist<0.f)return false;
@@ -83,24 +84,24 @@ bool test_sides(const Fvector& center, const Fvector& side_dir, const Fvector& f
 			sd = -sd0 - sd1;
 			abs_sd = abs_sd0 + abs_sd1;
 			sg_sd = -sg_sd0;
-			v = tri.T->verts[2];
+			v = 2;
 		}
 		else if (abs_sd0 > abs_sd1)
 		{
 			sd = sd0;
 			abs_sd = abs_sd0;
 			sg_sd = sg_sd0;
-			v = tri.T->verts[0];
+			v = 0;
 		}
 		else
 		{
 			sd = sd1;
 			abs_sd = abs_sd1;
 			sg_sd = sg_sd1;
-			v = tri.T->verts[1];
+			v = 1;
 		}
 
-		float vp = side_dir.dotproduct(verts[v]);
+		float vp = side_dir.dotproduct(data.v[v]);
 		float dist = vp - sdc;
 		float sg_dist = sgn(dist);
 		float abs_dist = sg_dist * dist;
@@ -118,20 +119,20 @@ bool test_sides(const Fvector& center, const Fvector& side_dir, const Fvector& f
 	Fvector crses[3];
 	crses[0].set(-tri.side0[2], 0, tri.side0[0]);
 	crses[1].set(-tri.side1[2], 0, tri.side1[0]);
-	const Fvector& v2 = verts[tri.T->verts[2]];
-	const Fvector& v0 = verts[tri.T->verts[0]];
+	const Fvector& v2 = data.v[2];
+	const Fvector& v0 = data.v[0];
 	crses[2].x = -(v0.z - v2.z);
 	crses[2].y = 0.f;
 	crses[2].z = v0.x - v2.x;
 	for (u8 i = 0; 3 > i; ++i)
 	{
 		const Fvector& crs = crses[i];
-		u32 sv = tri.T->verts[i % 3];
-		u32 ov = tri.T->verts[(i + 2) % 3];
+		u32 sv = i % 3;
+		u32 ov = (i + 2) % 3;
 
 		float c_prg = crs.dotproduct(center);
-		float sv_prg = crs.dotproduct(verts[sv]);
-		float ov_prg = crs.dotproduct(verts[ov]);
+		float sv_prg = crs.dotproduct(data.v[sv]);
+		float ov_prg = crs.dotproduct(data.v[ov]);
 		float dist = c_prg - sv_prg;
 		float sg_dist = sgn(dist);
 		if (sgn(ov_prg - c_prg) != sg_dist)
@@ -2071,9 +2072,10 @@ IC bool valide_res(u16& res_material_idx, const collide::rq_result& R)
 {
 	if (!R.O)
 	{
-		CDB::TRI* tri = inl_ph_world().ObjectSpace().GetStaticTris() + R.element;
-		VERIFY(tri);
-		res_material_idx = tri->material;
+		const CDB::StaticTri tri = inl_ph_world().ObjectSpace().resolve_tri(R.element);
+		if (!tri.found())
+			return false;
+		res_material_idx = tri.material;
 		return !ignore_material(res_material_idx);
 	}
 	IRenderVisual* V = R.O->Visual();

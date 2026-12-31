@@ -80,8 +80,10 @@ ICF static BOOL GetPickDist_Callback(collide::rq_result& result, LPVOID params)
 	}
 	else
 	{
-		CDB::TRI* T = Level().ObjectSpace.GetStaticTris() + result.element;
-		SGameMtl* pMtl = GMLib.GetMaterialByIdx(T->material);
+		const CDB::StaticTri T = Level().ObjectSpace.resolve_tri(result.element);
+		if (!T.found())
+			return TRUE;
+		SGameMtl* pMtl = GMLib.GetMaterialByIdx(T.material);
 		if (pMtl && (pMtl->Flags.is(SGameMtl::flPassable) || pMtl->Flags.is(SGameMtl::flActorObstacle)))
 			return TRUE;
 	}

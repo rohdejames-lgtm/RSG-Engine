@@ -199,13 +199,12 @@ void CBulletManager::FireShotmark(SBullet* bullet, const Fvector& vDir, const Fv
 	else
 	{
 		//вычислить нормаль к пораженной поверхности
-		Fvector* pVerts = Level().ObjectSpace.GetStaticVerts();
-		CDB::TRI* pTri = Level().ObjectSpace.GetStaticTris() + R.element;
+		const CDB::StaticTri tri = Level().ObjectSpace.resolve_tri(R.element);
 
 		if (mtl_pair && !mtl_pair->m_pCollideMarks->empty() && ShowMark)
 		{
 			//добавить отметку на материале
-			::Render->add_StaticWallmark(&*mtl_pair->m_pCollideMarks, vEnd, bullet->wallmark_size, pTri, pVerts);
+			::Render->add_StaticWallmark(&*mtl_pair->m_pCollideMarks, vEnd, bullet->wallmark_size, tri);
 		}
 	}
 
@@ -397,9 +396,11 @@ bool CBulletManager::ObjectHit(SBullet_Hit* hit_res, SBullet* bullet, const Fvec
 	else
 	{
 		//вычислить нормаль к поверхности
-		Fvector* pVerts = Level().ObjectSpace.GetStaticVerts();
-		CDB::TRI* pTri = Level().ObjectSpace.GetStaticTris() + R.element;
-		hit_normal.mknormal(pVerts[pTri->verts[0]], pVerts[pTri->verts[1]], pVerts[pTri->verts[2]]);
+		const CDB::StaticTri tri = Level().ObjectSpace.resolve_tri(R.element);
+		if (tri.found())
+			hit_normal = tri.normal();
+		else
+			hit_normal.invert(bullet->dir); // hit a page that has been unloaded since
 		if (bullet->density_mode)
 		{
 			Fvector new_pos;

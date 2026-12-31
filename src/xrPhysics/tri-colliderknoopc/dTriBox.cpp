@@ -10,7 +10,7 @@ int dcTriListCollider::dSortedTriBox(
 	//const dReal* v0,
 	//const dReal* v1,
 	//const dReal* v2,
-	CDB::TRI* T,
+	const CDB::StaticTri* T,
 	dReal dist,
 	dxGeom* o1, dxGeom* o2,
 	int flags, dContactGeom* contact, int skip

@@ -59,6 +59,25 @@ namespace CDB
 		IC u32 IDvert(u32 ID) { return verts[ID]; }
 	};
 
+	// One triangle by value, from MODEL::resolve: stays readable when its page is gone. verts only tell whether two
+	// triangles share a corner, the positions are in v. None (the page is gone): id -1, material 0, flat, facing up
+	struct StaticTri : TRI
+	{
+		Fvector v[3];
+		int id;
+
+		StaticTri() : id(-1)
+		{
+			verts[0] = verts[1] = verts[2] = 0;
+			dummy = 0;
+			v[0].set(0.f, 0.f, 0.f);
+			v[1].set(0.f, 0.f, 1.f);
+			v[2].set(1.f, 0.f, 0.f);
+		}
+		bool found() const { return id >= 0; }
+		Fvector normal() const { return Fvector().mknormal(v[0], v[1], v[2]); }
+	};
+
 	// Build callback
 	typedef void __stdcall build_callback(Fvector* V, int Vcnt, TRI* T, int Tcnt, void* params);
 
@@ -71,9 +90,11 @@ namespace CDB
 	// Name of a game material -> the low 16 bits of TRI::dummy. Returns false for an unknown name. Set by the game.
 	using WorldMaterial = bool(LPCSTR name, u16& bits);
 	extern WorldMaterial* world_material;
+	constexpr u32 world_tris_max = 1u << 22; // of all page places; the bits above are the generation, 1..511
 	struct WorldPager;
 	struct WorldRoots;
 	struct WorldDrawSet;
+	class COLLIDER;
 	class XRCDB_API MODEL
 	{
 		friend class COLLIDER;
@@ -102,8 +123,29 @@ namespace CDB
 		std::shared_ptr<const JunctionTrees> junction_snapshot() const;
 		WorldPager* world = nullptr;
 		std::shared_ptr<const WorldRoots> world_roots() const;
-		template<class Visit> void visit_roots(Visit visit) const;
+		template<class Visit> void visit_roots(COLLIDER& to, Visit visit) const;
+		bool resolve_world(int id, StaticTri& to) const;
 	public:
+		// The triangle with a number that a query gave, now or long ago. Numbers of a paged world carry the generation
+		// of their page: false and none when that page has been unloaded, even if its place holds another page now.
+		// From any thread. The arrays below are for whoever knows that they are not those of a paged world
+		bool resolve(int id, StaticTri& to) const
+		{
+			if (world)
+				return resolve_world(id, to);
+			if (u32(id) >= u32(tris_count))
+			{
+				to = StaticTri();
+				return false;
+			}
+			static_cast<TRI&>(to) = tris[id];
+			for (int i = 0; i < 3; ++i)
+				to.v[i] = verts[to.verts[i]];
+			to.id = id;
+			return true;
+		}
+		// Number of the present set of pages, never 0. missing: the world has a page at x, z, but its ground is not loaded
+		u32 world_ground(float x, float z, bool& missing) const;
 		bool is_junction() const { return junction != nullptr; }
 		// The paged world, world_pager.h
 		bool is_world() const { return world != nullptr; }
@@ -244,6 +286,17 @@ namespace CDB
 		ICF void r_clear() { rd.clear_not_free(); };
 		ICF void r_clear_compact() { rd.clear_and_free(); };
 		IC xr_vector<RESULT>& r_vec() { return rd; };
+		// Puts the generation of a page on the numbers found in it: those after the first `before`, and the first,
+		// which a search for the nearest writes over
+		void r_tag(int before, u32 tag)
+		{
+			const auto mark = [tag](RESULT& r) { if (u32(r.id) < world_tris_max) r.id |= int(tag); };
+			if (rd.empty())
+				return;
+			mark(rd.front());
+			for (int i = before; i < int(rd.size()); ++i)
+				mark(rd[i]);
+		}
 	};
 
 	//

@@ -724,8 +724,9 @@ float CVisualMemoryManager::feel_vision_mtl_transp(CObject* O, u32 element)
 	}
 	else
 	{
-		CDB::TRI* T = Level().ObjectSpace.GetStaticTris() + element;
-		vis = GMLib.GetMaterialByIdx(T->material)->fVisTransparencyFactor;
+		const CDB::StaticTri T = Level().ObjectSpace.resolve_tri(int(element));
+		if (T.found())
+			vis = GMLib.GetMaterialByIdx(T.material)->fVisTransparencyFactor;
 	}
 	return vis;
 }

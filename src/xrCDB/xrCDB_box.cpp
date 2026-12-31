@@ -257,7 +257,7 @@ void COLLIDER::box_query(const MODEL* m_def, const Fvector& b_center, const Fvec
 
 	cform_box_collider BC(!!(box_mode&OPT_FULL_TEST), !!(box_mode&OPT_ONLYFIRST));
 	BC._init(this, m_def->verts, m_def->tris, b_center, b_dim);
-	m_def->visit_roots([&](const AABBNoLeafNode* root)
+	m_def->visit_roots(*this, [&](const AABBNoLeafNode* root)
 	{
 		BC._stab(root);
 		return !BC.bFirst || !r_count();
@@ -324,7 +324,7 @@ void COLLIDER::obb_query(const MODEL* m_def, const Fobb& obb)
 	r_clear();
 
 	obb_collider OC{ this, m_def->tris, m_def->verts, obb, !!(box_mode & OPT_FULL_TEST), !!(box_mode & OPT_ONLYFIRST) };
-	m_def->visit_roots([&](const AABBNoLeafNode* root)
+	m_def->visit_roots(*this, [&](const AABBNoLeafNode* root)
 	{
 		OC._stab(root);
 		return !OC.bFirst || !r_count();

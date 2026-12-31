@@ -617,34 +617,34 @@ BOOL CRender::occ_visible(Fbox& P) { return HOM.visible(P); }
 
 
 // demonized: add user defined rotation to wallmark
-void CRender::add_StaticWallmark(ref_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* verts, float ttl, bool ignore_opt, bool random_rotation)
+void CRender::add_StaticWallmark(ref_shader& S, const Fvector& P, float s, const CDB::StaticTri& T, float ttl, bool ignore_opt, bool random_rotation)
 {
-	add_StaticWallmark(S, P, s, T, verts, ttl, ignore_opt, random_rotation ? ::Random.randF(-20.f, 20.f) : 0.f);
+	add_StaticWallmark(S, P, s, T, ttl, ignore_opt, random_rotation ? ::Random.randF(-20.f, 20.f) : 0.f);
 }
 
-void CRender::add_StaticWallmark(ref_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* verts, float ttl, bool ignore_opt, float rotation)
+void CRender::add_StaticWallmark(ref_shader& S, const Fvector& P, float s, const CDB::StaticTri& T, float ttl, bool ignore_opt, float rotation)
 {
-	if (T->suppress_wm) return;
-	VERIFY2(_valid(P) && _valid(s) && T && verts && (s > EPS_L), "Invalid static wallmark params");
-	Wallmarks->AddStaticWallmark(T, verts, P, &*S, s, ttl, ignore_opt, rotation);
+	if (!T.found() || T.suppress_wm) return;
+	VERIFY2(_valid(P) && _valid(s) && (s > EPS_L), "Invalid static wallmark params");
+	Wallmarks->AddStaticWallmark(T, P, &*S, s, ttl, ignore_opt, rotation);
 }
 
-void CRender::add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, CDB::TRI* T, Fvector* V, float ttl, bool ignore_opt, bool random_rotation)
+void CRender::add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, const CDB::StaticTri& T, float ttl, bool ignore_opt, bool random_rotation)
 {
-	add_StaticWallmark(pArray, P, s, T, V, ttl, ignore_opt, random_rotation ? ::Random.randF(-20.f, 20.f) : 0.f);
+	add_StaticWallmark(pArray, P, s, T, ttl, ignore_opt, random_rotation ? ::Random.randF(-20.f, 20.f) : 0.f);
 }
 
-void CRender::add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, CDB::TRI* T, Fvector* V, float ttl, bool ignore_opt, float rotation)
+void CRender::add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, const CDB::StaticTri& T, float ttl, bool ignore_opt, float rotation)
 {
 	dxWallMarkArray* pWMA = (dxWallMarkArray*)pArray;
 	ref_shader* pShader = pWMA->dxGenerateWallmark();
-	if (pShader) add_StaticWallmark(*pShader, P, s, T, V, ttl, ignore_opt, rotation);
+	if (pShader) add_StaticWallmark(*pShader, P, s, T, ttl, ignore_opt, rotation);
 }
 
-void CRender::add_StaticWallmark(const wm_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* V)
+void CRender::add_StaticWallmark(const wm_shader& S, const Fvector& P, float s, const CDB::StaticTri& T)
 {
 	dxUIShader* pShader = (dxUIShader*)&*S;
-	add_StaticWallmark(pShader->hShader, P, s, T, V, 0.0f, false, true);
+	add_StaticWallmark(pShader->hShader, P, s, T, 0.0f, false, true);
 }
 
 void CRender::clear_static_wallmarks()

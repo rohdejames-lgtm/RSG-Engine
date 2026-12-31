@@ -136,12 +136,12 @@ struct SPHDBGDrawTri :public SPHDBGDrawAbsract
 		c=ac;
 		solid = false;
 	}
-	SPHDBGDrawTri(CDB::TRI* T,const Fvector*	V_array,u32 ac)
+	SPHDBGDrawTri(const CDB::StaticTri& T, u32 ac)
 	{
 		
-		v[0].set(V_array[T->verts[0]]);
-		v[1].set(V_array[T->verts[1]]);
-		v[2].set(V_array[T->verts[2]]);
+		v[0].set(T.v[0]);
+		v[1].set(T.v[1]);
+		v[2].set(T.v[2]);
 		c=ac;
 		solid = false;
 	}
@@ -179,9 +179,9 @@ void DBG_DrawTri(CDB::RESULT* T,u32 c)
 {
 	DBG_DrawPHAbstruct(xr_new<SPHDBGDrawTri>(T,c));
 }
-void DBG_DrawTri(CDB::TRI* T,const Fvector* V_verts,u32 c)
+void DBG_DrawTri(const CDB::StaticTri& T, u32 c)
 {
-	DBG_DrawPHAbstruct(xr_new<SPHDBGDrawTri>(T,V_verts,c));
+	DBG_DrawPHAbstruct(xr_new<SPHDBGDrawTri>(T,c));
 }
 
 void DBG_DrawTri( const Fvector& v0, const Fvector& v1, const Fvector& v2, u32 ac, bool solid )
@@ -1087,9 +1087,9 @@ virtual	void DBG_DrawTri( CDB::RESULT *T, u32 c )
 {
 	::DBG_DrawTri( T, c );
 }
-virtual	void DBG_DrawTri(CDB::TRI *T, const Fvector *V_verts, u32 c )
+virtual	void DBG_DrawTri(const CDB::StaticTri& T, u32 c )
 {
-	::DBG_DrawTri( T, V_verts, c );
+	::DBG_DrawTri( T, c );
 }
 virtual	void DBG_DrawLine( const Fvector &p0, const Fvector &p1, u32 c )
 {

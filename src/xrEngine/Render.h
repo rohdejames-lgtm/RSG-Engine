@@ -373,13 +373,13 @@ public:
 	virtual IDSGraphManager* GetUI3DGraph() = 0;
 	virtual void flush() = 0;
 	virtual void add_Occluder(Fbox2& bb_screenspace) = 0; // mask screen region as oclluded (-1..1, -1..1)
-	// virtual void add_StaticWallmark (ref_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* V)=0;
-	virtual void add_StaticWallmark(const wm_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* V) = 0;
+	// virtual void add_StaticWallmark (ref_shader& S, const Fvector& P, float s, const CDB::StaticTri& T)=0;
+	virtual void add_StaticWallmark(const wm_shader& S, const Fvector& P, float s, const CDB::StaticTri& T) = 0;
 	// Prefer this function when possible
-	virtual void add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, CDB::TRI* T, Fvector* V, float ttl = 0.f, bool ignore_opt = false, bool random_rotation = true) = 0;
+	virtual void add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, const CDB::StaticTri& T, float ttl = 0.f, bool ignore_opt = false, bool random_rotation = true) = 0;
 
 	// demonized: add user defined rotation to wallmark
-	virtual void add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, CDB::TRI* T, Fvector* V, float ttl, bool ignore_opt, float rotation) = 0;
+	virtual void add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, const CDB::StaticTri& T, float ttl, bool ignore_opt, float rotation) = 0;
 	virtual void clear_static_wallmarks() = 0;
 	//virtual void add_SkeletonWallmark (intrusive_ptr<CSkeletonWallmark> wm) = 0;
 	//virtual void add_SkeletonWallmark (const Fmatrix* xf, CKinematics* obj, ref_shader& sh, const Fvector& start, const Fvector& dir, float size)=0;

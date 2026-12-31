@@ -26,14 +26,14 @@ void CWalmarkManager::AddWallmark(const Fvector& dir, const Fvector& start_pos,
                                   float range, float wallmark_size,
                                   IWallMarkArray& wallmarks_vector, int t)
 {
-	CDB::TRI* pTri = Level().ObjectSpace.GetStaticTris() + t; //result.element;
-	SGameMtl* pMaterial = GMLib.GetMaterialByIdx(pTri->material);
+	const CDB::StaticTri tri = Level().ObjectSpace.resolve_tri(t); //result.element;
+	if (!tri.found())
+		return;
+	SGameMtl* pMaterial = GMLib.GetMaterialByIdx(tri.material);
 
 	if (pMaterial->Flags.is(SGameMtl::flBloodmark))
 	{
 		//вычислить нормаль к пораженной поверхности
-		Fvector* pVerts = Level().ObjectSpace.GetStaticVerts();
-
 		//вычислить точку попадания
 		Fvector end_point;
 		end_point.set(0, 0, 0);
@@ -41,7 +41,7 @@ void CWalmarkManager::AddWallmark(const Fvector& dir, const Fvector& start_pos,
 
 		if (!wallmarks_vector.empty())
 		{
-			::Render->add_StaticWallmark(&wallmarks_vector, end_point, wallmark_size, pTri, pVerts);
+			::Render->add_StaticWallmark(&wallmarks_vector, end_point, wallmark_size, tri);
 		}
 
 		/*
@@ -108,8 +108,6 @@ void CWalmarkManager::StartWorkflow()
 	XRC.box_options(0);
 	XRC.box_query(Level().ObjectSpace.GetStaticModel(), m_pos, Fvector().set(m_trace_dist, m_trace_dist, m_trace_dist));
 
-	CDB::TRI* T_array = Level().ObjectSpace.GetStaticTris();
-	Fvector* V_array = Level().ObjectSpace.GetStaticVerts();
 	CDB::RESULT* R_begin = XRC.r_begin();
 	CDB::RESULT* R_end = XRC.r_end();
 	//.	Triangle		ntri;
@@ -145,15 +143,11 @@ void CWalmarkManager::StartWorkflow()
 		//.		CalculateTriangle			(T_array+Res->id,cast_fp(m_pos),tri);
 
 		//.		float dist					= DistToTri(&tri,cast_fp(m_pos),cast_fp(pdir),cast_fp(end_point),c,V_array);
-		Fvector _tri[3];
+		const CDB::StaticTri _t = Level().ObjectSpace.resolve_tri(Res->id);
+		if (!_t.found())
+			continue;
 
-		CDB::TRI* _t = T_array + Res->id;
-
-		_tri[0] = V_array[_t->verts[0]];
-		_tri[1] = V_array[_t->verts[1]];
-		_tri[2] = V_array[_t->verts[2]];
-
-		float dist = Distance(m_pos, _tri, pfSParam, pfTParam, end_point, pdir);
+		float dist = Distance(m_pos, _t.v, pfSParam, pfTParam, end_point, pdir);
 
 
 		/*		
@@ -180,7 +174,7 @@ void CWalmarkManager::StartWorkflow()
 
 		if (dist <= m_trace_dist)
 		{
-			::Render->add_StaticWallmark(&*m_wallmarks, end_point, m_wallmark_size, _t, V_array);
+			::Render->add_StaticWallmark(&*m_wallmarks, end_point, m_wallmark_size, _t);
 			++wm_count;
 		}
 		else

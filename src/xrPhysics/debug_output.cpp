@@ -48,7 +48,7 @@ virtual	void DBG_DrawTri( CDB::RESULT *T, u32 c )
 {
 
 }
-virtual	void DBG_DrawTri(CDB::TRI *T, const Fvector *V_verts, u32 c )
+virtual	void DBG_DrawTri(const CDB::StaticTri& T, u32 c )
 {
 
 }

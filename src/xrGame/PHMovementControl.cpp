@@ -1225,7 +1225,7 @@ BOOL CPHMovementControl::BorderTraceCallback(collide::rq_result& result, LPVOID 
 {
 	STraceBorderQParams& p = *(STraceBorderQParams*)params;
 	u16 mtl_idx = GAMEMTL_NONE_IDX;
-	CDB::TRI* T = NULL;
+	CDB::StaticTri T;
 	if (result.O)
 	{
 		return true;
@@ -1233,15 +1233,16 @@ BOOL CPHMovementControl::BorderTraceCallback(collide::rq_result& result, LPVOID 
 	else
 	{
 		//получить треугольник и узнать его материал
-		T = Level().ObjectSpace.GetStaticTris() + result.element;
-		mtl_idx = T->material;
+		T = Level().ObjectSpace.resolve_tri(result.element);
+		if (!T.found())
+			return true;
+		mtl_idx = T.material;
 	}
-	VERIFY(T);
 	SGameMtl* mtl = GMLib.GetMaterialByIdx(mtl_idx);
 	if (mtl->Flags.test(SGameMtl::flInjurious))
 	{
 		Fvector tri_norm;
-		GetNormal(T, tri_norm, Level().ObjectSpace.GetStaticVerts());
+		GetNormal(T, tri_norm);
 		if (p.m_dir.dotproduct(tri_norm) < 0.f)
 			p.m_movement->in_dead_area_count++;
 		else 

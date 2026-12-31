@@ -448,20 +448,22 @@ void CEntityAlive::PlaceBloodWallmark(const Fvector& dir, const Fvector& start_p
 	}
 
 	//если кровь долетела до статического объекта
-	CDB::TRI* pTri = Level().ObjectSpace.GetStaticTris() + result.element;
-	SGameMtl* pMaterial = GMLib.GetMaterialByIdx(pTri->material);
+	if (result.O)
+		return; // its element is a bone
+	const CDB::StaticTri tri = Level().ObjectSpace.resolve_tri(result.element);
+	if (!tri.found())
+		return;
+	SGameMtl* pMaterial = GMLib.GetMaterialByIdx(tri.material);
 
 	if (pMaterial->Flags.is(SGameMtl::flBloodmark))
 	{
 		//вычислить нормаль к пораженной поверхности
-		Fvector* pVerts = Level().ObjectSpace.GetStaticVerts();
-
 		//ref_shader wallmarkShader = wallmarks_vector[::Random.randI(wallmarks_vector.size())];
 		VERIFY(!pwallmarks_vector->empty());
 		{
 			//добавить отметку на материале
 			//::Render->add_StaticWallmark(wallmarkShader, end_point, wallmark_size, pTri, pVerts);
-			::Render->add_StaticWallmark(pwallmarks_vector, end_point, wallmark_size, pTri, pVerts);
+			::Render->add_StaticWallmark(pwallmarks_vector, end_point, wallmark_size, tri);
 		}
 	}
 }

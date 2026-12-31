@@ -502,7 +502,7 @@ void CGrenade::GrenadeContactCallback(bool &do_colide, bool bo1, dContact &c, SG
 				{
 					velocity.normalize();
 					Triangle neg_tri;
-					CalculateTriangle(GUD->neg_tri, GID, neg_tri, Level().ObjectSpace.GetStaticVerts());
+					CalculateTriangle(GUD->neg_tri, GID, neg_tri);
 					float cosinus = velocity.dotproduct(*((Fvector *)neg_tri.norm));
 					VERIFY(_valid(neg_tri.dist));
 					float dist = neg_tri.dist / cosinus;

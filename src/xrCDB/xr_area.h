@@ -109,8 +109,14 @@ public:
 	int GetNearest(xr_vector<ISpatialShared>& q_spatial, xr_vector<CObject*>& q_nearest, const Fvector& point, float range,
 	               CObject* ignore_object);
 
-	CDB::TRI* GetStaticTris() { return Static.get_tris(); }
-	Fvector* GetStaticVerts() { return Static.get_verts(); }
+	// The static triangle with a number that a query gave (rq_result::element, RESULT::id), by value.
+	// None (found() is false) when its page has been unloaded since. docs/TRI_USERS.md
+	CDB::StaticTri resolve_tri(int id) const
+	{
+		CDB::StaticTri tri;
+		Static.resolve(id, tri);
+		return tri;
+	}
 	CDB::MODEL* GetStaticModel() { return &Static; }
 
 	const Fbox& GetBoundingVolume() { return m_BoundingVolume; }

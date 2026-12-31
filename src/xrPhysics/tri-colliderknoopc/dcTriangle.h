@@ -10,7 +10,7 @@ struct Triangle
 	dReal dist;
 	dReal pos;
 	dReal depth;
-	CDB::TRI* T;
+	const CDB::StaticTri* T; // valid during one collision
 
 	Triangle()
 	{

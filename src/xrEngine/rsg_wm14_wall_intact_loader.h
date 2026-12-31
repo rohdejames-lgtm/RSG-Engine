@@ -156,8 +156,8 @@ struct LoadPins
 
     bool same_storage(CObjectSpace& space) const
     {
-        return model == space.GetStaticModel() && vertices == space.GetStaticVerts() &&
-            triangles == space.GetStaticTris();
+        return model == space.GetStaticModel() && vertices == space.GetStaticModel()->get_verts() &&
+            triangles == space.GetStaticModel()->get_tris();
     }
     detail::ReadPin renderer_receipt;
     detail::ReadPin mounted_bin;

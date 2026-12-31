@@ -620,8 +620,8 @@ bool IGame_Level::Load(u32 dwNum)
                 overlay_size, pending_probe))
                 AbortWm14WallIntactLoad("collision_stage");
             preview->model = ObjectSpace.GetStaticModel();
-            preview->vertices = ObjectSpace.GetStaticVerts();
-            preview->triangles = ObjectSpace.GetStaticTris();
+            preview->vertices = ObjectSpace.GetStaticModel()->get_verts();
+            preview->triangles = ObjectSpace.GetStaticModel()->get_tris();
             m_wm14_preview = std::move(preview);
             Msg("[WM14-WALL-INTACT] event=collision_published model=%p vertices=%u faces=%u sector=0 r4=pending",
                 static_cast<const void*>(m_wm14_preview->model),

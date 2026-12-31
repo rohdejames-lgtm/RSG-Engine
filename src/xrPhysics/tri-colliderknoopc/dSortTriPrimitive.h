@@ -13,8 +13,7 @@
 #include "../debug_output.h"
 #endif
 
-IC bool negative_tri_set_ignored_by_positive_tri(const Triangle& neg_tri, const Triangle& pos_tri,
-                                                 const Fvector* V_array)
+IC bool negative_tri_set_ignored_by_positive_tri(const Triangle& neg_tri, const Triangle& pos_tri)
 {
 	bool common0 = neg_tri.T->verts[0] == pos_tri.T->verts[0] ||
 		neg_tri.T->verts[0] == pos_tri.T->verts[1] ||
@@ -29,9 +28,9 @@ IC bool negative_tri_set_ignored_by_positive_tri(const Triangle& neg_tri, const 
 		neg_tri.T->verts[2] == pos_tri.T->verts[2];
 
 	return (common0 && common1 && common2) ||
-		!common0 && !(dDOT(neg_tri.norm, (dReal*)&V_array[pos_tri.T->verts[0]]) > neg_tri.pos) ||
-		!common1 && !(dDOT(neg_tri.norm, (dReal*)&V_array[pos_tri.T->verts[1]]) > neg_tri.pos) ||
-		!common2 && !(dDOT(neg_tri.norm, (dReal*)&V_array[pos_tri.T->verts[2]]) > neg_tri.pos);
+		!common0 && !(dDOT(neg_tri.norm, cast_fp(pos_tri.T->v[0])) > neg_tri.pos) ||
+		!common1 && !(dDOT(neg_tri.norm, cast_fp(pos_tri.T->v[1])) > neg_tri.pos) ||
+		!common2 && !(dDOT(neg_tri.norm, cast_fp(pos_tri.T->v[2])) > neg_tri.pos);
 }
 
 int SetBackTrajectoryCnt(const dReal* p, const dReal* last_pos, Triangle& neg_tri, dxGeom* o1, dxGeom* o2,
@@ -71,10 +70,11 @@ int SetBackTrajectoryCnt(const dReal* p, const dReal* last_pos, Triangle& neg_tr
 	return 1;
 }
 
-// A pushing contact can outlive the AABB that originally found it. Its pointer is
-// into the immutable level array, but the owning tree may have been retired.
-static bool junction_contact_resident(const CDB::MODEL& model, const CDB::TRI* contact)
+// A pushing contact can outlive the AABB that originally found it. Its number is
+// that of a triangle in the immutable level array, but the owning tree may have been retired.
+static bool junction_contact_resident(const CDB::MODEL& model, int id)
 {
+	const CDB::TRI* contact = model.get_tris() + id;
 	static thread_local CDB::JunctionMask mask;
 	model.junction_residency(mask);
 	for (u32 i = 0; i < CDB::junction_max_tiles; ++i)
@@ -109,25 +109,54 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 	box.setb(cast_fv(p), AABB);
 
 	//VERIFY( g_pGameLevel );
-	CDB::TRI* T_array = PrivateModel ? PrivateModel->get_tris() : inl_ph_world().ObjectSpace().GetStaticTris();
-	const Fvector* V_array = PrivateModel ? PrivateModel->get_verts() : inl_ph_world().ObjectSpace().GetStaticVerts();
 	const auto* model = PrivateModel ? PrivateModel : inl_ph_world().ObjectSpace().GetStaticModel();
 	// On the six-cell fixture, query a fresh snapshot even within the cached AABB.
 	// This also covers retirement and republish between two physics steps.
 	if (model->is_junction())
 	{
-		if (data->pushing_neg && !junction_contact_resident(*model, data->neg_tri))
+		if (data->pushing_neg && !junction_contact_resident(*model, data->neg_tri.id))
 		{
 			data->pushing_neg = false;
-			data->neg_tri = nullptr;
 		}
-		if (data->pushing_b_neg && !junction_contact_resident(*model, data->b_neg_tri))
+		if (data->pushing_b_neg && !junction_contact_resident(*model, data->b_neg_tri.id))
 		{
 			data->pushing_b_neg = false;
-			data->b_neg_tri = nullptr;
 		}
 	}
-	if (model->is_junction() || no_last_pos || !last_box.contains(box))
+	bool pages_changed = false;
+	if (model->is_world())
+	{
+		bool missing;
+		const u32 pages = model->world_ground(p[0], p[2], missing);
+		if (missing)
+		{
+			// The ground here is unloaded or not loaded yet: hold the body where it is, or it falls out of the world.
+			// It is met again as if it had just been put there
+			data->pushing_neg = data->pushing_b_neg = false;
+			last_pos[0] = last_pos[1] = last_pos[2] = -dInfinity;
+			data->world_pages = 0;
+			contact->g1 = o2;
+			contact->g2 = o1;
+			contact->normal[0] = 0.f;
+			contact->normal[1] = -1.f;
+			contact->normal[2] = 0.f;
+			contact->depth = 0.f;
+			dVectorSet(contact->pos, p);
+			SURFACE(contact, 0)->mode = data->tri_material;
+			return 1;
+		}
+		if (data->world_pages != pages)
+		{
+			pages_changed = true;
+			data->world_pages = pages;
+			CDB::StaticTri now;
+			if (data->pushing_neg && !model->resolve(data->neg_tri.id, now))
+				data->pushing_neg = false;
+			if (data->pushing_b_neg && !model->resolve(data->b_neg_tri.id, now))
+				data->pushing_b_neg = false;
+		}
+	}
+	if (model->is_junction() || pages_changed || no_last_pos || !last_box.contains(box))
 	{
 		Fvector aabb;
 		aabb.set(AABB);
@@ -199,11 +228,10 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 	bool neg_tri_contains_point = true;
 	if (*pushing_neg)
 	{
-		CalculateTri(data->neg_tri, p, neg_tri, V_array);
-		const dReal* neg_vertices[3] = {
-			cast_fp(V_array[neg_tri.T->verts[0]]), cast_fp(V_array[neg_tri.T->verts[1]]),
-			cast_fp(V_array[neg_tri.T->verts[2]])
+		const Point neg_vertices[3] = {
+			Point(cast_fp(data->neg_tri.v[0])), Point(cast_fp(data->neg_tri.v[1])), Point(cast_fp(data->neg_tri.v[2]))
 		};
+		CalculateTri(&data->neg_tri, p, neg_tri, neg_vertices);
 		neg_tri_contains_point = TriContainPoint(neg_vertices[0], neg_vertices[1], neg_vertices[2], neg_tri.norm,
 		                                         neg_tri.side0,
 		                                         neg_tri.side1, p);
@@ -222,13 +250,16 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 
 #ifdef DEBUG
 		if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDbgDrawSavedTries))
-			debug_output().DBG_DrawTri(neg_tri.T,V_array,D3DCOLOR_XRGB(255,0,0));
+			debug_output().DBG_DrawTri(*neg_tri.T,D3DCOLOR_XRGB(255,0,0));
 #endif
 	}
 
 	if (*pushing_b_neg)
 	{
-		CalculateTri(data->b_neg_tri, p, b_neg_tri, V_array);
+		const Point b_neg_vertices[3] = {
+			Point(cast_fp(data->b_neg_tri.v[0])), Point(cast_fp(data->b_neg_tri.v[1])), Point(cast_fp(data->b_neg_tri.v[2]))
+		};
+		CalculateTri(&data->b_neg_tri, p, b_neg_tri, b_neg_vertices);
 		if (b_neg_tri.dist < 0.f)
 		{
 			dReal sidePr = primitive.Proj(o1, b_neg_tri.norm);
@@ -242,7 +273,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 
 #ifdef DEBUG
 		if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDbgDrawSavedTries))
-			debug_output().DBG_DrawTri(b_neg_tri.T,V_array,D3DCOLOR_XRGB(0,0,255));
+			debug_output().DBG_DrawTri(*b_neg_tri.T,D3DCOLOR_XRGB(0,0,255));
 #endif
 	}
 
@@ -250,6 +281,9 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 	gl_cl_tries_state.resize(data->cashed_tries.size(), Flags8().assign(0));
 	B = data->cashed_tries.begin(), E = data->cashed_tries.end();
 	bool gb_pased = false;
+	tries.resize(data->cashed_tries.size());
+	for (size_t i = 0; i < tries.size(); ++i)
+		model->resolve(data->cashed_tries[i], tries[i]);
 	for (I = B; I != E; ++I)
 	{
 #ifdef DEBUG
@@ -257,16 +291,15 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 			debug_output().dbg_saved_tries_for_active_objects()++;
 #endif
 		//if(ignored_tries[I-B])continue;
-		CDB::TRI* T = T_array + *I;
-		const Point vertices[3] = {
-			Point((dReal*)&V_array[T->verts[0]]), Point((dReal*)&V_array[T->verts[1]]),
-			Point((dReal*)&V_array[T->verts[2]])
-		};
+		const CDB::StaticTri* T = &tries[I - B];
+		if (!T->found())
+			continue;
+		const Point vertices[3] = {Point(cast_fp(T->v[0])), Point(cast_fp(T->v[1])), Point(cast_fp(T->v[2]))};
 		if (!aabb_tri_aabb(Point(p), Point((float*)&AABB), vertices))
 			continue;
 #ifdef DEBUG
 		if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDBgDrawIntersectedTries))
-										debug_output().DBG_DrawTri(T,V_array,D3DCOLOR_XRGB(0,255,0));
+										debug_output().DBG_DrawTri(*T,D3DCOLOR_XRGB(0,255,0));
 		if (!PrivateModel)
 			debug_output().dbg_tries_num()++;
 #endif
@@ -276,7 +309,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 		{
 #ifdef DEBUG
 			if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDBgDrawNegativeTries))
-				debug_output().DBG_DrawTri(T,V_array,D3DCOLOR_XRGB(0,0,255));
+				debug_output().DBG_DrawTri(*T,D3DCOLOR_XRGB(0,0,255));
 #endif
 			float last_pos_dist = dDOT(last_pos, tri.norm) - tri.pos;
 			if ((!(last_pos_dist < 0.f)) || b_pushing)
@@ -284,7 +317,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 				{
 #ifdef DEBUG
 					if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDBgDrawTriesChangesSign))
-						debug_output().DBG_DrawTri(T,V_array,D3DCOLOR_XRGB(0,255,0));
+						debug_output().DBG_DrawTri(*T,D3DCOLOR_XRGB(0,255,0));
 #endif
 					SGameMtl* material = GMLibrary().GetMaterialByIdx(T->material);
 					VERIFY(material);
@@ -353,7 +386,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 						{
 							neg_depth = tri.depth;
 							neg_tri = tri;
-							data->neg_tri = tri.T;
+							data->neg_tri = *tri.T;
 							//ret=0;
 							//if(intersect)*pushing_neg=true;
 						}
@@ -372,7 +405,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 							//exclude switching on opposite side &&(!*pushing_neg||dDOT(neg_tri->norm,tri.norm)>-M_SQRT1_2)
 							b_neg_depth = tri.depth;
 							b_neg_tri = tri;
-							data->b_neg_tri = tri.T;
+							data->b_neg_tri = *tri.T;
 							//ret=0;
 							//if(intersect)*pushing_b_neg=true;
 						}
@@ -383,7 +416,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 		{
 #ifdef DEBUG
 			if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDBgDrawPositiveTries))
-				debug_output().DBG_DrawTri(T,V_array,D3DCOLOR_XRGB(255,0,0));
+				debug_output().DBG_DrawTri(*T,D3DCOLOR_XRGB(255,0,0));
 #endif
 			if (ret > flags - 10)
 				continue;
@@ -415,13 +448,13 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 				{
 					VERIFY(neg_tri.T);
 					if (TriContainPoint(
-						(dReal*)&V_array[i->T->verts[0]],
-						(dReal*)&V_array[i->T->verts[1]],
-						(dReal*)&V_array[i->T->verts[2]],
+						cast_fp(i->T->v[0]),
+						cast_fp(i->T->v[1]),
+						cast_fp(i->T->v[2]),
 						i->norm, i->side0,
 						i->side1, p))
 						if (
-							negative_tri_set_ignored_by_positive_tri(neg_tri, *i, V_array)
+							negative_tri_set_ignored_by_positive_tri(neg_tri, *i)
 						)
 						{
 							include = false;
@@ -477,7 +510,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 			{
 				VERIFY(b_neg_tri.T&&b_neg_tri.dist!=-dInfinity);
 				if (
-					negative_tri_set_ignored_by_positive_tri(b_neg_tri, *i, V_array)
+					negative_tri_set_ignored_by_positive_tri(b_neg_tri, *i)
 
 				)
 				{

@@ -27,6 +27,7 @@ class dcTriListCollider
 	xr_vector<Triangle> pos_tries;
 	xr_vector<Triangle> neg_tries;
 	xr_vector<flags8> gl_cl_tries_state;
+	xr_vector<CDB::StaticTri> tries; // the triangles of B..E by value, for one collision
 	xr_vector<int>::iterator I, E, B;
 public:
 	dcTriListCollider(dxGeom* Geometry);
@@ -36,8 +37,8 @@ public:
 	int CollideSphere(dxGeom* Sphere, int Flags, dContactGeom* Contact, int Stride);
 	int CollideCylinder(dxGeom* Cylinder, int Flags, dContactGeom* Contacts, int Stride);
 private:
-	IC void VxToGlClTriState(u32 v, CDB::TRI* T_array);
-	IC void SideToGlClTriState(u32 v0, u32 v1, CDB::TRI* T_array);
+	IC void VxToGlClTriState(u32 v);
+	IC void SideToGlClTriState(u32 v0, u32 v1);
 	template <class T>
 	IC int dSortTriPrimitiveCollide(T primitive,
 	                                dxGeom* o1, dxGeom* o2,
@@ -54,7 +55,7 @@ private:
 	                        const dReal* pt, dReal* norm, dReal& depth);
 	int dSortedTriSphere(const dReal* /**v1/**/, const dReal* /**v2/**/,
 	                     const dReal* triAx,
-	                     CDB::TRI* T,
+	                     const CDB::StaticTri* T,
 	                     dReal dist,
 	                     dxGeom* Sphere,
 	                     dxGeom* Geometry,
@@ -86,7 +87,7 @@ private:
 		//const dReal* v0,
 		//const dReal* v1,
 		//const dReal* v2,
-		CDB::TRI* T,
+		const CDB::StaticTri* T,
 		dReal dist,
 		dxGeom* o1, dxGeom* o2,
 		int flags, dContactGeom* contact, int skip
@@ -106,7 +107,7 @@ private:
 		//const dReal* v0,
 		//const dReal* v1,
 		//const dReal* v2,
-		CDB::TRI* T,
+		const CDB::StaticTri* T,
 		dReal dist,
 		dxGeom* o1, dxGeom* o2,
 		int flags, dContactGeom* contact, int skip
@@ -129,7 +130,7 @@ private:
 	IC int CollidePlain(
 		const dReal* triSideAx0, const dReal* triSideAx1,
 		const dReal* triAx,
-		CDB::TRI* T,
+		const CDB::StaticTri* T,
 		dReal dist,
 		dxGeom* o1, dxGeom* o2,
 		int flags, dContactGeom* contact, int skip
@@ -144,13 +145,12 @@ private:
 TRI_PRIMITIVE_COLIDE_CLASS_IMPLEMENT(Box)
 TRI_PRIMITIVE_COLIDE_CLASS_IMPLEMENT(Cyl)
 TRI_PRIMITIVE_COLIDE_CLASS_IMPLEMENT(Sphere)
-IC void dcTriListCollider::VxToGlClTriState(u32 v, CDB::TRI* T_array)
+IC void dcTriListCollider::VxToGlClTriState(u32 v)
 {
-	//CDB::TRI*       T_array      = Level().ObjectSpace.GetStaticTris();
 	xr_vector<int>::iterator LI = I + 1;
 	for (; E != LI; ++LI)
 	{
-		u32* verts = T_array[*LI].verts;
+		const u32* verts = tries[LI - B].verts;
 		flags8& state = gl_cl_tries_state[LI - B];
 		if (verts[0] == v)state.set(fl_engaged_v0,TRUE);
 		if (verts[1] == v)state.set(fl_engaged_v1,TRUE);
@@ -158,13 +158,12 @@ IC void dcTriListCollider::VxToGlClTriState(u32 v, CDB::TRI* T_array)
 	}
 }
 
-IC void dcTriListCollider::SideToGlClTriState(u32 v0, u32 v1, CDB::TRI* T_array)
+IC void dcTriListCollider::SideToGlClTriState(u32 v0, u32 v1)
 {
-	//      = Level().ObjectSpace.GetStaticTris();
 	xr_vector<int>::iterator LI = I + 1;
 	for (; E != LI; ++LI)
 	{
-		u32* verts = T_array[*LI].verts;
+		const u32* verts = tries[LI - B].verts;
 		flags8& state = gl_cl_tries_state[LI - B];
 		if (verts[0] == v1 && verts[1] == v0)state.set(fl_engaged_s0,TRUE);
 		if (verts[1] == v1 && verts[2] == v0)state.set(fl_engaged_s1,TRUE);

@@ -135,7 +135,7 @@ void CollisionCallbackAlife(bool& do_colide, bool bo1, dContact& c, SGameMtl* ma
 	do_colide = false;
 }
 
-void ContactCallbackAlife(CDB::TRI* T, dContactGeom* c)
+void ContactCallbackAlife(const CDB::StaticTri* T, dContactGeom* c)
 {
 }
 

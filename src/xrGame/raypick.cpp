@@ -49,9 +49,9 @@ Fvector CRayPick::get_normal()
 {
     if (result.O == nullptr && result.element != 0)
     {
-        Fvector* V = Level().ObjectSpace.GetStaticVerts();
-        CDB::TRI* T = Level().ObjectSpace.GetStaticTris() + result.element;
-        return Fvector().mknormal(V[T->verts[0]], V[T->verts[1]], V[T->verts[2]]);
+        const CDB::StaticTri tri = Level().ObjectSpace.resolve_tri(result.element);
+        if (tri.found())
+            return tri.normal();
     }
     return Fvector().set(0, 0, 0);
 }

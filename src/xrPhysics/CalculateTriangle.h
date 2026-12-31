@@ -9,39 +9,34 @@
 //#include "phworld.h"
 #pragma warning(disable:4995)
 #pragma warning(disable:4267)
-ICF void GetNormal(CDB::TRI* XTri, Fvector& n, const Fvector* V_array)
+ICF void GetNormal(const CDB::StaticTri& XTri, Fvector& n)
 {
-	//VERIFY(g_pGameLevel);
-	//const Fvector* V_array=inl_ph_world().ObjectSpace().GetStaticVerts();
 	Fvector sd1;
-	sd1.sub(V_array[XTri->verts[1]], V_array[XTri->verts[0]]);
+	sd1.sub(XTri.v[1], XTri.v[0]);
 	Fvector sd2;
-	sd2.sub(V_array[XTri->verts[2]], V_array[XTri->verts[1]]);
+	sd2.sub(XTri.v[2], XTri.v[1]);
 	n.crossproduct(sd1, sd2);
 }
 
-ICF void CalculateInitTriangle(CDB::TRI* XTri, Triangle& triangle, const Fvector* V_array)
+ICF void CalculateInitTriangle(const CDB::StaticTri& XTri, Triangle& triangle) // keeps a pointer to XTri
 {
 	//VERIFY(g_pGameLevel);
-	//const Fvector* V_array=inl_ph_world().ObjectSpace().GetStaticVerts();
-	const float* VRT[3] = {
-		(dReal*)&V_array[XTri->verts[0]], (dReal*)&V_array[XTri->verts[1]], (dReal*)&V_array[XTri->verts[2]]
-	};
+	const float* VRT[3] = {cast_fp(XTri.v[0]), cast_fp(XTri.v[1]), cast_fp(XTri.v[2])};
 	dVectorSub(triangle.side0, VRT[1], VRT[0]);
 	dVectorSub(triangle.side1, VRT[2], VRT[1]);
-	triangle.T = XTri;
+	triangle.T = &XTri;
 	dCROSS(triangle.norm, =, triangle.side0, triangle.side1);
 	cast_fv(triangle.norm).normalize();
 	triangle.pos = dDOT(VRT[0], triangle.norm);
 }
 
-ICF void CalculateTriangle(CDB::TRI* XTri, const float* pos, Triangle& triangle, const Fvector* V_array)
+ICF void CalculateTriangle(const CDB::StaticTri& XTri, const float* pos, Triangle& triangle)
 {
-	CalculateInitTriangle(XTri, triangle, V_array);
+	CalculateInitTriangle(XTri, triangle);
 	triangle.dist = dDOT(pos, triangle.norm) - triangle.pos;
 }
 
-ICF void CalculateTriangle(CDB::TRI* XTri, dGeomID g, Triangle& triangle, const Fvector* V_array)
+ICF void CalculateTriangle(const CDB::StaticTri& XTri, dGeomID g, Triangle& triangle)
 {
 	dVector3 v;
 	dMatrix3 m;
@@ -50,7 +45,7 @@ ICF void CalculateTriangle(CDB::TRI* XTri, dGeomID g, Triangle& triangle, const 
 	VERIFY(g) ;
 	CODEGeom::get_final_tx(g, p, r, v, m);
 	VERIFY(p) ;
-	CalculateTriangle(XTri, p, triangle, V_array);
+	CalculateTriangle(XTri, p, triangle);
 }
 
 inline bool TriContainPoint(const dReal* v0, const dReal* v1, const dReal* v2,
@@ -87,15 +82,12 @@ ICF bool TriContainPoint(const dReal* v0, const dReal* v1, const dReal* v2, cons
 	return TriContainPoint(v0, v1, v2, triSideAx0, triSideAx1, triSideAx2, triAx, pos, c);
 }
 
-ICF bool TriContainPoint(Triangle* T, const float* pos, u16& c, const Fvector* V_array)
+ICF bool TriContainPoint(Triangle* T, const float* pos, u16& c)
 {
 	//TriContainPoint(const dReal* v0,const dReal* v1,const dReal* v2,const dReal* triAx,const dReal* triSideAx0,const dReal* triSideAx1, const dReal* pos)
 	//VERIFY( g_pGameLevel );
-	//const Fvector* V_array=inl_ph_world().ObjectSpace().GetStaticVerts();
-	CDB::TRI* XTri = T->T;
-	const float* VRT[3] = {
-		(dReal*)&V_array[XTri->verts[0]], (dReal*)&V_array[XTri->verts[1]], (dReal*)&V_array[XTri->verts[2]]
-	};
+	const CDB::StaticTri& XTri = *T->T;
+	const float* VRT[3] = {cast_fp(XTri.v[0]), cast_fp(XTri.v[1]), cast_fp(XTri.v[2])};
 	return TriContainPoint(VRT[0], VRT[1], VRT[2], T->norm, T->side0, T->side1, pos, c);
 }
 
@@ -137,7 +129,7 @@ IC float DistToFragmenton(const dReal* point, const dReal* pt1, const dReal* pt2
 	return dSqrt(dDOT(Dc,Dc));
 }
 
-ICF float DistToTri(Triangle* T, const float* pos, float* dir, float* p, ETriDist& c, const Fvector* V_array)
+ICF float DistToTri(Triangle* T, const float* pos, float* dir, float* p, ETriDist& c)
 {
 	if (!TriPlaneContainPoint(T))
 	{
@@ -145,7 +137,7 @@ ICF float DistToTri(Triangle* T, const float* pos, float* dir, float* p, ETriDis
 		return -1.f;
 	}
 	u16 code;
-	if (TriContainPoint(T, pos, code, V_array))
+	if (TriContainPoint(T, pos, code))
 	{
 		c = tdPlane;
 
@@ -153,10 +145,8 @@ ICF float DistToTri(Triangle* T, const float* pos, float* dir, float* p, ETriDis
 		cast_fv(dir).invert(cast_fv(T->norm));
 		return T->dist;
 	}
-	CDB::TRI* XTri = T->T;
-	const float* VRT[3] = {
-		(dReal*)&V_array[XTri->verts[0]], (dReal*)&V_array[XTri->verts[1]], (dReal*)&V_array[XTri->verts[2]]
-	};
+	const CDB::StaticTri& XTri = *T->T;
+	const float* VRT[3] = {cast_fp(XTri.v[0]), cast_fp(XTri.v[1]), cast_fp(XTri.v[2])};
 	u16 cd = u16(-1);
 	float tdist = 0.f;
 

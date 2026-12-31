@@ -170,9 +170,8 @@ void CPEDef::ExecuteCollision(PAPI::Particle* particles, u32 p_cnt, float dt, CP
 					}
 					else
 					{
-						CDB::TRI* T = g_pGameLevel->ObjectSpace.GetStaticTris() + RQ.element;
-						Fvector* verts = g_pGameLevel->ObjectSpace.GetStaticVerts();
-						n.mknormal(verts[T->verts[0]], verts[T->verts[1]], verts[T->verts[2]]);
+						const Fvector up = g_pGameLevel->ObjectSpace.resolve_tri(RQ.element).normal();
+						n.set(up.x, up.y, up.z);
 					}
 #endif
 					pick_cnt++;

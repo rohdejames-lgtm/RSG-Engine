@@ -46,7 +46,7 @@ struct JunctionTrees
 // One snapshot per query, even if the next frame publishes new trees during traversal.
 // Each leaf already addresses the stable level-wide arrays. Retire only after the last reader.
 template<class Visit>
-void MODEL::visit_roots(Visit visit) const
+void MODEL::visit_roots(COLLIDER& to, Visit visit) const
 {
 	if (status == S_PREVIEW_BUILD || status == S_PREVIEW_FAILED)
 		return;
@@ -58,8 +58,13 @@ void MODEL::visit_roots(Visit visit) const
 	{
 		const auto active = world_roots();
 		for (const auto& page : active->trees)
-			if (!visit(nodes(page.get())))
+		{
+			const int before = to.r_count();
+			const bool more = visit(nodes(page.tree.get()));
+			to.r_tag(before, page.tag);
+			if (!more)
 				break;
+		}
 		return;
 	}
 	if (!junction)

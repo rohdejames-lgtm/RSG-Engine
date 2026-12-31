@@ -220,8 +220,10 @@ ICF static BOOL grenade_hit_callback(collide::rq_result& result, LPVOID params)
 	else
 	{
 		//получить треугольник и узнать его материал
-		CDB::TRI* T = Level().ObjectSpace.GetStaticTris() + result.element;
-		mtl_idx = T->material;
+		const CDB::StaticTri T = Level().ObjectSpace.resolve_tri(result.element);
+		if (!T.found())
+			return TRUE;
+		mtl_idx = T.material;
 	}
 	SGameMtl* mtl = GMLib.GetMaterialByIdx(mtl_idx);
 	float shoot_factor = 1.f - mtl->fShootFactor;
@@ -689,9 +691,7 @@ void CExplosive::FindNormal(Fvector& normal)
 	}
 	else
 	{
-		Fvector* pVerts = Level().ObjectSpace.GetStaticVerts();
-		CDB::TRI* pTri = Level().ObjectSpace.GetStaticTris() + RQ.element;
-		normal.mknormal(pVerts[pTri->verts[0]], pVerts[pTri->verts[1]], pVerts[pTri->verts[2]]);
+		normal = Level().ObjectSpace.resolve_tri(RQ.element).normal();
 	}
 }
 

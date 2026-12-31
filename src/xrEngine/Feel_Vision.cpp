@@ -288,11 +288,10 @@ void Vision::o_trace(Fvector P, float dt, float vis_threshold)
 					fp->vis *= vis;
 					if (nullptr == result.O && fis_zero(vis))
 					{
-						CDB::TRI* T = g_pGameLevel->ObjectSpace.GetStaticTris() + result.element;
-						Fvector* V = g_pGameLevel->ObjectSpace.GetStaticVerts();
-						fp->item->Cache.verts[0].set(V[T->verts[0]]);
-						fp->item->Cache.verts[1].set(V[T->verts[1]]);
-						fp->item->Cache.verts[2].set(V[T->verts[2]]);
+						const CDB::StaticTri T = g_pGameLevel->ObjectSpace.resolve_tri(result.element);
+						fp->item->Cache.verts[0].set(T.v[0]);
+						fp->item->Cache.verts[1].set(T.v[1]);
+						fp->item->Cache.verts[2].set(T.v[2]);
 					}
 					return BOOL(fp->vis > fp->vis_threshold);
 				};

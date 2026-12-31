@@ -347,7 +347,7 @@ void COLLIDER::ray_query_sight(const MODEL* m_def, const Fvector& r_start, const
 	RC._init(this, m_def->verts, m_def->tris, r_start, r_dir, r_range);
 	RC.opaque = opaque;
 
-	m_def->visit_roots([&](const AABBNoLeafNode* root)
+	m_def->visit_roots(*this, [&](const AABBNoLeafNode* root)
 	{
 		float d;
 		if (RC._sight_box(root, d)) RC._sight(root);
@@ -380,7 +380,7 @@ void COLLIDER::ray_query(const MODEL* m_def, const Fvector& r_start, const Fvect
 
 	cform_ray_collider RC(CPU::ID.feature && _CPU_FEATURE_SSE, !!(ray_mode&OPT_CULL), !!(ray_mode&OPT_ONLYFIRST), !!(ray_mode&OPT_ONLYNEAREST));
 	RC._init(this, m_def->verts, m_def->tris, r_start, r_dir, r_range);
-	m_def->visit_roots([&](const AABBNoLeafNode* root)
+	m_def->visit_roots(*this, [&](const AABBNoLeafNode* root)
 	{
 		RC._stab(root);
 		return !OptFirst || !r_count();

@@ -73,10 +73,9 @@ struct script_rq_result
 
 		// demonized: set material params of ray pick result
 		//Msg("no object, check material");
-		auto pTri = Level().ObjectSpace.GetStaticTris() + R.element;
-		auto pMaterial = GMLib.GetMaterialByIdx(pTri->material);
+		const CDB::StaticTri tri = Level().ObjectSpace.resolve_tri(R.element);
+		auto pMaterial = GMLib.GetMaterialByIdx(tri.material);
 		auto pMaterialFlagsRQ = pMaterial->Flags;
-		//pTri = pTri;
 		//pMaterial = pMaterial;
 		pMaterialFlags = pMaterialFlagsRQ.flags;
 		pMaterialName = pMaterial->m_Name.c_str();

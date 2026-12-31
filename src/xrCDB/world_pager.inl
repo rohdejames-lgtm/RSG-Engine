@@ -1,4 +1,5 @@
 // Included by xrCDB.cpp, after OPCODE and CDB allocator definitions.
+#include <atomic>
 #include <chrono>
 #include <map>
 #include "../xrCore/jobs.h"
@@ -116,7 +117,7 @@ struct WorldPager
 	using Clock = std::chrono::steady_clock;
 
 	struct Request { JobHandle job; std::shared_ptr<WorldLoad> load; bool full; Clock::time_point start; };
-	struct Solid { u32 slot; std::shared_ptr<const OPCODE_Model> tree; };
+	struct Solid { u32 slot, tag; std::shared_ptr<const OPCODE_Model> tree; };
 	struct Slot { bool used = false; u32 frame = 0; u64 published = 0; };
 
 	std::shared_ptr<const wf::Index> index;
@@ -136,10 +137,14 @@ struct WorldPager
 	std::map<Key, Request> requests;
 	std::map<Key, bool> rejected;
 	Slot slots[slots_max];
+	// Of the page whose triangles lie in a slot; 0: none, or being written. A triangle number is good only with this
+	std::atomic<u32> generation[slots_max] = {};
+	u32 last_generation[slots_max] = {};
+	mutable std::atomic<u32> stale = 0, held = 0; // numbers asked for after their page left; bodies held without ground
 	std::vector<std::pair<u64, std::weak_ptr<const WorldRoots>>> old_roots;
 	u64 published = 1;
 	CancelToken token;
-	u32 loaded_near = 0, loaded_far = 0, evicted = 0, guarded = 0, frame = 0, next_report = 0;
+	u32 loaded_near = 0, loaded_far = 0, evicted = 0, guarded = 0, reused = 0, frame = 0, next_report = 0;
 	float worst_ms = 0.f;
 
 	// Time from one update to the next in steps of 0.1 ms: of this report, and of all since the first 300 frames
@@ -172,8 +177,8 @@ struct WorldPager
 		jobs_cancel_group(token);
 		for (auto& [key, request] : requests)
 			jobs_wait(std::move(request.job));
-		Msg("[RSG-WORLD] event=close near_loads=%u far_loads=%u evicted=%u guard=%u rejected=%u", loaded_near, loaded_far,
-			evicted, guarded, u32(rejected.size()));
+		Msg("[RSG-WORLD] event=close near_loads=%u far_loads=%u evicted=%u guard=%u rejected=%u reused=%u stale=%u held=%u", loaded_near, loaded_far,
+			evicted, guarded, u32(rejected.size()), reused, u32(stale), u32(held));
 	}
 
 	bool open(LPCSTR path)
@@ -209,6 +214,8 @@ struct WorldPager
 		index = opened;
 		page_verts = (index->header.quads + 1) * (index->header.quads + 1);
 		page_tris = u32(index->tris.size());
+		if (!page_tris || page_tris > world_tris_max / slots_max)
+			return refuse("too many triangles in a page");
 		const auto* shared = reinterpret_cast<const u16*>(index->indices.data());
 		template_indices = std::make_shared<const std::vector<u16>>(shared, shared + index->indices.size() / 2);
 		drawn = std::make_shared<WorldDrawSet>(WorldDrawSet{template_indices, {}});
@@ -310,6 +317,9 @@ struct WorldPager
 			CFREE(nodes);
 			return false;
 		}
+		// A slow reader of the old page (resolve) sees the generation change
+		generation[number].store(0, std::memory_order_relaxed);
+		std::atomic_thread_fence(std::memory_order_seq_cst);
 		for (u32 i = 0; i < page_verts; ++i)
 		{
 			const auto& v = load.solid.verts[i];
@@ -324,8 +334,38 @@ struct WorldPager
 			to.dummy = t.data;
 		}
 		slot->used = true;
-		solid[key] = {number, std::move(tree)};
+		const u32 generation_before = last_generation[number];
+		const u32 now = last_generation[number] = last_generation[number] % 511 + 1;
+		generation[number].store(now, std::memory_order_release);
+		if (generation_before)
+		{
+			StaticTri gone;
+			++reused;
+			if (resolve(int(generation_before * world_tris_max + first_tri), gone))
+				Msg("! [RSG-WORLD] event=reuse result=FAIL slot=%u: a triangle of the old page is still found", number);
+			else
+				--stale; // this question does not count
+		}
+		solid[key] = {number, now * world_tris_max, std::move(tree)};
 		return true;
+	}
+
+	bool resolve(int id, StaticTri& to) const
+	{
+		const u32 tri = u32(id) % world_tris_max, wanted = u32(id) / world_tris_max, slot = tri / page_tris;
+		if (id >= 0 && wanted && slot < slots_max && generation[slot].load(std::memory_order_acquire) == wanted)
+		{
+			static_cast<TRI&>(to) = tris[tri];
+			for (int i = 0; i < 3; ++i)
+				to.v[i] = verts[to.verts[i]];
+			to.id = id;
+			std::atomic_thread_fence(std::memory_order_acquire);
+			if (generation[slot].load(std::memory_order_relaxed) == wanted)
+				return true;
+		}
+		stale += id >= 0;
+		to = StaticTri();
+		return false;
 	}
 
 	void update(const Fvector& at, u32 now_frame, bool first = false)
@@ -475,10 +515,18 @@ struct WorldPager
 		{
 			auto next = std::make_shared<WorldRoots>();
 			for (const auto& [key, s] : solid)
-				next->trees.push_back(s.tree);
+			{
+				next->trees.push_back({s.tree, s.tag});
+				next->pages.push_back(key);
+			}
+			next->number = u32(published) + 1;
 			old_roots.push_back({published, std::atomic_load(&roots)});
 			std::atomic_store(&roots, std::shared_ptr<const WorldRoots>(std::move(next)));
 			++published;
+			// Only now: until here a query could still find the pages that left
+			for (u32 i = 0; i < slots_max; ++i)
+				if (!slots[i].used)
+					generation[i].store(0, std::memory_order_release);
 		}
 		if (draw_changed)
 		{
@@ -511,6 +559,21 @@ struct WorldPager
 std::shared_ptr<const WorldRoots> MODEL::world_roots() const
 {
 	return std::atomic_load(&world->roots);
+}
+
+bool MODEL::resolve_world(int id, StaticTri& to) const
+{
+	return world->resolve(id, to);
+}
+
+u32 MODEL::world_ground(float x, float z, bool& missing) const
+{
+	const auto active = world_roots();
+	const float size = float(world->index->header.page_size);
+	const WorldPager::Key key{s32(floorf((x + world->offset.x) / size)), s32(floorf((z + world->offset.z) / size))};
+	missing = !std::binary_search(active->pages.begin(), active->pages.end(), key) && world->index->find(key.first, key.second);
+	world->held += missing;
+	return active->number;
 }
 
 std::shared_ptr<const WorldDrawSet> MODEL::world_drawn() const

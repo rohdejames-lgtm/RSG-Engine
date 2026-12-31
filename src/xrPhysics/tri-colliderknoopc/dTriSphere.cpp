@@ -132,7 +132,7 @@ IC bool dcTriListCollider::PointSphereTest(const dReal* center, const dReal radi
 //////////////////////////////////////////////////////////////////////////////
 int dcTriListCollider::dSortedTriSphere(const dReal* /**v1/**/, const dReal* /**v2/**/,
                                         const dReal* triAx,
-                                        CDB::TRI* T,
+                                        const CDB::StaticTri* T,
                                         dReal dist,
                                         dxGeom* Sphere,
                                         dxGeom* Geometry,
@@ -206,21 +206,20 @@ int dcTriListCollider::dTriSphere(const dReal* v0, const dReal* v1, const dReal*
 	else
 	{
 		//VERIFY( g_pGameLevel );
-		CDB::TRI* T_array = PrivateModel ? PrivateModel->get_tris() : inl_ph_world().ObjectSpace().GetStaticTris();
 		flags8& gl_state = gl_cl_tries_state[I - B];
 		if (gl_state.test(fl_engaged_s0) || gl_state.test(fl_engaged_s1) || gl_state.test(fl_engaged_s2))
 			return 0;
 		if (FragmentonSphereTest(pos, radius, v0, v1, ContactNormal, Depth))
 		{
-			SideToGlClTriState(T->T->verts[0], T->T->verts[1], T_array);
+			SideToGlClTriState(T->T->verts[0], T->T->verts[1]);
 		}
 		else if (FragmentonSphereTest(pos, radius, v1, v2, ContactNormal, Depth))
 		{
-			SideToGlClTriState(T->T->verts[1], T->T->verts[2], T_array);
+			SideToGlClTriState(T->T->verts[1], T->T->verts[2]);
 		}
 		else if (FragmentonSphereTest(pos, radius, v2, v0, ContactNormal, Depth))
 		{
-			SideToGlClTriState(T->T->verts[2], T->T->verts[0], T_array);
+			SideToGlClTriState(T->T->verts[2], T->T->verts[0]);
 		}
 		else
 		{
@@ -228,15 +227,15 @@ int dcTriListCollider::dTriSphere(const dReal* v0, const dReal* v1, const dReal*
 				return 0;
 			if (PointSphereTest(pos, radius, v0, ContactNormal, Depth))
 			{
-				VxToGlClTriState(T->T->verts[0], T_array);
+				VxToGlClTriState(T->T->verts[0]);
 			}
 			else if (PointSphereTest(pos, radius, v1, ContactNormal, Depth))
 			{
-				VxToGlClTriState(T->T->verts[1], T_array);
+				VxToGlClTriState(T->T->verts[1]);
 			}
 			else if (PointSphereTest(pos, radius, v2, ContactNormal, Depth))
 			{
-				VxToGlClTriState(T->T->verts[2], T_array);
+				VxToGlClTriState(T->T->verts[2]);
 			}
 			else return 0;
 		}

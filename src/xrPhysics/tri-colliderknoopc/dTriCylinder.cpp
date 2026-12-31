@@ -74,7 +74,7 @@ int dcTriListCollider::dSortedTriCyl(
 	//const dReal* v0,
 	//const dReal* v1,
 	//const dReal* v2,
-	CDB::TRI* T,
+	const CDB::StaticTri* T,
 	dReal dist,
 	dxGeom* o1, dxGeom* o2,
 	int flags, dContactGeom* contact, int skip
@@ -635,7 +635,6 @@ depth##ox=sidePr-dFabs(dist##ox);\
 	///if we get to this poit tri touches cylinder///////////////////////
 	/////////////////////////////////////////////////////////////////////
 	//VERIFY( g_pGameLevel );
-	CDB::TRI* T_array = inl_ph_world().ObjectSpace().GetStaticTris();
 	dVector3 norm;
 	unsigned int ret;
 	flags8& gl_state = gl_cl_tries_state[I - B];
@@ -755,7 +754,7 @@ depth##ox=sidePr-dFabs(dist##ox);\
 		case 0:
 			if (gl_state.test(fl_engaged_v0))
 				RETURN0;
-			VxToGlClTriState(T->T->verts[0], T_array);
+			VxToGlClTriState(T->T->verts[0]);
 			contact->pos[0] = v0[0];
 			contact->pos[1] = v0[1];
 			contact->pos[2] = v0[2];
@@ -763,7 +762,7 @@ depth##ox=sidePr-dFabs(dist##ox);\
 		case 1:
 			if (gl_state.test(fl_engaged_v1))
 				RETURN0;
-			VxToGlClTriState(T->T->verts[1], T_array);
+			VxToGlClTriState(T->T->verts[1]);
 			contact->pos[0] = v1[0];
 			contact->pos[1] = v1[1];
 			contact->pos[2] = v1[2];
@@ -771,7 +770,7 @@ depth##ox=sidePr-dFabs(dist##ox);\
 		case 2:
 			if (gl_state.test(fl_engaged_v2))
 				RETURN0;
-			VxToGlClTriState(T->T->verts[2], T_array);
+			VxToGlClTriState(T->T->verts[2]);
 			contact->pos[0] = v2[0];
 			contact->pos[1] = v2[1];
 			contact->pos[2] = v2[2];
@@ -802,7 +801,7 @@ depth##ox=sidePr-dFabs(dist##ox);\
 		int flag = fl_engaged_s0 << (iv0);
 		if (gl_state.test(u8(flag & 0xff)))
 			RETURN0;
-		SideToGlClTriState(T->T->verts[iv0], T->T->verts[iv1], T_array);
+		SideToGlClTriState(T->T->verts[iv0], T->T->verts[iv1]);
 		contact->depth = outDepth;
 		norm[0] = outAx[0] * signum;
 		norm[1] = outAx[1] * signum;

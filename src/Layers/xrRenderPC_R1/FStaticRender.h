@@ -167,12 +167,12 @@ public:
 
 	// wallmarks
 	// demonized: add user defined rotation to wallmark
-	virtual void add_StaticWallmark(ref_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* V, float ttl = 0.f, bool ignore_opt = false, bool random_rotation = true);
-	virtual void add_StaticWallmark(ref_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* V, float ttl, bool ignore_opt, float rotation);
-	virtual void add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, CDB::TRI* T, Fvector* V, float ttl = 0.f, bool ignore_opt = false, bool random_rotation = true);
-	virtual void add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, CDB::TRI* T, Fvector* V, float ttl, bool ignore_opt, float rotation);
+	virtual void add_StaticWallmark(ref_shader& S, const Fvector& P, float s, const CDB::StaticTri& T, float ttl = 0.f, bool ignore_opt = false, bool random_rotation = true);
+	virtual void add_StaticWallmark(ref_shader& S, const Fvector& P, float s, const CDB::StaticTri& T, float ttl, bool ignore_opt, float rotation);
+	virtual void add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, const CDB::StaticTri& T, float ttl = 0.f, bool ignore_opt = false, bool random_rotation = true);
+	virtual void add_StaticWallmark(IWallMarkArray* pArray, const Fvector& P, float s, const CDB::StaticTri& T, float ttl, bool ignore_opt, float rotation);
 
-	virtual void add_StaticWallmark(const wm_shader& S, const Fvector& P, float s, CDB::TRI* T, Fvector* V);
+	virtual void add_StaticWallmark(const wm_shader& S, const Fvector& P, float s, const CDB::StaticTri& T);
 	virtual void clear_static_wallmarks();
 	virtual void add_SkeletonWallmark(intrusive_ptr<CSkeletonWallmark> wm);
 	virtual void add_SkeletonWallmark(const Fmatrix* xf, CKinematics* obj, ref_shader& sh, const Fvector& start,

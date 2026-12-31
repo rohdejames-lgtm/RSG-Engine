@@ -119,12 +119,14 @@ IRender_Sector* CRender::detectSector(const Fvector& P, Fvector& dir)
 
 	// Geometry model
 	int id2 = -1;
+	u32 sector2 = 0;
 	float range2 = range1;
 	sectors_detect_xrc.ray_query(g_pGameLevel->ObjectSpace.GetStaticModel(), P, dir, range2);
 	if (sectors_detect_xrc.r_count())
 	{
 		CDB::RESULT* RP2 = sectors_detect_xrc.r_begin();
 		id2 = RP2->id;
+		sector2 = RP2->sector;
 		range2 = RP2->range;
 	}
 
@@ -148,8 +150,7 @@ IRender_Sector* CRender::detectSector(const Fvector& P, Fvector& dir)
 	else
 	{
 		// Take triangle at ID and use it's Sector
-		CDB::TRI* pTri = g_pGameLevel->ObjectSpace.GetStaticTris() + ID;
-		return getSector(pTri->sector);
+		return getSector(sector2);
 	}
 }
 

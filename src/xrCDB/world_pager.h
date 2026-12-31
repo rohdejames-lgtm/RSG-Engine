@@ -39,6 +39,9 @@ struct WorldDrawSet
 
 struct WorldRoots
 {
-	std::vector<std::shared_ptr<const Opcode::OPCODE_Model>> trees;
+	struct Tree { std::shared_ptr<const Opcode::OPCODE_Model> tree; u32 tag; }; // tag: the generation bits of its triangles
+	std::vector<Tree> trees;
+	std::vector<std::pair<s32, s32>> pages; // sorted
+	u32 number = 1;
 };
 }

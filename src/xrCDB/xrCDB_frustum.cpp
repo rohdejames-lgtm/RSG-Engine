@@ -109,7 +109,7 @@ void COLLIDER::frustum_query(const MODEL* m_def, const CFrustum& F)
 
 	cform_frustum_collider BC(!!(frustum_mode&OPT_FULL_TEST), !!(frustum_mode&OPT_ONLYFIRST));
 	BC._init(this, m_def->verts, m_def->tris, &F);
-	m_def->visit_roots([&](const AABBNoLeafNode* root)
+	m_def->visit_roots(*this, [&](const AABBNoLeafNode* root)
 	{
 		BC.Stab(root, mask);
 		return !BC.bFirst || !r_count();

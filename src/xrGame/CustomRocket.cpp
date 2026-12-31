@@ -263,7 +263,7 @@ void CCustomRocket::ObjectContactCallback(bool& do_colide, bool bo1, dContact& c
 						//. desync?
 						velocity.normalize();
 						Triangle neg_tri;
-						CalculateTriangle(l_pUD->neg_tri, g, neg_tri, Level().ObjectSpace.GetStaticVerts());
+						CalculateTriangle(l_pUD->neg_tri, g, neg_tri);
 						float cosinus = velocity.dotproduct(*((Fvector*)neg_tri.norm));
 						VERIFY(_valid(neg_tri.dist));
 						float dist = neg_tri.dist / cosinus;
@@ -272,7 +272,6 @@ void CCustomRocket::ObjectContactCallback(bool& do_colide, bool bo1, dContact& c
 #ifdef DEBUG
 						corrected_pos=true;
 //.	DBG_OpenCashedDraw();
-						//.	const Fvector*	 V_array	= Level().ObjectSpace.GetStaticVerts();
 						//.	DBG_DrawTri(neg_tri.T, V_array, D3DCOLOR_XRGB(255,255,0));
 						//.	DBG_ClosedCashedDraw(50000);
 #endif

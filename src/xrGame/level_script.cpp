@@ -2826,8 +2826,8 @@ LPCSTR PickMaterial(const Fvector& start_pos, const Fvector& dir, float trace_di
 
 	if (reach_wall)
 	{
-		CDB::TRI* pTri = Level().ObjectSpace.GetStaticTris() + result.element;
-		SGameMtl* pMaterial = GMLib.GetMaterialByIdx(pTri->material);
+		const CDB::StaticTri tri = Level().ObjectSpace.resolve_tri(result.element);
+		SGameMtl* pMaterial = tri.found() ? GMLib.GetMaterialByIdx(tri.material) : nullptr;
 
 		if (pMaterial)
 		{
