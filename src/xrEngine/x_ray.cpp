@@ -8,6 +8,7 @@
 #include "stdafx.h"
 #include "../xrCore/anim_files.h"
 #include "../xrCore/files_warm.h"
+#include "../xrCore/jobs.h"
 #include "igame_level.h"
 #include "igame_persistent.h"
 
@@ -708,6 +709,7 @@ void Startup()
 	Device.Run();
 	files_warm::stop();
 	anim_files::stop();
+	jobs_stop();
 
 	// Discord
 	clearDiscordPresence();

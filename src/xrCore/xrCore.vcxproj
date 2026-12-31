@@ -559,6 +559,9 @@
     <ClCompile Include="rare_costs.cpp" />
     <ClCompile Include="anim_files.cpp" />
     <ClCompile Include="files_warm.cpp" />
+    <ClCompile Include="jobs.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="frame_loads.cpp" />
     <ClCompile Include="dump_string.cpp" />
     <ClCompile Include="ShaderSourceCRC.cpp" />
@@ -700,6 +703,7 @@
     <ClInclude Include="rare_costs.h" />
     <ClInclude Include="anim_files.h" />
     <ClInclude Include="files_warm.h" />
+    <ClInclude Include="jobs.h" />
     <ClInclude Include="files_warm_list.h" />
     <ClInclude Include="frame_loads.h" />
     <ClInclude Include="load_batch.h" />

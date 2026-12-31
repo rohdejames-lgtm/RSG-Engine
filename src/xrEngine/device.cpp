@@ -41,6 +41,7 @@
 #include "frame_log.h"
 #include "../xrCore/thread_placement.h"
 #include "../xrCore/frame_loads.h"
+#include "../xrCore/jobs.h"
 #include "IGame_Level.h"
 
 #include "Rain.h"
@@ -483,6 +484,11 @@ void CRenderDevice::on_idle()
 		}
 
 		Device.seqParallelBeforRender.clear();
+	}
+
+	{
+		PROF_EVENT("main_apply", PROF_CAT(GameLogic));
+		main_apply_pump(main_apply_budget_ms);
 	}
 
 	// The perf hub raises the gate in seqFrame, so it holds from FrameMove to the next

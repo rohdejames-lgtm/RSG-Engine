@@ -3,10 +3,10 @@
 #include "files_warm.h"
 #include "files_warm_list.h"
 #include "frame_loads.h"
+#include "jobs.h"
 #include "load_times.h"
 #include <atomic>
 #include <mutex>
-#include <thread>
 
 namespace files_warm
 {
@@ -29,7 +29,12 @@ namespace
 	std::vector<std::string> written;
 	std::atomic<bool> started{false};
 	std::atomic<bool> stopping{false};
-	std::thread* reading = nullptr; // on the heap: an exit without stop() must not find a running thread in a destructor
+	struct reading_job
+	{
+		CancelToken cancel;
+		JobHandle job;
+	};
+	reading_job* reading = nullptr; // on the heap: an exit without stop() must not wait for the job in a destructor
 
 	bool wait_for_play()
 	{
@@ -41,7 +46,6 @@ namespace
 
 	void read_all(bool (*sound)(LPCSTR))
 	{
-		SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
 		u64 total = 0;
 		u32 opened = 0, sounds = 0, missing = 0;
 		for (const entry& e : before)
@@ -130,7 +134,10 @@ void start(bool (*sound)(LPCSTR))
 	stopping.store(false, std::memory_order_relaxed);
 	started.store(true); // after "written" and "before": note() reads them from other threads
 	if (!before.empty())
-		reading = new std::thread(read_all, sound);
+	{
+		reading = new reading_job;
+		reading->job = jobs_run([sound] { read_all(sound); }, {JobPriority::Idle, &reading->cancel, "files_warm"});
+	}
 }
 
 void stop()
@@ -140,7 +147,8 @@ void stop()
 	if (reading)
 	{
 		stopping.store(true, std::memory_order_relaxed);
-		reading->join();
+		jobs_cancel_group(reading->cancel); // not begun yet: it never does
+		jobs_wait(std::move(reading->job));
 		delete reading;
 		reading = nullptr;
 	}
