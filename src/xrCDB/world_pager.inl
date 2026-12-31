@@ -142,8 +142,33 @@ struct WorldPager
 	u32 loaded_near = 0, loaded_far = 0, evicted = 0, guarded = 0, frame = 0, next_report = 0;
 	float worst_ms = 0.f;
 
+	// Time from one update to the next in steps of 0.1 ms: of this report, and of all since the first 300 frames
+	u32 times[2][1000] = {}, updates = 0;
+	Clock::time_point last_update;
+
+	float slowest_percent(const u32 (&count)[1000], u32& over_60fps, float& longest) const
+	{
+		u32 total = 0, above = 0;
+		over_60fps = 0;
+		longest = 0.f;
+		for (u32 i = 0; i < 1000; ++i)
+		{
+			total += count[i];
+			if (i >= 167) over_60fps += count[i];
+			if (count[i]) longest = float(i + 1) * .1f;
+		}
+		for (u32 i = 1000; i--;)
+			if ((above += count[i]) * 100 > total)
+				return float(i + 1) * .1f;
+		return 0.f;
+	}
+
 	~WorldPager()
 	{
+		u32 slow;
+		float longest;
+		const float percent = slowest_percent(times[1], slow, longest);
+		Msg("[RSG-WORLD] event=frames slowest_1_percent_ms=%.1f longest_ms=%.1f over_16.7ms=%u of=%u", percent, longest, slow, updates);
 		jobs_cancel_group(token);
 		for (auto& [key, request] : requests)
 			jobs_wait(std::move(request.job));
@@ -308,6 +333,13 @@ struct WorldPager
 		if (!_finite(at.x) || !_finite(at.y) || !_finite(at.z))
 			return;
 		const auto begin = Clock::now();
+		if (now_frame == frame + 1 && ++updates > 300)
+		{
+			const float ms = std::chrono::duration<float, std::milli>(begin - last_update).count();
+			for (auto& count : times)
+				++count[_min(u32(ms * 10.f), 999u)];
+		}
+		last_update = begin;
 		frame = _max(now_frame, frame);
 		bool solid_changed = false, draw_changed = false;
 
@@ -461,9 +493,13 @@ struct WorldPager
 		if (first || frame >= next_report)
 		{
 			next_report = frame + 600;
-			Msg("[RSG-WORLD] event=state frame=%u at=%.1f,%.1f,%.1f world=%.1f,%.1f resident=%u meshes=%u open=%u near_loads=%u far_loads=%u evicted=%u guard=%u rejected=%u worst_update_ms=%.2f",
+			u32 slow;
+			float longest;
+			const float percent = slowest_percent(times[0], slow, longest);
+			ZeroMemory(times[0], sizeof(times[0]));
+			Msg("[RSG-WORLD] event=state frame=%u at=%.1f,%.1f,%.1f world=%.1f,%.1f resident=%u meshes=%u open=%u near_loads=%u far_loads=%u evicted=%u guard=%u rejected=%u worst_update_ms=%.2f frame_1_percent_ms=%.1f longest_ms=%.1f",
 				frame, VPUSH(at), wx, wz, u32(solid.size()), u32(meshes.size()), u32(requests.size()), loaded_near, loaded_far, evicted,
-				guarded, u32(rejected.size()), worst_ms);
+				guarded, u32(rejected.size()), worst_ms, percent, longest);
 			worst_ms = 0.f;
 		}
 	}

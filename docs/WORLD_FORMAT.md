@@ -112,15 +112,17 @@ Page size, on the 2 km world (one thread, Linux PC, g++ -O2; disk reads came fro
 Collision was compared with trees the engine's own code builds from the same triangles (128,000 rays per world, half of them in
 world coordinates out to the edge): same hit distance every time. Box and frustum queries were not compared.
 
-## 5. How M3 should activate a page (engine 2.0.60 line numbers)
+## 5. How the engine uses the pages (M3 first slice, since 2.0.62)
 
-1. **Host level:** a normal level folder whose `level.cform` is a tiny stub, plus a `[world]` section in level.ltx (read at `IGame_Level.cpp:577`). It needs `level.ai`/`level.gct` from task 2.4 and one sector. Do not key on the level name as `xr_area.cpp:235-239` does.
-2. **Box first:** at `xr_area.cpp:265-266` use `IndexHeader::box_min/max` instead of the cform's box, before `g_SpatialSpace->initialize`.
-3. **Loading:** share one `Index`; one `Reader` per Stream thread. Pass `lzo1x_decompress_safe` (`rt_lzo1x.h:70`), not `rtc_decompress`: that one takes no bounds and only checks with VERIFY. Log `error` with `!` and leave the page out.
-4. **Collision registration:** keep the one static `CDB::MODEL`, but give it fixed arrays of N page slots (4225 verts, 8192 tris each; 128 slots = 57 MB with nodes). Hydrate with `Placement{true, slot*4225, slot*8192}`, `OPCODE_Model::Adopt` the nodes (`OPC_Model.cpp:557`). World coordinates are exact, so the 79 `GetStaticTris/GetStaticVerts` uses keep working before the 3.2a audit.
-5. **Publish** like `rsg_junction.inl:138` (`update_junction`): one immutable list of roots, swapped at once; ray, box and frustum queries already walk it (`xrCDB_ray.cpp:350`, `xrCDB_box.cpp:260,327`, `xrCDB_frustum.cpp:112`). Drop its per-frame loop and the full table copy; go by page number.
-6. **Slot reuse is the danger:** a query's snapshot keeps the tree alive but not the shared arrays. Refill a slot only at a point where game thread, pool and sound have joined, and give slots a generation for ids held longer (bullets, wallmarks).
-7. **Materials:** build the u16 table once from `Material::game_material` with `GMLib.GetMaterialIdx`, and set the two suppress bits as `CLevel::Load_GameSpecific_CFORM` does (`Level_load.cpp:275`). Sector = the default outdoor sector, or `r__sector_detect.cpp:151` returns a wrong one.
-8. **Where to call it:** `Level.cpp:1433-1435` calls the junction update after `ProcessGameEvents`; the focus update belongs there, and `ensure_resident` before the actor and online objects get physics.
-9. **Drawing:** next to `render_junction_tiles(cmd_list)` (`r4_R_render.cpp:610`, body at 276): one immutable vertex buffer per page and LOD, shared template index buffers, `set_xform_world` *and* `set_xform_world_prev` to the page origin (example `r4_portable_lod.cpp:1194`), the four `m_junction_materials` (world material 0 -> 0, 1 -> 2, 2 -> 1, 3 and 4 -> 3), one draw per `DrawRange`. Create buffers on the Stream thread.
-10. **Still missing in that path:** it draws only into the G-buffer. Sun, lamp and rain passes need the same page list (task 3.3); it draws with `CULL_NONE`, but page winding is consistent, so culling can go on.
+Code: `xrCDB/world_pager.h`, `world_pager.inl` (loading, collision), `xrRenderPC_R4/r4_world_pages.inl` (drawing).
+
+1. **Host level:** a normal level folder with `level.rsgworld` (`[world]`: `index` in quotes, `offset`, `spawn`). World metres = level metres + offset. Its `level.cform` only tells the sector; `level.ai` covers only its own window. Without the file, or when the index does not open, the level loads as before.
+2. **Box:** `CObjectSpace::Load(callback)` in `xr_area.cpp` opens the world and sets the bounding box before `g_SpatialSpace->initialize`. (An ordinary level sets its box in `Load(IReader*)`, not there.)
+3. **Loading:** Stream jobs with a `Reader` each; the results are polled in `CLevel::OnFrame`. `main_apply` is not used: it does not drain in load frames and has no cancel. `~WorldPager` cancels its jobs and waits for them, so nothing runs after the level is gone.
+4. **Collision:** 128 page slots in the arrays of the one static `CDB::MODEL`. `OPCODE_Model::Adopt` takes ownership and frees the nodes with CFREE: give it CALLOC memory, never that of a vector, and CFREE it when Adopt fails.
+5. **Publishing:** one immutable list of trees, swapped at once; ray, box and frustum queries walk it (`visit_roots`).
+6. **Slot reuse:** only when every list that held the slot is gone (weak pointers) and 120 frames have passed. Triangle numbers held longer than that (none known) would need a generation.
+7. **Materials:** by name through `CDB::world_material`, set by CLevel. Names, material ids and draw ranges are checked.
+8. **Ground now:** `update_world` waits for the pages within 24 m of the actor: each frame, in `CActor::net_Spawn` and in `set_actor_position`.
+9. **Distances:** collision and all LODs 320 m, coarse LODs 1536 m. LOD 0 to 160 m, 1 to 400 m, 2 to 800 m, then 3.
+10. **Still missing:** the sun, lamp and rain passes do not draw the pages (3.3), so hills cast no shadow; no AI map outside the window; a road of a page is drawn only with LOD 0.
