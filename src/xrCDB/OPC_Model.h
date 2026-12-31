@@ -54,6 +54,8 @@ public:
 	 */
 	///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 	bool Build(const OPCODECREATE& create);
+	// Checked allocation and depth for geometry already validated by the caller.
+	bool BuildChecked(const OPCODECREATE& create);
 
 	// Collision tree cache (idea: OpenXRay PR #1881): an empty model becomes a no-leaf,
 	// not quantized tree over ready nodes made with CALLOC, and owns them

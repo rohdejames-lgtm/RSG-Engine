@@ -7,6 +7,8 @@
 #include "rsg_junction.h"
 #include "profiler.h"
 #include "cdb_tree_cache.h"
+#include "cdb_checked_alloc.h"
+#include <cmath>
 #include <io.h>
 
 #ifdef USE_ARENA_ALLOCATOR
@@ -102,14 +104,126 @@ void MODEL::build_arrays(Fvector* V, int Vcnt, TRI* T, int Tcnt, build_callback*
 	if (bc) bc(verts, Vcnt, tris, Tcnt, bcp);
 }
 
+bool MODEL::build_preview_arrays(const Fvector* V, u32 Vcnt, const TRI* T, u32 Tcnt,
+	u32 added_vertices, u32 added_faces, append_preview* append, build_callback* remap, void* params)
+{
+	// The native tree uses signed counts, and its temporary index count is three per face.
+	constexpr u32 max_count = 0x7fffffff;
+	constexpr u32 max_faces = max_count / 3;
+	if (status != S_INIT || !V || !T || !append || !remap || Vcnt < 4 || Tcnt < 2 ||
+		!added_vertices || !added_faces || Vcnt > max_count || Tcnt > max_faces ||
+		added_vertices > max_count - Vcnt || added_faces > max_faces - Tcnt)
+		return false;
+	const u32 final_vertices = Vcnt + added_vertices;
+	const u32 final_faces = Tcnt + added_faces;
+	if (final_vertices > size_t(-1) / sizeof(Fvector) || final_faces > size_t(-1) / sizeof(TRI) ||
+		final_faces > size_t(-1) / sizeof(u32) / 3)
+		return false;
+
+	verts = CALLOC_RAW(Fvector, final_vertices);
+	if (!verts)
+		return false;
+	tris = CALLOC_RAW(TRI, final_faces);
+	if (!tris)
+	{
+		CFREE(verts);
+		verts = nullptr;
+		return false;
+	}
+	verts_count = int(final_vertices);
+	tris_count = int(final_faces);
+	status = S_PREVIEW_BUILD;
+	CopyMemory(verts, V, size_t(Vcnt) * sizeof(Fvector));
+	CopyMemory(tris, T, size_t(Tcnt) * sizeof(TRI));
+	append(verts + Vcnt, tris + Tcnt, params);
+	remap(verts, verts_count, tris, tris_count, params);
+	return true;
+}
+
+bool MODEL::preview_tree_ready() const
+{
+	return (status == S_READY || status == S_PREVIEW_READY) && tree && !junction && !tree->HasLeafNodes() && !tree->IsQuantized() &&
+		tree->GetNbNodes() == u32(tris_count) - 1;
+}
+
+bool MODEL::preview_build_failed() const
+{
+	return status == S_PREVIEW_FAILED;
+}
+
+void MODEL::fail_preview_build()
+{
+	CFREE(tris);
+	tris_count = 0;
+	CFREE(verts);
+	verts_count = 0;
+	status = S_PREVIEW_FAILED;
+}
+
+bool MODEL::take_ready_preview(MODEL& candidate)
+{
+	// Called by the loading owner before reaching any reader publication point.
+	if (status != S_INIT || candidate.status != S_PREVIEW_READY || !candidate.preview_tree_ready())
+		return false;
+	candidate.async_cform_load.wait();
+	tree = candidate.tree;
+	tris = candidate.tris;
+	tris_count = candidate.tris_count;
+	verts = candidate.verts;
+	verts_count = candidate.verts_count;
+	candidate.tree = nullptr;
+	candidate.tris = nullptr;
+	candidate.tris_count = 0;
+	candidate.verts = nullptr;
+	candidate.verts_count = 0;
+	candidate.status = S_INIT;
+	status = S_READY;
+	return true;
+}
+
+static bool valid_preview_geometry(const Fvector* vertices, int vertex_count, const TRI* faces, int face_count)
+{
+	// Keep coordinate magnitudes well within the range used by float split statistics and AABBs.
+	constexpr float max_coordinate = 1.e12f;
+	const auto valid_coordinate = [max_coordinate](float value)
+	{
+		return std::isfinite(value) && std::fabs(value) <= max_coordinate;
+	};
+	for (int i = 0; i < vertex_count; ++i)
+	{
+		const Fvector& vertex = vertices[i];
+		if (!valid_coordinate(vertex.x) || !valid_coordinate(vertex.y) || !valid_coordinate(vertex.z))
+			return false;
+	}
+	for (int i = 0; i < face_count; ++i)
+	{
+		for (u32 index : faces[i].verts)
+			if (index >= u32(vertex_count))
+				return false;
+	}
+	return true;
+}
+
 void MODEL::build_tree()
 {
 	PROF_EVENT(PROF_CAT(Physics));
 
+	const bool checked = status == S_PREVIEW_BUILD;
+	if (status == S_PREVIEW_FAILED || status == S_PREVIEW_READY)
+		return;
+	if (checked && !valid_preview_geometry(verts, verts_count, tris, tris_count))
+	{
+		fail_preview_build();
+		return;
+	}
 	// Allocate temporary "OPCODE" tris + convert tris to 'pointer' form
 	u32* temp_tris = CALLOC_RAW(u32, tris_count*3);
 	if (0 == temp_tris)
+	{
+		if (checked)
+			fail_preview_build();
 		return;
+	}
 	u32* temp_ptr = temp_tris;
 	for (int i = 0; i < tris_count; i++)
 	{
@@ -128,6 +242,22 @@ void MODEL::build_tree()
 	OPCC.NoLeaf = true;
 	OPCC.Quantized = false;
 	// if (Memory.debug_mode) OPCC.KeepOriginal = true;
+
+	if (checked)
+	{
+		OPCODE_Model* candidate = cdb_create_checked<OPCODE_Model>();
+		const bool built = candidate && candidate->BuildChecked(OPCC);
+		CFREE(temp_tris);
+		if (!built)
+		{
+			CDELETE(candidate);
+			fail_preview_build();
+			return;
+		}
+		tree = candidate;
+		status = S_PREVIEW_READY;
+		return;
+	}
 
 	tree = CNEW(OPCODE_Model)();
 	if (!tree->Build(OPCC))
@@ -238,6 +368,14 @@ void MODEL::save_tree(LPCSTR cache_file, u32 source_crc) const
 
 void MODEL::build_tree_cached(LPCSTR cache_file)
 {
+	// The stock cache checks links individually. Checked previews require a freshly built tree.
+	if (status == S_PREVIEW_BUILD)
+	{
+		build_tree();
+		return;
+	}
+	if (status == S_PREVIEW_FAILED || status == S_PREVIEW_READY)
+		return;
 	const u32 source_crc = tree_source_crc(verts, verts_count, tris, tris_count);
 	if (load_tree(cache_file, source_crc))
 	{
@@ -252,7 +390,7 @@ void MODEL::build_tree_cached(LPCSTR cache_file)
 
 u32 MODEL::memory()
 {
-	if (S_BUILD == status)
+	if (status == S_BUILD || status == S_PREVIEW_BUILD || status == S_PREVIEW_FAILED)
 	{
 		Msg("! xrCDB: model still isn't ready");
 		return 0;

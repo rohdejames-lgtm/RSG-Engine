@@ -19,6 +19,10 @@
 #include "xr_ioconsole.h"
 #include "x_ray.h"
 #include "rsg_streaming_prototype.h"
+#ifndef DEDICATED_SERVER
+#include "rsg_loners_bench_geometry_probe.h"
+#include "rsg248_synthetic_material_smoke.h"
+#endif
 #include "../xrCore/load_times.h"
 #include "std_classes.h"
 #include "GameFont.h"
@@ -1305,6 +1309,12 @@ int APIENTRY WinMain(HINSTANCE hInstance,
                      int nCmdShow)
 {
 #ifndef DEDICATED_SERVER
+	int material_status = 3;
+	if (rsg::synthetic_material_smoke::try_run(material_status))
+		return material_status;
+	int geometry_status = 3;
+	if (rsg::loners_bench_geometry::try_run(geometry_status))
+		return geometry_status;
 	rsg_streaming::PortablePaths paths;
 	const auto streaming_mode = rsg_streaming::requested_mode(paths);
 	if (streaming_mode != rsg_streaming::PrototypeMode::none)

@@ -118,9 +118,31 @@ public:
 private:
 	udword mCount; //!< Stats: number of nodes created
 	udword mNbInvalidSplits; //!< Stats: number of invalid splits
+	AABBTreeNode* checked_nodes = nullptr;
+	udword checked_capacity = 0;
+	udword checked_used = 0;
 public:
 	poolSS<AABBTreeNode, 16 * 1024> mPOOL;
-	inline_ AABBTreeNode* node_alloc() { return mPOOL.create(); }
+	void use_checked_nodes(AABBTreeNode* nodes, udword capacity)
+	{
+		checked_nodes = nodes;
+		checked_capacity = capacity;
+	}
+	bool uses_checked_nodes() const { return checked_nodes != nullptr; }
+	void release_checked_nodes()
+	{
+		while (checked_used)
+			checked_nodes[--checked_used].~AABBTreeNode();
+		checked_nodes = nullptr;
+	}
+	inline_ AABBTreeNode* node_alloc()
+	{
+		if (!checked_nodes)
+			return mPOOL.create();
+		if (checked_used == checked_capacity)
+			return nullptr;
+		return new (checked_nodes + checked_used++) AABBTreeNode();
+	}
 	inline_ void node_destroy(AABBTreeNode* & n) { return mPOOL.destroy(n); }
 };
 

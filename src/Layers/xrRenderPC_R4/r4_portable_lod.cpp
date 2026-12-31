@@ -1023,6 +1023,29 @@ catch (...)
 	ohio_lod_log("! [RSG-R4-LOD] event=reject reason=load_exception");
 }
 
+LPCSTR CRender::wm14_wall_intact_preflight()
+{
+    if (b_loaded || m_portable_lod)
+        return "renderer_already_loaded";
+    std::filesystem::path wmt, wml;
+    return check_ohio_lod_ownership(wmt, wml);
+}
+
+bool CRender::wm14_wall_intact_reader_retired()
+{
+    if (m_portable_lod || !TryAcquireSRWLockExclusive(&ohio_lod_reader_slot_lock))
+        return false;
+    const bool retired = !ohio_lod_reader_thread ||
+        WaitForSingleObject(ohio_lod_reader_thread, ohio_lod_io_timeout_ms) == WAIT_OBJECT_0;
+    if (retired && ohio_lod_reader_thread)
+    {
+        CloseHandle(ohio_lod_reader_thread);
+        ohio_lod_reader_thread = nullptr;
+    }
+    ReleaseSRWLockExclusive(&ohio_lod_reader_slot_lock);
+    return retired;
+}
+
 void CRender::release_portable_lod(LPCSTR reason, bool close_reader) noexcept
 {
 	if (!m_portable_lod)

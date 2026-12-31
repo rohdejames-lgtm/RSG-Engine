@@ -129,6 +129,7 @@
 // Precompiled Header
 #include "stdafx.h"
 #pragma hdrstop
+#include "cdb_checked_alloc.h"
 
 namespace Opcode
 {
@@ -150,19 +151,76 @@ int g_cdb_direct_build = 1;
 
 namespace
 {
+	struct job
+	{
+		udword id;
+		udword* primitives;
+		udword count;
+	};
+
+	// The smaller child is handed over or done first, the larger one goes on in the loop: the depth of the
+	// recursion stays below 32 whatever the splits are
+	template<bool Checked = false, class StartJob>
+	bool write_subtree(AABBNoLeafNode* linear, AABBTreeBuilder* builder,
+		std::atomic<udword>& invalid_splits, job current, const StartJob& start_job, udword depth = 0)
+	{
+		udword id = current.id;
+		udword* primitives = current.primitives;
+		udword count = current.count;
+		for (;;)
+		{
+			// This is an internal node, so at least one primitive leaf is deeper.
+			if (Checked && depth >= checked_tree_max_depth - 1)
+				return false;
+			AABBTreeNode node;
+			bool invalid = false;
+			const udword pos = node.BuildOne(builder, primitives, count, invalid);
+			if (Checked && (pos == 0 || pos >= count))
+				return false;
+			if (invalid)
+				invalid_splits.fetch_add(1, std::memory_order_relaxed);
+
+			AABBNoLeafNode& out = linear[id];
+			node.GetAABB()->GetCenter(out.mAABB.mCenter);
+			node.GetAABB()->GetExtents(out.mAABB.mExtents);
+			const udword neg = count - pos;
+			if (pos == 1)
+			{
+				udword PrimitiveIndex = primitives[0];
+				out.mData = (PrimitiveIndex << 1) | 1;
+			}
+			else
+				out.mData = 1 << 1; // the next node
+			if (neg == 1)
+			{
+				udword PrimitiveIndex = primitives[pos];
+				out.mData2 = (PrimitiveIndex << 1) | 1;
+			}
+			else
+				out.mData2 = pos << 1;
+
+			const job first = {id + 1, primitives, pos}, second = {id + pos, primitives + pos, neg};
+			const job& lesser = (pos < neg) ? first : second;
+			const job& larger = (pos < neg) ? second : first;
+			if (lesser.count > 1 && !start_job(lesser) &&
+				!write_subtree<Checked>(linear, builder, invalid_splits, lesser, start_job, Checked ? depth + 1 : 0))
+				return false;
+			if (larger.count < 2)
+				return true;
+			id = larger.id;
+			primitives = larger.primitives;
+			count = larger.count;
+			if (Checked)
+				++depth;
+		}
+	}
+
 	// A node of n > 1 triangles takes the nodes [id, id + n - 1): itself, then the n_pos - 1 nodes of the first
 	// child from id + 1, then those of the second from id + n_pos (_BuildNoLeafTree numbers them so). Both
 	// children work on parts of the index list and of the nodes that do not overlap, so they can be made at the
 	// same time; inside a node everything is done by the code of the old builder, in its order.
 	struct direct_build
 	{
-		struct job
-		{
-			udword id;
-			udword* primitives;
-			udword count;
-		};
-
 		enum
 		{
 			threads_from = 256 * 1024, // triangles: below, starting threads costs more than it gives
@@ -193,53 +251,16 @@ namespace
 			wake.notify_one();
 		}
 
-		// The smaller child is handed over or done first, the larger one goes on in the loop: the depth of the
-		// recursion stays below 32 whatever the splits are
 		void subtree(udword id, udword* primitives, udword count)
 		{
-			for (;;)
-			{
-				AABBTreeNode node;
-				bool invalid = false;
-				const udword pos = node.BuildOne(builder, primitives, count, invalid);
-				if (invalid)
-					invalid_splits.fetch_add(1, std::memory_order_relaxed);
-
-				AABBNoLeafNode& out = linear[id];
-				node.GetAABB()->GetCenter(out.mAABB.mCenter);
-				node.GetAABB()->GetExtents(out.mAABB.mExtents);
-				const udword neg = count - pos;
-				if (pos == 1)
+			write_subtree(linear, builder, invalid_splits, job{id, primitives, count},
+				[this](const job& j)
 				{
-					udword PrimitiveIndex = primitives[0];
-					out.mData = (PrimitiveIndex << 1) | 1;
-				}
-				else
-					out.mData = 1 << 1; // the next node
-				if (neg == 1)
-				{
-					udword PrimitiveIndex = primitives[pos];
-					out.mData2 = (PrimitiveIndex << 1) | 1;
-				}
-				else
-					out.mData2 = pos << 1;
-
-				const job first = {id + 1, primitives, pos}, second = {id + pos, primitives + pos, neg};
-				const job& lesser = (pos < neg) ? first : second;
-				const job& larger = (pos < neg) ? second : first;
-				if (lesser.count > 1)
-				{
-					if (shared && (lesser.count >= job_from))
-						push(lesser);
-					else
-						subtree(lesser.id, lesser.primitives, lesser.count);
-				}
-				if (larger.count < 2)
-					return;
-				id = larger.id;
-				primitives = larger.primitives;
-				count = larger.count;
-			}
+					if (!shared || j.count < job_from)
+						return false;
+					push(j);
+					return true;
+				});
 		}
 
 		void work()
@@ -454,6 +475,82 @@ bool OPCODE_Model::Build(const OPCODECREATE& create)
 	}
 #endif // __MESHMERIZER_H__
 	return true;
+}
+
+bool OPCODE_Model::BuildChecked(const OPCODECREATE& create)
+{
+	if (mTree || mSource || create.NbTris < 2 || !create.Tris || !create.Verts ||
+		!create.NoLeaf || create.Quantized || create.KeepOriginal || !(create.Rules & SPLIT_COMPLETE))
+		return false;
+
+	AABBTreeOfTrianglesBuilder builder;
+	builder.mTriList = reinterpret_cast<const IndexedTriangle*>(create.Tris);
+	builder.mVerts = create.Verts;
+	builder.mRules = create.Rules;
+	builder.mNbPrimitives = create.NbTris;
+	const udword count = create.NbTris;
+	const udword node_count = count - 1;
+	if (count > 0x7fffffffu / 3 || count > size_t(-1) / sizeof(udword) ||
+		node_count > size_t(-1) / sizeof(AABBNoLeafNode))
+		return false;
+
+	if (!g_cdb_direct_build)
+	{
+		const udword child_count = node_count * 2;
+		if (child_count > size_t(-1) / sizeof(AABBTreeNode))
+			return false;
+		AABBTreeNode* children = CALLOC(AABBTreeNode, child_count);
+		if (!children)
+			return false;
+		builder.use_checked_nodes(children, child_count);
+		AABBTree source;
+		AABBNoLeafTree* candidate = nullptr;
+		if (source.Build(&builder))
+			candidate = cdb_create_checked<AABBNoLeafTree>();
+		const bool built = candidate && candidate->Build(&source);
+		builder.release_checked_nodes();
+		CFREE(children);
+		if (!built)
+		{
+			CDELETE(candidate);
+			return false;
+		}
+		mTree = candidate;
+		mNoLeaf = true;
+		mQuantized = false;
+		return true;
+	}
+
+	// Reuse the stock splitting and layout without creating a worker or job queue.
+	udword* indices = CALLOC(udword, count);
+	if (!indices)
+		return false;
+	for (udword i = 0; i < count; ++i)
+		indices[i] = i;
+	AABBNoLeafNode* nodes = CALLOC(AABBNoLeafNode, node_count);
+	bool built = false;
+	if (nodes)
+	{
+		ZeroMemory(nodes, node_count * sizeof(AABBNoLeafNode));
+		std::atomic<udword> invalid_splits{0};
+		if (write_subtree<true>(nodes, &builder, invalid_splits, job{0, indices, count},
+			[](const job&) { return false; }))
+		{
+			AABBNoLeafTree* candidate = cdb_create_checked<AABBNoLeafTree>();
+			if (candidate)
+			{
+				candidate->AdoptNodes(nodes, node_count);
+				mTree = candidate;
+				mNoLeaf = true;
+				mQuantized = false;
+				built = true;
+			}
+		}
+		if (!built)
+			CFREE(nodes);
+	}
+	CFREE(indices);
+	return built;
 }
 
 // Collision tree cache: see OPC_Model.h

@@ -8,10 +8,11 @@ namespace rsg_r4::junction_material
 {
 extern D3DVERTEXELEMENT9 junction_vertex_declaration[];
 
-inline constexpr LPCSTR junction_textures[3][2] = {
+inline constexpr LPCSTR junction_textures[4][2] = {
 	{"detail\\detail_grnd_grass", "detail\\detail_grnd_earth"},
 	{"crete\\crete_beton_4", "detail\\detail_grnd_earth"},
-	{"grnd\\grnd_asphalt2", "detail\\detail_grnd_grass"}
+	{"grnd\\grnd_asphalt2", "detail\\detail_grnd_grass"},
+	{"detail\\detail_grnd_earth", "detail\\detail_grnd_grass"}
 };
 
 struct JunctionFixtureMaterial

@@ -450,7 +450,11 @@ CLevel::~CLevel()
     closeSignal = true; // signal ProcessPrefetchEvents thread to exit
     unpausePrefetchThreadSignal();
     if (prefetch_thread_done && WaitForSingleObject(prefetch_thread_done, 60000) != WAIT_OBJECT_0)
+    {
+        if (HasWm14WallIntactPreview())
+            AbortWm14WallIntactLoad("prefetch_unload");
         Msg("! the model prefetch thread did not stop within a minute");
+    }
     xr_delete(spawn_events);
     xr_delete(spawn_events_data);
     xr_delete(prefetch_events);

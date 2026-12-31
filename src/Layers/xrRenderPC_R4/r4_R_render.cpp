@@ -158,8 +158,9 @@ bool CRender::upload_junction_tile(const CDB::MODEL& model, u32 index)
 		for (auto vertex : rsg_r4::pack_junction_triangle(a, b, c))
 		{
 			// Repeat the base texture every four metres. The validated CFORM bounds fit SHORT2.
-			vertex.u = static_cast<s16>(vertex.position.x * 256.f);
-			vertex.v = static_cast<s16>(vertex.position.z * 256.f);
+			// Rebased on a 16 m grid (the texture repeats every 4 m), so any level width fits SHORT2.
+			vertex.u = static_cast<s16>((vertex.position.x - floorf(_min(a.x, _min(b.x, c.x)) / 16.f) * 16.f) * 256.f);
+			vertex.v = static_cast<s16>((vertex.position.z - floorf(_min(a.z, _min(b.z, c.z)) / 16.f) * 16.f) * 256.f);
 			render_vertices.push_back(vertex);
 		}
 	}
@@ -183,7 +184,7 @@ bool CRender::upload_junction_tile(const CDB::MODEL& model, u32 index)
 	tile.geometry.create(junction_vertex_declaration, tile.buffer, nullptr);
 	tile.bytes = bytes;
 	// The derived junction generator appends the two deck faces after the clipped source faces.
-	tile.source_faces = face_count - 2;
+	tile.source_faces = model.junction_terrain() ? face_count : face_count - 2;
 	return true;
 }
 
@@ -200,8 +201,74 @@ void CRender::retire_junction_tile(u32 index, LPCSTR reason)
 	tile = {};
 }
 
+void CRender::load_junction_road()
+{
+	m_road_checked = true;
+	string_path path;
+	if (!FS.exist(path, "$level$", "level.rsgroad"))
+		return;
+	IReader* reader = FS.r_open(path);
+	const auto fail = [&](LPCSTR reason)
+	{
+		Msg("! [RSG-ROAD] result=FAIL reason=%s", reason);
+		m_road_ranges.clear();
+		FS.r_close(reader);
+	};
+	char magic[8] = {};
+	if (reader->length() < 16)
+		return fail("short");
+	reader->r(magic, sizeof(magic));
+	const u32 tiles = reader->r_u32();
+	if (memcmp(magic, "RSGROAD2", 8) || tiles > junction_tile_count * 3 || reader->elapsed() < int(tiles * 16 + 4))
+		return fail("header");
+	m_road_ranges.assign(junction_tile_count * 3, {0, 0});
+	u32 end = 0;
+	for (u32 i = 0; i < tiles; ++i)
+	{
+		const u32 tile = reader->r_u32(), layer = reader->r_u32(), first = reader->r_u32(), count = reader->r_u32();
+		if (tile >= junction_tile_count || layer >= 3 || first != end || count % 3 || count > 0x10000)
+			return fail("table");
+		m_road_ranges[tile * 3 + layer] = {first, count};
+		end += count;
+	}
+	const u32 total = reader->r_u32();
+	if (total != end || !total || total > 12000000 || u32(reader->elapsed()) != total * sizeof(Fvector))
+		return fail("size");
+	const Fvector* points = static_cast<const Fvector*>(reader->pointer());
+	xr_vector<JunctionVertex> vertices;
+	vertices.reserve(total);
+	for (u32 i = 0; i < total; i += 3)
+	{
+		const Fvector a = points[i], b = points[i + 1], c = points[i + 2];
+		for (auto vertex : rsg_r4::pack_junction_triangle(a, b, c))
+		{
+			vertex.u = static_cast<s16>((vertex.position.x - floorf(_min(a.x, _min(b.x, c.x)) / 16.f) * 16.f) * 256.f);
+			vertex.v = static_cast<s16>((vertex.position.z - floorf(_min(a.z, _min(b.z, c.z)) / 16.f) * 16.f) * 256.f);
+			vertices.push_back(vertex);
+		}
+	}
+	D3D11_BUFFER_DESC descriptor = {};
+	descriptor.ByteWidth = total * sizeof(JunctionVertex);
+	descriptor.Usage = D3D11_USAGE_IMMUTABLE;
+	descriptor.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+	D3D11_SUBRESOURCE_DATA initial = {};
+	initial.pSysMem = vertices.data();
+	if (FAILED(HW.pDevice->CreateBuffer(&descriptor, &initial, &m_road_buffer)))
+		return fail("buffer");
+	m_road_geometry.create(junction_vertex_declaration, m_road_buffer, nullptr);
+	Msg("[RSG-ROAD] result=PASS tiles=%u faces=%u", tiles, total / 3);
+	FS.r_close(reader);
+}
+
 void CRender::release_junction_tiles(LPCSTR reason)
 {
+	if (m_road_buffer)
+	{
+		m_road_geometry.destroy();
+		_RELEASE(m_road_buffer);
+	}
+	m_road_ranges.clear();
+	m_road_checked = false;
 	for (u32 index = 0; index < junction_tile_count; ++index)
 		retire_junction_tile(index, reason);
 }
@@ -211,16 +278,19 @@ void CRender::render_junction_tiles(CBackend& commands)
 	if (!m_junction_materials[0]._get())
 		return;
 	const CDB::MODEL& model = *g_pGameLevel->ObjectSpace.GetStaticModel();
-	const u32 mask = model.junction_mask();
+	static CDB::JunctionMask mask; // render thread only
+	model.junction_residency(mask);
 	for (u32 index = 0; index < junction_tile_count; ++index)
-		if (!(mask & (1u << index)))
+		if (!mask.test(index) && (m_junction_tiles[index].buffer || m_junction_tiles[index].upload_failed))
 			retire_junction_tile(index, "collision_retire");
 
+	if (!m_road_checked && model.junction_terrain())
+		load_junction_road();
 	bool drew_tile = false;
 	for (u32 index = 0; index < junction_tile_count; ++index)
 	{
 		auto& tile = m_junction_tiles[index];
-		if (!(mask & (1u << index)) || tile.upload_failed)
+		if (!mask.test(index) || tile.upload_failed)
 			continue;
 		if (!tile.buffer && !upload_junction_tile(model, index))
 		{
@@ -240,15 +310,30 @@ void CRender::render_junction_tiles(CBackend& commands)
 		commands.set_CullMode(CULL_NONE);
 		commands.apply_lmaterial();
 		commands.Render(D3DPT_TRIANGLELIST, 0, tile.source_faces);
-		commands.set_Element(m_junction_materials[1 + index % 2]->E[SE_R2_NORMAL_LQ]);
-		commands.set_CullMode(CULL_NONE);
-		commands.apply_lmaterial();
-		commands.Render(D3DPT_TRIANGLELIST, tile.source_faces * 3, 2);
+		for (u32 layer = 0; m_road_buffer && layer < 3; ++layer)
+		{
+			const auto& range = m_road_ranges[index * 3 + layer];
+			if (!range.second)
+				continue;
+			static constexpr u32 layer_material[3] = {2, 1, 3}; // asphalt, concrete, earth
+			commands.set_Geometry(m_road_geometry);
+			commands.set_Element(m_junction_materials[layer_material[layer]]->E[SE_R2_NORMAL_LQ]);
+			commands.set_CullMode(CULL_NONE);
+			commands.apply_lmaterial();
+			commands.Render(D3DPT_TRIANGLELIST, range.first, range.second / 3);
+		}
+		if (!model.junction_terrain())
+		{
+			commands.set_Element(m_junction_materials[1 + index % 2]->E[SE_R2_NORMAL_LQ]);
+			commands.set_CullMode(CULL_NONE);
+			commands.apply_lmaterial();
+			commands.Render(D3DPT_TRIANGLELIST, tile.source_faces * 3, 2);
+		}
 		if (!tile.submitted)
 		{
 			tile.submitted = true;
-			Msg("[RSG-R4] event=rsg_junction_render_publish tile=%u frame=%u bytes=%u source_faces=%u deck_faces=2 mask=%02x",
-				index, Device.dwFrame, tile.bytes, tile.source_faces, mask);
+			Msg("[RSG-R4] event=rsg_junction_render_publish tile=%u frame=%u bytes=%u source_faces=%u resident=%u",
+				index, Device.dwFrame, tile.bytes, tile.source_faces, u32(mask.count()));
 		}
 	}
 	if (drew_tile)
@@ -435,6 +520,7 @@ void CRender::Render()
 	if (!(g_pGameLevel && g_hud)
 		|| bMenu)
 	{
+		disarm_road_pilot();
 		discard_calculations();
 		Device.dwWidth = Device.Target_Width;
 		Device.dwHeight = Device.Target_Height;
@@ -444,6 +530,7 @@ void CRender::Render()
 
 	if (m_bFirstFrameAfterReset)
 	{
+		disarm_road_pilot();
 		discard_calculations();
 		Device.dwWidth = Device.Target_Width;
 		Device.dwHeight = Device.Target_Height;
@@ -522,6 +609,8 @@ void CRender::Render()
 		MainScenePass(*this).render();
 		render_junction_tiles(cmd_list);
 		render_portable_lod_tiles(cmd_list);
+		if (m_road_pilot)
+			render_road_pilot(cmd_list);
 
         if (RImplementation.o.ssfx_ice)
         {

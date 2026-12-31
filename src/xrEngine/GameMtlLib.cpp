@@ -3,11 +3,26 @@
 #pragma hdrstop
 
 #include "GameMtlLib.h"
+#include "rsg_wm14_preview_owner_envelope.h"
+#include <vector>
 //#include "../include/xrapi/xrapi.h"
 
 #include "../xrCore/mezz_stringbuffer.h"
 
 CGameMtlLibrary GMLib;
+
+namespace rsg_wm14_preview
+{
+namespace
+{
+bool exact_mounted_material_input = false;
+}
+
+bool mounted_material_library_matches()
+{
+    return exact_mounted_material_input && GMLib.CountMaterial() != 0;
+}
+}
 //CSound_manager_interface* Sound = NULL;
 #ifdef _EDITOR
 CGameMtlLibrary* PGMLib = NULL;
@@ -69,6 +84,9 @@ void SGameMtl::Load(IReader& fs)
 
 void CGameMtlLibrary::Load()
 {
+	const bool global_library = this == &GMLib;
+	if (global_library)
+		rsg_wm14_preview::exact_mounted_material_input = false;
 	string_path name;
 	if (!FS.exist(name, _game_data_, GAMEMTL_FILENAME))
 	{
@@ -80,7 +98,24 @@ void CGameMtlLibrary::Load()
 	R_ASSERT(materials.empty());
 
 	IReader* F = FS.r_open(name);
-	IReader& fs = *F;
+	// For the private preflight, hash a snapshot and let the unchanged parser
+	// consume that same snapshot. No other game mode copies the material input.
+	std::vector<unsigned char> mounted_bytes;
+	using rsg_wm14_preview::detail::mounted_material_size;
+	if (global_library && F && F->tell64() == 0 && F->length64() == mounted_material_size && F->pointer() &&
+		rsg_wm14_preview::detail::opt_in_count(rsg_wm14_preview::detail::Arguments{},
+			rsg_wm14_preview::detail::mounted_flag) == 1)
+	{
+		const auto* bytes = static_cast<const unsigned char*>(F->pointer());
+		mounted_bytes.assign(bytes, bytes + mounted_material_size);
+		std::array<char, 64> digest{};
+		if (!rsg_wm14_preview::detail::sha256_hex(mounted_bytes.data(), mounted_material_size, digest) ||
+			std::string_view(digest.data(), digest.size()) != rsg_wm14_preview::detail::mounted_material_sha)
+			mounted_bytes.clear();
+	}
+	IReader mounted_reader(mounted_bytes.data(), static_cast<s64>(mounted_bytes.size()), 0);
+	IReader& fs = mounted_bytes.empty() ? *F : mounted_reader;
+	bool material_override = false;
 
 	R_ASSERT(fs.find_chunk(GAMEMTLS_CHUNK_VERSION));
 	u16 version = fs.r_u16();
@@ -116,6 +151,7 @@ void CGameMtlLibrary::Load()
 	const int biggestIdStart = -1;
 	if (FS.exist(materialsLtxName, _game_data_, "materials\\materials", ".ltx"))
 	{
+		material_override = true;
 #ifdef DEBUG_PRINT_MATERIAL
 		Msg("found materials.ltx file %s", materialsLtxName);
 #endif
@@ -366,6 +402,8 @@ void CGameMtlLibrary::Load()
 	 }
 	 */
 	FS.r_close(F);
+	if (global_library)
+		rsg_wm14_preview::exact_mounted_material_input = !mounted_bytes.empty() && !material_override;
 }
 
 #ifdef GM_NON_GAME

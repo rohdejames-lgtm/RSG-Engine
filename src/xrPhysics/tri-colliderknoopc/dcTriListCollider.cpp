@@ -17,6 +17,11 @@ dcTriListCollider::dcTriListCollider(dxGeom* Geometry)
 	GeomData = (dxTriList*)dGeomGetClassData(Geometry);
 }
 
+dcTriListCollider::dcTriListCollider(CDB::MODEL& privateModel, CDB::COLLIDER& privateQuery)
+	: Geometry(nullptr), GeomData(nullptr), PrivateModel(&privateModel), PrivateQuery(&privateQuery)
+{
+}
+
 dcTriListCollider::~dcTriListCollider()
 {
 }
@@ -108,10 +113,13 @@ int dcTriListCollider::CollideSphere(dxGeom* Sphere, int Flags, dContactGeom* Co
 	AABB.y = SphereRadius;
 	AABB.z = SphereRadius;
 
-	const dReal* velocity = dBodyGetLinearVel(dGeomGetBody(Sphere));
-	AABB.x += dFabs(velocity[0]) * 0.04f;
-	AABB.y += dFabs(velocity[1]) * 0.04f;
-	AABB.z += dFabs(velocity[2]) * 0.04f;
+	if (!PrivateModel)
+	{
+		const dReal* velocity = dBodyGetLinearVel(dGeomGetBody(Sphere));
+		AABB.x += dFabs(velocity[0]) * 0.04f;
+		AABB.y += dFabs(velocity[1]) * 0.04f;
+		AABB.z += dFabs(velocity[2]) * 0.04f;
+	}
 	SphereTri st(*this);
 	return dSortTriPrimitiveCollide(st, Sphere, Geometry, Flags, Contacts, Stride,
 	                                AABB);

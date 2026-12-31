@@ -28,6 +28,7 @@
 
 void CRender::level_Load(IReader* fs)
 {
+	disarm_road_pilot();
     // demonized: Hack, disallow mt render before level loading, shitty fix for occasional crashes
 	set_mt_render_allowed(false);
 	R_ASSERT(0!=g_pGameLevel);
@@ -76,18 +77,21 @@ void CRender::level_Load(IReader* fs)
 		g_pGamePersistent->LoadTitle();
 		{
 			load_times::step time("geometry (level.geom)");
-			CStreamReader* geom = FS.rs_open("$level$", "level.geom");
+            const bool owned = g_pGameLevel->HasWm14WallIntactPreview();
+            CStreamReader* geom = owned ? g_pGameLevel->OpenWm14WallIntactGeometry(false) :
+                FS.rs_open("$level$", "level.geom");
 			R_ASSERT2(geom, "level.geom");
 			rsg_original_vb::prepare(fs, geom);
 			LoadBuffers(geom,FALSE);
 			LoadSWIs(geom);
-			FS.r_close(geom);
+            if (owned) geom->close();
+            else FS.r_close(geom);
 
 			// A level may bring more geometry in level.geom2, level.geom3 and so on, each built like level.geom
 			// (its own VB, IB and, if it likes, SWI chunks). Their buffers and windows are numbered on behind
 			// those of the file before, which is how the visuals of such a level name them. A level without
 			// these files loads as it always did.
-			for (u32 n = 2; ; ++n)
+			for (u32 n = 2; !owned; ++n)
 			{
 				string64 name;
 				xr_sprintf(name, sizeof(name), "level.geom%u", n);
@@ -106,13 +110,16 @@ void CRender::level_Load(IReader* fs)
 		//...and alternate/fast geometry
 		{
 			load_times::step time("fast geometry (level.geomx)");
-			CStreamReader* geom = FS.rs_open("$level$", "level.geomx");
+            const bool owned = g_pGameLevel->HasWm14WallIntactPreview();
+            CStreamReader* geom = owned ? g_pGameLevel->OpenWm14WallIntactGeometry(true) :
+                FS.rs_open("$level$", "level.geomx");
 			R_ASSERT2(geom, "level.geomX");
 			LoadBuffers(geom,TRUE);
-			FS.r_close(geom);
+            if (owned) geom->close();
+            else FS.r_close(geom);
 
 			// the same for level.geomx2, level.geomx3 ...
-			for (u32 n = 2; ; ++n)
+			for (u32 n = 2; !owned; ++n)
 			{
 				string64 name;
 				xr_sprintf(name, sizeof(name), "level.geomx%u", n);
@@ -250,6 +257,7 @@ static void give_up_idle_models(CModelPool* Models)
 
 void CRender::level_Unload()
 {
+	disarm_road_pilot();
     // demonized: Hack, disallow mt render before level unloading, shitty fix for occasional crashes
 	set_mt_render_allowed(false);
 	if (0 == g_pGameLevel) return;

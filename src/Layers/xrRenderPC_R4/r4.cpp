@@ -624,6 +624,7 @@ namespace tex_streaming { void clear(); void update(); }
 
 void CRender::destroy()
 {
+	disarm_road_pilot();
 	tex_streaming::clear();
 	m_bMakeAsyncSS = false;
 	FluidManager.Destroy();
@@ -655,6 +656,7 @@ void CRender::destroy()
 
 void CRender::reset_begin()
 {
+	disarm_road_pilot();
 	discard_calculations();
 	release_portable_lod("device_reset", false);
 	release_junction_tiles("device_reset");
@@ -1059,6 +1061,7 @@ CRender::CRender()
 
 CRender::~CRender()
 {
+	disarm_road_pilot();
 	for (auto& it : SWIs) {
 		xr_free(it.sw);
 		it.sw = nullptr;

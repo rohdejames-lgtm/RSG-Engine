@@ -670,6 +670,7 @@ extern ENGINE_API bool g_bBenchmark;
 
 typedef xr_delegate<bool()> LOADING_EVENT;
 extern ENGINE_API xr_list<LOADING_EVENT> g_loading_events;
+bool IsLoadingEventWriter();
 
 class ENGINE_API CLoadScreenRenderer : public pureRender
 {

@@ -323,6 +323,9 @@ public:
 public:
 	// feature level
 	virtual GenerationLevel get_generation() = 0;
+    virtual LPCSTR wm14_wall_intact_preflight() { return "renderer_not_r4"; }
+    virtual bool wm14_wall_intact_lod_armed() const { return false; }
+    virtual bool wm14_wall_intact_reader_retired() { return false; }
 
 	virtual bool is_sun_static() = 0;
 	virtual DWORD get_dx_level() = 0;

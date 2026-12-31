@@ -2,6 +2,7 @@
 #define XRCDB_H
 
 //#pragma once
+#include <bitset>
 // The following ifdef block is the standard way of creating macros which make exporting
 // from a DLL simpler. All files within this DLL are compiled with the XRCDB_EXPORTS
 // symbol defined on the command line. this symbol should not be defined on any project
@@ -62,6 +63,8 @@ namespace CDB
 	typedef void __stdcall build_callback(Fvector* V, int Vcnt, TRI* T, int Tcnt, void* params);
 
 	// Model definition
+	constexpr u32 junction_max_tiles = 32768;
+	using JunctionMask = std::bitset<junction_max_tiles>;
 	struct JunctionLayout;
 	struct JunctionState;
 	struct JunctionTrees;
@@ -74,12 +77,15 @@ namespace CDB
 			S_READY = 0,
 			S_INIT = 1,
 			S_BUILD = 2,
+			S_PREVIEW_BUILD = 3,
+			S_PREVIEW_FAILED = 4,
+			S_PREVIEW_READY = 5,
 			S_forcedword = u32(-1)
 		};
 
 	private:
 		Opcode::OPCODE_Model* tree;
-		xr_atomic_u32 status; // 0=ready, 1=init, 2=building
+		xr_atomic_u32 status;
 
 		// tris
 		TRI* tris;
@@ -93,7 +99,8 @@ namespace CDB
 		bool is_junction() const { return junction != nullptr; }
 		void build_junction(const JunctionLayout& layout);
 		void update_junction(const Fvector& actor, u32 frame);
-		u32 junction_mask() const;
+		void junction_residency(JunctionMask& out) const;
+		bool junction_terrain() const;
 		bool junction_geometry(u32 tile, const Fvector*& vertices, u32& vertex_count,
 			const TRI*& faces, u32& face_count) const;
 		MODEL();
@@ -108,7 +115,7 @@ namespace CDB
 		xr_task_group async_cform_load;
 		IC void syncronize()
 		{
-			if (S_READY != status)
+			if (status != S_READY && status != S_PREVIEW_READY && status != S_PREVIEW_FAILED)
 			{
 				Log ("! WARNING: syncronized CDB::query");
 				PROF_EVENT("CDB::MODEL::syncronize", PROF_CAT(Wait));
@@ -122,6 +129,16 @@ namespace CDB
 		// half, and it publishes verts/tris, so callers that only read the arrays
 		// need nothing else.
 		void build_arrays(Fvector* V, int Vcnt, TRI* T, int Tcnt, build_callback* bc = NULL, void* bcp = NULL);
+
+		// Preview-only loader contract. The caller owns this unpublished model, validates the inputs
+		// needed by the synchronous callbacks, and probes the checked tree before transfer.
+		using append_preview = void(Fvector* vertex_tail, TRI* face_tail, void* params);
+		bool build_preview_arrays(const Fvector* V, u32 Vcnt, const TRI* T, u32 Tcnt,
+			u32 added_vertices, u32 added_faces, append_preview* append, build_callback* remap, void* params);
+		bool preview_tree_ready() const;
+		bool preview_build_failed() const;
+		bool take_ready_preview(MODEL& candidate);
+
 		// Builds the OPCODE tree over the arrays published by build_arrays. This is
 		// the expensive half and the only part worth moving to a background task.
 		void build_tree();
@@ -134,6 +151,7 @@ namespace CDB
 		u32 memory();
 
 	private:
+		void fail_preview_build();
 		bool load_tree(LPCSTR cache_file, u32 source_crc);
 		void save_tree(LPCSTR cache_file, u32 source_crc) const;
 	};

@@ -373,6 +373,17 @@ void AABBTreeNode::_BuildHierarchy(AABBTreeBuilder* builder)
 	if (mN) mN->_BuildHierarchy(builder);
 }
 
+bool AABBTreeNode::_BuildCheckedHierarchy(AABBTreeBuilder* builder, udword depth)
+{
+	// Bound the checked walk and the later optimized-tree conversion.
+	if (depth >= checked_tree_max_depth)
+		return false;
+	if (!builder->ComputeGlobalBox(mNodePrimitives, mNbPrimitives, mBV) || !Subdivide(builder))
+		return false;
+	return (!mP || mP->_BuildCheckedHierarchy(builder, depth + 1)) &&
+		(!mN || mN->_BuildCheckedHierarchy(builder, depth + 1));
+}
+
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 /**
@@ -420,7 +431,13 @@ bool AABBTree::Build(AABBTreeBuilder* builder)
 	mNbPrimitives = builder->mNbPrimitives;
 
 	// Build the hierarchy
-	_BuildHierarchy(builder);
+	if (builder->uses_checked_nodes())
+	{
+		if (!_BuildCheckedHierarchy(builder, 0))
+			return false;
+	}
+	else
+		_BuildHierarchy(builder);
 
 	// Get back total number of nodes
 	mTotalNbNodes = builder->GetCount();

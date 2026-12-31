@@ -152,6 +152,7 @@ public:
 	void unlock_failed_file_add();
 
 	CStreamReader* rs_open(LPCSTR initial, LPCSTR N);
+	bool matches_indexed_loose_file(LPCSTR alias, LPCSTR name, LPCSTR expected, u32 size);
 	IReader* r_open(LPCSTR initial, LPCSTR N);
 	IC IReader* r_open(LPCSTR N) { return r_open(0, N); }
 	void r_close(IReader*& S);

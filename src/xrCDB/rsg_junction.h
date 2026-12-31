@@ -2,10 +2,11 @@
 
 #include "xrCDB.h"
 #include <memory>
+#include <vector>
 
 namespace CDB
 {
-constexpr u32 junction_tiles = 6;
+constexpr u32 junction_tiles = 6; // RSGJCD01 fixture; RSGJCD02 terrain has 1..junction_max_tiles
 
 struct JunctionTile
 {
@@ -25,14 +26,19 @@ struct JunctionLayout
 {
 	char magic[8];
 	float spawn_x, spawn_z;
-	JunctionTile tiles[junction_tiles];
+	JunctionTile tiles[junction_max_tiles];
+	u32 count; // in memory only
+	bool terrain() const { return magic[7] == '2'; }
 };
-static_assert(sizeof(JunctionLayout) == 112);
+constexpr u32 junction_header_bytes = 16;
+static_assert(sizeof(JunctionTile) == 16);
 
 struct JunctionTrees
 {
-	u32 mask = 0;
-	std::shared_ptr<const Opcode::OPCODE_Model> tiles[junction_tiles];
+	JunctionMask mask;
+	u32 count = 0;
+	std::shared_ptr<const Opcode::OPCODE_Model> tiles[junction_max_tiles];
+	std::vector<const Opcode::OPCODE_Model*> roots; // resident subset of tiles, rebuilt on publish
 };
 
 // One snapshot per query, even if the next frame publishes new trees during traversal.
@@ -40,6 +46,8 @@ struct JunctionTrees
 template<class Visit>
 void MODEL::visit_roots(Visit visit) const
 {
+	if (status == S_PREVIEW_BUILD || status == S_PREVIEW_FAILED)
+		return;
 	const auto nodes = [](const Opcode::OPCODE_Model* model)
 	{
 		return static_cast<const Opcode::AABBNoLeafTree*>(model->GetTree())->GetNodes();
@@ -50,8 +58,8 @@ void MODEL::visit_roots(Visit visit) const
 		return;
 	}
 	const auto active = junction_snapshot();
-	for (const auto& tile : active->tiles)
-		if (tile && !visit(nodes(tile.get())))
+	for (const auto* tile : active->roots)
+		if (!visit(nodes(tile)))
 			break;
 }
 }

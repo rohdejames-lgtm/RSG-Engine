@@ -17,6 +17,7 @@
 #include <dxgi1_4.h>
 #include <psapi.h>
 #include <shellapi.h>
+#include "rsg_wm14_wall_intact_native_probe.h"
 #include <wrl/client.h>
 #include "../Layers/xrRender/rsg_geometry_upload.h"
 #include "../Layers/xrRender/rsg_static_sources.h"
@@ -1260,6 +1261,21 @@ PrototypeMode requested_mode(PortablePaths& paths)
 	auto arguments = CommandLineToArgvW(GetCommandLineW(), &count);
 	if (!arguments)
 		return PrototypeMode::none;
+	for (int i = 1; i < count; ++i)
+	{
+		const bool crossing = std::wcscmp(arguments[i], rsg::wm14_wall_intact::diagnostic::crossing_flag) == 0;
+		if (!crossing && std::wcscmp(arguments[i], rsg::wm14_wall_intact::diagnostic::flag) != 0)
+			continue;
+		paths = {};
+		if (i == 1 && (count == 3 || count == 4))
+		{
+			paths[0] = arguments[2];
+			if (count == 4)
+				paths[1] = arguments[3];
+		}
+		LocalFree(arguments);
+		return crossing ? PrototypeMode::wm14_open_crossing_collision_check : PrototypeMode::wm14_wall_intact_collision_check;
+	}
 	for (int i = 1; i < count; ++i)
 	{
 		if (std::wcscmp(arguments[i], portable_ne_pair_check::flag) != 0)
@@ -4733,6 +4749,10 @@ int run_portable_collision_check(const std::wstring& path)
 
 int run_prototype(HINSTANCE instance, int show, PrototypeMode mode, const PortablePaths& paths)
 {
+	if (mode == PrototypeMode::wm14_wall_intact_collision_check ||
+		mode == PrototypeMode::wm14_open_crossing_collision_check)
+		return rsg::wm14_wall_intact::diagnostic::Run(paths[0], paths[1],
+			mode == PrototypeMode::wm14_open_crossing_collision_check);
 	if (mode == PrototypeMode::portable_ne_pair_check)
 		return run_portable_ne_pair_check(paths);
 	if (mode == PrototypeMode::portable_world_lod_check)

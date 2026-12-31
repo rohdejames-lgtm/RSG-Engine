@@ -12,6 +12,7 @@ class spatial_ray_answers;
 
 class ICollisionForm;
 class CObject;
+namespace rsg::wm14_wall_intact { class Staging; }
 
 #include "../Include/xrRender/FactoryPtr.h"
 #include "../Include/xrRender/ObjectSpaceRender.h"
@@ -29,6 +30,9 @@ extern XRCDB_API int g_sight_rays; // console variable sight_rays
 class XRCDB_API CObjectSpace
 {
 private:
+	friend class rsg::wm14_wall_intact::Staging;
+	void AdoptReadyWallIntactPreview(CDB::MODEL& candidate, Fbox bounds) noexcept;
+
 	CDB::MODEL Static;
 	Fbox m_BoundingVolume;
 public:

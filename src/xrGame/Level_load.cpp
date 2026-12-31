@@ -5,7 +5,12 @@
 #include "script_engine.h"
 #include "script_engine_space.h"
 #include "level.h"
+#include "rsg_wm14_wall_intact_model_staging.h"
+#include "../xrNetServer/NET_Shared.h"
+#include "../xrPhysics/iphworld.h"
 #include "game_cl_base.h"
+#include "game_sv_single.h"
+#include "xrGameSpyServer.h"
 #include "../xrEngine/x_ray.h"
 #include "../xrEngine/gamemtllib.h"
 #include "../xrCore/block_ranges.h"
@@ -216,6 +221,56 @@ struct translation_pair
 		return (m_id < pair.m_id);
 	}
 };
+
+bool CLevel::LoadWm14WallIntactCollision(const IReader& reader, const wchar_t* wmt, bool sector_zero,
+    const unsigned char* overlay, size_t overlay_size, std::optional<CDB::MODEL>* pending_probe) try
+{
+    if (!Server || physics_world() || smart_cast<xrGameSpyServer*>(Server))
+        AbortWm14WallIntactLoad("collision_writer_not_single_player");
+
+    const auto* single_game = smart_cast<game_sv_Single*>(Server->game);
+    if (!single_game || single_game->Type() != eGameIDSingle || &single_game->server() != Server ||
+        (!psNET_direct_connect && !Server->IsCreatingSinglePlayerGame()))
+        AbortWm14WallIntactLoad("collision_writer_not_single_player");
+
+    if (bool(overlay) != bool(pending_probe))
+        AbortWm14WallIntactLoad("mounted_crossing_probe_output");
+
+    if (overlay)
+    {
+        const auto checked = rsg::wm14_wall_intact::CheckMountedCrossing(*this, reader, wmt,
+            sector_zero, {overlay, overlay_size}, *pending_probe);
+        if (checked.error != rsg::wm14_wall_intact::Error::none)
+        {
+            Msg("! [WM14-MOUNTED-CROSSING] geometry_error=%u record=%u material_error=%u",
+                static_cast<u32>(checked.error), checked.record, static_cast<u32>(checked.material_result.error));
+            pending_probe->reset();
+            AbortWm14WallIntactLoad("mounted_crossing_preflight");
+        }
+        Msg("[WM14-MOUNTED-CROSSING] event=private_model_staged");
+    }
+
+    rsg::wm14_wall_intact::Staging stage;
+    const auto staged = stage.PrepareAfterAssetPinning(*this, reader, wmt, sector_zero);
+    if (staged.error != rsg::wm14_wall_intact::Error::none)
+    {
+        Msg("! [WM14-WALL-INTACT] geometry_error=%u record=%u material_error=%u",
+            static_cast<u32>(staged.error), staged.record, static_cast<u32>(staged.material_result.error));
+        if (pending_probe)
+            pending_probe->reset();
+        return false;
+    }
+    const bool published = stage.PublishForLevelLoad(*this);
+    if (!published && pending_probe)
+        pending_probe->reset();
+    return published;
+}
+catch (...)
+{
+    if (pending_probe)
+        pending_probe->reset();
+    AbortWm14WallIntactLoad("collision_exception");
+}
 
 void CLevel::Load_GameSpecific_CFORM(CDB::TRI* tris, u32 count)
 {

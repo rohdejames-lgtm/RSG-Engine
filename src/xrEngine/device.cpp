@@ -208,6 +208,12 @@ void CRenderDevice::PreCache(u32 amount, bool b_draw_loadscreen, bool b_wait_use
 int g_svDedicateServerUpdateReate = 100;
 
 ENGINE_API xr_list<LOADING_EVENT> g_loading_events;
+static thread_local bool loading_event_writer = false;
+
+bool IsLoadingEventWriter()
+{
+    return loading_event_writer;
+}
 
 extern bool IsMainMenuActive(); //ECO_RENDER add
 
@@ -413,6 +419,12 @@ void CRenderDevice::on_idle()
 		frame_loads::next_frame(false);
 		{
 			PROF_EVENT("Loading...", PROF_CAT(UI));
+            struct LoadingEventWriter
+            {
+                const bool previous = loading_event_writer;
+                LoadingEventWriter() { loading_event_writer = true; }
+                ~LoadingEventWriter() { loading_event_writer = previous; }
+            } writer;
 			if (g_loading_events.front()())
 				g_loading_events.pop_front();
 		}

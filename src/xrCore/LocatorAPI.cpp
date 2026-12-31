@@ -1466,6 +1466,35 @@ bool CLocatorAPI::check_for_file(LPCSTR path, LPCSTR _fname, string_path& fname,
 	return (true);
 }
 
+static constexpr char indexed_path_character(char character)
+{
+    if (character == '/')
+        return '\\';
+    if (character >= 'A' && character <= 'Z')
+        return static_cast<char>(character + ('a' - 'A'));
+    return character;
+}
+
+static constexpr bool same_indexed_path(LPCSTR resolved, LPCSTR expected)
+{
+    while (*resolved && *expected)
+    {
+        if (indexed_path_character(*resolved) != indexed_path_character(*expected))
+            return false;
+        ++resolved;
+        ++expected;
+    }
+    return *resolved == *expected;
+}
+
+bool CLocatorAPI::matches_indexed_loose_file(LPCSTR alias, LPCSTR name, LPCSTR expected, u32 size)
+{
+    string_path resolved;
+    file_open_data data;
+    return check_for_file(alias, name, resolved, data) && data.desc.vfs == u32(-1) &&
+        data.desc.size_real == size && same_indexed_path(resolved, expected);
+}
+
 #include "..\xrGame\Actor_Flags.h"
 
 template <typename T>

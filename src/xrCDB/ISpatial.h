@@ -308,11 +308,13 @@ public:
 
 	// managing
 	void initialize(Fbox& BB);
+	bool initialize_wall_intact_preview(Fbox& BB);
 	// Half size of the tree for a level box: c_spatial_bounds_default when the box fits in it, otherwise
 	// doubled until the box and a margin fit, at most c_spatial_bounds_max
 	static float bounds_for(const Fbox& BB);
 private:
 	void resize(float bounds);
+	void resize_locked(float bounds);
 public:
 	//void							destroy			();
 	void							insert			(ISpatialShared S);

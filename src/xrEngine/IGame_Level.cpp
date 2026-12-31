@@ -20,6 +20,11 @@
 #include "../xrCore/profiler.h"
 #include "../xrCore/thread_placement.h"
 #include "../xrCore/load_times.h"
+#include "rsg_wm14_wall_intact_loader.h"
+#include "../xrPhysics/PHPrivateTriListProbe.h"
+#include "../xrPhysics/IPHWorld.h"
+#include "GameMtlLib.h"
+#include <psapi.h>
 
 //#include "securom_api.h"
 
@@ -326,6 +331,8 @@ IGame_Level::IGame_Level()
 
 IGame_Level::~IGame_Level()
 {
+    if (m_wm14_preview)
+        m_wm14_preview->pending_private_probe.reset();
 	m_hearing->ahead_task.wait();
 	Device.calculate_bones_tasks.wait();
 	Device.particle_task.wait();
@@ -336,7 +343,11 @@ IGame_Level::~IGame_Level()
 	xr_delete(pLevel);
 
 	// Render-level unload
+    if (m_wm14_preview && !m_wm14_preview->same_storage(ObjectSpace))
+        AbortWm14WallIntactLoad("storage_before_unload");
 	Render->level_Unload();
+    if (m_wm14_preview && !Render->wm14_wall_intact_reader_retired())
+        AbortWm14WallIntactLoad("renderer_reader_unload");
 	xr_delete(m_pCameras);
 	xr_delete(m_hearing);
 	// Unregister
@@ -347,6 +358,13 @@ IGame_Level::~IGame_Level()
 	///////////////////////////////////////////
 	Sound->set_geometry_occ(NULL);
 	Sound->set_handler(NULL);
+    if (m_wm14_preview)
+    {
+        if (!m_wm14_preview->same_storage(ObjectSpace))
+            AbortWm14WallIntactLoad("storage_after_unload");
+        Msg("[WM14-WALL-INTACT] event=consumers_retired model=%p",
+            static_cast<const void*>(m_wm14_preview->model));
+    }
 	Device.DumpResourcesMemoryUsage();
 
 	u64 m_base = 0, m_lmaps = 0;
@@ -361,6 +379,8 @@ IGame_Level::~IGame_Level()
 
 void IGame_Level::net_Stop()
 {
+    if (m_wm14_preview)
+        m_wm14_preview->pending_private_probe.reset();
     for (int i = 0; i < 6; i++)
     {
         Objects.Update(false);
@@ -386,7 +406,92 @@ static void __stdcall build_callback(Fvector* V, int Vcnt, CDB::TRI* T, int Tcnt
 	g_pGameLevel->Load_GameSpecific_CFORM(T, Tcnt);
 }
 
+[[noreturn]] void IGame_Level::AbortWm14WallIntactLoad(LPCSTR reason, LPCSTR input)
+{
+    string256 diagnostic;
+    xr_sprintf(diagnostic, "! [WM14-WALL-INTACT] event=reject reason=%s input=%s\n",
+        reason, input ? input : "-");
+    OutputDebugStringA(diagnostic);
+    Log(diagnostic);
+    xrLogger::FlushLog();
+    TerminateProcess(GetCurrentProcess(), 3);
+    std::abort();
+}
+
+CStreamReader* IGame_Level::OpenWm14WallIntactGeometry(bool alternate)
+{
+    using namespace rsg_wm14_preview;
+    if (!m_wm14_preview)
+        AbortWm14WallIntactLoad("renderer_without_pins");
+    const auto index = alternate ? geomx : geom;
+    const u64 bytes = cohort[index].size;
+    auto* reader = xr_new<CStreamReader>();
+    reader->construct(m_wm14_preview->mappings[index].handle, 0, bytes, bytes, 1024 * 1024);
+    return reader;
+}
+
 xrCriticalSection lloadcs;
+namespace
+{
+bool is_wm14_wall_intact_level(u32 id)
+{
+    return !g_dedicated_server && !Core.ParamsData.test(ECoreParams::rsg_outlands_junction) &&
+        id < pApp->Levels.size() && pApp->Levels[id].folder &&
+        std::string_view(pApp->Levels[id].folder) == "wm14_st_clairsville\\";
+}
+}
+
+bool IGame_Level::WantsWm14WallIntactLoad(u32 id) const
+{
+    if (!is_wm14_wall_intact_level(id))
+        return false;
+    const rsg_wm14_preview::detail::Arguments argv;
+    using namespace rsg_wm14_preview::detail;
+    return opt_in_count(argv) != 0 || opt_in_count(argv, mounted_flag) != 0;
+}
+
+void IGame_Level::RunWm14MountedPrivateSphereProbe()
+{
+    if (!m_wm14_preview || !m_wm14_preview->pending_private_probe)
+        return;
+
+    auto& model = m_wm14_preview->pending_private_probe;
+    if (g_pGameLevel != this || !IsLoadingEventWriter() || Device.isRendering ||
+        !physics_world() || !m_wm14_preview->same_storage(ObjectSpace) ||
+        !rsg_wm14_preview::mounted_material_library_matches() || PGMLib != &GMLib)
+    {
+        model.reset();
+        AbortWm14WallIntactLoad("mounted_private_probe_state");
+    }
+
+    int contacts;
+    try
+    {
+        // Above the checked west floor ray hit at x=-2253.125, z=-101.25.
+        const Fvector center = Fvector().set(-2253.125f, 160.45f, -101.25f);
+        contacts = PHProbePrivateTriListSphere(*model, center, 0.3f);
+    }
+    catch (...)
+    {
+        model.reset();
+        AbortWm14WallIntactLoad("mounted_private_probe_exception");
+    }
+
+    PROCESS_MEMORY_COUNTERS memory{};
+    memory.cb = sizeof(memory);
+    const BOOL memory_measured = K32GetProcessMemoryInfo(GetCurrentProcess(), &memory, memory.cb);
+    model.reset();
+    if (!memory_measured || memory.PeakWorkingSetSize == 0)
+        AbortWm14WallIntactLoad("mounted_private_probe_memory");
+    if (contacts <= 0 || !m_wm14_preview->same_storage(ObjectSpace))
+        AbortWm14WallIntactLoad("mounted_private_probe_contact_or_storage");
+    Msg("[WM14-MOUNTED-CROSSING] event=private_sphere_model_discarded contacts=%d "
+        "center_x=-2253.125 center_y=160.45 center_z=-101.25 radius=0.3 "
+        "working_set_bytes=%llu peak_working_set_bytes=%llu", contacts,
+        static_cast<unsigned long long>(memory.WorkingSetSize),
+        static_cast<unsigned long long>(memory.PeakWorkingSetSize));
+}
+
 bool IGame_Level::Load(u32 dwNum)
 {
 	PROF_EVENT("IGame_Level::Load", PROF_CAT(Scene));
@@ -409,6 +514,59 @@ bool IGame_Level::Load(u32 dwNum)
 
 	// Initialize level data
 	pApp->Level_Set(dwNum);
+
+    using namespace rsg_wm14_preview;
+    std::unique_ptr<LoadPins> preview;
+    bool mounted = false;
+    if (is_wm14_wall_intact_level(dwNum))
+    {
+        auto pins = std::make_unique<LoadPins>();
+        const auto owner = check_owner_envelope(dwNum, pins->owner);
+        if (owner == OwnerEnvelope::rejected)
+            AbortWm14WallIntactLoad("owner_envelope");
+        mounted = owner == OwnerEnvelope::mounted;
+        if (owner == OwnerEnvelope::matched || mounted)
+        {
+            // Preserve the gate's read order. A later predicate can be unsafe to read
+            // without the earlier ownership checks, particularly the render state.
+            constexpr int unobserved = -1;
+            const bool preview_present = m_wm14_preview != nullptr;
+            const int level_is_current = preview_present ? unobserved : int(g_pGameLevel == this);
+            const int loading_event_writer = level_is_current == 1 ? int(IsLoadingEventWriter()) : unobserved;
+            const int rendering = loading_event_writer == 1 ? int(Device.isRendering) : unobserved;
+            if (preview_present || level_is_current != 1 || loading_event_writer != 1 || rendering != 0)
+            {
+                Msg("[WM14-LEVEL-WRITER] preview_present=%d level_is_current=%d loading_event_writer=%d rendering=%d",
+                    preview_present, level_is_current, loading_event_writer, rendering);
+                AbortWm14WallIntactLoad("level_writer");
+            }
+            if (mounted && !pins->authorize_mounted_owner())
+                AbortWm14WallIntactLoad("mounted_finalized_intent");
+            if (mounted && !pins->pin_mounted_assets())
+                AbortWm14WallIntactLoad("mounted_asset_pin");
+            if (!no_split(pins->owner.level, "level.geom2") || !no_split(pins->owner.level, "level.geomx2"))
+                AbortWm14WallIntactLoad("unexpected_geometry_split");
+            for (size_t i = 0; i < cohort.size(); ++i)
+            {
+                if (!pins->pin(static_cast<InputIndex>(i)))
+                    AbortWm14WallIntactLoad("asset_pin", cohort[i].name);
+                // CFORM uses the staging code's full digest on the actual IReader.
+                // The level stream is hashed below on its own live view.
+                if (i != cform && i != level_stream)
+                {
+                    const View view(&pins->mappings[i]);
+                    if (!hash_matches(view.data, cohort[i]))
+                        AbortWm14WallIntactLoad("asset_sha256", cohort[i].name);
+                }
+            }
+            if (!pins->renderer_receipt.open(pins->owner.app + L"\\ohio-west-lod.ownership", false))
+                AbortWm14WallIntactLoad("renderer_receipt");
+            if (LPCSTR reason = Render->wm14_wall_intact_preflight())
+                AbortWm14WallIntactLoad(reason);
+            preview = std::move(pins);
+        }
+    }
+
 	string_path temp;
 	if (!FS.exist(temp, "$level$", "level.ltx"))
 		Debug.fatal(DEBUG_INFO, "Can't find level configuration file '%s'.", temp);
@@ -417,7 +575,16 @@ bool IGame_Level::Load(u32 dwNum)
 	// Open
 	// g_pGamePersistent->LoadTitle ("st_opening_stream");
 	g_pGamePersistent->LoadTitle();
-	IReader* LL_Stream = FS.r_open("$level$", "level");
+    const View level_view(preview ? &preview->mappings[level_stream] : nullptr);
+    IReader owned_stream(level_view.data, preview ? cohort[level_stream].size : 0, 0);
+    if (preview)
+    {
+        if (!hash_matches(level_view.data, cohort[level_stream]))
+            AbortWm14WallIntactLoad("asset_sha256", cohort[level_stream].name);
+        if (!has_sector_zero(owned_stream))
+            AbortWm14WallIntactLoad("renderer_sector_zero");
+    }
+    IReader* LL_Stream = preview ? &owned_stream : FS.r_open("$level$", "level");
 	IReader& fs = *LL_Stream;
 
 	// Header
@@ -430,7 +597,32 @@ bool IGame_Level::Load(u32 dwNum)
 	g_pGamePersistent->LoadTitle();
 	{
 		load_times::step time("collision geometry (level.cform)");
-		ObjectSpace.Load( [](Fvector* V, int Vcnt, CDB::TRI* T, int Tcnt, void* params){g_pGameLevel->Load_GameSpecific_CFORM(T, Tcnt);});
+        if (preview)
+        {
+            m_hearing->ahead_task.wait();
+            Device.calculate_bones_tasks.wait();
+            Device.particle_task.wait();
+            Device.secondary_tasks.wait();
+            const View cform_view(&preview->mappings[cform]);
+            if (!cform_view.data)
+                AbortWm14WallIntactLoad("cform_view");
+            IReader cform_reader(cform_view.data, cohort[cform].size, 0);
+            const unsigned char* overlay = mounted ? preview->overlay_bytes.data() : nullptr;
+            const size_t overlay_size = mounted ? preview->overlay_bytes.size() : 0;
+            auto* pending_probe = mounted ? &preview->pending_private_probe : nullptr;
+            if (!LoadWm14WallIntactCollision(cform_reader, preview->paths[wmt].c_str(), true, overlay,
+                overlay_size, pending_probe))
+                AbortWm14WallIntactLoad("collision_stage");
+            preview->model = ObjectSpace.GetStaticModel();
+            preview->vertices = ObjectSpace.GetStaticVerts();
+            preview->triangles = ObjectSpace.GetStaticTris();
+            m_wm14_preview = std::move(preview);
+            Msg("[WM14-WALL-INTACT] event=collision_published model=%p vertices=%u faces=%u sector=0 r4=pending",
+                static_cast<const void*>(m_wm14_preview->model),
+                ObjectSpace.GetStaticModel()->get_verts_count(), ObjectSpace.GetStaticModel()->get_tris_count());
+        }
+        else
+            ObjectSpace.Load( [](Fvector* V, int Vcnt, CDB::TRI* T, int Tcnt, void* params){g_pGameLevel->Load_GameSpecific_CFORM(T, Tcnt);});
 	}
 	//Sound->set_geometry_occ ( &Static );
 	Sound->set_geometry_occ(ObjectSpace.GetStaticModel());
@@ -447,6 +639,15 @@ bool IGame_Level::Load(u32 dwNum)
 	{
 		load_times::step time("renderer");
 		Render->level_Load(LL_Stream);
+        if (m_wm14_preview)
+        {
+            if (!m_wm14_preview->same_storage(ObjectSpace))
+                AbortWm14WallIntactLoad("storage_after_renderer");
+            if (!Render->wm14_wall_intact_lod_armed())
+                AbortWm14WallIntactLoad("renderer_lod_not_armed");
+            Msg("[WM14-WALL-INTACT] event=renderer_armed model=%p",
+                static_cast<const void*>(m_wm14_preview->model));
+        }
 	}
 	// tscreate.FrameEnd ();
 	// Msg ("* S-CREATE: %f ms, %d times",tscreate.result,tscreate.count);
@@ -461,7 +662,8 @@ bool IGame_Level::Load(u32 dwNum)
 	//. ANDY R_ASSERT (Load_GameSpecific_After ());
 
 	// Done
-	FS.r_close(LL_Stream);
+	if (!m_wm14_preview)
+		FS.r_close(LL_Stream);
 	bReady = true;
 	if (!g_dedicated_server) IR_Capture();
 #ifndef DEDICATED_SERVER

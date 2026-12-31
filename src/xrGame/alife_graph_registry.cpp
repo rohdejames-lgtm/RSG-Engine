@@ -64,14 +64,23 @@ void CALifeGraphRegistry::setup_current_level()
 	GameGraph::LEVEL_MAP::const_iterator I = ai().game_graph().header().levels().find(level_id);
 	Level().set_name((*I).second.name());
 	int levelid = pApp->Level_ID(*(*I).second.name(), "1.0", true);
-	static DWORD this_thread_id = 0;
-	this_thread_id = GetCurrentThreadId();
-	level_load.run([=]()
+	if (levelid >= 0 && Level().WantsWm14WallIntactLoad(static_cast<u32>(levelid)))
 	{
-		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-		PROF_EVENT("CALifeGraphRegistry level_load", PROF_CAT(Scene));
-		Level().Load(levelid);
-	});
+		// The opted-in preview publishes collision and renderer state on the loading-event writer.
+		Msg("[WM14-ALIFE-LOAD] event=inline");
+		R_ASSERT2(Level().Load(levelid), "Loading failed.");
+	}
+	else
+	{
+		static DWORD this_thread_id = 0;
+		this_thread_id = GetCurrentThreadId();
+		level_load.run([=]()
+		{
+			if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+			PROF_EVENT("CALifeGraphRegistry level_load", PROF_CAT(Scene));
+			Level().Load(levelid);
+		});
+	}
 
 	m_level = xr_new<CALifeLevelRegistry>(level_id);
 	level().set_process_time(m_process_time);

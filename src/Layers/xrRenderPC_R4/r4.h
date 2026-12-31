@@ -24,6 +24,7 @@
 #include "../../xrEngine/fmesh.h"
 
 class dxRender_Visual;
+class IGame_Level;
 
 // definition
 class CRender : public IRender_interface, public pureFrame
@@ -283,7 +284,7 @@ private:
 	void LoadSWIs(CStreamReader* fs, BOOL _append = FALSE);
 	void Load3DFluid();
 
-	static constexpr u32 junction_tile_count = 6;
+	static constexpr u32 junction_tile_count = 32768;
 	struct JunctionRenderTile
 	{
 		ID3DVertexBuffer* buffer = nullptr;
@@ -294,13 +295,25 @@ private:
 		bool upload_failed = false;
 	};
 	JunctionRenderTile m_junction_tiles[junction_tile_count];
-	ref_shader m_junction_materials[3];
+	// Ground skins from level.rsgroad: per junction tile one vertex range each for asphalt, concrete, earth.
+	ID3DVertexBuffer* m_road_buffer = nullptr;
+	ref_geom m_road_geometry;
+	xr_vector<std::pair<u32, u32>> m_road_ranges; // first vertex, vertex count
+	bool m_road_checked = false;
+	void load_junction_road();
+	ref_shader m_junction_materials[4];
 	void load_junction_materials();
 	void check_portable_terrain_conversion();
 	void render_junction_tiles(CBackend& commands);
 	void retire_junction_tile(u32 index, LPCSTR reason);
 	void release_junction_tiles(LPCSTR reason);
 	bool upload_junction_tile(const CDB::MODEL& model, u32 index);
+
+	struct RoadPilotState;
+	RoadPilotState* m_road_pilot = nullptr;
+	bool m_road_pilot_accepted = false;
+	u32 m_road_pilot_accepted_frame = 0;
+	void render_road_pilot(CBackend& commands);
 
 	struct PortableLod;
 	PortableLod* m_portable_lod = nullptr;
@@ -309,6 +322,20 @@ private:
 	void release_portable_lod(LPCSTR reason, bool close_reader) noexcept;
 
 public:
+	enum class RoadPilotPose { none, facing, rear };
+	struct RoadPilotApproval
+	{
+		bool enabled = false;
+		bool primary_viewport = false;
+		const IGame_Level* level = nullptr;
+		u32 frame = 0;
+		RoadPilotPose pose = RoadPilotPose::none;
+	};
+	// Owned fixture only, on the immediate render thread before Render().
+	HRESULT arm_road_pilot(const RoadPilotApproval& approval,
+		const wchar_t* approved_private_profile) noexcept;
+	void disarm_road_pilot() noexcept;
+
 	IRender_Sector* rimp_detectSector(Fvector& P, Fvector& D);
 	void render_forward();
 	void render_Reticle();
@@ -385,6 +412,9 @@ public:
 public:
 	// feature level
 	virtual GenerationLevel get_generation() { return IRender_interface::GENERATION_R2; }
+    LPCSTR wm14_wall_intact_preflight() override;
+    bool wm14_wall_intact_lod_armed() const override { return m_portable_lod != nullptr; }
+    bool wm14_wall_intact_reader_retired() override;
 
 	virtual bool is_sun_static() { return o.sunstatic; }
 	virtual DWORD get_dx_level() { return HW.FeatureLevel >= D3D_FEATURE_LEVEL_10_1 ? 0x000A0001 : 0x000A0000; }

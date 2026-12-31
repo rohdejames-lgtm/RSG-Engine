@@ -2,6 +2,7 @@
 
 #include "ispatial.h"
 #include "../xrengine/render.h"
+#include <cmath>
 
 #ifdef DEBUG
 #include "../xrengine/xr_object.h"
@@ -287,6 +288,11 @@ float ISpatial_DB::bounds_for(const Fbox& BB)
 void ISpatial_DB::resize(float bounds)
 {
 	xrSRWLockGuard guard(&db_lock, false);
+	resize_locked(bounds);
+}
+
+void ISpatial_DB::resize_locked(float bounds)
+{
 	xr_vector<ISpatialShared> kept;
 	for (ISpatial_NODE* N : nodes)
 		kept.insert(kept.end(), N->items.begin(), N->items.end());
@@ -319,6 +325,30 @@ void ISpatial_DB::initialize(Fbox& BB)
 		if (0 == m_root) m_root = _node_create();
 		m_root->_init(NULL);
 	}
+}
+
+bool ISpatial_DB::initialize_wall_intact_preview(Fbox& BB)
+{
+    // Unlike the legacy default-box fallback, this owned preview requires
+    // a finite, ordered box that can be contained by the configured tree.
+    if (!std::isfinite(BB.min.x) || !std::isfinite(BB.min.y) || !std::isfinite(BB.min.z) ||
+        !std::isfinite(BB.max.x) || !std::isfinite(BB.max.y) || !std::isfinite(BB.max.z) ||
+        BB.min.x > BB.max.x || BB.min.y > BB.max.y || BB.min.z > BB.max.z)
+        return false;
+
+    const float requested = bounds_for(BB);
+    const float reach = _max(_max(_abs(BB.min.x), _abs(BB.max.x)),
+        _max(_max(_abs(BB.min.y), _abs(BB.max.y)), _max(_abs(BB.min.z), _abs(BB.max.z))));
+    if (!std::isfinite(requested) || reach > requested)
+        return false;
+
+    xrSRWLockGuard guard(&db_lock, false);
+    // Reinsert existing objects while holding the lock once, preserving the
+    // stock out-of-bounds root fallback for objects outside a smaller tree.
+    if (m_root && requested != m_bounds)
+        resize_locked(requested);
+    initialize(BB);
+    return m_root != nullptr && m_bounds == requested;
 }
 
 ISpatial_NODE* ISpatial_DB::_node_create()

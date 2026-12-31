@@ -75,10 +75,11 @@ int SetBackTrajectoryCnt(const dReal* p, const dReal* last_pos, Triangle& neg_tr
 // into the immutable level array, but the owning tree may have been retired.
 static bool junction_contact_resident(const CDB::MODEL& model, const CDB::TRI* contact)
 {
-	u32 mask = model.junction_mask();
-	for (u32 i = 0; mask; ++i, mask >>= 1)
+	static thread_local CDB::JunctionMask mask;
+	model.junction_residency(mask);
+	for (u32 i = 0; i < CDB::junction_max_tiles; ++i)
 	{
-		if (!(mask & 1u)) continue;
+		if (!mask.test(i)) continue;
 		const Fvector* vertices;
 		const CDB::TRI* faces;
 		u32 vertex_count, count;
@@ -108,9 +109,9 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 	box.setb(cast_fv(p), AABB);
 
 	//VERIFY( g_pGameLevel );
-	CDB::TRI* T_array = inl_ph_world().ObjectSpace().GetStaticTris();
-	const Fvector* V_array = inl_ph_world().ObjectSpace().GetStaticVerts();
-	const auto* model = inl_ph_world().ObjectSpace().GetStaticModel();
+	CDB::TRI* T_array = PrivateModel ? PrivateModel->get_tris() : inl_ph_world().ObjectSpace().GetStaticTris();
+	const Fvector* V_array = PrivateModel ? PrivateModel->get_verts() : inl_ph_world().ObjectSpace().GetStaticVerts();
+	const auto* model = PrivateModel ? PrivateModel : inl_ph_world().ObjectSpace().GetStaticModel();
 	// On the six-cell fixture, query a fresh snapshot even within the cached AABB.
 	// This also covers retirement and republish between two physics steps.
 	if (model->is_junction())
@@ -130,18 +131,34 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 	{
 		Fvector aabb;
 		aabb.set(AABB);
-		aabb.mul(ph_console::ph_tri_query_ex_aabb_rate);
+		if (!PrivateModel)
+			aabb.mul(ph_console::ph_tri_query_ex_aabb_rate);
 		///////////////////////////////////////////////////////////////////////////////////////////////
-		XRC.box_options(0);
-		//VERIFY( g_pGameLevel );
-		XRC.box_query(inl_ph_world().ObjectSpace().GetStaticModel(), cast_fv(p), aabb);
-
-		CDB::RESULT* R_begin = XRC.r_begin();
-		CDB::RESULT* R_end = XRC.r_end();
+		CDB::RESULT* R_begin;
+		CDB::RESULT* R_end;
+		if (PrivateQuery)
+		{
+			PrivateQuery->box_options(0);
+			PrivateQuery->box_query(PrivateModel, cast_fv(p), aabb);
+			// The legacy iterator accessors dereference end and reject empty results.
+			const int result_count = PrivateQuery->r_count();
+			R_begin = result_count ? PrivateQuery->r_begin() : nullptr;
+			R_end = result_count ? R_begin + result_count : nullptr;
+		}
+		else
+		{
+			XRC.box_options(0);
+			XRC.box_query(inl_ph_world().ObjectSpace().GetStaticModel(), cast_fv(p), aabb);
+			R_begin = XRC.r_begin();
+			R_end = XRC.r_end();
+		}
 #ifdef DEBUG
 		
-		debug_output().dbg_total_saved_tries()-=data->cashed_tries.size();
-		debug_output().dbg_new_queries_per_step()++;
+		if (!PrivateModel)
+		{
+			debug_output().dbg_total_saved_tries()-=data->cashed_tries.size();
+			debug_output().dbg_new_queries_per_step()++;
+		}
 #endif
 		data->cashed_tries.clear_not_free();
 		for (CDB::RESULT* Res = R_begin; Res != R_end; ++Res)
@@ -149,13 +166,14 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 			data->cashed_tries.push_back(Res->id);
 		}
 #ifdef DEBUG
-		debug_output().dbg_total_saved_tries()+=data->cashed_tries.size();
+		if (!PrivateModel)
+			debug_output().dbg_total_saved_tries()+=data->cashed_tries.size();
 #endif
 		data->last_aabb_pos.set(cast_fv(p));
 		data->last_aabb_size.set(aabb);
 	}
 #ifdef DEBUG
-	else
+	else if (!PrivateModel)
 		debug_output().dbg_reused_queries_per_step()++;
 #endif
 	///////////////////////////////////////////////////////////////////////////////////////////////	
@@ -167,7 +185,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 	bool intersect = false;
 
 #ifdef DEBUG
-	if(debug_output().ph_dbg_draw_mask().test(phDbgDrawTriTestAABB))
+	if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDbgDrawTriTestAABB))
 		debug_output().DBG_DrawAABB(cast_fv(p),AABB,D3DCOLOR_XRGB(0,0,255));
 #endif
 
@@ -203,7 +221,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 		}
 
 #ifdef DEBUG
-		if(debug_output().ph_dbg_draw_mask().test(phDbgDrawSavedTries))
+		if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDbgDrawSavedTries))
 			debug_output().DBG_DrawTri(neg_tri.T,V_array,D3DCOLOR_XRGB(255,0,0));
 #endif
 	}
@@ -223,7 +241,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 		}
 
 #ifdef DEBUG
-		if(debug_output().ph_dbg_draw_mask().test(phDbgDrawSavedTries))
+		if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDbgDrawSavedTries))
 			debug_output().DBG_DrawTri(b_neg_tri.T,V_array,D3DCOLOR_XRGB(0,0,255));
 #endif
 	}
@@ -235,7 +253,8 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 	for (I = B; I != E; ++I)
 	{
 #ifdef DEBUG
-		debug_output().dbg_saved_tries_for_active_objects()++;
+		if (!PrivateModel)
+			debug_output().dbg_saved_tries_for_active_objects()++;
 #endif
 		//if(ignored_tries[I-B])continue;
 		CDB::TRI* T = T_array + *I;
@@ -246,16 +265,17 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 		if (!aabb_tri_aabb(Point(p), Point((float*)&AABB), vertices))
 			continue;
 #ifdef DEBUG
-		if(debug_output().ph_dbg_draw_mask().test(phDBgDrawIntersectedTries))
+		if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDBgDrawIntersectedTries))
 										debug_output().DBG_DrawTri(T,V_array,D3DCOLOR_XRGB(0,255,0));
-		debug_output().dbg_tries_num()++;
+		if (!PrivateModel)
+			debug_output().dbg_tries_num()++;
 #endif
 		Triangle tri;
 		CalculateTri(T, p, tri, vertices);
 		if (tri.dist < 0.f)
 		{
 #ifdef DEBUG
-			if(debug_output().ph_dbg_draw_mask().test(phDBgDrawNegativeTries))
+			if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDBgDrawNegativeTries))
 				debug_output().DBG_DrawTri(T,V_array,D3DCOLOR_XRGB(0,0,255));
 #endif
 			float last_pos_dist = dDOT(last_pos, tri.norm) - tri.pos;
@@ -263,7 +283,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 				if (__aabb_tri(Point(p), Point((float*)&AABB), vertices))
 				{
 #ifdef DEBUG
-					if(debug_output().ph_dbg_draw_mask().test(phDBgDrawTriesChangesSign))
+					if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDBgDrawTriesChangesSign))
 						debug_output().DBG_DrawTri(T,V_array,D3DCOLOR_XRGB(0,255,0));
 #endif
 					SGameMtl* material = GMLibrary().GetMaterialByIdx(T->material);
@@ -281,13 +301,13 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 						if (!no_last_pos && !b_passable)
 						{
 #ifdef DEBUG
-							if(debug_output().ph_dbg_draw_mask().test(phDbgDrawTriTrace))
+							if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDbgDrawTriTrace))
 								debug_output().DBG_DrawLine(cast_fv(last_pos),cast_fv(p),D3DCOLOR_XRGB(255,0,255));
 #endif
 							dVector3 tri_point;
 							PlanePoint(tri, last_pos, p, last_pos_dist, tri_point);
 #ifdef DEBUG
-							if(debug_output().ph_dbg_draw_mask().test(phDbgDrawTriPoint))
+							if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDbgDrawTriPoint))
 								debug_output().DBG_DrawPoint(cast_fv(tri_point),0.01f,D3DCOLOR_XRGB(255,0,255));
 #endif
 							bool was_intersect = intersect;
@@ -300,7 +320,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 							b_pased = intersect && !was_intersect;
 							gb_pased = b_pased || gb_pased;
 #ifdef	DEBUG
-							if( b_pased && debug_output().ph_dbg_draw_mask().test(phDbgDrawTriPoint) )
+							if( !PrivateModel && b_pased && debug_output().ph_dbg_draw_mask().test(phDbgDrawTriPoint) )
 							{
 								dVectorSet( last_pos, tri_point );
 								debug_output().DBG_OpenCashedDraw( );
@@ -362,7 +382,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 		else
 		{
 #ifdef DEBUG
-			if(debug_output().ph_dbg_draw_mask().test(phDBgDrawPositiveTries))
+			if(!PrivateModel && debug_output().ph_dbg_draw_mask().test(phDBgDrawPositiveTries))
 				debug_output().DBG_DrawTri(T,V_array,D3DCOLOR_XRGB(255,0,0));
 #endif
 			if (ret > flags - 10)

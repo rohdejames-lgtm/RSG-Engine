@@ -22,6 +22,9 @@
 
 class AABBTreeBuilder;
 
+// Maximum checked tree depth, counting the root and primitive leaves.
+constexpr udword checked_tree_max_depth = 128;
+
 //! TO BE DOCUMENTED
 #define IMPLEMENT_TREE(baseclass, volume)																			\
 		public:																											\
@@ -65,6 +68,7 @@ protected:
 	udword Partition(AABBTreeBuilder* builder, udword& NbPos, bool& invalid_split);
 	bool Subdivide(AABBTreeBuilder* builder);
 	void _BuildHierarchy(AABBTreeBuilder* builder);
+	bool _BuildCheckedHierarchy(AABBTreeBuilder* builder, udword depth);
 };
 
 class OPCODE_API AABBTree : public AABBTreeNode

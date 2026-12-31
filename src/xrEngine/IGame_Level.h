@@ -54,6 +54,12 @@ public:
 };
 
 //-----------------------------------------------------------------------------------------------------------
+#include <memory>
+#include <optional>
+
+namespace rsg_wm14_preview { struct LoadPins; }
+class CStreamReader;
+
 class ENGINE_API IGame_Level :
 	public DLL_Pure,
 	public IInputReceiver,
@@ -75,6 +81,18 @@ protected:
 	// temporary
 	xr_vector<ISpatialShared> snd_ER;
 public:
+private:
+    // Released after ObjectSpace and the renderer's unload.
+    std::unique_ptr<rsg_wm14_preview::LoadPins> m_wm14_preview;
+protected:
+    virtual bool LoadWm14WallIntactCollision(const IReader&, const wchar_t*, bool,
+        const unsigned char*, size_t, std::optional<CDB::MODEL>*) { return false; }
+    void RunWm14MountedPrivateSphereProbe();
+    [[noreturn]] static void AbortWm14WallIntactLoad(LPCSTR reason, LPCSTR input = nullptr);
+public:
+    bool HasWm14WallIntactPreview() const { return m_wm14_preview != nullptr; }
+    CStreamReader* OpenWm14WallIntactGeometry(bool alternate);
+
 	CObjectList Objects;
 	CObjectSpace ObjectSpace;
 	CCameraManager& Cameras() { return *m_pCameras; };
@@ -112,6 +130,7 @@ public:
 	virtual void net_Update() = 0;
 
 	virtual bool Load(u32 dwNum);
+	bool WantsWm14WallIntactLoad(u32 id) const;
 	virtual bool Load_GameSpecific_Before() { return TRUE; }; // before object loading
 	virtual bool Load_GameSpecific_After() { return TRUE; }; // after object loading
 	virtual void Load_GameSpecific_CFORM(CDB::TRI* T, u32 count) = 0;

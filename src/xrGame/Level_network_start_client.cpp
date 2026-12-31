@@ -153,6 +153,7 @@ bool CLevel::net_start_client4()
 
 
 		R_ASSERT(physics_world());
+        RunWm14MountedPrivateSphereProbe();
 
 		m_ph_commander_physics_worldstep = xr_new<CPHCommander>();
 		physics_world()->set_update_callback(m_ph_commander_physics_worldstep);

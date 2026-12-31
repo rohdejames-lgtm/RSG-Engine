@@ -7,6 +7,8 @@
 #include "../xrengine/xr_collide_form.h"
 #include "../xrCore/load_times.h"
 
+#include <cstdlib>
+
 using namespace collide;
 
 //----------------------------------------------------------------------
@@ -110,6 +112,36 @@ static bool folder_name(LPCSTR file, string_path& name)
 static bool valid_junction(const CDB::JunctionLayout& layout, const hdrCFORM& H,
 	const Fvector* verts, const CDB::TRI* faces)
 {
+	// RSGJCD02: real terrain tiles, every face inside its own tile and no flat test deck.
+	const bool terrain = memcmp(layout.magic, "RSGJCD02", 8) == 0;
+	if (terrain)
+	{
+		const Fbox& b = H.aabb;
+		if (!_finite(b.x1) || !_finite(b.x2) || !_finite(b.z1) || !_finite(b.z2) || !_finite(b.y1) ||
+			b.x1 < -4096.f || b.x2 > 4096.f || b.z1 < -4096.f || b.z2 > 4096.f || b.y1 < -512.f || b.y1 > 24.f || b.y2 != 64.f ||
+			!(layout.spawn_x > b.x1 && layout.spawn_x < b.x2 && layout.spawn_z > b.z1 && layout.spawn_z < b.z2))
+			return false;
+		for (u32 v = 0; v < H.vertcount; ++v)
+			if (!_finite(verts[v].x) || !_finite(verts[v].y) || !_finite(verts[v].z) || verts[v].y < b.y1 || verts[v].y > 31.851f)
+				return false;
+		u32 first = 0;
+		for (u32 i = 0; i < layout.count; ++i)
+		{
+			const auto& tile = layout.tiles[i];
+			if (tile.x < -256 || tile.x > 255 || tile.z < -256 || tile.z > 255 || tile.first != first ||
+				tile.count < 3 || tile.count > 512 || first + tile.count > H.facecount)
+				return false;
+			for (u32 j = first; j < first + tile.count; ++j)
+			{
+				if (faces[j].sector != 0) return false;
+				for (u32 k = 0; k < 3; ++k)
+					if (faces[j].verts[k] >= H.vertcount || tile.distance_sq(verts[faces[j].verts[k]].x, verts[faces[j].verts[k]].z) > 0.000001f)
+						return false;
+			}
+			first += tile.count;
+		}
+		return first == H.facecount;
+	}
 	if (memcmp(layout.magic, "RSGJCD01", 8) != 0 || layout.spawn_x != -24.f || layout.spawn_z != -8.f)
 		return false;
 	const Fbox& box = H.aabb;
@@ -157,6 +189,47 @@ static bool valid_junction(const CDB::JunctionLayout& layout, const hdrCFORM& H,
 	return first == H.facecount;
 }
 
+namespace
+{
+[[noreturn]] void abort_wall_intact_publication(const char* message) noexcept
+{
+	OutputDebugStringA(message);
+	TerminateProcess(GetCurrentProcess(), 3);
+	std::abort();
+}
+}
+
+void CObjectSpace::AdoptReadyWallIntactPreview(CDB::MODEL& candidate, Fbox bounds) noexcept
+{
+	// The isolated level writer calls this once for a fresh ObjectSpace while
+	// all readers and previous-level work are quiescent.
+	if (!g_SpatialSpace || !g_SpatialSpacePhysic || !g_SpatialSpaceLights ||
+		Static.get_verts() || Static.get_tris() || Static.is_junction() || !candidate.preview_tree_ready())
+		abort_wall_intact_publication("[RSG-WM14-WALL-INTACT] invalid publication state\n");
+
+	try
+	{
+        if (!g_SpatialSpace->initialize_wall_intact_preview(bounds) ||
+            !g_SpatialSpacePhysic->initialize_wall_intact_preview(bounds) ||
+            !g_SpatialSpaceLights->initialize_wall_intact_preview(bounds))
+            abort_wall_intact_publication("[WM14-WALL-INTACT] invalid spatial bounds\n");
+		m_BoundingVolume.set(bounds);
+
+		// Commit the model only after its spatial bounds are installed. The
+		// checked transfer requires S_INIT and moves the existing allocation.
+        const Fvector* const vertices = candidate.get_verts();
+        const CDB::TRI* const triangles = candidate.get_tris();
+		if (!Static.take_ready_preview(candidate) ||
+            Static.get_verts() != vertices || Static.get_tris() != triangles)
+			abort_wall_intact_publication("[RSG-WM14-WALL-INTACT] model transfer failed\n");
+	}
+	catch (...)
+	{
+		// The process-wide spatial writer has no rollback after a failed resize.
+		abort_wall_intact_publication("[RSG-WM14-WALL-INTACT] spatial publication failed\n");
+	}
+}
+
 void CObjectSpace::Load(CDB::build_callback build_callback)
 {
 	if (Core.ParamsData.test(ECoreParams::rsg_outlands_junction))
@@ -165,18 +238,24 @@ void CObjectSpace::Load(CDB::build_callback build_callback)
 		FS.update_path(level_file, "$level$", "level.cform");
 		if (folder_name(level_file, level_name) && _stricmp(level_name, "rsg_outlands_junction") == 0)
 		{
-			CDB::JunctionLayout layout;
+			auto owned = std::make_unique<CDB::JunctionLayout>();
+			CDB::JunctionLayout& layout = *owned;
 			auto* index = FS.r_open("$level$", "level.rsgcdb");
-			CHECK_OR_EXIT(index && index->length() == sizeof(layout), "Missing or truncated junction index");
-			index->r(&layout, sizeof(layout));
+			CHECK_OR_EXIT(index && index->length() >= CDB::junction_header_bytes + sizeof(CDB::JunctionTile), "Missing or truncated junction index");
+			index->r(&layout, CDB::junction_header_bytes);
+			const size_t tile_bytes = index->length() - CDB::junction_header_bytes;
+			layout.count = u32(tile_bytes / sizeof(CDB::JunctionTile));
+			CHECK_OR_EXIT(tile_bytes % sizeof(CDB::JunctionTile) == 0 && layout.count <= CDB::junction_max_tiles &&
+				(layout.terrain() || layout.count == CDB::junction_tiles), "Bad junction tile count");
+			index->r(layout.tiles, int(tile_bytes));
 			FS.r_close(index);
 
 			hdrCFORM H;
 			auto* file = FS.r_open("$level$", "level.cform");
 			CHECK_OR_EXIT(file && file->length() >= sizeof(H), "Missing junction CFORM");
 			file->r(&H, sizeof(H));
-			CHECK_OR_EXIT(H.version == CFORM_CURRENT_VERSION && H.vertcount >= 4 && H.vertcount <= 4096 &&
-				H.facecount <= CDB::junction_tiles * 512 &&
+			CHECK_OR_EXIT(H.version == CFORM_CURRENT_VERSION && H.vertcount >= 4 && H.vertcount <= (layout.terrain() ? CDB::junction_max_tiles * 81 : 4096) &&
+				H.facecount <= layout.count * 512 &&
 				file->length() == sizeof(H) + H.vertcount * sizeof(Fvector) + H.facecount * sizeof(CDB::TRI),
 				"Invalid junction CFORM header");
 			auto* verts = static_cast<Fvector*>(file->pointer());

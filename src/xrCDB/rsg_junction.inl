@@ -16,7 +16,7 @@ struct JunctionState
 		std::atomic<bool> ready{false};
 		JunctionTree result;
 		JunctionClock::time_point start;
-	} requests[junction_tiles];
+	} requests[junction_max_tiles];
 };
 
 // Build real OPCODE acceleration for a contiguous subset. The stock cache uses the same
@@ -63,15 +63,21 @@ std::shared_ptr<const JunctionTrees> MODEL::junction_snapshot() const
 	return std::atomic_load(&junction->published);
 }
 
-u32 MODEL::junction_mask() const
+void MODEL::junction_residency(JunctionMask& out) const
 {
-	return junction ? junction_snapshot()->mask : 0;
+	if (junction) out = junction_snapshot()->mask;
+	else out.reset();
+}
+
+bool MODEL::junction_terrain() const
+{
+	return junction && junction->layout.terrain();
 }
 
 bool MODEL::junction_geometry(u32 tile, const Fvector*& vertices, u32& vertex_count,
 	const TRI*& faces, u32& face_count) const
 {
-	if (tile >= junction_tiles || !(junction_mask() & (1u << tile)))
+	if (!junction || tile >= junction->layout.count || !junction_snapshot()->mask.test(tile))
 		return false;
 	const auto& range = junction->layout.tiles[tile];
 	vertices = verts;
@@ -89,14 +95,25 @@ void MODEL::build_junction(const JunctionLayout& layout)
 	update_junction(Fvector().set(layout.spawn_x, 32.f, layout.spawn_z), 0);
 	// Test the real public CDB path once, without changing residency or moving the actor.
 	// At (-24,-8) only the two southern Airfield tiles are within the startup ring.
-	CHECK_OR_EXIT(junction_mask() == 3, "RSG junction spawn coverage mismatch");
+	const JunctionMask resident = junction_snapshot()->mask;
+	CHECK_OR_EXIT(layout.terrain() ? resident.any() : resident == JunctionMask(3), "RSG junction spawn coverage mismatch");
 	COLLIDER probe;
 	probe.ray_options(OPT_ONLYNEAREST | OPT_CULL);
 	probe.box_options(OPT_FULL_TEST);
-	for (u32 i = 0; i < junction_tiles; ++i)
+	for (u32 i = 0; i < layout.count; ++i)
 	{
 		const auto& tile = layout.tiles[i];
-		const int expected = i < 2 ? 1 : 0;
+		const int expected = (layout.terrain() ? resident.test(i) : i < 2) ? 1 : 0;
+		if (layout.terrain())
+		{
+			// Terrain tiles: a downward ray must hit this tile's own ground while it is resident.
+			probe.ray_query(this, Fvector().set(tile.x * 16.f + 4.3f, 40.f, tile.z * 16.f + 12.1f),
+				Fvector().set(0.f, -1.f, 0.f), 1000.f);
+			CHECK_OR_EXIT(probe.r_count() == expected && (!expected ||
+				(u32(probe.r_begin()->id) >= tile.first && u32(probe.r_begin()->id) < tile.first + tile.count)),
+				"RSG junction terrain ray test failed");
+			continue;
+		}
 		const int deck = int(tile.first + tile.count) - 2;
 		Fvector position;
 		position.set(tile.x * 16.f + 4.f, 33.f, tile.z * 16.f + 12.f);
@@ -109,7 +126,10 @@ void MODEL::build_junction(const JunctionLayout& layout)
 		CHECK_OR_EXIT(probe.r_count() == expected && (!expected || probe.r_begin()->id == deck),
 			"RSG junction box test failed");
 	}
-	Msg("[RSG-CDB] event=startup_check rays=6 boxes=6 active=2 absent=4 mask=03 result=PASS");
+	if (layout.terrain())
+		Msg("[RSG-CDB] event=startup_check mode=terrain tiles=%u rays=%u boxes=0 resident=%u result=PASS", layout.count, layout.count, u32(resident.count()));
+	else
+		Msg("[RSG-CDB] event=startup_check rays=6 boxes=6 active=2 absent=4 mask=03 result=PASS");
 }
 
 // Single writer: level loading, then CLevel::OnFrame. Never wait for an I/O or build
@@ -121,38 +141,50 @@ void MODEL::update_junction(const Fvector& actor, u32 frame)
 		return;
 	const auto previous = junction_snapshot();
 	const auto started = JunctionClock::now();
-	JunctionTrees next = *previous;
-	u32 requested = 0, guarded = 0;
-	for (u32 i = 0; i < junction_tiles; ++i)
+	// Terrain levels keep a view distance of ground resident; the fixture keeps its 10/14 m test ring.
+	const bool terrain = junction->layout.terrain();
+	const float load = terrain ? 96.f : 10.f, keep = terrain ? 112.f : 14.f;
+	const u32 count = junction->layout.count;
+	std::unique_ptr<JunctionTrees> scratch;
+	const auto edit = [&]() -> JunctionTrees&
 	{
-		const u32 bit = 1u << i;
+		if (!scratch)
+		{
+			scratch = std::make_unique<JunctionTrees>(*previous);
+			scratch->count = count;
+		}
+		return *scratch;
+	};
+	const auto resident = [&](u32 i) { return scratch ? scratch->mask.test(i) : previous->mask.test(i); };	JunctionMask requested, guarded;
+	for (u32 i = 0; i < count; ++i)
+	{
 		const auto& tile = junction->layout.tiles[i];
 		const float distance = tile.distance_sq(actor.x, actor.z);
 		auto& request = junction->requests[i];
-		if (distance > 14.f * 14.f)
+		if (distance > keep * keep && resident(i))
 		{
-			next.tiles[i].reset();
-			next.mask &= ~bit;
+			edit().tiles[i].reset();
+			edit().mask.reset(i);
 		}
 		if (request.pending && request.ready.load(std::memory_order_acquire))
 		{
 			request.pending = false;
-			if (distance <= 10.f * 10.f && !(next.mask & bit))
+			if (distance <= load * load && !resident(i))
 			{
 				CHECK_OR_EXIT(request.result, "RSG junction collision prefetch failed");
-				next.tiles[i] = std::move(request.result);
-				next.mask |= bit;
+				edit().tiles[i] = std::move(request.result);
+				edit().mask.set(i);
 			}
 			request.result.reset();
 		}
-		if (distance > 10.f * 10.f || (next.mask & bit))
+		if (distance > load * load || resident(i))
 			continue;
-		if (!previous->mask || distance <= 4.f * 4.f)
+		if (previous->mask.none() || distance <= 4.f * 4.f)
 		{
-			next.tiles[i] = build_tile_tree(verts, verts_count, tris, tile);
-			CHECK_OR_EXIT(next.tiles[i], "RSG junction collision guard failed");
-			next.mask |= bit;
-			if (previous->mask) guarded |= bit;
+			edit().tiles[i] = build_tile_tree(verts, verts_count, tris, tile);
+			CHECK_OR_EXIT(edit().tiles[i], "RSG junction collision guard failed");
+			edit().mask.set(i);
+			if (previous->mask.any()) guarded.set(i);
 			request.start = started;
 		}
 		else if (!request.pending)
@@ -160,7 +192,7 @@ void MODEL::update_junction(const Fvector& actor, u32 frame)
 			request.pending = true;
 			request.start = started;
 			request.ready.store(false, std::memory_order_relaxed);
-			requested |= bit;
+			requested.set(i);
 			async_cform_load.run([this, i]()
 			{
 				auto& job = junction->requests[i];
@@ -169,29 +201,32 @@ void MODEL::update_junction(const Fvector& actor, u32 frame)
 			});
 		}
 	}
-	const u32 changed = next.mask ^ previous->mask;
-	if (changed)
+	const JunctionTrees& next = scratch ? *scratch : *previous;
+	const JunctionMask changed = next.mask ^ previous->mask;
+	if (changed.any())
 	{
-		std::shared_ptr<const JunctionTrees> active = std::make_shared<JunctionTrees>(next);
+		scratch->roots.clear();
+		for (u32 i = 0; i < count; ++i)
+			if (scratch->tiles[i]) scratch->roots.push_back(scratch->tiles[i].get());
+		std::shared_ptr<const JunctionTrees> active = std::make_shared<JunctionTrees>(*scratch);
 		std::atomic_store(&junction->published, active);
 	}
-	if (!changed && !requested)
+	if (changed.none() && requested.none())
 		return;
 
 	const auto now = JunctionClock::now();
 	static const char* const owners[] = {"wm03_airfield", "wm03_airfield", "wm06_burnt_flats",
 		"wm06_burnt_flats", "wm05_river_valley", "wm08_great_lake"};
-	for (u32 i = 0; i < junction_tiles; ++i)
+	for (u32 i = 0; i < count; ++i)
 	{
-		const u32 bit = 1u << i;
-		if (!((changed | requested) & bit)) continue;
-		const bool published = (next.mask & bit) != 0;
-		const char* event = requested & bit ? "prefetch" : published ? "publish" : "retire";
+		if (!changed.test(i) && !requested.test(i)) continue;
+		const bool published = next.mask.test(i);
+		const char* event = requested.test(i) ? "prefetch" : published ? "publish" : "retire";
 		const auto& tile = junction->layout.tiles[i];
 		const auto begin = published ? junction->requests[i].start : started;
 		const auto us = std::chrono::duration_cast<std::chrono::microseconds>(now - begin).count();
-		Msg("[RSG-CDB] event=%s tile=%u ix=%d iz=%d owner=%s frame=%u x=%.3f z=%.3f mask=%02x guard=%u us=%lld",
-			event, i, tile.x, tile.z, owners[i], frame, actor.x, actor.z, next.mask, (guarded & bit) ? 1u : 0u, us);
+		Msg("[RSG-CDB] event=%s tile=%u ix=%d iz=%d owner=%s frame=%u x=%.3f z=%.3f resident=%u guard=%u us=%lld",
+			event, i, tile.x, tile.z, terrain ? "terrain" : owners[i], frame, actor.x, actor.z, u32(next.mask.count()), guarded.test(i) ? 1u : 0u, us);
 	}
 }
 }

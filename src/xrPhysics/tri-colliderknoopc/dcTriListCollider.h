@@ -21,6 +21,8 @@ class dcTriListCollider
 {
 	dxGeom* Geometry; // The geom object
 	dxTriList* GeomData; // Buffered pointer to classdata
+	CDB::MODEL* const PrivateModel = nullptr;
+	CDB::COLLIDER* const PrivateQuery = nullptr;
 
 	xr_vector<Triangle> pos_tries;
 	xr_vector<Triangle> neg_tries;
@@ -28,6 +30,7 @@ class dcTriListCollider
 	xr_vector<int>::iterator I, E, B;
 public:
 	dcTriListCollider(dxGeom* Geometry);
+	dcTriListCollider(CDB::MODEL& privateModel, CDB::COLLIDER& privateQuery);
 	~dcTriListCollider();
 	int CollideBox(dxGeom* Box, int Flags, dContactGeom* Contact, int Stride);
 	int CollideSphere(dxGeom* Sphere, int Flags, dContactGeom* Contact, int Stride);

@@ -17,6 +17,25 @@
 #include <malloc.h>
 #pragma warning(pop)
 
+namespace
+{
+    thread_local const xrServer* single_game_create_server = nullptr;
+
+    class SingleGameCreateScope
+    {
+        const xrServer* const previous = single_game_create_server;
+
+    public:
+        explicit SingleGameCreateScope(const xrServer* server) { single_game_create_server = server; }
+        ~SingleGameCreateScope() { single_game_create_server = previous; }
+    };
+}
+
+bool xrServer::IsCreatingSinglePlayerGame() const
+{
+    return single_game_create_server == this;
+}
+
 LPCSTR xrServer::get_map_download_url(LPCSTR level_name, LPCSTR level_version)
 {
 	R_ASSERT(level_name && level_version);
@@ -83,8 +102,11 @@ xrServer::EConnect xrServer::Connect(shared_str& session_name, GameDescriptionDa
 	xr_strcpy(game_descr.map_version, game_sv_GameState::parse_level_version(session_name.c_str()).c_str());
 	xr_strcpy(game_descr.download_url, get_map_download_url(game_descr.map_name, game_descr.map_version));
 
-	game->Create(session_name);
-
+	{
+		// ALife can load the preview before the transport sets psNET_direct_connect.
+		const SingleGameCreateScope create_scope(xr_strcmp(type, "single") == 0 ? this : nullptr);
+		game->Create(session_name);
+	}
 	return IPureServer::Connect(*session_name, game_descr);
 }
 

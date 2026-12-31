@@ -236,6 +236,10 @@ public:
 	virtual bool Load_GameSpecific_Before();
 	virtual bool Load_GameSpecific_After();
 	virtual void Load_GameSpecific_CFORM(CDB::TRI* T, u32 count);
+private:
+    bool LoadWm14WallIntactCollision(const IReader& reader, const wchar_t* wmt, bool sector_zero,
+        const unsigned char* overlay, size_t overlay_size, std::optional<CDB::MODEL>* pending_probe) override;
+public:
 	// Events
 	virtual void OnEvent(EVENT E, u64 P1, u64 P2);
 	virtual void _BCL OnFrame(void);

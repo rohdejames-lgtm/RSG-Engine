@@ -274,6 +274,7 @@ public:
 
 	// main
 	virtual EConnect Connect(shared_str& session_name, GameDescriptionData& game_descr);
+	bool IsCreatingSinglePlayerGame() const;
 	virtual void Disconnect();
 	virtual void Update();
 	void SLS_Default();

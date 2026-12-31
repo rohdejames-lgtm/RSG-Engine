@@ -4,9 +4,37 @@
 #include "dxTriList.h"
 #include "dcTriListCollider.h"
 #include "../ExtendedGeom.h"
+#include "../PHPrivateTriListProbe.h"
+#include <memory>
 #include "dcTriListCollider.cpp"	// Allow inlining
 //#include "../gameobject.h"
 
+
+int PHProbePrivateTriListSphere(CDB::MODEL& model, const Fvector& center, float radius)
+{
+	if (dTriListClass < 0 || !PGMLib || !model.preview_tree_ready() || model.is_junction() ||
+		!_valid(center) || !_valid(radius) || radius <= 0.f)
+		return -1;
+
+	// An existing stock TriList means ODE's built-in collision table is warm.
+	// The sphere is detached and its cache starts empty. No contact or geometry
+	// pointer is returned to the owner of the borrowed preview model.
+	dxGeomUserData data{};
+	data.last_pos[0] = data.last_pos[1] = data.last_pos[2] = -dInfinity;
+	data.b_static_colide = true;
+	const std::unique_ptr<dxGeom, decltype(&dGeomDestroy)> sphere(dCreateSphere(nullptr, radius), &dGeomDestroy);
+	if (!sphere)
+		return -1;
+
+	dGeomSetData(sphere.get(), &data);
+	dGeomSetPosition(sphere.get(), center.x, center.y, center.z);
+
+	CDB::COLLIDER query;
+	dcTriListCollider collider(model, query);
+	constexpr int maxContacts = 32;
+	dContact contacts[maxContacts]{};
+	return collider.CollideSphere(sphere.get(), maxContacts, &contacts[0].geom, sizeof(dContact));
+}
 
 int dTriListClass = -1;
 
