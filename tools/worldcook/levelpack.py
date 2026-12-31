@@ -216,7 +216,8 @@ def make(a):
     start = a.start or ((x0 + x1) / 2, (z0 + z1) / 2)
     graph, spawn, points = make_graph(a.name, x0, z0, nx, nz, cell, a.graph, a.offset, height, level_guid, graph_guid, start)
     none = struct.pack("<I", 0)
-    pack = [struct.pack("<I16s16sII", 10, guid("pack", graph), graph_guid, 0, 1), chunk(0, none) + chunk(1, b"") + chunk(2, b""),
+    bare = chunk(0, chunk(0, bytes(2)))  # one entry without a record: the engine warns about a new level with no entries at all
+    pack = [struct.pack("<I16s16sII", 10, guid("pack", graph), graph_guid, 0, 1), chunk(0, none) + chunk(1, bare) + chunk(2, b""),
             none, chunk(0, none) + chunk(1, b""), graph]  # no objects, no artefact places, no patrol paths
     (game / "spawns" / f"{a.name}.spawn").write_bytes(b"".join(chunk(i, c) for i, c in enumerate(pack)))
 

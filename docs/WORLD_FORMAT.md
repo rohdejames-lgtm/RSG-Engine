@@ -116,7 +116,7 @@ world coordinates out to the edge): same hit distance every time. Box and frustu
 
 Code: `xrCDB/world_pager.h`, `world_pager.inl` (loading, collision), `xrRenderPC_R4/r4_world_pages.inl` (drawing).
 
-1. **Host level:** a normal level folder with `level.rsgworld` (`[world]`: `index` in quotes, `offset`, `spawn`). World metres = level metres + offset. Its `level.cform` only tells the sector; `level.ai` covers only its own window. Without the file, or when the index does not open, the level loads as before.
+1. **Host level:** a normal level folder with `level.rsgworld` (`[world]`: `index` in quotes, `offset`, `spawn`). World metres = level metres + offset. Its `level.cform` only tells the sector; `level.ai` may cover less than the world. `tools/worldcook/levelpack.py` makes such a level (section 6). Without the file, or when the index does not open, the level loads as before.
 2. **Box:** `CObjectSpace::Load(callback)` in `xr_area.cpp` opens the world and sets the bounding box before `g_SpatialSpace->initialize`. (An ordinary level sets its box in `Load(IReader*)`, not there.)
 3. **Loading:** Stream jobs with a `Reader` each; the results are polled in `CLevel::OnFrame`. `main_apply` is not used: it does not drain in load frames and has no cancel. `~WorldPager` cancels its jobs and waits for them, so nothing runs after the level is gone.
 4. **Collision:** 128 page slots in the arrays of the one static `CDB::MODEL`. `OPCODE_Model::Adopt` takes ownership and frees the nodes with CFREE: give it CALLOC memory, never that of a vector, and CFREE it when Adopt fails.
@@ -125,4 +125,38 @@ Code: `xrCDB/world_pager.h`, `world_pager.inl` (loading, collision), `xrRenderPC
 7. **Materials:** by name through `CDB::world_material`, set by CLevel. Names, material ids and draw ranges are checked.
 8. **Ground now:** `update_world` waits for the pages within 24 m of the actor: each frame, in `CActor::net_Spawn` and in `set_actor_position`.
 9. **Distances:** collision and all LODs 320 m, coarse LODs 1536 m. LOD 0 to 160 m, 1 to 400 m, 2 to 800 m, then 3.
-10. **Still missing:** the lamp and rain passes do not draw the pages (the sun does since 2.0.64: `render_world_casters`, pages within 1200 m, only inside the sun cascades near the camera); no AI map outside the window; a road of a page is drawn only with LOD 0.
+10. **Still missing:** the lamp and rain passes do not draw the pages (the sun does since 2.0.64: `render_world_casters`, pages within 1200 m, only inside the sun cascades near the camera); a road of a page is drawn only with LOD 0.
+
+## 6. A world as a level of the game (task 2.4)
+
+`tools/worldcook/levelpack.py make WORLD.json COOKED PACK --name LEVEL` writes a level pack (`docs/spawn_overlays.md`) with only new files under `PACK\gamedata`;
+`verify` reads it back, `install` and `remove` copy it into a gamedata folder or delete exactly those files. Level metres are world metres.
+
+| File | Holds |
+|---|---|
+| `levels\<level>\level.ai` | format 13, one node per 8 m, all neighbours joined, real height and slope. 29 km: 13,111,641 nodes, 328 MB |
+| `spawns\<level>.spawn` | graph points every 256 or 512 m, cross table (there is no `level.gct`), no objects. Format 10, so at most 65,534 points and 16.7 million nodes |
+| `levels\<level>\level.rsgworld`, `level.cform` | the index of the pages; two triangles that only name the sector |
+| `levels\<level>\level`, `level.geom`, `lmap*`, ... | from `level_seed`: shaders, sun, one sector, one small thing drawn under the ground |
+| `configs\mod_game_<level>.ltx` | `[levels]`, `[level_<level>]` (offset, `id = auto`), `[level_maps_single]`, the level's section (map square, weather, music) |
+| `configs\mod_spawn_overlays_<level>.ltx` | one `[graph_links]` line to `k01_darkscape`; without a link travel over the graph does not reach the level |
+| `configs\text\eng\st_<level>.xml`, `textures\map\map_<level>.dds` | name and PDA picture |
+
+The pack changes the spawn GUID: a game saved without it does not load with it, nor the other way round. The log and the loading screen say so.
+Everything is one install: names starting `wmk_` sort after `wm01`..`wm20`, so with `id = auto` those regions keep their ids.
+
+**The nodes are not for walking people.** They cross walls of rock and water, and one node is 8 m wide. Finer maps come with the page tiles.
+
+### What GAMMA keys by level name
+
+Needed by every level (the pack brings them): `[levels]`, `[level_*]`, `[level_maps_single]` and the level's section in `game.ltx`; `level.ltx`; the name in `text\*\st_levels.xml`.
+Optional; a level that is missing there gets the default or nothing, and no script error came up on any of the three worlds:
+
+| Subject | Where |
+|---|---|
+| Weather | `level_weathers.script` (inside/underground list, outlines of the levels), `level_weathers_mcm.script`, `ui_st_level_weathers.xml`, `ssfx_underground_check.script`, `ssfx_lut.script`, `ssfx_terrain_parallax.script`, `configs\plugins\radioactive_water_settings.ltx` |
+| Music, sounds | `configs\game_levels_music.ltx`, `eft_jump_sounds.script`, `footstep_sounds.script` |
+| Travel, map | `txr_routes.script` (short name and neighbours of each level), `configs\scripts\fast_travel\travel_destinations.ltx`, `configs\plugins\new_game_start_locations.ltx`, `revive_local_map_restrictors.script` |
+| Smart terrains, simulation | by name of the smart terrain, not of the level (`simulation_objects_props.ltx`, `sim_*.ltx`, `configs\scripts\<level>\smart`); by level: `smr_spawns_mcm.script`, `smr_pop.script`, `blacklist_helper.script`, `grok_no_north_faction_in_south.script`, `night_mutants.script` |
+| Items, stashes, tasks | `configs\items\settings\dynamic_item_spawn.ltx`, `treasure_manager.script`, `drx_da_main*.script`, `configs\drx\drx_da_config.ltx`, `tb_rf_receiver_packages.script`, `tasks_guide.script`, `nta_utils.script`, `new_tasks_addon_tasks_utils.script` |
+| Pictures (missing ones are only logged) | `intro\intro_<level>_1`, `water\<level>_flowmap` |
