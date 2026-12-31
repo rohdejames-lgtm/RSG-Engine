@@ -139,13 +139,13 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 			data->world_pages = 0;
 			const dBodyID body = dGeomGetBody(o1);
 			const dReal* v = body ? dBodyGetLinearVel(body) : nullptr;
-			if (v && dDOT(v, v) > 9.f && p[1] - AABB.y > top + .5f)
+			if (p[1] - AABB.y > top + .5f && (data->hold_y == dInfinity || (v && dDOT(v, v) > 9.f)))
 			{
-				data->hold_y = -dInfinity;
+				data->hold_y = dInfinity; // also through the top of its path, where it is slow
 				return 0;
 			}
 			// A contact is soft: with the depth below a fixed height the weight finds its balance and does not sink on
-			if (data->hold_y == -dInfinity || p[1] > data->hold_y + .1f)
+			if (data->hold_y == -dInfinity || data->hold_y == dInfinity || p[1] > data->hold_y + .1f)
 				data->hold_y = p[1];
 			contact->g1 = o2;
 			contact->g2 = o1;

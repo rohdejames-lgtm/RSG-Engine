@@ -120,7 +120,7 @@ struct dxGeomUserData
 	bool pushing_neg, pushing_b_neg, b_static_colide;
 	CDB::StaticTri neg_tri, b_neg_tri; // the contact is kept between steps, longer than a page may stay
 	u32 world_pages; // the set of pages that cashed_tries come from, CDB::MODEL::world_ground
-	dReal hold_y; // kept at this height while the ground under it is not loaded; -dInfinity: it is loaded
+	dReal hold_y; // kept at this height while the ground under it is not loaded; -dInfinity: it is loaded; dInfinity: in flight
 	CPHObject* ph_object;
 	IPhysicsShellHolder* ph_ref_object;
 	Iscript_attachment* ph_ref_attachment;
