@@ -487,7 +487,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #if RENDER == R_R2
             if (bDeffered_Shadows || bForward_Shadows || m_sun_cascades[cascade_ind].draw_grass)
 #else
-            if (bDeffered_Shadows || bForward_Shadows)
+            if (bDeffered_Shadows || bForward_Shadows || has_world_casters())
 #endif
             {
 #if RENDER == R_R4
@@ -504,6 +504,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                 dsgraph.r_dsgraph_render_graph(0);
 
 #if RENDER == R_R4
+				render_world_casters(dsgraph.cmd_list, m_sun_cascades[cascade_ind].cull_frustum);
 				// Keep opaque recording early, then resume on this same cascade
 				// context before the translucent pass changes the shadow state.
 				if (m_sun_cascades[cascade_ind].draw_grass && m_sun_render_async)

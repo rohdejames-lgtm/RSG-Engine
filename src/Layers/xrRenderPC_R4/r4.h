@@ -308,6 +308,8 @@ private:
 	struct WorldPages; // r4_world_pages.inl
 	WorldPages* m_world_pages = nullptr;
 	void render_world_pages(CBackend& commands);
+	bool has_world_casters() const; // for the sun: any thread
+	void render_world_casters(CBackend& commands, const CFrustum& frustum);
 	void release_world_pages();
 	void retire_junction_tile(u32 index, LPCSTR reason);
 	void release_junction_tiles(LPCSTR reason);

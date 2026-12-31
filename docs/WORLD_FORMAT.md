@@ -125,4 +125,4 @@ Code: `xrCDB/world_pager.h`, `world_pager.inl` (loading, collision), `xrRenderPC
 7. **Materials:** by name through `CDB::world_material`, set by CLevel. Names, material ids and draw ranges are checked.
 8. **Ground now:** `update_world` waits for the pages within 24 m of the actor: each frame, in `CActor::net_Spawn` and in `set_actor_position`.
 9. **Distances:** collision and all LODs 320 m, coarse LODs 1536 m. LOD 0 to 160 m, 1 to 400 m, 2 to 800 m, then 3.
-10. **Still missing:** the sun, lamp and rain passes do not draw the pages (3.3), so hills cast no shadow; no AI map outside the window; a road of a page is drawn only with LOD 0.
+10. **Still missing:** the lamp and rain passes do not draw the pages (the sun does since 2.0.64: `render_world_casters`, pages within 1200 m, only inside the sun cascades near the camera); no AI map outside the window; a road of a page is drawn only with LOD 0.

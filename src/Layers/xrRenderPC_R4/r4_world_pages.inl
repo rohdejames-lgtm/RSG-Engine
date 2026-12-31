@@ -21,6 +21,18 @@ struct CRender::WorldPages
 		}
 	};
 	std::map<const CDB::WorldDrawPage*, Buffers> pages;
+	// What the sun may draw. The cascades are recorded on other threads while the ground is drawn, so they
+	// read a finished list; the buffers in it stay for keep_passes after the page is gone.
+	struct Caster
+	{
+		const CDB::WorldDrawPage* page;
+		Buffers* buffers;
+		u32 lod;
+	};
+	static constexpr u32 keep_passes = 4;
+	static constexpr float caster_distance = 1200.f; // tweak_COP_initial_offs: how far towards the sun a cascade looks
+	std::shared_ptr<const std::vector<Caster>> casters; // std::atomic_load and atomic_store only
+	std::atomic<u32> shadow_draws{0};
 	ID3DIndexBuffer* shared = nullptr;
 	u32 pass = 0, uploads = 0, next_report = 0;
 
@@ -63,6 +75,70 @@ struct CRender::WorldPages
 	}
 };
 
+static u32 world_page_lod(const CDB::WorldDrawPage& page, float distance)
+{
+	u32 lod = distance < 160.f ? 0 : distance < 400.f ? 1 : distance < 800.f ? 2 : 3;
+	while (lod && page.lods[lod].ranges.empty())
+		--lod;
+	while (lod + 1 < std::size(page.lods) && page.lods[lod].ranges.empty())
+		++lod;
+	return lod;
+}
+
+bool CRender::has_world_casters() const
+{
+	if (!m_world_pages)
+		return false;
+	const auto casters = std::atomic_load(&m_world_pages->casters);
+	return casters && !casters->empty();
+}
+
+void CRender::render_world_casters(CBackend& commands, const CFrustum& frustum)
+{
+	if (!m_world_pages)
+		return;
+	const auto casters = std::atomic_load(&m_world_pages->casters);
+	if (!casters || casters->empty())
+		return;
+	u32 draws = 0;
+	for (const auto& caster : *casters)
+	{
+		const auto& page = *caster.page;
+		Fvector centre;
+		page.box.getcenter(centre);
+		u32 mask = frustum.getMask();
+		if (frustum.testSphere(centre, page.box.getradius(), mask) == fcvNone)
+			continue;
+		Fmatrix place;
+		place.translate(page.origin);
+		commands.set_xform_world(place);
+		commands.set_Geometry(caster.buffers->geometry);
+		// All ground is opaque: one material for the whole page
+		commands.set_Element(m_junction_materials[0]->E[SE_R2_SHADOW]._get());
+		commands.set_CullMode(CULL_NONE);
+		const auto& shape = page.lods[caster.lod];
+		for (size_t i = 0; i < shape.ranges.size();)
+		{
+			const u32 first = shape.ranges[i].first;
+			u32 triangles = 0;
+			for (; i < shape.ranges.size() && shape.ranges[i].first == first + triangles * 3; ++i)
+				triangles += shape.ranges[i].triangles;
+			if (!triangles)
+			{
+				++i;
+				continue;
+			}
+			commands.Render(D3DPT_TRIANGLELIST, shape.first_vertex, 0, shape.vertices, first, triangles);
+			++draws;
+		}
+	}
+	commands.set_xform_world(Fidentity);
+	commands.set_Vertices(nullptr, 0);
+	commands.set_Indices(nullptr);
+	commands.set_CullMode(CULL_CCW);
+	m_world_pages->shadow_draws.fetch_add(draws, std::memory_order_relaxed);
+}
+
 void CRender::release_world_pages()
 {
 	xr_delete(m_world_pages);
@@ -90,6 +166,15 @@ void CRender::render_world_pages(CBackend& commands)
 	rmNormal(commands);
 	const Fvector& eye = Device.vCameraPosition;
 	u32 fresh = 0, visible = 0, triangles = 0, missing = 0;
+	// Everything at once behind the loading screen, a few in a frame later
+	const u32 budget = Device.dwPrecacheFrame || world.pass == 1 ? 1000u : 6u;
+	const auto distance_to = [&eye](const Fbox& box)
+	{
+		const float dx = _max(_max(box.min.x - eye.x, eye.x - box.max.x), 0.f);
+		const float dy = _max(_max(box.min.y - eye.y, eye.y - box.max.y), 0.f);
+		const float dz = _max(_max(box.min.z - eye.z, eye.z - box.max.z), 0.f);
+		return _sqrt(dx * dx + dy * dy + dz * dz);
+	};
 	for (const auto& page : set->pages)
 	{
 		auto& buffers = world.pages[page.get()];
@@ -101,8 +186,7 @@ void CRender::render_world_pages(CBackend& commands)
 			continue;
 		if (!buffers.page)
 		{
-			// Everything at once behind the loading screen, a few in a frame later
-			if (fresh >= (Device.dwPrecacheFrame || world.pass == 1 ? 1000u : 6u))
+			if (fresh >= budget)
 			{
 				++missing;
 				continue;
@@ -115,15 +199,7 @@ void CRender::render_world_pages(CBackend& commands)
 				continue;
 			}
 		}
-		const float dx = _max(_max(page->box.min.x - eye.x, eye.x - page->box.max.x), 0.f);
-		const float dy = _max(_max(page->box.min.y - eye.y, eye.y - page->box.max.y), 0.f);
-		const float dz = _max(_max(page->box.min.z - eye.z, eye.z - page->box.max.z), 0.f);
-		const float distance = _sqrt(dx * dx + dy * dy + dz * dz);
-		u32 lod = distance < 160.f ? 0 : distance < 400.f ? 1 : distance < 800.f ? 2 : 3;
-		while (lod && page->lods[lod].ranges.empty())
-			--lod;
-		while (lod + 1 < std::size(page->lods) && page->lods[lod].ranges.empty())
-			++lod;
+		const u32 lod = world_page_lod(*page, distance_to(page->box));
 
 		Fmatrix place;
 		place.translate(page->origin);
@@ -159,12 +235,52 @@ void CRender::render_world_pages(CBackend& commands)
 	commands.set_Vertices(nullptr, 0);
 	commands.set_Indices(nullptr);
 	commands.set_CullMode(CULL_CCW);
+
+	// Hills behind the camera and out of view throw shadows into it: they need buffers too, after the seen ones
+	auto casters = std::make_shared<std::vector<WorldPages::Caster>>();
+	casters->reserve(set->pages.size());
+	for (const auto& page : set->pages)
+	{
+		auto& buffers = world.pages[page.get()];
+		const float distance = distance_to(page->box);
+		if (buffers.failed || distance > WorldPages::caster_distance)
+			continue;
+		if (!buffers.page)
+		{
+			if (fresh >= budget)
+				continue;
+			++fresh;
+			buffers.page = page;
+			if (!world.upload(buffers))
+			{
+				buffers.failed = true;
+				continue;
+			}
+		}
+		casters->push_back({page.get(), &buffers, world_page_lod(*page, distance)});
+	}
+	const auto textures_ready = [this]
+	{
+		const ShaderElement* shadow = m_junction_materials[0]->E[SE_R2_SHADOW]._get();
+		if (!shadow || shadow->passes.empty())
+			return false;
+		if (const STextureList* textures = shadow->passes[0]->T._get())
+			for (const auto& entry : *textures)
+				if (auto* texture = entry.second._get(); texture && !texture->can_bind_async())
+					return false;
+		return true;
+	};
+	if (!textures_ready())
+		casters->clear();
+	const u32 caster_count = u32(casters->size());
+	std::atomic_store(&world.casters, std::shared_ptr<const std::vector<WorldPages::Caster>>(std::move(casters)));
+
 	for (auto it = world.pages.begin(); it != world.pages.end();)
-		it = it->second.seen == world.pass ? std::next(it) : world.pages.erase(it);
+		it = world.pass - it->second.seen < WorldPages::keep_passes ? std::next(it) : world.pages.erase(it);
 	if (Device.dwFrame >= world.next_report)
 	{
 		world.next_report = Device.dwFrame + 600;
-		Msg("[RSG-WORLD-R4] event=state frame=%u pages=%u visible=%u triangles=%u uploads=%u waiting=%u", Device.dwFrame,
-			u32(set->pages.size()), visible, triangles, world.uploads, missing);
+		Msg("[RSG-WORLD-R4] event=state frame=%u pages=%u visible=%u triangles=%u uploads=%u waiting=%u casters=%u shadow_draws=%u", Device.dwFrame,
+			u32(set->pages.size()), visible, triangles, world.uploads, missing, caster_count, world.shadow_draws.exchange(0));
 	}
 }
