@@ -296,10 +296,17 @@ private:
 	JunctionRenderTile m_junction_tiles[junction_tile_count];
 	ref_shader m_junction_materials[3];
 	void load_junction_materials();
+	void check_portable_terrain_conversion();
 	void render_junction_tiles(CBackend& commands);
 	void retire_junction_tile(u32 index, LPCSTR reason);
 	void release_junction_tiles(LPCSTR reason);
 	bool upload_junction_tile(const CDB::MODEL& model, u32 index);
+
+	struct PortableLod;
+	PortableLod* m_portable_lod = nullptr;
+	void load_portable_lod() noexcept;
+	void render_portable_lod_tiles(CBackend& immediate) noexcept;
+	void release_portable_lod(LPCSTR reason, bool close_reader) noexcept;
 
 public:
 	IRender_Sector* rimp_detectSector(Fvector& P, Fvector& D);

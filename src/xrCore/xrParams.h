@@ -104,6 +104,10 @@ enum class ECoreParams : u8
 
 	cpu_affinity,
 	rsg_outlands_junction,
+	rsg_portable_r4_check,
+	rsg_portable_r4_lod,
+	rsg_portable_r4_lod_delay,
+	rsg_portable_r4_lod_async,
 };
 
 namespace xrParams {

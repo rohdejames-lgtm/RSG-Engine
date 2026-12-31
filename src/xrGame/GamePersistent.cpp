@@ -1,4 +1,5 @@
 #include "pch_script.h"
+#include <cstdlib>
 #include "gamepersistent.h"
 #include "../xrEngine/fmesh.h"
 #include "../xrEngine/xr_ioconsole.h"
@@ -127,9 +128,23 @@ void CGamePersistent::RegisterModel(IRenderVisual* V)
 	case MT_SKELETON_ANIM:
 	case MT_SKELETON_RIGID:
 		{
-			u16 def_idx = GMLib.GetMaterialIdx("default_object");
-			R_ASSERT2(GMLib.GetMaterialByIdx(def_idx)->Flags.is(SGameMtl::flDynamic),
-			          "'default_object' - must be dynamic");
+			const auto default_material = GMLib.GetMaterialIt("default_object");
+			const bool valid_default = default_material != GMLib.LastMaterial() && *default_material &&
+				(*default_material)->Flags.is(SGameMtl::flDynamic);
+			if (!valid_default)
+			{
+				Msg("! Cannot register model: default_object must exist and be dynamic");
+				Debug.do_exit("Cannot register model: default_object must exist and be dynamic");
+				std::abort();
+			}
+			const auto default_offset = default_material - GMLib.FirstMaterial();
+			if (default_offset >= 65535)
+			{
+				Msg("! Cannot register model: default_object index is out of range");
+				Debug.do_exit("Cannot register model: default_object index is out of range");
+				std::abort();
+			}
+			const u16 def_idx = static_cast<u16>(default_offset);
 			IKinematics* K = smart_cast<IKinematics*>(V);
 			VERIFY(K);
 			int cnt = K->LL_BoneCount();
@@ -138,9 +153,29 @@ void CGamePersistent::RegisterModel(IRenderVisual* V)
 				CBoneData& bd = K->LL_GetData(k);
 				if (*(bd.game_mtl_name))
 				{
-					bd.game_mtl_idx = GMLib.GetMaterialIdx(*bd.game_mtl_name);
-					R_ASSERT2(GMLib.GetMaterialByIdx(bd.game_mtl_idx)->Flags.is(SGameMtl::flDynamic),
-					          "Required dynamic game material");
+					const auto material = GMLib.GetMaterialIt(*bd.game_mtl_name);
+					if (material == GMLib.LastMaterial())
+					{
+						const auto model_name = V->getDebugName();
+						const auto bone_name = K->LL_BoneName_dbg(k);
+						Msg("! Missing bone game material '%s' on model '%s', bone '%s'; using default_object",
+							*bd.game_mtl_name, model_name.c_str() ? model_name.c_str() : "<unnamed>",
+							bone_name ? bone_name : "<unnamed>");
+						bd.game_mtl_idx = def_idx;
+					}
+					else
+					{
+						const auto material_offset = material - GMLib.FirstMaterial();
+						if (material_offset >= 65535)
+						{
+							Msg("! Cannot register model: bone game material index is out of range");
+							Debug.do_exit("Cannot register model: bone game material index is out of range");
+							std::abort();
+						}
+						bd.game_mtl_idx = static_cast<u16>(material_offset);
+						R_ASSERT2((*material)->Flags.is(SGameMtl::flDynamic),
+						          "Required dynamic game material");
+					}
 				}
 				else
 				{

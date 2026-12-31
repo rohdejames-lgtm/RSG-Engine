@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="ProfiledDX11|x64">
@@ -1025,6 +1025,14 @@
     <ClInclude Include="xr_object_list.h" />
     <ClInclude Include="x_ray.h" />
     <ClInclude Include="rsg_streaming_prototype.h" />
+    <ClInclude Include="rsg_portable_terrain.h" />
+    <ClInclude Include="rsg_portable_lod.h" />
+    <ClInclude Include="rsg_terrain_residency.h" />
+    <ClInclude Include="rsg_portable_lod_route.h" />
+    <ClInclude Include="rsg_portable_paged_lod_route.h" />
+    <ClInclude Include="rsg_portable_world.h" />
+    <ClInclude Include="rsg_portable_world_route.h" />
+    <ClInclude Include="rsg_portable_ne_pair_check.h" />
     <ClInclude Include="rsg_streaming_terrain_lod.h" />
     <ClInclude Include="rsg_streaming_policy.h" />
     <ClInclude Include="_d3d_extensions.h" />

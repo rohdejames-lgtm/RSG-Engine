@@ -628,6 +628,7 @@ void CRender::destroy()
 	m_bMakeAsyncSS = false;
 	FluidManager.Destroy();
 	discard_calculations();
+	release_portable_lod("device_destroy", true);
 	release_junction_tiles("device_destroy");
 	for (auto& material : m_junction_materials)
 		material.destroy();
@@ -655,6 +656,7 @@ void CRender::destroy()
 void CRender::reset_begin()
 {
 	discard_calculations();
+	release_portable_lod("device_reset", false);
 	release_junction_tiles("device_reset");
 	skin_once::release();
 	GMUI3D.clear();

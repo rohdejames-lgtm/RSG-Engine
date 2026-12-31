@@ -16,6 +16,7 @@ class CMaterialManager
 {
 private:
 	bool m_run_mode;
+	bool m_invalid_step_pair_reported;
 	float m_time_to_step;
 	u32 m_step_id;
 	u16 m_my_material_idx;
@@ -36,7 +37,7 @@ public:
 	virtual void update(float time_delta, float volume, float step_time, bool standing);
 	IC u16 last_material_idx() const;
 	IC u16 self_material_idx() const;
-	IC SGameMtlPair* get_current_pair();
+	SGameMtlPair* get_current_pair();
 };
 
 #include "material_manager_inline.h"

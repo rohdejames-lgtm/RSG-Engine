@@ -24,6 +24,8 @@ CMaterialManager::CMaterialManager(CObject* object, CPHMovementControl* movement
 	m_movement_control = movement_control;
 
 	m_my_material_idx = GAMEMTL_NONE_IDX;
+	m_last_material_idx = GAMEMTL_NONE_IDX;
+	m_invalid_step_pair_reported = false;
 	m_run_mode = false;
 }
 
@@ -53,6 +55,26 @@ void CMaterialManager::Load(LPCSTR section)
 		}
 	}
 #endif
+}
+
+SGameMtlPair* CMaterialManager::get_current_pair()
+{
+    const u16 self_before = m_my_material_idx;
+    const u16 ground_before = m_last_material_idx;
+    m_movement_control->update_last_material();
+    const u32 count = GMLib.CountMaterial();
+    if (m_my_material_idx >= count || m_last_material_idx >= count)
+    {
+        if (!m_invalid_step_pair_reported)
+        {
+            Msg("! Invalid optional step material pair: section=%s id=%u self_before=%u self_after=%u ground_before=%u ground_after=%u count=%u",
+                m_object->cNameSect().c_str(), u32(m_object->ID()), u32(self_before), u32(m_my_material_idx),
+                u32(ground_before), u32(m_last_material_idx), count);
+            m_invalid_step_pair_reported = true;
+        }
+        return nullptr;
+    }
+    return GMLib.GetMaterialPair(m_my_material_idx, m_last_material_idx);
 }
 
 void CMaterialManager::reinit()

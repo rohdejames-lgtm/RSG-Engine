@@ -37,7 +37,9 @@
 #define XRAY_EXCEPTIONS 1 // XRAY
 #else
 // "release"
-#if defined(_CPPUNWIND) && !defined __BORLANDC__
+// R4's optional portable LOD translation unit unwinds its own objects without
+// changing XRAY_EXCEPTIONS or the engine and luabind exception ABI.
+#if defined(_CPPUNWIND) && !defined __BORLANDC__ && !defined(RSG_R4_PORTABLE_LOD_LOCAL_UNWIND)
 #error Please disable exceptions...
 #endif
 #define _HAS_EXCEPTIONS 1 // STL

@@ -29,12 +29,13 @@
 #define CXIMAGEJPG_SUPPORT_EXIF 1
 
 #define XMD_H
-#define HAVE_BOOLEAN
+// Keep libjpeg's boolean ABI without colliding with the Windows RPC typedef.
+#define boolean jpeg_boolean
 extern "C" {
  #include <jpeg/jpeglib.h>
  #include <jpeg/jerror.h>
 }
-#undef HAVE_BOOLEAN
+#undef boolean
 #undef XMD_H
 
 #pragma comment(lib, "libjpeg.lib")
@@ -215,7 +216,7 @@ public:
 		pDest->free_in_buffer = eBufSize;
 	}
 
-	static boolean EmptyOutputBuffer(j_compress_ptr cinfo)
+	static jpeg_boolean EmptyOutputBuffer(j_compress_ptr cinfo)
 	{
 		CxFileJpg* pDest = (CxFileJpg*)cinfo->dest;
 		if (pDest->m_pFile->Write(pDest->m_pBuffer,1,eBufSize)!=(size_t)eBufSize)
@@ -246,7 +247,7 @@ public:
 		pSource->m_bStartOfFile = TRUE;
 	}
 
-	static boolean FillInputBuffer(j_decompress_ptr cinfo)
+	static jpeg_boolean FillInputBuffer(j_decompress_ptr cinfo)
 	{
 		size_t nbytes;
 		CxFileJpg* pSource = (CxFileJpg*)cinfo->src;

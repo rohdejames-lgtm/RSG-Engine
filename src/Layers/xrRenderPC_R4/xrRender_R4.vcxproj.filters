@@ -222,6 +222,9 @@
     <ClInclude Include="r4_scene.h">
       <Filter>Core</Filter>
     </ClInclude>
+    <ClInclude Include="r4_junction_material.h">
+      <Filter>Core</Filter>
+    </ClInclude>
     <ClInclude Include="r4.h">
       <Filter>Core</Filter>
     </ClInclude>
@@ -883,6 +886,9 @@
       <Filter>Core</Filter>
     </ClCompile>
     <ClCompile Include="r4_R_render.cpp">
+      <Filter>Core</Filter>
+    </ClCompile>
+    <ClCompile Include="r4_portable_lod.cpp">
       <Filter>Core</Filter>
     </ClCompile>
     <ClCompile Include="..\xrRender\r__dsgraph_build.cpp">

@@ -5,6 +5,10 @@
 #include "../xrCore/engine_name.h"
 
 #ifndef DEDICATED_SERVER
+#include "rsg_portable_terrain.h"
+#include "rsg_portable_paged_lod_route.h"
+#include "rsg_portable_world_route.h"
+#include "rsg_portable_ne_pair_check.h"
 #include "rsg_streaming_terrain_lod.h"
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -30,6 +34,7 @@
 #include <numeric>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -1249,12 +1254,37 @@ const wchar_t* residency_label(Residency state)
 }
 }
 
-PrototypeMode requested_mode()
+PrototypeMode requested_mode(PortablePaths& paths)
 {
 	int count = 0;
 	auto arguments = CommandLineToArgvW(GetCommandLineW(), &count);
 	if (!arguments)
 		return PrototypeMode::none;
+	for (int i = 1; i < count; ++i)
+	{
+		if (std::wcscmp(arguments[i], portable_ne_pair_check::flag) != 0)
+			continue;
+		paths = {};
+		if (portable_lod_route::valid_paths(i, count, arguments, 2))
+			std::copy_n(arguments + 2, 2, paths.begin());
+		LocalFree(arguments);
+		return PrototypeMode::portable_ne_pair_check;
+	}
+	for (int i = 1; i < count; ++i)
+	{
+		const bool world = std::wcscmp(arguments[i], portable_world_route::flag) == 0;
+		const bool paged = std::wcscmp(arguments[i], portable_paged_lod_route::flag) == 0;
+		if (!world && !paged && std::wcscmp(arguments[i], portable_lod_route::flag) != 0)
+			continue;
+		paths = {};
+		const int path_count = world ? static_cast<int>(paths.size()) : 2;
+		if (portable_lod_route::valid_paths(i, count, arguments, path_count))
+			std::copy_n(arguments + 2, path_count, paths.begin());
+		LocalFree(arguments);
+		if (world)
+			return PrototypeMode::portable_world_lod_check;
+		return paged ? PrototypeMode::portable_paged_lod_check : PrototypeMode::portable_lod_check;
+	}
 	bool requested = false;
 	bool scalable = false;
 	bool offline = false;
@@ -1274,6 +1304,15 @@ PrototypeMode requested_mode()
 	bool terrain_distance_check = false;
 	for (int i = 1; i < count; ++i)
 	{
+		const bool portable_collision = wcscmp(arguments[i], L"-rsg_streaming_portable_collision_check") == 0;
+		if (portable_collision || wcscmp(arguments[i], L"-rsg_streaming_portable_terrain_check") == 0)
+		{
+			paths = {};
+			if (i == 1 && count == 3 && arguments[2][0] != L'-')
+				paths[0] = arguments[2];
+			LocalFree(arguments);
+			return portable_collision ? PrototypeMode::portable_collision_check : PrototypeMode::portable_terrain_check;
+		}
 		requested |= wcscmp(arguments[i], L"-rsg_streaming_prototype") == 0;
 		scalable |= wcscmp(arguments[i], L"-rsg_streaming_17") == 0;
 		offline |= wcscmp(arguments[i], L"-rsg_streaming_check") == 0;
@@ -4345,10 +4384,366 @@ LONG WINAPI timed_unhandled_filter(EXCEPTION_POINTERS*)
 	TerminateProcess(GetCurrentProcess(), 3);
 	return EXCEPTION_EXECUTE_HANDLER;
 }
+
+int run_portable_terrain_check(const std::wstring& path)
+{
+	SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+	std::ofstream log("rsg-streaming-portable-terrain-check.log", std::ios::trunc);
+	if (!log)
+		return 2;
+	if (path.empty())
+	{
+		log << "usage: -rsg_streaming_portable_terrain_check <package.wmt>\n";
+		return 2;
+	}
+
+	portable_terrain::Reader reader;
+	const auto status = reader.open(std::filesystem::path(path));
+	if (status != portable_terrain::Status::ok)
+	{
+		record(log, "portable_terrain_open_failed", "status", static_cast<int>(status));
+		return 2;
+	}
+	const auto& index = *reader.index();
+	portable_terrain::Cell cell;
+	if (reader.read_cell(index.last, cell) != portable_terrain::Status::ok ||
+		reader.read_cell(index.first, cell) != portable_terrain::Status::ok)
+	{
+		record(log, "portable_terrain_seek_failed");
+		return 2;
+	}
+	const auto width = std::int64_t(index.last.x) - index.first.x + 1;
+	const auto height = std::int64_t(index.last.z) - index.first.z + 1;
+	const auto samples = (width * portable_terrain::quads_per_side + 1) * (height * portable_terrain::quads_per_side + 1);
+	record(log, "portable_terrain_verified", "version", XRAY_MT_VERSION,
+		"cells", index.cell_count, "unique_samples", samples, "triangles", index.cell_count * portable_terrain::triangle_count,
+		"origin_x", index.origin_x, "origin_z", index.origin_z,
+		"first_x", index.first.x, "first_z", index.first.z, "last_x", index.last.x, "last_z", index.last.z);
+	log.flush();
+	return log ? 0 : 2;
 }
 
-int run_prototype(HINSTANCE instance, int show, PrototypeMode mode)
+bool same_cell(portable_terrain::CellId a, portable_terrain::CellId b)
 {
+	return a.x == b.x && a.z == b.z;
+}
+
+std::optional<float> portable_ground(CDB::COLLIDER& collider, const CDB::MODEL& model,
+	const portable_terrain::Cell& cell, double x, double z, int triangle, float top, float range)
+{
+	const Fvector origin{float(x - cell.origin_x), top, float(z - cell.origin_z)};
+	const Fvector down{0.f, -1.f, 0.f};
+	// Query all front faces. At a diagonal, CDB traversal order can return both faces.
+	// The package's owner chooses the required ID before we query the native tree.
+	collider.ray_options(CDB::OPT_CULL);
+	collider.ray_query(&model, origin, down, range);
+	for (const auto& hit : collider.r_vec())
+	{
+		if (hit.id != triangle)
+			continue;
+		const auto& indices = cell.triangles[triangle];
+		const auto& a = cell.vertices[indices[0]];
+		const auto& b = cell.vertices[indices[1]];
+		const auto& c = cell.vertices[indices[2]];
+		const double bx = b.x - a.x, bz = b.z - a.z;
+		const double cx = c.x - a.x, cz = c.z - a.z;
+		const double px = x - cell.origin_x - a.x, pz = z - cell.origin_z - a.z;
+		const double area = bx * cz - bz * cx;
+		const double u = (px * cz - pz * cx) / area;
+		const double v = (bx * pz - bz * px) / area;
+		const double expected = a.y + u * (double(b.y) - a.y) + v * (double(c.y) - a.y);
+		return std::abs(double(origin.y) - hit.range - expected) <= 0.002 ?
+			std::optional<float>(origin.y - hit.range) : std::nullopt;
+	}
+	return {};
+}
+
+int check_portable_collision(portable_terrain::Reader& reader, std::ofstream& log)
+{
+	using namespace portable_terrain;
+	const auto& index = *reader.index();
+	struct Probe
+	{
+		const char* name;
+		double x;
+		TriangleId owner;
+	};
+	constexpr double z = -103.5;
+	constexpr Probe probes[]{
+		{"west", -2251., {{-1, 0}, 115}},
+		{"seam_east_owner", -2250., {{0, 0}, 2}},
+		{"east_diagonal", -2249.5, {{0, 0}, 2}},
+		{"east", -2249., {{0, 0}, 3}},
+		{"west_reload", -2251., {{-1, 0}, 115}},
+	};
+	std::unique_ptr<CDB::MODEL> model;
+	CDB::COLLIDER collider;
+	Cell cell;
+	unsigned loads = 0, retires = 0;
+	float top = 0.f, range = 0.f;
+	float west_height = 0.f, west_edge_height = 0.f;
+	const auto retire = [&]()
+	{
+		model.reset();
+		++retires;
+		record(log, "portable_collision_retired", "cell_x", cell.id.x, "cell_z", cell.id.z, "resident", 0);
+	};
+	for (const auto& probe : probes)
+	{
+		const auto owner = index.owner(probe.x, z);
+		if (!owner || !same_cell(owner->cell, probe.owner.cell) || owner->index != probe.owner.index)
+		{
+			record(log, "portable_collision_owner_failed", probe.name);
+			return 2;
+		}
+		if (!model || !same_cell(cell.id, owner->cell))
+		{
+			if (model)
+				retire();
+			const auto status = reader.read_cell(owner->cell, cell);
+			if (status != Status::ok)
+			{
+				record(log, "portable_collision_read_failed", probe.name, "status", static_cast<int>(status));
+				return 2;
+			}
+			std::array<Fvector, vertex_count> vertices;
+			std::array<CDB::TRI, triangle_count> triangles{};
+			float min_y = cell.vertices.front().y;
+			float max_y = min_y;
+			for (size_t i = 0; i < cell.vertices.size(); ++i)
+			{
+				const auto& p = cell.vertices[i];
+				if (!has_coordinate(p.y))
+				{
+					record(log, "portable_collision_height_out_of_range", probe.name, "vertex", i);
+					return 2;
+				}
+				min_y = (std::min)(min_y, p.y);
+				max_y = (std::max)(max_y, p.y);
+				vertices[i].set(p.x, p.y, p.z);
+			}
+			top = max_y + 4.f;
+			range = top - min_y + 4.f;
+			for (size_t i = 0; i < cell.triangles.size(); ++i)
+				std::copy(cell.triangles[i].begin(), cell.triangles[i].end(), triangles[i].verts);
+			model = std::make_unique<CDB::MODEL>();
+			model->build(vertices.data(), vertex_count, triangles.data(), triangle_count);
+			const auto bytes = model->memory();
+			if (!bytes)
+			{
+				record(log, "portable_collision_build_failed", probe.name);
+				return 2;
+			}
+			++loads;
+			record(log, "portable_collision_loaded", "cell_x", cell.id.x, "cell_z", cell.id.z, "resident", 1,
+				"vertices", model->get_verts_count(), "triangles", model->get_tris_count(), "native_bytes", bytes);
+		}
+		const auto height = portable_ground(collider, *model, cell, probe.x, z, owner->index, top, range);
+		if (!height)
+		{
+			record(log, "portable_collision_ray_failed", probe.name, "triangle", owner->index, "hits", collider.r_count());
+			return 2;
+		}
+		record(log, "portable_collision_hit", probe.name, "x", probe.x, "z", z, "y", *height,
+			"cell_x", owner->cell.x, "cell_z", owner->cell.z, "triangle", owner->index);
+		if (&probe == std::begin(probes))
+		{
+			west_height = *height;
+			// Check the retiring model touches the same seam at the same height.
+			const auto edge = portable_ground(collider, *model, cell, -2250., z, 115, top, range);
+			if (!edge)
+			{
+				record(log, "portable_collision_west_edge_failed", "hits", collider.r_count());
+				return 2;
+			}
+			west_edge_height = *edge;
+			const Fvector below{float(probe.x - cell.origin_x), top - range, float(z - cell.origin_z)};
+			const Fvector down{0.f, -1.f, 0.f};
+			collider.ray_query(model.get(), below, down, range);
+			if (collider.r_count())
+			{
+				record(log, "portable_collision_unexpected_hit_below_terrain", "hits", collider.r_count());
+				return 2;
+			}
+		}
+		if ((probe.x == -2250. && std::abs(*height - west_edge_height) > 0.001f) ||
+			(&probe == std::end(probes) - 1 && *height != west_height))
+		{
+			record(log, "portable_collision_height_changed", probe.name);
+			return 2;
+		}
+	}
+	retire();
+	if (loads != 3 || retires != 3)
+	{
+		record(log, "portable_collision_residency_failed", "loads", loads, "retires", retires);
+		return 2;
+	}
+	record(log, "portable_collision_verified", "version", XRAY_MT_VERSION, "cells", index.cell_count,
+		"loads", loads, "retires", retires, "peak_resident", 1, "west_edge_y", west_edge_height);
+	return log ? 0 : 2;
+}
+
+bool matches_log_path(const std::filesystem::path& input, const std::filesystem::path& output)
+{
+	if (input.empty())
+		return false;
+
+	std::error_code error;
+	const auto absolute_input = std::filesystem::absolute(input, error).lexically_normal();
+	if (!error)
+	{
+		const auto absolute_output = std::filesystem::absolute(output, error).lexically_normal();
+		if (!error && _wcsicmp(absolute_input.c_str(), absolute_output.c_str()) == 0)
+			return true;
+	}
+	return std::filesystem::equivalent(input, output, error);
+}
+
+int run_portable_ne_pair_check(const PortablePaths& paths)
+{
+	SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+	const std::filesystem::path log_path(L"rsg-streaming-portable-ne-pair-check.log");
+	if (matches_log_path(paths[0], log_path) || matches_log_path(paths[1], log_path))
+		return 2;
+
+	std::ostringstream log;
+	int result = 2;
+	if (paths[0].empty() || paths[1].empty())
+		log << "usage: -rsg_streaming_portable_ne_pair_check <fixture.wmt> <fixture.wml>\n";
+	else
+	{
+		try
+		{
+			const std::filesystem::path full_path(paths[0]), proxy_path(paths[1]);
+			log << "portable_ne_pair_cpu_check version " << XRAY_MT_VERSION << " wmt "
+				<< std::quoted(full_path.u8string()) << " wml " << std::quoted(proxy_path.u8string()) << '\n';
+			result = portable_ne_pair_check::run(full_path, proxy_path, log);
+		}
+		catch (const std::system_error& error)
+		{
+			log << "portable_ne_pair_filesystem_failed error " << error.code().value() << '\n';
+		}
+	}
+
+	const auto bytes = log.str();
+	if (!log || bytes.size() > (std::numeric_limits<DWORD>::max)())
+		return 2;
+	// Require a fresh evidence file. CREATE_NEW also protects existing aliases or links.
+	const HANDLE output = CreateFileW(log_path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+		FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (output == INVALID_HANDLE_VALUE)
+		return 2;
+	const auto size = static_cast<DWORD>(bytes.size());
+	DWORD written = 0;
+	const bool complete = WriteFile(output, bytes.data(), size, &written, nullptr) && written == size &&
+		FlushFileBuffers(output);
+	const bool closed = CloseHandle(output);
+	return complete && closed ? result : 2;
+}
+
+int run_portable_world_lod_check(const PortablePaths& paths)
+{
+	SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+	const std::filesystem::path log_path("rsg-streaming-portable-world-lod-check.log");
+	for (const auto& path : paths)
+		if (matches_log_path(path, log_path))
+			return 2;
+
+	std::ofstream log(log_path, std::ios::trunc);
+	if (!log)
+		return 2;
+	if (paths.front().empty())
+	{
+		record(log, "usage: -rsg_streaming_portable_world_lod_check <shard-1_0.wmt> <shard-1_0.wml> <shard-2_0.wmt> <shard-2_0.wml> <shard-3_0.wmt> <shard-3_0.wml>");
+		return 2;
+	}
+	const std::array<portable_world_route::Files, 3> files{{
+		{paths[0], paths[1]}, {paths[2], paths[3]}, {paths[4], paths[5]},
+	}};
+	record(log, "world_lod_cpu_route", "version", XRAY_MT_VERSION, "simulated_sample_delay", 1);
+	log << std::setprecision(10);
+	return portable_world_route::run(files, log);
+}
+
+int run_portable_lod_check(const std::wstring& full_path, const std::wstring& proxy_path, bool paged)
+{
+	SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+	const std::filesystem::path log_path(paged ? "rsg-streaming-portable-paged-lod-check.log" :
+		"rsg-streaming-portable-lod-check.log");
+	if (matches_log_path(full_path, log_path) || matches_log_path(proxy_path, log_path))
+		return 2;
+	std::ofstream log(log_path, std::ios::trunc);
+	if (!log)
+		return 2;
+	if (full_path.empty() || proxy_path.empty())
+	{
+		record(log, paged ? "usage: -rsg_streaming_portable_paged_lod_check <corridor.wmt> <corridor.wml>" :
+			"usage: -rsg_streaming_portable_lod_check <loners-ohio.wmt> <loners-ohio.wml>");
+		return 2;
+	}
+	record(log, paged ? "paged_lod_cpu_route" : "lod_cpu_route", "version", XRAY_MT_VERSION, "simulated_sample_delay", 1);
+	log << std::setprecision(10);
+	return paged ? portable_paged_lod_route::run(full_path, proxy_path, log) :
+		portable_lod_route::run(full_path, proxy_path, log);
+}
+
+int run_portable_collision_check(const std::wstring& path)
+{
+	SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+	constexpr const char* log_path = "rsg-streaming-portable-collision-check.log";
+	const std::filesystem::path package(path);
+	std::error_code error;
+	if (!path.empty() && std::filesystem::equivalent(package, log_path, error))
+		return 2;
+	std::ofstream log(log_path, std::ios::trunc);
+	if (!log)
+		return 2;
+	log << std::setprecision(10);
+	if (path.empty())
+	{
+		record(log, "usage: -rsg_streaming_portable_collision_check <loners-ohio.wmt>");
+		return 2;
+	}
+	portable_terrain::Reader reader;
+	const auto status = reader.open(package);
+	if (status != portable_terrain::Status::ok)
+	{
+		record(log, "portable_collision_open_failed", "status", static_cast<int>(status));
+		return 2;
+	}
+	const auto& index = *reader.index();
+	if (index.cell_count != 8 || index.origin_x != -2250 || index.origin_z != -106 ||
+		!same_cell(index.first, {-2, 0}) || !same_cell(index.last, {1, 1}))
+	{
+		record(log, "portable_collision_wrong_pilot_package");
+		return 2;
+	}
+
+	Debug._initialize(true);
+	Debug.set_crashhandler([]() { TerminateProcess(GetCurrentProcess(), 3); });
+	SetUnhandledExceptionFilter(timed_unhandled_filter);
+	// Match the native collision fixtures' allocator/CPU initialization with FS mounting disabled.
+	Core._initialize("rsg_streaming", nullptr, FALSE);
+	const auto result = check_portable_collision(reader, log);
+	Core._destroy();
+	return result;
+}
+}
+
+int run_prototype(HINSTANCE instance, int show, PrototypeMode mode, const PortablePaths& paths)
+{
+	if (mode == PrototypeMode::portable_ne_pair_check)
+		return run_portable_ne_pair_check(paths);
+	if (mode == PrototypeMode::portable_world_lod_check)
+		return run_portable_world_lod_check(paths);
+	if (mode == PrototypeMode::portable_lod_check || mode == PrototypeMode::portable_paged_lod_check)
+		return run_portable_lod_check(paths[0], paths[1], mode == PrototypeMode::portable_paged_lod_check);
+	if (mode == PrototypeMode::portable_terrain_check)
+		return run_portable_terrain_check(paths[0]);
+	if (mode == PrototypeMode::portable_collision_check)
+		return run_portable_collision_check(paths[0]);
+
 	const bool gpu = mode == PrototypeMode::gpu_check;
 	const bool timed = mode == PrototypeMode::gpu_timed_check;
 	const bool outlands = mode == PrototypeMode::outlands_check;

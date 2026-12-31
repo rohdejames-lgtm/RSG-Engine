@@ -186,6 +186,11 @@ void CRender::level_Load(IReader* fs)
 	// End
 	if (!g_dedicated_server && g_pGameLevel->ObjectSpace.GetStaticModel()->is_junction())
 		load_junction_materials();
+	if (!g_dedicated_server && Core.ParamsData.test(ECoreParams::rsg_portable_r4_check))
+		check_portable_terrain_conversion();
+	if (!g_dedicated_server && (Core.ParamsData.test(ECoreParams::rsg_portable_r4_lod) ||
+		Core.ParamsData.test(ECoreParams::rsg_portable_r4_lod_async)))
+		load_portable_lod();
 	pApp->LoadEnd();
 
 	// signal loaded
@@ -250,6 +255,7 @@ void CRender::level_Unload()
 	if (0 == g_pGameLevel) return;
 	if (!b_loaded) return;
 
+	release_portable_lod("level_unload", true);
 	release_junction_tiles("level_unload");
 	for (auto& material : m_junction_materials)
 		material.destroy();

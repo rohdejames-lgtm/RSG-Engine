@@ -15,6 +15,9 @@
 #include "blender_deffer_flat.h"
 #include "r4_scene.h"
 #include "r4_original_vb.h"
+#include "r4_junction_vertices.h"
+#include "r4_junction_material.h"
+
 
 namespace
 {
@@ -22,67 +25,115 @@ bool ui_3d_icon_atlas_active = false;
 Fmatrix ui_3d_icon_project_saved;
 Fmatrix ui_3d_icon_full_transform_saved;
 
-// The stock deferred static shaders unpack D3DCOLOR vectors and signed short UVs.
-struct JunctionVertex
-{
-	Fvector position;
-	u32 normal, tangent, binormal, color;
-	s16 u, v;
-};
-
-static_assert(sizeof(JunctionVertex) == 32);
-D3DVERTEXELEMENT9 junction_vertex_declaration[] = {
-	{0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
-	{0, 12, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_NORMAL, 0},
-	{0, 16, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TANGENT, 0},
-	{0, 20, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_BINORMAL, 0},
-	{0, 24, D3DDECLTYPE_D3DCOLOR, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_COLOR, 0},
-	{0, 28, D3DDECLTYPE_SHORT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0},
-	D3DDECL_END()
-};
-
-u32 pack_junction_direction(const Fvector& direction, u32 alpha)
-{
-	const auto pack = [](float component)
-	{
-		return static_cast<u32>((_max(-1.f, _min(1.f, component)) + 1.f) * 127.5f + 0.5f);
-	};
-	return color_rgba(pack(direction.x), pack(direction.y), pack(direction.z), alpha);
-}
+using rsg_r4::JunctionVertex;
+namespace portable = rsg_r4::portable;
+using namespace rsg_r4::junction_material;
 }
 
 void CRender::load_junction_materials()
 {
 	// Alternate the two deck finishes across shared edges so the 16 m tiles read in play.
-	static constexpr LPCSTR textures[3][2] = {
-		{"detail\\detail_grnd_grass", "detail\\detail_grnd_earth"},
-		{"crete\\crete_beton_4", "detail\\detail_grnd_earth"},
-		{"grnd\\grnd_asphalt2", "detail\\detail_grnd_grass"}
-	};
 	CBlender_deffer_flat blender;
-	for (u32 index = 0; index < std::size(textures); ++index)
+	for (u32 index = 0; index < std::size(junction_textures); ++index)
 	{
-		auto& material = m_junction_materials[index];
-		for (LPCSTR texture : textures[index])
+		string_path dds;
+		if (LPCSTR texture = create_junction_material(blender, m_junction_materials[index], index, dds))
 		{
-			string_path filename;
-			if (!FS.exist(filename, "$game_textures$", texture, ".dds"))
-				continue;
-			material.create(&blender, "rsg_junction_surface", texture);
-			if (material._get() && material->E[SE_R2_NORMAL_LQ]._get())
-			{
-				Msg("[RSG-R4] event=material slot=%u texture=%s", index, texture);
-				break;
-			}
-			material.destroy();
-		}
-		if (material._get())
+			Msg("[RSG-R4] event=material slot=%u texture=%s", index, texture);
 			continue;
+		}
 		Msg("! [RSG-R4] event=material_failed slot=%u", index);
 		for (auto& entry : m_junction_materials)
 			entry.destroy();
 		return;
 	}
+}
+
+void CRender::check_portable_terrain_conversion()
+{
+	constexpr LPCSTR fixture_level = "rsg_portable_r4_fixture";
+	constexpr LPCSTR ohio_level = "wm14_st_clairsville";
+	const auto level_name = g_pGameLevel->name();
+	const LPCSTR level = level_name.c_str() ? level_name.c_str() : "";
+	const auto reject = [level](LPCSTR reason, LPCSTR detail)
+	{
+		Msg("! [RSG-R4-PORTABLE] result=FAIL scope=cpu_conversion level=%s reason=%s detail=\"%s\"", level, reason, detail);
+	};
+	LPCSTR allowed_relative_path = nullptr;
+	if (_stricmp(level, fixture_level) == 0)
+		allowed_relative_path = "rsg_portable_r4_fixture\\level.wmt";
+	else if (_stricmp(level, ohio_level) == 0)
+		allowed_relative_path = "wm14_st_clairsville\\level.wmt";
+	else
+	{
+		reject("wrong_level", "rsg_portable_r4_fixture or wm14_st_clairsville");
+		return;
+	}
+
+	string_path package_path, allowed_path;
+	FS.update_path(package_path, "$level$", "level.wmt");
+	FS.update_path(allowed_path, "$game_levels$", allowed_relative_path);
+	if (_stricmp(package_path, allowed_path) != 0)
+	{
+		reject("wrong_level_path", package_path);
+		return;
+	}
+
+	std::error_code file_error;
+	if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(package_path, file_error)))
+	{
+		reject("missing_loose_wmt", package_path);
+		return;
+	}
+	portable::Reader reader;
+	const auto open_status = reader.open(package_path);
+	if (open_status != portable::Status::ok)
+	{
+		reject("open_wmt", portable_status_name(open_status));
+		return;
+	}
+	const auto& index = *reader.index();
+	if (index.cell_count != 8 || index.origin_x != -2250 || index.origin_z != -106 ||
+		index.first.x != -2 || index.first.z != 0 || index.last.x != 1 || index.last.z != 1)
+	{
+		reject("fixture_layout", package_path);
+		return;
+	}
+
+	string_path profile;
+	FS.update_path(profile, "$app_data_root$", "");
+	JunctionFixtureMaterial fixture;
+	if (LPCSTR reason = prepare_junction_fixture_material(*this, fixture))
+	{
+		reject(reason, fixture.detail);
+		return;
+	}
+
+	rsg_r4::PortableSeam seam{};
+	for (const portable::CellId id : {portable::CellId{-1, 0}, portable::CellId{0, 0}})
+	{
+		portable::Cell source;
+		const auto status = reader.read_cell(id, source);
+		if (status != portable::Status::ok)
+		{
+			Msg("! [RSG-R4-PORTABLE] result=FAIL scope=cpu_conversion cell=(%d,%d) corners=0 reason=read_cell detail=%s",
+				id.x, id.z, portable_status_name(status));
+			return;
+		}
+		rsg_r4::PortableJunctionCell packed;
+		if (!rsg_r4::pack_portable_cell(source, packed) || !rsg_r4::validate_portable_cell(source, packed, id.x < 0, seam))
+		{
+			Msg("! [RSG-R4-PORTABLE] result=FAIL scope=cpu_conversion cell=(%d,%d) corners=%zu reason=packed_geometry",
+				id.x, id.z, packed.corners);
+			return;
+		}
+		Msg("[RSG-R4-PORTABLE] event=cell_converted cell=(%d,%d) origin=(%d,%d,%d) faces=%zu corners=%zu winding=+Y source_bits=match",
+			id.x, id.z, packed.origin_x, packed.origin_y, packed.origin_z, packed.triangles.size(), packed.corners);
+	}
+	Msg("[RSG-R4-PORTABLE] result=PASS scope=cpu_conversion level=%s package=\"%s\" profile_appdata=\"%s\" cells=8 converted=2 "
+		"seam_u=4608/512 sampler=smp_base_wrap shader=deferred_lq vertex_shader=\"%s\" decoder=\"%s\" fixture_texture_slot=0 "
+		"fixture_texture=%s dds=\"%s\" diagnostic_tint=white source_tint=unavailable source_texture=unavailable",
+		level, package_path, profile, fixture.vertex_shader, fixture.decoder, fixture.texture, fixture.dds);
 }
 
 bool CRender::upload_junction_tile(const CDB::MODEL& model, u32 index)
@@ -104,22 +155,12 @@ bool CRender::upload_junction_tile(const CDB::MODEL& model, u32 index)
 		const Fvector& a = vertices[triangle.verts[0]];
 		const Fvector& b = vertices[triangle.verts[1]];
 		const Fvector& c = vertices[triangle.verts[2]];
-		Fvector ab, ac, normal, tangent, binormal;
-		normal.crossproduct(ab.sub(b, a), ac.sub(c, a)).normalize_safe();
-		tangent.set(fabsf(normal.x) < 0.9f ? 1.f : 0.f, 0.f, fabsf(normal.x) < 0.9f ? 0.f : 1.f);
-		Fvector parallel;
-		parallel.mul(normal, tangent.dotproduct(normal));
-		tangent.sub(parallel).normalize_safe();
-		binormal.crossproduct(tangent, normal);
-		const u32 packed_normal = pack_junction_direction(normal, 255);
-		const u32 packed_tangent = pack_junction_direction(tangent, 0);
-		const u32 packed_binormal = pack_junction_direction(binormal, 0);
-		for (const u32 vertex : triangle.verts)
+		for (auto vertex : rsg_r4::pack_junction_triangle(a, b, c))
 		{
-			const auto& position = vertices[vertex];
 			// Repeat the base texture every four metres. The validated CFORM bounds fit SHORT2.
-			render_vertices.push_back({position, packed_normal, packed_tangent, packed_binormal,
-				color_rgba(255, 255, 255, 255), static_cast<s16>(position.x * 256.f), static_cast<s16>(position.z * 256.f)});
+			vertex.u = static_cast<s16>(vertex.position.x * 256.f);
+			vertex.v = static_cast<s16>(vertex.position.z * 256.f);
+			render_vertices.push_back(vertex);
 		}
 	}
 
@@ -480,6 +521,7 @@ void CRender::Render()
 		details.start(*this);
 		MainScenePass(*this).render();
 		render_junction_tiles(cmd_list);
+		render_portable_lod_tiles(cmd_list);
 
         if (RImplementation.o.ssfx_ice)
         {

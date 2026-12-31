@@ -1305,9 +1305,10 @@ int APIENTRY WinMain(HINSTANCE hInstance,
                      int nCmdShow)
 {
 #ifndef DEDICATED_SERVER
-	const auto streaming_mode = rsg_streaming::requested_mode();
+	rsg_streaming::PortablePaths paths;
+	const auto streaming_mode = rsg_streaming::requested_mode(paths);
 	if (streaming_mode != rsg_streaming::PrototypeMode::none)
-		return rsg_streaming::run_prototype(hInstance, nCmdShow, streaming_mode);
+		return rsg_streaming::run_prototype(hInstance, nCmdShow, streaming_mode, paths);
 #endif
 
   // Initialize LuaJIT low-memory pool FIRST, before any DLLs load and fragment
