@@ -142,7 +142,9 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 			contact->normal[2] = 0.f;
 			contact->depth = 0.f;
 			dVectorSet(contact->pos, p);
-			SURFACE(contact, 0)->mode = data->tri_material;
+			// Not that of water or a bush the body touched last: a passable contact holds nothing
+			const bool holds = !GMLibrary().GetMaterialByIdx(data->tri_material)->Flags.test(SGameMtl::flPassable);
+			SURFACE(contact, 0)->mode = holds ? data->tri_material : 0;
 			return 1;
 		}
 		if (data->world_pages != pages)
