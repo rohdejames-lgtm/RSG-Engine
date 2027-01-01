@@ -31,7 +31,7 @@ local function begin(w, p)
 end
 
 local function finish(w, player)
-    local ray, bullets, box = near(ray_m, w.wall, .3), hits == shots and furthest < w.wall + .3, gone > 1.8 and gone < w.wall + .2
+    local ray, bullets, box = near(ray_m, w.wall, .3), hits == shots and furthest < w.wall + .3, gone > w.wall - .5 and gone < w.wall + .2
     local ok = ray and bullets and box and player
     log(string.format("%s wall=%s ray=%.2f bullets=%d/%d furthest=%.2f box=%.2f pushes=%d player=%s expected=%.2f", ok and "PASS" or "FAIL", w.name, ray_m,
         hits, shots, furthest, gone, pushes, player and "stopped" or "WENT_THROUGH", w.wall))
@@ -52,11 +52,11 @@ local function step()
     local o = item and level.object_by_id(item)
     if o then
         gone = math.max(gone, along(w, o:position()))
-        -- thrown for a third of a second, or until it flies
-        local shell = now - t0 > 300 and o:get_physics_shell()
-        if shell and gone < 1.5 and (not thrown or now - thrown < 300) then
+        -- pushed for two seconds: to the wall, and then against it
+        local shell = o:get_physics_shell()
+        if shell and (not thrown or now - thrown < 2000) then
             thrown, pushes = thrown or now, pushes + 1
-            shell:apply_force(w.dx * 150, 40, w.dz * 150)
+            shell:apply_force(w.dx * 250, 0, w.dz * 250)
         end
     end
     local far = along(w, p)
