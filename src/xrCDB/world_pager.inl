@@ -394,13 +394,20 @@ bool open_world_files(LPCSTR level_rsgworld, WorldFiles& to, std::string& error)
 	static std::weak_ptr<const wf::Index> last_index;
 	static std::weak_ptr<WorldAi> last_ai;
 	std::lock_guard<std::mutex> guard(lock);
+	// The level graph keeps the AI map only, not the index. If it opens first, the index is gone when the pager comes: it is read
+	// again then, but the AI map has to stay the same one, or the pager fills one that nobody reads and nobody gets his ground
+	std::shared_ptr<WorldAi> known_ai;
 	if (to.name == last_name && to.offset.x == last_offset.x && to.offset.y == last_offset.y && to.offset.z == last_offset.z)
 	{
 		to.index = last_index.lock();
 		to.ai = last_ai.lock();
 		to.ai_error = last_ai_error;
 		if (to.index && (to.ai || !last_had_ai))
+		{
+			Msg("[RSG-WORLD] event=files index=shared ai=%s", to.ai ? "shared" : "none");
 			return true;
+		}
+		known_ai = to.ai;
 		to.index = nullptr;
 		to.ai = nullptr;
 		to.ai_error.clear();
@@ -421,8 +428,10 @@ bool open_world_files(LPCSTR level_rsgworld, WorldFiles& to, std::string& error)
 	index->folder = cut == std::string::npos ? std::string() : to.name.substr(0, cut + 1);
 	if (!index->parse(bytes, error))
 		return false;
-	auto ai = std::make_shared<WorldAi>();
-	if (ai->world.parse(bytes, to.ai_error) && ai->world.present())
+	auto ai = known_ai ? nullptr : std::make_shared<WorldAi>();
+	if (known_ai)
+		to.ai = known_ai;
+	else if (ai->world.parse(bytes, to.ai_error) && ai->world.present())
 	{
 		ai->offset = to.offset;
 		ai->range.low = index->header.box_min[1] - 1.f;
@@ -435,6 +444,7 @@ bool open_world_files(LPCSTR level_rsgworld, WorldFiles& to, std::string& error)
 	last_index = to.index;
 	last_ai = to.ai;
 	last_had_ai = to.ai != nullptr;
+	Msg("[RSG-WORLD] event=files index=new ai=%s", known_ai ? "shared" : to.ai ? "new" : "none");
 	last_ai_error = to.ai_error;
 	return true;
 }

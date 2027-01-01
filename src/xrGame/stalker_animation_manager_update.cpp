@@ -57,7 +57,9 @@ IC bool CStalkerAnimationManager::need_update() const
 
 IC void CStalkerAnimationManager::update_tracks()
 {
-	if (!need_update())
+	// Else the renderer moves the blends. Whom it does not draw keeps the first step of the blend into his walk, and with it
+	// the first tenth of the speed (play_legs), as long as nobody looks
+	if (!need_update() && !(object().walks_unseen() && object().Visual()->getVisData().hom_frame + 2 <= Device.dwFrame))
 		return;
 
 	m_skeleton_animated->UpdateTracks();

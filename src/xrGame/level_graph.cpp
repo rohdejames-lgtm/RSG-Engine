@@ -292,6 +292,7 @@ private:
 	struct CFar { Fvector at; u32 frame; };
 	std::map<u32, CFar> m_far; // by object
 	float m_far_walked = 0.f, m_farthest = 0.f;
+	float m_far_speed = 0.f; // the fastest
 	u32 m_far_looks = 0, m_far_no_node = 0, m_far_most = 0, m_far_report = 0;
 
 public:
@@ -323,6 +324,7 @@ public:
 				continue;
 			++count;
 			m_farthest = _max(m_farthest, away);
+			m_far_speed = _max(m_far_speed, monster->m_fCurSpeed);
 			pages.clear();
 			world.around(at, pages);
 			if (pages.size() == 9) // the fifth is his own
@@ -342,10 +344,10 @@ public:
 			return;
 		m_far_report = frame + 600;
 		if (m_far_looks)
-			Msg("[AI-WORLD] event=far_online frame=%u now=%u most=%u farthest=%.0f looks=%u no_node=%u walked=%.1f", frame, count, m_far_most, m_farthest,
-				m_far_looks, m_far_no_node, m_far_walked);
+			Msg("[AI-WORLD] event=far_online frame=%u now=%u most=%u farthest=%.0f looks=%u no_node=%u walked=%.1f speed=%.2f", frame, count, m_far_most, m_farthest,
+				m_far_looks, m_far_no_node, m_far_walked, m_far_speed);
 		m_far.clear();
-		m_far_walked = m_farthest = 0.f;
+		m_far_walked = m_farthest = m_far_speed = 0.f;
 		m_far_looks = m_far_no_node = m_far_most = 0;
 	}
 };
