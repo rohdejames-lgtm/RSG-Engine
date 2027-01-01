@@ -30,6 +30,9 @@ struct WorldLoad
 	u32 ai_slot = 0; // taken for this load, 0: no AI nodes wanted
 	u32 ai_nodes = 0, ai_crc = 0;
 	std::string ai_error;
+	u32 ai_user = 0; // WorldAi::number() when it began
+	bool ai_done = false;
+	std::shared_ptr<WorldAiWork> ai_work;
 	wf::Collision solid; // only of a near page
 	std::shared_ptr<WorldDrawPage> draw;
 	std::shared_ptr<WorldGrass> grass; // only of a near page, and only if the level has grass
@@ -191,6 +194,7 @@ void world_ai_nodes(const wf::Index& index, const wf::Page& page, const WorldAi&
 	world_ai::expand_tile(tile, x, z, ground, ai.range, [](float a, float b, float c) { return pvCompress(Fvector().set(a, b, c)); }, nodes);
 	out.ai_nodes = tile.header.free_cells;
 	out.ai_crc = wf::crc32(nodes, WorldAi::slot_bytes);
+	out.ai_done = ai.run(out.ai_user, *out.ai_work, nodes, tile);
 }
 }
 
@@ -200,10 +204,8 @@ WorldAi::~WorldAi()
 		VirtualFree(block, 0, MEM_RELEASE);
 }
 
-bool WorldAi::attach(WorldAiUser* to)
+bool WorldAi::reserve()
 {
-	std::lock_guard<std::mutex> lock(user_lock);
-	R_ASSERT2(!user.load(), "two level graphs on one paged world");
 	if (!block)
 	{
 		// The addresses of all slots, memory for the empty one; the others get theirs when they are first used
@@ -220,17 +222,35 @@ bool WorldAi::attach(WorldAiUser* to)
 		world_ai::expand_tile(nothing, 0, 0, {}, range, [](float a, float b, float c) { return pvCompress(Fvector().set(a, b, c)); }, memory);
 		block = memory;
 	}
-	for (const auto& [key, tile] : tiles)
-		to->ai_tile_in(entry(key), tile.slot);
-	user.store(to);
 	return true;
+}
+
+void WorldAi::attach(WorldAiUser* to, u32 frame)
+{
+	R_ASSERT2(!user, "two level graphs on one paged world");
+	std::unique_lock<std::shared_mutex> lock(user_lock);
+	for (const auto& [key, tile] : tiles)
+		state[tile.slot] = {false, _max(frame, 1u)};
+	tiles.clear();
+	any_leaving = false;
+	user = to;
+	++user_number;
 }
 
 void WorldAi::detach(WorldAiUser* from)
 {
-	std::lock_guard<std::mutex> lock(user_lock);
-	if (user.load() == from)
-		user.store(nullptr);
+	std::unique_lock<std::shared_mutex> lock(user_lock);
+	if (user == from)
+		user = nullptr;
+}
+
+bool WorldAi::run(u32 for_number, WorldAiWork& work, const world_ai::Node* nodes, const world_ai::Tile& tile) const
+{
+	std::shared_lock<std::shared_mutex> lock(user_lock);
+	if (!user || user_number != for_number)
+		return false;
+	work.run(nodes, &tile);
+	return true;
 }
 
 u32 WorldAi::free_slot(u32 frame, bool urgent) const
@@ -255,12 +275,11 @@ u32 WorldAi::take(u32 frame, bool urgent)
 	return slot;
 }
 
-void WorldAi::publish(const Key& key, u32 slot)
+void WorldAi::publish(const Key& key, u32 slot, WorldAiWork& work)
 {
-	std::lock_guard<std::mutex> lock(user_lock);
 	tiles[key] = {slot, false};
-	if (auto* to = user.load())
-		to->ai_tile_in(entry(key), slot);
+	if (user)
+		user->ai_tile_in(entry(key), slot, work);
 }
 
 void WorldAi::leave(const Key& key)
@@ -280,13 +299,12 @@ void WorldAi::drop_leaving(u32 frame)
 	if (!any_leaving)
 		return;
 	any_leaving = false;
-	std::lock_guard<std::mutex> lock(user_lock);
 	for (auto it = tiles.begin(); it != tiles.end();)
 	{
 		if (!it->second.leaving) { ++it; continue; }
 		const u32 slot = it->second.slot;
-		if (auto* to = user.load())
-			to->ai_tile_out(entry(it->first), slot);
+		if (user)
+			user->ai_tile_out(entry(it->first), slot);
 		state[slot] = {false, _max(frame, 1u)};
 		++dropped;
 		Msg("[RSG-WORLD] event=ai_drop page=%d,%d slot=%u frame=%u", it->first.first, it->first.second, slot, frame);
@@ -944,8 +962,17 @@ struct WorldPager
 		r.full = full;
 		r.start = Clock::now();
 		r.load = std::make_shared<WorldLoad>();
-		if (full && wants_ai(key) && !(r.load->ai_slot = ai->take(frame, urgent)) && !ai_no_slot++)
-			Msg("! [RSG-WORLD] event=ai_no_slot page=%d,%d resident=%u", key.first, key.second, ai->count());
+		if (full && wants_ai(key))
+		{
+			r.load->ai_slot = ai->take(frame, urgent);
+			if (r.load->ai_slot)
+			{
+				r.load->ai_user = ai->number();
+				r.load->ai_work = ai->reader()->ai_tile_work(WorldAi::entry(key));
+			}
+			else if (!ai_no_slot++)
+				Msg("! [RSG-WORLD] event=ai_no_slot page=%d,%d resident=%u", key.first, key.second, ai->count());
+		}
 		r.job = jobs_run([index = index, key, full, load = r.load, this]()
 		{
 			work(*index, key, full, materials, grass_materials, sector, offset, ai.get(), *load);
@@ -974,7 +1001,7 @@ struct WorldPager
 		if (!slot)
 			return;
 		load.ai_slot = 0;
-		if (!load.ai_error.empty() || ai->resident(key))
+		if (!load.ai_done || ai->resident(key) || !ai->used() || ai->number() != load.ai_user)
 		{
 			ai->give_back(slot);
 			if (!load.ai_error.empty())
@@ -984,7 +1011,11 @@ struct WorldPager
 			}
 			return;
 		}
-		ai->publish(key, slot);
+		// What came to the page since the load began is worked out in a job too; seldom, so it is waited for
+		while (!ai->reader()->ai_tile_ready(WorldAi::entry(key), *load.ai_work))
+			jobs_wait(jobs_run([work = load.ai_work, nodes = ai->nodes() + size_t(slot) * world_ai::slot_nodes]() { work->run(nodes, nullptr); },
+				{JobPriority::Stream, nullptr, "world ai borders"}));
+		ai->publish(key, slot, *load.ai_work);
 		++ai_loaded;
 		const auto [seen, first_time] = ai_seen.emplace(key, load.ai_crc);
 		const bool same = seen->second == load.ai_crc;

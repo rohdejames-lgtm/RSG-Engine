@@ -39,6 +39,8 @@ namespace LevelGraph
 };
 
 class CCoverPoint;
+class CGameGraph;
+class CGameLevelCrossTable;
 
 namespace CDB
 {
@@ -80,6 +82,7 @@ private:
 	// A paged world: a level with level.rsgworld and without level.ai (../xrCDB/world_pager.h). The block belongs to
 	// m_world, there is no flat run, and the pager has pages put in and taken out of m_slot through m_world_user
 	class CWorldUser;
+	class CPageWork;
 	std::shared_ptr<CDB::WorldAi> m_world;
 	CWorldUser* m_world_user = nullptr;
 	GameGraph::_LEVEL_ID m_level_id; // unique level identifier
@@ -165,6 +168,10 @@ public:
 	void drop_far_pages() const;
 	// A paged world has no guid of its own, it takes that of the level in the game graph
 	void world_guid(const xrGUID& guid);
+	// The game points by page in place of a number for each node of a level.ai
+	void world_cross_table(CGameLevelCrossTable& table, const CGameGraph& graph, u32 level_id);
+	// Last of all, when covers and cross table are there: from now on the pager brings pages
+	void open_pages();
 
 	IC void set_mask(const xr_vector<u32>& mask);
 	IC void set_mask_no_check(const xr_vector<u32>& mask);

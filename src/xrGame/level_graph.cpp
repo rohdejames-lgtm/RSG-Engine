@@ -10,6 +10,11 @@
 #include "level_graph.h"
 #include "profiler.h"
 #include "level_graph_check.h"
+#include "ai_space.h"
+#include "cover_manager.h"
+#include "game_graph.h"
+#include "game_level_cross_table.h"
+#include "space_restriction_base.h"
 #include "../xrCDB/world_pager.h"
 #include <intrin.h>
 
@@ -129,28 +134,155 @@ void CLevelGraph::load_nodes(IReader& file, LPCSTR file_name)
 	});
 }
 
+// What belongs to a page besides its nodes: cover points, game points, borders of restrictors. Worked out in the load job
+class CLevelGraph::CPageWork final : public CDB::WorldAiWork
+{
+public:
+	typedef CGameLevelCrossTable::SPoint SPoint;
+
+	const u32 m_entry;
+	const xr_vector<SPoint>& m_all; // the game points of the level, there as long as the level graph is attached
+	border_pages::JOBS m_borders;
+	size_t m_borders_done = 0;
+	xr_vector<u32> m_covers; // ids
+	xr_vector<SPoint> m_points;
+	xr_vector<u8> m_nearest; // by node the place in m_points; empty: all have the first one
+
+	CPageWork(const u32 entry, const xr_vector<SPoint>& all) : m_entry(entry), m_all(all) {}
+
+	void run(const world_ai::Node* nodes, const world_ai::Tile* tile) override
+	{
+		if (tile)
+		{
+			for (const world_ai::Cover& cover : tile->covers)
+				if (cover.cell & 0x8000)
+					m_covers.push_back(m_entry << slot_shift | (cover.cell & 0x7fff));
+			find_points(nodes);
+		}
+		for (; m_borders_done < m_borders.size(); ++m_borders_done)
+			border_pages::compute(m_borders[m_borders_done], reinterpret_cast<const CVertex*>(nodes), slot_size);
+	}
+
+private:
+	// The points that are the nearest to some place of the page: none is farther from all of it than another is at most
+	void find_points(const world_ai::Node* nodes)
+	{
+		const float size = float(world_ai::page_metres);
+		const float x0 = float(world_ai::page_x(m_entry << slot_shift)) * size, z0 = float(world_ai::page_z(m_entry << slot_shift)) * size;
+		const auto least = [&](const SPoint& p)
+		{
+			return (_sqr(_max(_max(x0 - p.x, p.x - x0 - size), 0.f)) + _sqr(_max(_max(z0 - p.z, p.z - z0 - size), 0.f)));
+		};
+		float limit = flt_max;
+		for (const SPoint& p : m_all)
+			limit = _min(limit, _sqr(_max(_abs(p.x - x0), _abs(p.x - x0 - size))) + _sqr(_max(_abs(p.z - z0), _abs(p.z - z0 - size))));
+		for (const SPoint& p : m_all)
+			if (least(p) <= limit)
+				m_points.push_back(p);
+		if (m_points.size() > 256)
+		{
+			std::stable_sort(m_points.begin(), m_points.end(), [&](const SPoint& a, const SPoint& b) { return (least(a) < least(b)); });
+			m_points.resize(256);
+		}
+		if (m_points.size() < 2)
+			return;
+		m_nearest.assign(slot_size, 0);
+		for (u32 i = 0; i < world_ai::tile_cells; ++i)
+		{
+			if (nodes[i].xz == no_vertex)
+				continue;
+			double x, z;
+			world_ai::ground_place(m_entry << slot_shift | i, x, z);
+			float best = flt_max;
+			for (u32 k = 0; k < m_points.size(); ++k)
+			{
+				const float away = _sqr(m_points[k].x - float(x)) + _sqr(m_points[k].z - float(z));
+				if (away < best)
+				{
+					best = away;
+					m_nearest[i] = u8(k);
+				}
+			}
+		}
+	}
+};
+
 // What the pager tells. Nodes are written before a page comes in, and stay a while after it went: another thread that still
 // has the old entry of m_slot reads good memory either way
 class CLevelGraph::CWorldUser final : public CDB::WorldAiUser
 {
 	CLevelGraph& m_graph;
 
+	// Level metres
+	Fbox page_box(const u32 entry) const
+	{
+		const float size = float(world_ai::page_metres);
+		const Fvector& offset = m_graph.m_world->offset;
+		const float x = float(world_ai::page_x(entry << slot_shift)) * size - offset.x, z = float(world_ai::page_z(entry << slot_shift)) * size - offset.z;
+		const Fbox& level = m_graph.header().box();
+		Fbox box;
+		box.min.set(x, level.min.y, z);
+		box.max.set(x + size, level.max.y, z + size);
+		return (box);
+	}
+
+	// nullptr: the game graph is closed already
+	static CGameLevelCrossTable* cross_table()
+	{
+		if (!ai().get_game_graph())
+			return (nullptr);
+		auto* const table = const_cast<CGameLevelCrossTable*>(ai().get_cross_table());
+		return (table && table->tiled() ? table : nullptr);
+	}
+
 	void set(u32 entry, u32 slot) { reinterpret_cast<volatile std::atomic<u16>&>(m_graph.m_slot[entry]).store(u16(slot), std::memory_order_release); }
 
 public:
+	xr_vector<CPageWork::SPoint> m_points; // the game points of the level, world metres
+
 	explicit CWorldUser(CLevelGraph& graph) : m_graph(graph) {}
 
-	void ai_tile_in(const u32 entry, const u32 slot) override
+	std::shared_ptr<CDB::WorldAiWork> ai_tile_work(const u32 entry) override
+	{
+		auto work = std::make_shared<CPageWork>(entry, m_points);
+		border_pages::page_jobs(entry, page_box(entry), work->m_borders);
+		return (work);
+	}
+
+	bool ai_tile_ready(const u32 entry, CDB::WorldAiWork& work) override
+	{
+		return (border_pages::page_jobs(entry, page_box(entry), static_cast<CPageWork&>(work).m_borders));
+	}
+
+	void ai_tile_in(const u32 entry, const u32 slot, CDB::WorldAiWork& from) override
 	{
 		const auto mask = m_graph.m_access_mask.begin() + size_t(slot) * slot_size;
 		std::fill(mask, mask + slot_size, true);
 		m_graph.m_slot_page[slot] = entry;
 		set(entry, slot);
-		if (m_graph.m_slots) // not yet for those that are there when the graph is made
-			level_graph_check::page(m_graph, entry);
+
+		auto& work = static_cast<CPageWork&>(from);
+		if (auto* const table = cross_table())
+			table->load_page(entry, std::move(work.m_points), std::move(work.m_nearest));
+		const_cast<CCoverManager&>(ai().cover_manager()).load_page(entry, page_box(entry), work.m_covers.data(), u32(work.m_covers.size()));
+		border_pages::page_loaded(work.m_borders);
+		level_graph_check::page(m_graph, entry);
 	}
 
-	void ai_tile_out(const u32 entry, u32) override { set(entry, 0); }
+	void ai_tile_out(const u32 entry, const u32 slot) override
+	{
+		if (level_graph_check::wanted())
+		{
+			const auto mask = m_graph.m_access_mask.begin() + size_t(slot) * slot_size;
+			if (const auto closed = std::count(mask, mask + slot_size, false))
+				Msg("! [AI-NODES] PAGE FAIL entry=%u: %u nodes are still closed to the search", entry, u32(closed));
+		}
+		border_pages::page_dropped(entry);
+		const_cast<CCoverManager&>(ai().cover_manager()).drop_page(entry);
+		if (auto* const table = cross_table())
+			table->drop_page(entry);
+		set(entry, 0);
+	}
 };
 
 static_assert(sizeof(std::atomic<u16>) == sizeof(u16), "An entry of m_slot is written as one");
@@ -194,9 +326,8 @@ bool CLevelGraph::open_world()
 	m_slot_page.assign(CDB::WorldAi::slots, u32(slot_entries - 1));
 	m_access_mask.assign(size_t(CDB::WorldAi::slots) * slot_size, true);
 
-	m_slots = nullptr;
 	m_world_user = xr_new<CWorldUser>(*this);
-	if (!m_world->attach(m_world_user))
+	if (!m_world->reserve())
 		R_ASSERT2(false, "Not enough memory for the AI nodes");
 	m_slots = reinterpret_cast<CVertex*>(m_world->nodes());
 	m_nodes = m_slots + slot_size; // never read: m_count is 0
@@ -208,6 +339,51 @@ bool CLevelGraph::open_world()
 void CLevelGraph::world_guid(const xrGUID& guid)
 {
 	static_cast<hdrNODES*>(m_header)->guid = guid;
+}
+
+void CLevelGraph::world_cross_table(CGameLevelCrossTable& table, const CGameGraph& graph, const u32 level_id)
+{
+	typedef CGameLevelCrossTable::SPoint SPoint;
+	const Fvector& offset = m_world->offset;
+	auto& points = m_world_user->m_points;
+	points.clear();
+	for (u32 i = 0, n = graph.header().vertex_count(); i < n; ++i)
+		if (graph.vertex(i)->level_id() == level_id)
+		{
+			const Fvector p = graph.vertex(i)->level_point();
+			points.push_back(SPoint{i, p.x + offset.x, p.z + offset.z});
+		}
+	R_ASSERT2(!points.empty(), "The game graph has no point on the level of the paged world");
+
+	table = CGameLevelCrossTable(header().guid(), graph.header().guid(), graph.header().vertex_count(), points.front());
+	// a page that is not loaded answers with the point nearest to the middle of its largest region
+	const world_ai::World& world = m_world->world;
+	for (size_t i = 0; i + 1 < world.tiles.size(); ++i)
+	{
+		const world_ai::TileEntry& tile = world.tiles[i];
+		if ((tile.kind == world_ai::TileKind::absent) || !world.region_count(tile))
+			continue;
+		const u32 id = world_ai::make_id(world.min_x + s32(i % world.pages_x), world.min_z + s32(i / world.pages_x), world.regions[tile.first_region].centre);
+		double x, z;
+		world_ai::ground_place(id, x, z);
+		const SPoint* best = nullptr;
+		float least = flt_max;
+		for (const SPoint& p : points)
+			if (const float away = _sqr(p.x - float(x)) + _sqr(p.z - float(z)); away < least)
+			{
+				least = away;
+				best = &p;
+			}
+		if (best)
+			table.set_far_point(id >> slot_shift, *best);
+	}
+	Msg("[AI-WORLD] cross table by page: %u game points", u32(points.size()));
+}
+
+void CLevelGraph::open_pages()
+{
+	if (m_world)
+		m_world->attach(m_world_user, Device.dwFrame);
 }
 
 void CLevelGraph::drop_far_pages() const

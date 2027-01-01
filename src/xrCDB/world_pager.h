@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <vector>
 #pragma warning(push)
 #pragma warning(disable:4995 4996)
@@ -95,11 +96,23 @@ struct WorldRoots
 	u32 number = 1;
 };
 
-// Who reads the AI nodes of a paged world: the level graph. entry: the upper bits of the node ids of a page (id >> 15)
+// What the level graph works out about a page besides its nodes
+class WorldAiWork
+{
+public:
+	virtual ~WorldAiWork() = default;
+	// In a job, nodes: the slot_nodes of the page, not published yet. Again, without a tile, for what ai_tile_ready added
+	virtual void run(const world_ai::Node* nodes, const world_ai::Tile* tile) = 0;
+};
+
+// Who reads the AI nodes of a paged world: the level graph. entry: the upper bits of the node ids of a page (id >> 15).
+// Called on the owner thread of the pager
 class WorldAiUser
 {
 public:
-	virtual void ai_tile_in(u32 entry, u32 slot) = 0; // the nodes are in the slot and may be read
+	virtual std::shared_ptr<WorldAiWork> ai_tile_work(u32 entry) = 0; // the load of a page begins
+	virtual bool ai_tile_ready(u32 entry, WorldAiWork& work) = 0; // before it is published. False: run() has to be called again first
+	virtual void ai_tile_in(u32 entry, u32 slot, WorldAiWork& work) = 0; // the nodes are in the slot and may be read
 	virtual void ai_tile_out(u32 entry, u32 slot) = 0; // still there for rest_frames, then another page may be written over them
 protected:
 	~WorldAiUser() = default;
@@ -108,7 +121,7 @@ protected:
 // The AI map of a paged world (docs/WORLD_FORMAT.md section 8): its tables, always in memory, and the nodes of the pages whose
 // ground is solid, a slot of 32768 nodes each. Made by whoever opens the world first, the level graph or the pager, and shared
 // by both. The pager fills slots in its jobs, publishes them, and says which pages leave; those go in drop_leaving() only, which
-// CLevel::OnFrame calls. Everything on the owner thread of the pager, except attach and detach
+// CLevel::OnFrame calls. Everything on the owner thread of the pager, except run
 class WorldAi
 {
 public:
@@ -127,17 +140,21 @@ public:
 	WorldAi(const WorldAi&) = delete;
 	WorldAi& operator=(const WorldAi&) = delete;
 	~WorldAi();
-	bool attach(WorldAiUser* to); // tells it of every page that is there. False: no memory
-	void detach(WorldAiUser* from);
-	bool used() const { return user.load() != nullptr; }
-	world_ai::Node* nodes() const { return block; } // all slots side by side, from attach() on
+	bool reserve(); // the addresses of all slots. False: no memory
+	void attach(WorldAiUser* to, u32 frame); // pages that are still there from another user are forgotten and read again
+	void detach(WorldAiUser* from); // waits for the work that runs for it
+	bool used() const { return user != nullptr; }
+	WorldAiUser* reader() const { return user; }
+	u32 number() const { return user_number; } // of the user: work for another one is worth nothing
+	bool run(u32 for_number, WorldAiWork& work, const world_ai::Node* nodes, const world_ai::Tile& tile) const; // any thread. False: the user is gone
+	world_ai::Node* nodes() const { return block; } // all slots side by side, from reserve() on
 
 	bool resident(const Key& key) const { return tiles.count(key) != 0; }
 	u32 count() const { return u32(tiles.size()); }
 	bool has_free(u32 frame) const { return !no_memory && free_slot(frame, false) != 0; }
 	u32 take(u32 frame, bool urgent); // a slot to be filled. 0: none
 	void give_back(u32 slot) { state[slot] = Slot(); } // never published
-	void publish(const Key& key, u32 slot);
+	void publish(const Key& key, u32 slot, WorldAiWork& work);
 	void leave(const Key& key); // the ground of the page is gone
 	void stay(const Key& key); // it came back before the nodes went
 	void drop_leaving(u32 frame);
@@ -149,8 +166,9 @@ private:
 	struct Tile { u32 slot; bool leaving; };
 	u32 free_slot(u32 frame, bool urgent) const;
 
-	std::mutex user_lock; // of user and tiles: a level graph may come or go while another thread loads the level
-	std::atomic<WorldAiUser*> user{nullptr};
+	mutable std::shared_mutex user_lock; // held by each run(): the user does not change meanwhile
+	WorldAiUser* user = nullptr;
+	u32 user_number = 0;
 	world_ai::Node* block = nullptr;
 	Slot state[slots];
 	std::map<Key, Tile> tiles;

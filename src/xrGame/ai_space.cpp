@@ -126,6 +126,8 @@ void CAI_Space::load(LPCSTR level_name)
 		if (level_graph().paged())
 			level_graph().world_guid(current_level.guid());
 		game_graph().set_current_level(current_level.id());
+		if (level_graph().paged()) // the table in the game graph counts the nodes of a level.ai
+			level_graph().world_cross_table(const_cast<CGameLevelCrossTable&>(cross_table()), game_graph(), current_level.id());
 	}
 	R_ASSERT2(cross_table().header().level_guid() == level_graph().header().guid(),
 	          "cross_table doesn't correspond to the AI-map");
@@ -162,6 +164,7 @@ void CAI_Space::load(LPCSTR level_name)
 
 	VERIFY(!m_doors_manager);
 	m_doors_manager = xr_new<::doors::manager>(ai().level_graph().header().box());
+	level_graph().open_pages();
 	level_graph_check::run(level_graph(), level_name);
 
 #ifdef DEBUG
