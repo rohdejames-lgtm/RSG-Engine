@@ -118,6 +118,15 @@ protected:
 	~WorldAiUser() = default;
 };
 
+// What A-Life is told when somebody wants to go online
+struct WorldAiReply
+{
+	enum class Is : u8 { asked, full, ready }; // full: no place for his pages. He stays offline
+	Is is = Is::ready;
+	u32 waited = 0; // frames since he asked first
+	bool news = false; // not said to him before
+};
+
 // The AI map of a paged world (docs/WORLD_FORMAT.md section 8): its tables, always in memory, and the nodes of the pages whose
 // ground is solid, a slot of 32768 nodes each. Made by whoever opens the world first, the level graph or the pager, and shared
 // by both. The pager fills slots in its jobs, publishes them, and says which pages leave; those go in drop_leaving() only, which
@@ -160,11 +169,21 @@ public:
 	void stay(const Key& key); // it came back before the nodes went
 	void drop_leaving(u32 frame);
 
+	// Pins (AI map step 6): the page of everybody who is online with AI and the 8 around it stay loaded, and nobody goes online
+	// before he has them. at: level metres, of one NPC or of all of a squad; who: the number of the A-Life object. He asks again
+	// until he is ready; who did not ask for ask_frames is forgotten. Any thread, but not while the pager works
+	static constexpr u32 ask_frames = 600;
+	WorldAiReply ask(u32 who, const std::vector<Fvector>& at, u32 frame);
+	void around(const Fvector& at, std::vector<Key>& to) const; // his page and the 8 around it, added to the list
+	std::vector<Fvector> online; // where they all are, from the level graph every 8 frames
+
 	static u32 entry(const Key& key) { return world_ai::make_id(key.first, key.second, 0) >> 15; }
 
 private:
 	struct Slot { bool used = false; u32 frame = 0; }; // frame: since when it rests. 0: nobody ever saw it
 	struct Tile { u32 slot; bool leaving; };
+	struct Ask { std::vector<Key> pages; u32 first, seen; WorldAiReply::Is answer; bool told; }; // told: that it is full
+	friend struct WorldPager; // answers them
 	u32 free_slot(u32 frame, bool urgent) const;
 
 	mutable std::shared_mutex user_lock; // held by each run(): the user does not change meanwhile
@@ -174,6 +193,8 @@ private:
 	Slot state[slots];
 	std::map<Key, Tile> tiles;
 	bool any_leaving = false, no_memory = false;
+	std::mutex ask_lock;
+	std::map<u32, Ask> asks;
 };
 
 // What level.rsgworld names. world.wmi is read once for the level graph and the pager

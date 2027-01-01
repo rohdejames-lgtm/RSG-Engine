@@ -103,6 +103,8 @@ CAI_Space::~CAI_Space()
 	VERIFY(!m_game_graph);
 }
 
+extern xr_task_group level_load; // alife_graph_registry.cpp
+
 void CAI_Space::load(LPCSTR level_name)
 {
 	VERIFY(m_game_graph);
@@ -164,6 +166,13 @@ void CAI_Space::load(LPCSTR level_name)
 
 	VERIFY(!m_doors_manager);
 	m_doors_manager = xr_new<::doors::manager>(ai().level_graph().header().box());
+	if (level_graph().paged())
+	{
+		// The level loads beside this (CALifeGraphRegistry::setup_current_level), and its first ground asks who reads the AI nodes.
+		// Not from within that load: CLevel::Load_GameSpecific_Before comes here only for a level.ai, and that is not paged
+		load_times::step time("AI map waits for the level");
+		level_load.wait();
+	}
 	level_graph().open_pages();
 	level_graph_check::run(level_graph(), level_name);
 

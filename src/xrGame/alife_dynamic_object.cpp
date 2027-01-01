@@ -171,7 +171,8 @@ void CSE_ALifeDynamicObject::try_switch_online()
 
 	if (!can_switch_offline())
 	{
-		alife().switch_online(this);
+		if (alife().ground_ready(this))
+			alife().switch_online(this);
 		return;
 	}
 
@@ -181,7 +182,8 @@ void CSE_ALifeDynamicObject::try_switch_online()
 		return;
 	}
 
-	alife().switch_online(this);
+	if (alife().ground_ready(this))
+		alife().switch_online(this);
 }
 
 void CSE_ALifeDynamicObject::try_switch_offline()

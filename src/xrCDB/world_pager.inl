@@ -235,6 +235,9 @@ void WorldAi::attach(WorldAiUser* to, u32 frame)
 	any_leaving = false;
 	user = to;
 	++user_number;
+	online.clear();
+	std::lock_guard<std::mutex> asking(ask_lock);
+	asks.clear();
 }
 
 void WorldAi::detach(WorldAiUser* from)
@@ -310,6 +313,58 @@ void WorldAi::drop_leaving(u32 frame)
 		Msg("[RSG-WORLD] event=ai_drop page=%d,%d slot=%u frame=%u", it->first.first, it->first.second, slot, frame);
 		it = tiles.erase(it);
 	}
+}
+
+void WorldAi::around(const Fvector& at, std::vector<Key>& to) const
+{
+	const float size = float(world_ai::page_metres), x = at.x + offset.x, z = at.z + offset.z;
+	if (!_finite(x) || !_finite(z) || fabsf(x) > 1e6f || fabsf(z) > 1e6f)
+		return;
+	const s32 page_x = s32(floorf(x / size)), page_z = s32(floorf(z / size));
+	for (s32 j = page_z - 1; j <= page_z + 1; ++j)
+		for (s32 i = page_x - 1; i <= page_x + 1; ++i)
+			to.push_back({i, j});
+}
+
+WorldAiReply WorldAi::ask(u32 who, const std::vector<Fvector>& at, u32 frame)
+{
+	using Is = WorldAiReply::Is;
+	std::vector<Key> pages;
+	for (const auto& p : at)
+		around(p, pages);
+	std::sort(pages.begin(), pages.end());
+	pages.erase(std::unique(pages.begin(), pages.end()), pages.end());
+	// Pages without an AI map, or outside the world, are not waited for
+	const bool here = std::all_of(pages.begin(), pages.end(), [&](const Key& key)
+	{
+		const auto* const tile = world.tile(key.first, key.second);
+		return !tile || tile->kind == world_ai::TileKind::absent || (resident(key) && !leaves(key));
+	});
+	std::lock_guard<std::mutex> lock(ask_lock);
+	const auto it = asks.find(who);
+	if (it == asks.end())
+	{
+		if (here)
+			return {};
+		asks[who] = {std::move(pages), frame, frame, Is::asked, false};
+		return {Is::asked, 0, true};
+	}
+	Ask& a = it->second;
+	a.seen = frame;
+	if (a.pages != pages) // A-Life moved him meanwhile
+	{
+		a.pages = std::move(pages);
+		a.answer = Is::asked;
+	}
+	WorldAiReply reply{here ? Is::ready : a.answer, frame - a.first, false};
+	if (reply.is == Is::ready)
+	{
+		reply.news = true;
+		asks.erase(it); // his pages stay for pin_frames, by then he is among those that are online
+	}
+	else if (reply.is == Is::full && !a.told)
+		reply.news = a.told = true;
+	return reply;
 }
 
 bool open_world_files(LPCSTR level_rsgworld, WorldFiles& to, std::string& error)
@@ -458,8 +513,9 @@ struct WorldPager
 	static constexpr float near_load = 320.f, near_keep = 416.f, far_load = 1536.f, far_keep = 1664.f, guard = 24.f;
 	static constexpr u32 near_jobs = 4, far_jobs = 12;
 	// Pages far from the actor that are kept for the objects on them: at most so many, held so long after the last
-	// object left. Slots: some 60 near pages, as many that rest after a teleport, the pins and those that rest
-	static constexpr u32 pin_max = 64, pin_jobs = 4, pin_frames = 300;
+	// object left. Slots: some 60 near pages, as many that rest after a teleport, the pins. 9 pages for a squad far from all
+	// others: 14 of those
+	static constexpr u32 pin_max = 128, pin_jobs = 4, pin_frames = 300;
 	static constexpr float pin_reach = 8.f, held_reach = 2.f;
 	static constexpr u32 coarse_generation = world_coarse_generation;
 	// Objects: solid within object_load (5 x 5 pages and more) as far as the places go round, the nearest first; whoever is
@@ -471,7 +527,7 @@ struct WorldPager
 
 	struct Request { JobHandle job; std::shared_ptr<WorldLoad> load; bool full; Clock::time_point start; };
 	struct Solid { u32 slot, tag; std::shared_ptr<const OPCODE_Model> tree; u32 since; std::shared_ptr<const WorldGrass> grass; };
-	struct Pin { u32 count = 0, seen = 0; }; // objects now; the last frame there was one
+	struct Pin { u32 count = 0, seen = 0; }; // objects on it now, 0: AI next to it needs it; the last frame it was needed
 	struct Slot { bool used = false; u32 frame = 0; u64 published = 0; };
 	struct Objects { ObjectPool::Place place; u32 tag; std::shared_ptr<const OPCODE_Model> tree; u32 since; }; // no tree: nothing solid
 	struct ObjectRequest { JobHandle job; std::shared_ptr<ObjectLoad> load; ObjectPool::Place place; Clock::time_point start; };
@@ -512,6 +568,9 @@ struct WorldPager
 	std::map<Key, Pin> pins;
 	std::map<Key, u32> pin_count; // scratch
 	u32 pin_refused = 0, pin_loads = 0, pin_most = 0;
+	std::map<Key, u32> ai_pin_count; // the pages around everybody who is online with AI
+	std::vector<Key> ai_pages; // scratch
+	u32 ai_pin_refused = 0;
 	std::map<Key, Pin> object_pins; // pages whose objects are kept: their box is near a body, the page itself may not be
 	std::map<Key, u32> object_pin_count;
 	u32 object_pin_refused = 0, object_pin_most = 0;
@@ -964,7 +1023,7 @@ struct WorldPager
 		r.full = full;
 		r.start = Clock::now();
 		r.load = std::make_shared<WorldLoad>();
-		if (full && (wants_ai(key) || (ai && ai->used() && ai->leaves(key)))) // those that leave may be gone when this is read
+		if (full && (!nobody_waits() || graph_seen()) && (wants_ai(key) || (ai && ai->used() && ai->leaves(key)))) // those that leave may be gone when this is read
 		{
 			r.load->ai_slot = ai->take(frame, urgent);
 			if (r.load->ai_slot)
@@ -993,22 +1052,29 @@ struct WorldPager
 	// The same for a page whose ground is here: it is read once more, as soon as there is a slot
 	bool lacks_ai(const Key& key) const { return wants_ai(key) && ai->has_free(frame); }
 
-	// Somebody is about to stand on the page: what it lacks has to come now. RSG_AI_NODES=10 plants a fault: nobody waits
-	bool needs_ai(const Key& key) const
+	// RSG_AI_NODES=10 plants a fault: nobody waits for the AI nodes of ground that came before the level graph. And the ground
+	// does come first then, whoever was first: until the update after the first ground the level graph is not seen
+	static bool nobody_waits()
 	{
-		static const bool nobody_waits = []
+		static const bool planted = []
 		{
 			char text[16] = {};
 			const DWORD length = GetEnvironmentVariableA("RSG_AI_NODES", text, sizeof(text));
 			return length && length < sizeof(text) && atoi(text) == 10;
 		}();
-		return !nobody_waits && lacks_ai(key);
+		return planted;
 	}
+
+	// An update has seen the level graph that reads now. Before that, ground without nodes is no fault: they come in that update
+	bool graph_seen() const { return ai && ai->used() && ai->number() == ai_known_user; }
+
+	// Somebody is about to stand on the page: what it lacks has to come now
+	bool needs_ai(const Key& key) const { return !nobody_waits() && lacks_ai(key); }
 
 	// Ground is never without its nodes as long as somebody reads them. Each time it is, is counted, the first is told
 	void bare_ground(const Key& key, LPCSTR where)
 	{
-		if (!solid.count(key) || !wants_ai(key))
+		if (!graph_seen() || !solid.count(key) || !wants_ai(key))
 			return;
 		if (!ai_bare++)
 			Msg("! [RSG-WORLD] event=ai_bare page=%d,%d at=%s frame=%u: ground without AI nodes", key.first, key.second, where, frame);
@@ -1281,39 +1347,109 @@ struct WorldPager
 						++pin_count[{x, z}];
 			objects_near(at[i].x, at[i].z, pin_reach, [&](const Key& key, float) { ++object_pin_count[key]; });
 		}
-		hold(pins, pin_count, pin_refused, pin_most, "pin_limit", [&](const Key& key) { return distance(key, focus) > near_load; });
+		const auto away = [&](const Key& key) { return distance(key, focus) > near_load; };
+		hold(pins, pin_count, pin_refused, pin_most, "pin_limit", away);
+		if (ai && ai->used())
+		{
+			answer_asks(away);
+			ai_pages.clear();
+			for (const auto& p : ai->online)
+				ai->around(p, ai_pages);
+			ai_pin_count.clear();
+			for (const Key& key : ai_pages)
+				if (index->find(key.first, key.second))
+					++ai_pin_count[key];
+			hold(pins, ai_pin_count, ai_pin_refused, pin_most, "ai_pin_limit", away, false);
+		}
 		hold(object_pins, object_pin_count, object_pin_refused, object_pin_most, "object_pin_limit",
 			[&](const Key& key) { return object_distance(key, focus) > object_load; });
 	}
 
+	// Who in A-Life wants to go online gets all his pages or none. They load like all pinned ones; WorldAi::ask sees them come
 	template <class Away>
-	void hold(std::map<Key, Pin>& to, const std::map<Key, u32>& now, u32& refused_before, u32& most, LPCSTR event, Away away_from)
+	void answer_asks(Away away_from)
 	{
-		for (auto& [key, pin] : to)
-			pin.count = 0;
-		// Those that have a page keep it, whoever comes later
-		u32 far_pins = 0, refused = 0;
-		for (const auto& [key, pin] : to)
+		static const bool full = strstr(Core.Params, "-rsg_ai_full") != nullptr; // tests: there is never a place far away
+		using Is = WorldAiReply::Is;
+		std::lock_guard<std::mutex> lock(ai->ask_lock);
+		if (ai->asks.empty())
+			return;
+		u32 far_pins = 0;
+		for (const auto& [key, pin] : pins)
 			far_pins += away_from(key);
-		for (const auto& [key, bodies] : now)
+		for (auto it = ai->asks.begin(); it != ai->asks.end();)
 		{
-			auto it = to.find(key);
-			if (it == to.end())
+			auto& ask = it->second;
+			if (frame > ask.seen + WorldAi::ask_frames)
 			{
-				const bool away = away_from(key);
-				if (away && far_pins >= pin_max)
-				{
-					++refused;
-					continue;
-				}
-				far_pins += away;
-				it = to.emplace(key, Pin()).first;
+				it = ai->asks.erase(it);
+				continue;
 			}
-			it->second = {bodies, frame};
+			++it;
+			u32 more = 0;
+			bool here = true;
+			for (const Key& key : ask.pages)
+				if (index->find(key.first, key.second))
+				{
+					more += !pins.count(key) && away_from(key);
+					here &= rejected.count(key) || (solid.count(key) && !wants_ai(key));
+				}
+			if (more && (full || far_pins + more > pin_max))
+			{
+				ask.answer = Is::full;
+				continue;
+			}
+			far_pins += more;
+			for (const Key& key : ask.pages)
+				if (index->find(key.first, key.second))
+					pins[key].seen = frame;
+			ask.answer = here ? Is::ready : Is::asked;
+		}
+	}
+
+	// bodies: they stand on those pages. Else AI next to them needs them, and they give way to a body
+	template <class Away>
+	void hold(std::map<Key, Pin>& to, const std::map<Key, u32>& now, u32& refused_before, u32& most, LPCSTR event, Away away_from, bool bodies = true)
+	{
+		u32 far_pins = 0, refused = 0;
+		for (auto& [key, pin] : to)
+		{
+			far_pins += away_from(key);
+			const auto it = now.find(key);
+			if (bodies)
+				pin.count = it == now.end() ? 0 : it->second;
+			if (it != now.end())
+				pin.seen = frame;
+		}
+		for (const auto& [key, count] : now)
+		{
+			if (to.count(key))
+				continue;
+			if (away_from(key))
+			{
+				if (far_pins >= pin_max)
+				{
+					// Who has a page keeps it, whoever comes later; but not for nobody
+					auto least = to.end();
+					for (auto it = to.begin(); it != to.end(); ++it)
+						if (!it->second.count && (bodies || it->second.seen < frame) && (least == to.end() || it->second.seen < least->second.seen) && away_from(it->first))
+							least = it;
+					if (least == to.end())
+					{
+						++refused;
+						continue;
+					}
+					to.erase(least);
+					--far_pins;
+				}
+				++far_pins;
+			}
+			to[key] = {bodies ? count : 0, frame};
 		}
 		most = _max(most, far_pins);
 		if (refused != refused_before)
-			Msg("%s[RSG-WORLD] event=%s pages_without_place=%u pinned=%u limit=%u: bodies there are held still", refused ? "! " : "", event, refused, far_pins, pin_max);
+			Msg("%s[RSG-WORLD] event=%s pages_without_place=%u pinned=%u limit=%u: %s", refused ? "! " : "", event, refused, far_pins, pin_max,
+				bodies ? "bodies there are held still" : "no AI nodes there for those who are online next to them");
 		refused_before = refused;
 	}
 
@@ -1322,13 +1458,17 @@ struct WorldPager
 	{
 		u32 far_pins = 0;
 		for (auto it = from.begin(); it != from.end();)
-		{
-			const bool away = away_from(it->first);
-			if (frame > it->second.seen + pin_frames || (away && far_pins >= pin_max))
+			if (frame > it->second.seen + pin_frames)
 				it = from.erase(it);
 			else
-				far_pins += away, ++it;
-		}
+				far_pins += away_from((it++)->first);
+		// More than there is place for, after a teleport of the actor: first those without a body
+		for (const bool with_bodies : {false, true})
+			for (auto it = from.begin(); far_pins > pin_max && it != from.end();)
+				if ((with_bodies || !it->second.count) && away_from(it->first))
+					it = from.erase(it), --far_pins;
+				else
+					++it;
 	}
 
 	// On a load, before a body is made there: the ground around a place and what stands on it are there on return, whatever it
@@ -1576,7 +1716,7 @@ struct WorldPager
 		};
 		// The first ground is loaded before there is a level graph. Now there is one: whatever came without AI nodes gets them
 		// in this update, before anybody is put on it
-		const bool new_reader = ai && ai->used() && ai->number() != ai_known_user;
+		const bool new_reader = ai && ai->used() && !graph_seen() && (!nobody_waits() || !solid.empty());
 		if (new_reader)
 		{
 			ai_known_user = ai->number();

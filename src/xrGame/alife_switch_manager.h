@@ -24,6 +24,7 @@ protected:
 
 private:
 	OBJECT_VECTOR m_saved_chidren;
+	bool m_waits_for_ground = false; // the object of try_switch_online
 
 protected:
 	bool synchronize_location(CSE_ALifeDynamicObject* object);
@@ -31,6 +32,9 @@ protected:
 public:
 	void try_switch_online(CSE_ALifeDynamicObject* object);
 	void try_switch_offline(CSE_ALifeDynamicObject* object);
+	// A paged world: an NPC, a monster or a squad goes online when the AI map around it is loaded, also far from the actor.
+	// False: not yet, or there is no place for it; it stays offline and is asked about again
+	bool ground_ready(CSE_ALifeDynamicObject* object);
 	void switch_online(CSE_ALifeDynamicObject* object);
 	void switch_offline(CSE_ALifeDynamicObject* object);
 	void remove_online(CSE_ALifeDynamicObject* object, bool update_registries = true);

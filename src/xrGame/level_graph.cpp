@@ -16,6 +16,10 @@
 #include "game_level_cross_table.h"
 #include "space_restriction_base.h"
 #include "../xrCDB/world_pager.h"
+#include "Level.h"
+#include "Actor.h"
+#include "CustomMonster.h"
+#include "PhysicsShellHolder.h"
 #include <intrin.h>
 
 LPCSTR LEVEL_GRAPH_NAME = "level.ai";
@@ -283,6 +287,67 @@ public:
 			table->drop_page(entry);
 		set(entry, 0);
 	}
+
+private:
+	struct CFar { Fvector at; u32 frame; };
+	std::map<u32, CFar> m_far; // by object
+	float m_far_walked = 0.f, m_farthest = 0.f;
+	u32 m_far_looks = 0, m_far_no_node = 0, m_far_most = 0, m_far_report = 0;
+
+public:
+	// Everybody who is online with AI, every 8 frames: the pager keeps his page and the 8 around it. And a line every 600
+	// frames about those so far away that only this keeps their ground: do they have nodes, how far did they walk together
+	void look_at_online()
+	{
+		const u32 frame = Device.dwFrame;
+		const CActor* const actor = Actor();
+		if (frame % 8 != 7 || !g_pGameLevel || !actor)
+			return;
+		const float far_away = 600.f; // the pager keeps a page to 416 m, and that is at most 181 m across
+		CDB::WorldAi& world = *m_graph.m_world;
+		world.online.clear();
+		u32 count = 0;
+		std::vector<CDB::WorldAi::Key> pages;
+		CObjectList& objects = Level().Objects;
+		for (u32 i = 0, n = objects.o_count(); i < n; ++i)
+		{
+			CObject* const object = objects.o_get_by_iterator(i);
+			CPhysicsShellHolder* const holder = object && !object->getDestroy() ? object->cast_physics_shell_holder() : nullptr;
+			CCustomMonster* const monster = holder ? holder->cast_custom_monster() : nullptr;
+			if (!monster || !monster->g_Alive())
+				continue;
+			const Fvector& at = monster->Position();
+			world.online.push_back(at);
+			const float away = at.distance_to_xz(actor->Position());
+			if (away < far_away)
+				continue;
+			++count;
+			m_farthest = _max(m_farthest, away);
+			pages.clear();
+			world.around(at, pages);
+			if (pages.size() == 9) // the fifth is his own
+			{
+				const auto* const tile = world.world.tile(pages[4].first, pages[4].second);
+				++m_far_looks;
+				m_far_no_node += tile && tile->kind != world_ai::TileKind::absent && !world.resident(pages[4]);
+			}
+			const auto known = m_far.find(object->ID());
+			if (known != m_far.end() && known->second.frame + 8 >= frame)
+				if (const float step = at.distance_to_xz(known->second.at); step < 5.f) // more: a script put him there
+					m_far_walked += step;
+			m_far[object->ID()] = {at, frame};
+		}
+		m_far_most = _max(m_far_most, count);
+		if (frame < m_far_report)
+			return;
+		m_far_report = frame + 600;
+		if (m_far_looks)
+			Msg("[AI-WORLD] event=far_online frame=%u now=%u most=%u farthest=%.0f looks=%u no_node=%u walked=%.1f", frame, count, m_far_most, m_farthest,
+				m_far_looks, m_far_no_node, m_far_walked);
+		m_far.clear();
+		m_far_walked = m_farthest = 0.f;
+		m_far_looks = m_far_no_node = m_far_most = 0;
+	}
 };
 
 static_assert(sizeof(std::atomic<u16>) == sizeof(u16), "An entry of m_slot is written as one");
@@ -388,8 +453,10 @@ void CLevelGraph::open_pages()
 
 void CLevelGraph::drop_far_pages() const
 {
-	if (m_world)
-		m_world->drop_leaving(Device.dwFrame);
+	if (!m_world)
+		return;
+	m_world->drop_leaving(Device.dwFrame);
+	m_world_user->look_at_online();
 }
 
 u32 CLevelGraph::world_ground_id(const Fvector& position) const

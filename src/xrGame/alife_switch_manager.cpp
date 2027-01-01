@@ -18,6 +18,8 @@
 #include "CustomMonster.h"
 #include "ai_space.h"
 #include "level_graph.h"
+#include "Actor.h"
+#include "../xrCDB/world_pager.h"
 
 #ifdef DEBUG
 #	include "level.h"
@@ -115,6 +117,67 @@ void CALifeSwitchManager::remove_online(CSE_ALifeDynamicObject* object, bool upd
 	STOP_PROFILE
 }
 
+bool CALifeSwitchManager::ground_ready(CSE_ALifeDynamicObject* object)
+{
+	static const bool nobody_waits = strstr(Core.Params, "-rsg_ai_nowait") != nullptr; // tests: how it is without
+	const CLevelGraph& nodes = ai().level_graph();
+	CDB::WorldAi* const world = nodes.world();
+	// While a game loads, the ground comes before each body (CLevel::ensure_world_pages)
+	if (!world || !world->used() || nobody_waits || !g_pGameLevel || !Actor() || Device.dwPrecacheFrame)
+		return (true);
+
+	xr_vector<CSE_ALifeCreatureAbstract*> who;
+	const auto add = [&who](CSE_ALifeDynamicObject* one)
+	{
+		CSE_ALifeCreatureAbstract* const creature = smart_cast<CSE_ALifeCreatureAbstract*>(one);
+		if (creature && !creature->m_bOnline && creature->g_Alive() && !smart_cast<CSE_ALifeCreatureActor*>(one))
+			who.push_back(creature);
+	};
+	if (const CSE_ALifeOnlineOfflineGroup* const squad = smart_cast<CSE_ALifeOnlineOfflineGroup*>(object))
+		for (const auto& member : squad->squad_members())
+			add(member.second);
+	else
+		add(object);
+	if (who.empty())
+		return (true);
+
+	std::vector<Fvector> at;
+	for (const auto* const creature : who)
+		at.push_back(creature->o_Position);
+	typedef CDB::WorldAiReply::Is Is;
+	const CDB::WorldAiReply reply = world->ask(object->ID, at, Device.dwFrame);
+	if (reply.news)
+		Msg("%s[RSG-WORLD] event=%s object=%s id=%u at=%.1f,%.1f,%.1f distance=%.0f frame=%u waited=%u", reply.is == Is::full ? "! " : "",
+			reply.is == Is::full ? "online_full" : reply.is == Is::ready ? "online_ready" : "online_wait", object->name_replace(), u32(object->ID),
+			VPUSH(at.front()), graph().actor()->o_Position.distance_to_xz(at.front()), Device.dwFrame, reply.waited);
+	if (reply.is != Is::ready)
+	{
+		m_waits_for_ground = true;
+		return (false);
+	}
+
+	// Now it is known where one can stand: not in a wall and not under the ground. On a floor above it stays there
+	for (auto* const creature : who)
+	{
+		Fvector& position = creature->o_Position;
+		if (!nodes.valid_vertex_position(position))
+			continue;
+		const u32 id = nodes.vertex(creature->m_tNodeID, position);
+		if (!nodes.valid_vertex_id(id))
+			continue;
+		if (!nodes.inside(id, position))
+		{
+			const Fvector free_point = nodes.vertex_position(id);
+			if (free_point.distance_to_xz(position) > 30.f)
+				continue;
+			position = free_point;
+		}
+		creature->m_tNodeID = id;
+		position.y = _max(position.y, nodes.vertex_plane_y(id, position.x, position.z));
+	}
+	return (true);
+}
+
 void CALifeSwitchManager::switch_online(CSE_ALifeDynamicObject* object)
 {
 	START_PROFILE("ALife/switch/switch_online", PROF_CAT(AI))
@@ -204,9 +267,11 @@ void CALifeSwitchManager::try_switch_online(CSE_ALifeDynamicObject* I)
 				Device.dwTimeGlobal,I->name_replace(),I->ID)
 		);
 #endif
+		m_waits_for_ground = false;
 		I->try_switch_online();
 
-		if (!I->m_bOnline && !I->keep_saved_data_anyway())
+		// What a save holds for the online object is kept for one that only waits
+		if (!I->m_bOnline && !m_waits_for_ground && !I->keep_saved_data_anyway())
 			I->clear_client_data();
 
 	STOP_PROFILE
