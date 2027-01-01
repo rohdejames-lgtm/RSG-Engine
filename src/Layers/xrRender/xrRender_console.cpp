@@ -1963,6 +1963,7 @@ void xrRender_initconsole()
 #ifdef USE_DX11
 	extern int ps_r4_tex_stream;
 	extern int ps_r4_tex_stream_keep;
+	CMD4(CCC_Float, "r4_world_objects", &CDB::world_object_reach, 0.f, 600.f); // paged world: objects are drawn up to so many times their radius away
 	// Up to V1.4.0 r4_sky_on_demand with default 0: every user.ltx has that 0, it would beat the new default
 	CMD4(CCC_Integer, "r4_skies_when_needed", &ps_r4_skies_when_needed, 0, 1);
 	extern int ps_r4_textures_direct;

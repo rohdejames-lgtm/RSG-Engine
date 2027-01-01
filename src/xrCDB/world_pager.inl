@@ -22,6 +22,9 @@ size_t world_decompress(void* to, size_t to_size, const void* from, size_t from_
 	return result == LZO_E_OK ? size : 0;
 }
 
+// Of the vertices the first 2^21 places belong to the ground
+constexpr u32 world_ground_slots = 256, world_ground_verts = 1u << 21;
+
 struct WorldLoad
 {
 	wf::Collision solid; // only of a near page
@@ -159,6 +162,10 @@ bool world_draw(const wf::Index& index, const wf::Page& page, u32 first_lod, Wor
 	return true;
 }
 }
+}
+#include "world_objects.inl"
+namespace CDB
+{
 
 // The whole world in cells of some 32 m, always in memory (world.wmh next to the index, tools/worldcook/coarse.py):
 // the answer to rays beyond the loaded pages, and how high ground can be where a page is not loaded.
@@ -233,14 +240,18 @@ struct WorldCoarse
 // slot_rest_frames have passed, because results keep triangle numbers for a moment after the query.
 struct WorldPager
 {
-	static constexpr u32 slots_max = 256, slot_rest_frames = 120;
+	static constexpr u32 slots_max = world_ground_slots, slot_rest_frames = 120;
 	static constexpr float near_load = 320.f, near_keep = 416.f, far_load = 1536.f, far_keep = 1664.f, guard = 24.f;
 	static constexpr u32 near_jobs = 4, far_jobs = 12;
 	// Pages far from the actor that are kept for the objects on them: at most so many, held so long after the last
 	// object left. Slots: some 60 near pages, as many that rest after a teleport, the pins and those that rest
 	static constexpr u32 pin_max = 64, pin_jobs = 4, pin_frames = 300;
 	static constexpr float pin_reach = 8.f;
-	static constexpr u32 coarse_generation = 511; // triangle numbers of the coarse world; pages have 1..510
+	static constexpr u32 coarse_generation = world_coarse_generation;
+	// Objects: solid within object_load (5 x 5 pages and more) as far as the places go round, the nearest first; whoever is
+	// nearer by object_gain takes the place of another. Models: read when one of them is to be drawn
+	static constexpr float object_load = 256.f, object_keep = 352.f, object_gain = 64.f;
+	static constexpr u32 object_jobs = 3, model_jobs = 8, model_keep = 3600, model_step = 8;
 	using Key = std::pair<s32, s32>; // x, z
 	using Clock = std::chrono::steady_clock;
 
@@ -248,6 +259,11 @@ struct WorldPager
 	struct Solid { u32 slot, tag; std::shared_ptr<const OPCODE_Model> tree; u32 since; std::shared_ptr<const WorldGrass> grass; };
 	struct Pin { u32 count = 0, seen = 0; }; // objects now; the last frame there was one
 	struct Slot { bool used = false; u32 frame = 0; u64 published = 0; };
+	struct Objects { ObjectPool::Place place; u32 tag; std::shared_ptr<const OPCODE_Model> tree; u32 since; }; // no tree: nothing solid
+	struct ObjectRequest { JobHandle job; std::shared_ptr<ObjectLoad> load; ObjectPool::Place place; Clock::time_point start; };
+	struct ModelLoad { WorldModel model; std::string error; bool good = false; };
+	struct ModelRequest { JobHandle job; std::shared_ptr<ModelLoad> load; };
+	struct Model { std::shared_ptr<const WorldModel> mesh; u32 seen = 0; bool rejected = false; };
 
 	std::shared_ptr<const wf::Index> index;
 	std::vector<u16> materials;
@@ -266,6 +282,18 @@ struct WorldPager
 	std::map<Key, std::shared_ptr<const WorldDrawPage>> meshes;
 	std::map<Key, Request> requests;
 	std::map<Key, bool> rejected;
+	std::unique_ptr<ObjectPool> pool; // null: a world without objects
+	SolidCache solid_models;
+	std::vector<u16> object_materials; // by Index::game_materials
+	std::map<Key, Objects> objects;
+	std::map<Key, ObjectRequest> object_requests;
+	std::map<Key, bool> objects_rejected;
+	std::vector<Model> models; // by asset
+	std::map<u32, ModelRequest> model_requests;
+	std::vector<std::pair<float, u32>> models_wanted;
+	u32 objects_loaded = 0, objects_evicted = 0, objects_waiting = 0, models_loaded = 0, models_missing = 0, next_models = 0;
+	size_t model_bytes = 0;
+	float object_ms = 0.f;
 	std::map<Key, Pin> pins;
 	std::map<Key, u32> pin_count; // scratch
 	u32 pin_refused = 0, pin_loads = 0, pin_most = 0;
@@ -310,6 +338,12 @@ struct WorldPager
 		jobs_cancel_group(token);
 		for (auto& [key, request] : requests)
 			jobs_wait(std::move(request.job));
+		for (auto& [key, request] : object_requests)
+			jobs_wait(std::move(request.job));
+		for (auto& [asset, request] : model_requests)
+			jobs_wait(std::move(request.job));
+		if (pool)
+			Msg("[RSG-WORLD] event=close_objects loads=%u evicted=%u rejected=%u models=%u", objects_loaded, objects_evicted, u32(objects_rejected.size()), models_loaded);
 		Msg("[RSG-WORLD] event=close near_loads=%u far_loads=%u evicted=%u guard=%u rejected=%u reused=%u stale=%u held=%u pin_loads=%u pins_most=%u", loaded_near, loaded_far,
 			evicted, guarded, u32(rejected.size()), reused, u32(stale), u32(held), pin_loads, pin_most);
 	}
@@ -359,11 +393,12 @@ struct WorldPager
 		}
 		page_verts = (index->header.quads + 1) * (index->header.quads + 1);
 		page_tris = u32(index->tris.size());
-		if (!page_tris || page_tris > world_tris_max / slots_max)
+		if (!page_tris || page_tris > world_ground_tris / slots_max || page_verts > world_ground_verts / slots_max)
 			return refuse("too many triangles in a page");
 		const auto* shared = reinterpret_cast<const u16*>(index->indices.data());
 		template_indices = std::make_shared<const std::vector<u16>>(shared, shared + index->indices.size() / 2);
-		drawn = std::make_shared<WorldDrawSet>(WorldDrawSet{template_indices, {}});
+		drawn = std::make_shared<WorldDrawSet>(WorldDrawSet{template_indices, {}, index, {}});
+		open_objects();
 		const auto& h = index->header;
 		box.min.set(h.box_min[0], h.box_min[1], h.box_min[2]).sub(offset);
 		box.max.set(h.box_max[0], h.box_max[1], h.box_max[2]).sub(offset);
@@ -380,6 +415,262 @@ struct WorldPager
 		return true;
 	}
 
+	void open_objects()
+	{
+		if (!index->has_objects())
+			return;
+		for (const auto& m : index->game_materials)
+		{
+			u16 bits = 0;
+			if (!world_material || (!world_material(m.name, bits) && !world_material("default", bits)))
+				bits = 0;
+			object_materials.push_back(u16(bits | (m.flags & 3) << 14));
+		}
+		pool = std::make_unique<ObjectPool>();
+		models.resize(index->asset_info.size());
+		u64 count = 0;
+		for (const auto& p : index->page_objects)
+			count += p.count;
+		Msg("[RSG-WORLD] event=objects count=%u models=%u materials=%u places=%u reach=%.0f", u32(count), u32(models.size()),
+			u32(index->asset_materials.size()), ObjectPool::tri_pieces * ObjectPool::piece, world_object_reach);
+	}
+
+	// The index says that something on the page may be solid, and it can be read
+	const wf::PageObjects* solid_objects(const Key& key) const
+	{
+		const auto* on = pool ? index->objects(key.first, key.second) : nullptr;
+		return on && on->solid && on->solid_tris && !objects_rejected.count(key) ? on : nullptr;
+	}
+
+	// The same from any thread: what the index says, also of a page whose objects can not be read
+	const wf::PageObjects* solid_objects_of(const Key& key) const
+	{
+		const auto* on = pool ? index->objects(key.first, key.second) : nullptr;
+		return on && on->solid ? on : nullptr;
+	}
+
+	bool lacks_objects(const Key& key) const { return solid_objects(key) && !objects.count(key); }
+
+	void retire_objects(std::map<Key, Objects>::iterator it)
+	{
+		if (it->second.tree)
+			pool->rest(it->second.place, _max(frame, 1u), published + 1);
+		objects.erase(it);
+		++objects_evicted;
+	}
+
+	// False: no place. Then those of a page much further away become free, in some frames or at once if it must be
+	bool request_objects(const Key& key, const Fvector& at, bool urgent, bool& changed)
+	{
+		const auto* on = solid_objects(key);
+		ObjectPool::Place place;
+		while (!pool->take(on->solid_tris, on->solid_vertices, place))
+		{
+			auto furthest = objects.end();
+			float most = distance(key, at) + (urgent ? 1.f : object_gain);
+			for (auto it = objects.begin(); it != objects.end(); ++it)
+				if (const float d = distance(it->first, at); it->second.tree && d > most)
+				{
+					most = d;
+					furthest = it;
+				}
+			if (furthest == objects.end() || (!urgent && !pool->resting.empty()))
+				return false; // what rests already may do
+			retire_objects(furthest);
+			changed = true;
+			return false;
+		}
+		auto& r = object_requests[key];
+		r.place = place;
+		r.start = Clock::now();
+		r.load = std::make_shared<ObjectLoad>();
+		r.job = jobs_run([index = index, key, place, load = r.load, this, now = sector]()
+		{
+			world_solid_objects(*index, key, solid_models, object_materials.data(), now, offset, verts, tris, place, *load);
+		}, {JobPriority::Stream, &token, "world objects"});
+		return true;
+	}
+
+	bool take_objects(std::map<Key, ObjectRequest>::iterator it, const Fvector& at)
+	{
+		const Key key = it->first;
+		auto& r = it->second;
+		jobs_wait(std::move(r.job));
+		const auto done = Clock::now();
+		auto& load = *r.load;
+		bool added = false;
+		if (!load.error.empty())
+		{
+			Msg("! [RSG-WORLD] event=reject_objects page=%d,%d reason=%s", key.first, key.second, load.error.c_str());
+			objects_rejected[key] = true;
+			added = true; // nobody waits for them any more
+		}
+		else if (distance(key, at) <= object_keep || pins.count(key))
+		{
+			std::shared_ptr<OPCODE_Model> tree;
+			u32 tag = 0;
+			if (load.nodes)
+			{
+				tree = std::make_shared<OPCODE_Model>();
+				if (tree->Adopt(load.nodes, load.count))
+				{
+					load.nodes = nullptr;
+					tag = pool->give_generation(r.place) * world_tris_max;
+				}
+				else
+					tree = nullptr;
+			}
+			const float ms = std::chrono::duration<float, std::milli>(done - r.start).count();
+			object_ms = _max(object_ms, ms);
+			++objects_loaded;
+			Msg("[RSG-WORLD] event=load_objects page=%d,%d triangles=%u distance=%.0f pages=%u places_used=%u ms=%.1f", key.first, key.second,
+				tree ? load.count + 1 : 0, distance(key, at), u32(objects.size()) + 1, pool->used_tris(), ms);
+			if (!tree)
+				pool->mark(r.place, 0);
+			objects[key] = {r.place, tag, tree, u32(published) + 1};
+			object_requests.erase(it);
+			return true;
+		}
+		pool->mark(r.place, 0); // never published
+		object_requests.erase(it);
+		return added;
+	}
+
+	// The objects right here must be solid now, whatever it costs
+	void guard_objects(const Key& key, const Fvector& at, bool& changed)
+	{
+		if (!pool || !lacks_objects(key))
+			return;
+		for (u32 turn = 0; turn < 64 && !object_requests.count(key); ++turn)
+		{
+			bool gave = false;
+			if (request_objects(key, at, true, gave) || (!gave && pool->resting.empty()))
+				break;
+			// What was given up is free as soon as no query looks at a set that had it
+			if (gave)
+				publish_roots();
+			wake_places(0);
+		}
+		if (const auto it = object_requests.find(key); it != object_requests.end())
+			changed |= take_objects(it, at);
+		else
+			Msg("! [RSG-WORLD] event=no_place page=%d,%d objects are not solid, pages=%u", key.first, key.second, u32(objects.size()));
+	}
+
+	void wake_places(u32 rest_frames)
+	{
+		old_roots.erase(std::remove_if(old_roots.begin(), old_roots.end(), [](const auto& r) { return r.second.expired(); }), old_roots.end());
+		u64 oldest = published;
+		for (const auto& r : old_roots)
+			oldest = _min(oldest, r.first);
+		pool->wake(oldest, frame, rest_frames);
+	}
+
+	void publish_roots()
+	{
+		auto next = std::make_shared<WorldRoots>();
+		for (const auto& [key, s] : solid)
+		{
+			const auto on = objects.find(key);
+			next->trees.push_back({s.tree, s.tag});
+			next->pages.push_back(key);
+			next->since.push_back(on == objects.end() ? s.since : _max(s.since, on->second.since));
+			next->grass.push_back(s.grass);
+			next->waits.push_back(lacks_objects(key) ? index->objects(key.first, key.second)->box_max[1] - offset.y : flt_max);
+		}
+		for (const auto& [key, o] : objects)
+			if (o.tree)
+				next->trees.push_back({o.tree, o.tag});
+		next->number = u32(published) + 1;
+		old_roots.push_back({published, std::atomic_load(&roots)});
+		std::atomic_store(&roots, std::shared_ptr<const WorldRoots>(std::move(next)));
+		++published;
+		// Only now: until here a query could still find the pages that left
+		for (u32 i = 0; i < slots_max; ++i)
+			if (!slots[i].used)
+				generation[i].store(0, std::memory_order_release);
+		if (pool)
+			pool->forget();
+	}
+
+	// Models: takes what was read, asks for the nearest that are to be drawn, drops what was not wanted for a minute.
+	// True: the renderer needs to know
+	bool update_models(const Fvector& at, bool pages_changed)
+	{
+		bool changed = false;
+		for (auto it = model_requests.begin(); it != model_requests.end();)
+		{
+			if (!jobs_done(it->second.job)) { ++it; continue; }
+			jobs_wait(std::move(it->second.job));
+			auto& model = models[it->first];
+			auto& load = *it->second.load;
+			if (load.good)
+			{
+				model.mesh = std::shared_ptr<const WorldModel>(it->second.load, &load.model);
+				model_bytes += load.model.vertices.size() * sizeof(wf::Vertex) + load.model.indices.size() * 2;
+				++models_loaded;
+				changed = true;
+			}
+			else
+			{
+				Msg("! [RSG-WORLD] event=reject_model number=%u reason=%s", it->first, load.error.c_str());
+				model.rejected = true;
+			}
+			it = model_requests.erase(it);
+		}
+		if (!pages_changed && frame < next_models && !(changed && !models_wanted.empty()))
+			return changed;
+		if (pages_changed || frame >= next_models)
+		{
+			next_models = frame + model_step;
+			models_wanted.clear();
+			const u32 now = frame + 1;
+			for (const auto& [key, page] : meshes)
+			{
+				if (!page->objects)
+					continue;
+				const float d = _max(distance(key, at) - 160.f, 0.f); // an object may reach so far over the rim of its page
+				for (const auto& o : page->objects->items)
+				{
+					if (o.radius * world_object_reach * 1.15f < d)
+						break; // the others are smaller
+					auto& model = models[o.asset];
+					if (model.seen == now || model.rejected)
+						continue;
+					const float away = o.centre.distance_to(at);
+					if (away > o.radius * (world_object_reach * 1.15f + 1.f))
+						continue;
+					model.seen = now;
+					if (!model.mesh && !model_requests.count(o.asset))
+						models_wanted.push_back({away - o.radius, o.asset});
+				}
+			}
+			std::sort(models_wanted.begin(), models_wanted.end(), [](const auto& a, const auto& b) { return a > b; });
+			for (auto& model : models)
+				if (model.mesh && model.seen + model_keep < now)
+				{
+					model_bytes -= model.mesh->vertices.size() * sizeof(wf::Vertex) + model.mesh->indices.size() * 2;
+					model.mesh = nullptr;
+					changed = true;
+				}
+		}
+		while (!models_wanted.empty() && model_requests.size() < model_jobs)
+		{
+			const u32 asset = models_wanted.back().second;
+			models_wanted.pop_back();
+			if (models[asset].mesh || model_requests.count(asset))
+				continue;
+			auto& r = model_requests[asset];
+			r.load = std::make_shared<ModelLoad>();
+			r.job = jobs_run([index = index, asset, load = r.load]()
+			{
+				load->good = world_model(*index, asset, load->model, load->error);
+			}, {JobPriority::Stream, &token, "world model"});
+		}
+		models_missing = u32(models_wanted.size() + model_requests.size());
+		return changed;
+	}
+
 	float distance(const Key& key, const Fvector& at) const
 	{
 		const float size = float(index->header.page_size);
@@ -389,7 +680,7 @@ struct WorldPager
 	}
 
 	static void work(const wf::Index& index, Key key, bool full, const std::vector<u16>& materials,
-		const std::vector<u16>& grass_materials, u16 sector, WorldLoad& out)
+		const std::vector<u16>& grass_materials, u16 sector, const Fvector& offset, WorldLoad& out)
 	{
 		wf::Reader reader(index);
 		wf::Page page;
@@ -400,6 +691,8 @@ struct WorldPager
 			return;
 		if (!world_draw(index, page, full ? 0 : 1, *draw, out.error))
 			return;
+		if (std::string fault; !world_draw_objects(index, page, offset, draw->objects, fault))
+			Msg("! [RSG-WORLD] event=reject_placements page=%d,%d reason=%s", key.first, key.second, fault.c_str()); // the ground is good
 		draw->x = key.first;
 		draw->z = key.second;
 		draw->origin.set(float(page.header.origin[0]), float(page.header.origin[1]), float(page.header.origin[2]));
@@ -418,7 +711,7 @@ struct WorldPager
 		r.load = std::make_shared<WorldLoad>();
 		r.job = jobs_run([index = index, key, full, load = r.load, this]()
 		{
-			work(*index, key, full, materials, grass_materials, sector, *load);
+			work(*index, key, full, materials, grass_materials, sector, offset, *load);
 		}, {JobPriority::Stream, &token, "world page"});
 	}
 
@@ -506,7 +799,7 @@ struct WorldPager
 
 	bool resolve(int id, StaticTri& to) const
 	{
-		const u32 tri = u32(id) % world_tris_max, wanted = u32(id) / world_tris_max, slot = tri / page_tris;
+		const u32 tri = u32(id) % world_tris_max, wanted = u32(id) / world_tris_max;
 		if (id >= 0 && wanted == coarse_generation && coarse && tri / 2 < coarse->material.size())
 		{
 			coarse_tri(tri, to.v, to.dummy);
@@ -514,14 +807,19 @@ struct WorldPager
 			to.id = id;
 			return true;
 		}
-		if (id >= 0 && wanted && slot < slots_max && generation[slot].load(std::memory_order_acquire) == wanted)
+		const std::atomic<u32>* now = nullptr; // the generation of the place
+		if (tri < slots_max * page_tris)
+			now = &generation[tri / page_tris];
+		else if (pool && tri >= ObjectPool::first_tri)
+			now = &pool->generation[(tri - ObjectPool::first_tri) / ObjectPool::piece];
+		if (id >= 0 && wanted && now && now->load(std::memory_order_acquire) == wanted)
 		{
 			static_cast<TRI&>(to) = tris[tri];
 			for (int i = 0; i < 3; ++i)
 				to.v[i] = verts[to.verts[i]];
 			to.id = id;
 			std::atomic_thread_fence(std::memory_order_acquire);
-			if (generation[slot].load(std::memory_order_relaxed) == wanted)
+			if (now->load(std::memory_order_relaxed) == wanted)
 				return true;
 		}
 		stale += id >= 0;
@@ -725,6 +1023,14 @@ struct WorldPager
 			++evicted;
 			solid_changed = true;
 		}
+		for (auto it = objects.begin(); it != objects.end();)
+		{
+			const auto gone = it++;
+			if (distance(gone->first, at) <= object_keep || pins.count(gone->first))
+				continue;
+			retire_objects(gone);
+			solid_changed = true;
+		}
 		for (auto it = meshes.begin(); it != meshes.end();)
 		{
 			if (distance(it->first, at) <= far_keep) { ++it; continue; }
@@ -788,6 +1094,13 @@ struct WorldPager
 			}
 			it = next;
 		}
+		for (auto it = object_requests.begin(); it != object_requests.end();)
+		{
+			const auto next = std::next(it);
+			if (jobs_done(it->second.job))
+				solid_changed |= take_objects(it, at);
+			it = next;
+		}
 
 		const float take_ms = lap();
 
@@ -798,6 +1111,7 @@ struct WorldPager
 			for (s32 x = page(wx - guard); x <= page(wx + guard); ++x)
 			{
 				const Key key{x, z};
+				guard_objects(key, at, solid_changed);
 				if (solid.count(key) || rejected.count(key) || !index->find(x, z))
 					continue;
 				auto it = requests.find(key);
@@ -859,34 +1173,26 @@ struct WorldPager
 			}
 		}
 
+		if (pool)
+			ask_objects(at, solid_changed);
+		draw_changed |= pool && update_models(at, draw_changed);
+
 		const float ask_ms = lap();
 
 		// 5. Publish at once
 		if (solid_changed)
-		{
-			auto next = std::make_shared<WorldRoots>();
-			for (const auto& [key, s] : solid)
-			{
-				next->trees.push_back({s.tree, s.tag});
-				next->pages.push_back(key);
-				next->since.push_back(s.since);
-				next->grass.push_back(s.grass);
-			}
-			next->number = u32(published) + 1;
-			old_roots.push_back({published, std::atomic_load(&roots)});
-			std::atomic_store(&roots, std::shared_ptr<const WorldRoots>(std::move(next)));
-			++published;
-			// Only now: until here a query could still find the pages that left
-			for (u32 i = 0; i < slots_max; ++i)
-				if (!slots[i].used)
-					generation[i].store(0, std::memory_order_release);
-		}
+			publish_roots();
 		if (draw_changed)
 		{
 			auto next = std::make_shared<WorldDrawSet>();
 			next->indices = template_indices;
 			for (const auto& [key, m] : meshes)
 				next->pages.push_back(m);
+			next->index = index;
+			auto meshes_by_asset = std::make_shared<std::vector<std::shared_ptr<const WorldModel>>>(models.size());
+			for (size_t i = 0; i < models.size(); ++i)
+				(*meshes_by_asset)[i] = models[i].mesh;
+			next->models = std::move(meshes_by_asset);
 			std::atomic_store(&drawn, std::shared_ptr<const WorldDrawSet>(std::move(next)));
 		}
 		const float publish_ms = lap();
@@ -905,7 +1211,36 @@ struct WorldPager
 				frame, VPUSH(at), wx, wz, u32(solid.size()), u32(meshes.size()), u32(requests.size()), loaded_near, loaded_far, evicted,
 				guarded, u32(rejected.size()), u32(pins.size()), u32(held), worst_ms, percent, longest[0]);
 			worst_ms = longest[0] = 0.f;
+			if (pool)
+				Msg("[RSG-WORLD] event=objects_state frame=%u pages=%u open=%u waiting=%u places_used=%u of=%u vertex_places=%u loads=%u evicted=%u rejected=%u worst_load_ms=%.0f models=%u models_missing=%u model_mb=%u",
+					frame, u32(objects.size()), u32(object_requests.size()), objects_waiting, pool->used_tris(), ObjectPool::tri_pieces * ObjectPool::piece,
+					pool->used_verts(), objects_loaded, objects_evicted, u32(objects_rejected.size()), object_ms, models_loaded, models_missing, u32(model_bytes >> 20));
+			object_ms = 0.f;
 		}
+	}
+
+	// Solid objects of the pages within object_load and of the pinned ones, the nearest first
+	void ask_objects(const Fvector& at, bool& changed)
+	{
+		wake_places(slot_rest_frames);
+		objects_waiting = 0;
+		wanted.clear();
+		const float size = float(index->header.page_size), wx = at.x + offset.x, wz = at.z + offset.z;
+		for (s32 z = s32(floorf((wz - object_load) / size)); z <= s32(floorf((wz + object_load) / size)); ++z)
+			for (s32 x = s32(floorf((wx - object_load) / size)); x <= s32(floorf((wx + object_load) / size)); ++x)
+				if (const float d = distance({x, z}, at); d <= object_load && lacks_objects({x, z}) && !object_requests.count({x, z}))
+					wanted.push_back({d, {x, z}});
+		for (const auto& [key, pin] : pins)
+			if (const float d = distance(key, at); d > object_load && lacks_objects(key) && !object_requests.count(key))
+				wanted.push_back({d, key});
+		std::sort(wanted.begin(), wanted.end());
+		for (const auto& [d, key] : wanted)
+		{
+			if (object_requests.size() >= object_jobs || !request_objects(key, at, false, changed))
+				break;
+			++objects_waiting;
+		}
+		objects_waiting = u32(wanted.size()) - objects_waiting;
 	}
 
 	std::vector<std::pair<float, Key>> wanted;
@@ -928,10 +1263,20 @@ u32 MODEL::world_ground(float x, float z, bool& missing, float& top) const
 	const auto active = world_roots();
 	const float size = float(world->index->header.page_size);
 	const WorldPager::Key key{s32(floorf((x + world->offset.x) / size)), s32(floorf((z + world->offset.z) / size))};
-	const wf::PageEntry* entry = std::binary_search(active->pages.begin(), active->pages.end(), key) ? nullptr : world->index->find(key.first, key.second);
-	missing = entry != nullptr;
-	if (missing)
+	const auto page = std::lower_bound(active->pages.begin(), active->pages.end(), key);
+	if (page != active->pages.end() && *page == key)
+	{
+		// The ground is here. Without the objects what stands on a floor or a roof would fall through it
+		const float objects = active->waits[size_t(page - active->pages.begin())];
+		if ((missing = objects != flt_max))
+			top = objects;
+	}
+	else if (const auto* entry = world->index->find(key.first, key.second); (missing = entry != nullptr))
+	{
 		top = world->top_at(x, z, *entry);
+		if (const auto* objects = world->solid_objects_of(key))
+			top = _max(top, objects->box_max[1] - world->offset.y);
+	}
 	world->held += missing;
 	return active->number;
 }
@@ -1000,12 +1345,14 @@ bool MODEL::open_world(LPCSTR path, u16 sector, Fbox& box)
 		return false;
 	}
 	world->sector = sector;
-	verts_count = int(WorldPager::slots_max * world->page_verts);
-	tris_count = int(WorldPager::slots_max * world->page_tris);
-	verts = CALLOC(Fvector, verts_count);
-	tris = CALLOC(TRI, tris_count);
-	ZeroMemory(verts, verts_count * sizeof(Fvector));
-	ZeroMemory(tris, tris_count * sizeof(TRI));
+	const u32 ground_verts = WorldPager::slots_max * world->page_verts, ground_tris = WorldPager::slots_max * world->page_tris;
+	verts_count = int(world->pool ? world_ground_verts + ObjectPool::vert_pieces * ObjectPool::piece : ground_verts);
+	tris_count = int(world->pool ? world_tris_max : ground_tris);
+	// The part of the objects is not cleared: nothing reads a place before its page is in, and memory never touched costs nothing
+	verts = CALLOC_RAW(Fvector, verts_count);
+	tris = CALLOC_RAW(TRI, tris_count);
+	ZeroMemory(verts, ground_verts * sizeof(Fvector));
+	ZeroMemory(tris, ground_tris * sizeof(TRI));
 	world->verts = verts;
 	world->tris = tris;
 	box = world->box;

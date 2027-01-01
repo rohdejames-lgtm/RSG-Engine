@@ -341,7 +341,9 @@ void CLevel::Load_GameSpecific_CFORM(CDB::TRI* tris, u32 count)
 // The paged world names its materials (CDB::world_material)
 bool world_material_bits(LPCSTR name, u16& bits)
 {
-	const u16 index = u16(GMLib.GetMaterialIt(name) - GMLib.FirstMaterial());
+	// Digits only: the id of a material, as the models of the world name theirs
+	const bool id = *name && strspn(name, "0123456789") == xr_strlen(name);
+	const u16 index = u16((id ? GMLib.GetMaterialItByID(atoi(name)) : GMLib.GetMaterialIt(name)) - GMLib.FirstMaterial());
 	if (index >= GMLib.CountMaterial())
 		return false;
 	const SGameMtl* mtl = GMLib.GetMaterialByIdx(index);

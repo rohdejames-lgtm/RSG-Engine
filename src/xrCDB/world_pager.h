@@ -16,6 +16,33 @@ namespace Opcode { class OPCODE_Model; }
 
 namespace CDB
 {
+// The objects that stand on a page (job E12b), level metres. point = v.x * turn[0] + v.y * turn[1] + v.z * turn[2] + place
+struct WorldObject
+{
+	float turn[3][3];
+	Fvector place, centre;
+	float radius;
+	u32 asset;
+};
+
+struct WorldObjects
+{
+	Fbox box;
+	std::vector<WorldObject> items; // largest first
+};
+
+// The mesh of one model, as often as it stands in the world
+struct WorldModel
+{
+	struct Range { u32 material, first, triangles, base, vertices; }; // material: row of Index::asset_materials; base: vertex
+	std::vector<world_format::Vertex> vertices;
+	std::vector<u16> indices;
+	std::vector<Range> ranges, shadow; // without holes first; shadow: the same with everything without holes in one
+};
+
+enum class WorldSurface : u8 { solid, holes, none }; // none: not drawn
+WorldSurface world_surface(const world_format::AssetMaterial& material);
+
 // The ground mesh of one page. Never changes after it is published.
 struct WorldDrawPage
 {
@@ -29,12 +56,15 @@ struct WorldDrawPage
 	std::vector<u16> indices;
 	Lod lods[world_format::max_lods];
 	std::vector<Range> skin_ranges; // first: vertex
+	std::shared_ptr<const WorldObjects> objects; // may be null
 };
 
 struct WorldDrawSet
 {
 	std::shared_ptr<const std::vector<u16>> indices; // of all LODs, for pages without their own
 	std::vector<std::shared_ptr<const WorldDrawPage>> pages;
+	std::shared_ptr<const world_format::Index> index;
+	std::shared_ptr<const std::vector<std::shared_ptr<const WorldModel>>> models; // by asset; null: not read
 };
 
 // The ground under the grass of one page (job E8), one entry for each slot of 2 m (DETAIL_SLOT_SIZE). Lives as long as
@@ -57,6 +87,7 @@ struct WorldRoots
 	std::vector<std::pair<s32, s32>> pages; // sorted
 	std::vector<u32> since; // the number of the set that each page came with
 	std::vector<std::shared_ptr<const WorldGrass>> grass; // may hold nullptr
+	std::vector<float> waits; // flt_max, or the objects of the page are still to come and none reaches above this, level metres
 	u32 number = 1;
 };
 }

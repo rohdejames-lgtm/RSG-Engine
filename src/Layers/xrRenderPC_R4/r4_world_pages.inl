@@ -1,5 +1,7 @@
 // Included by r4_R_render.cpp. Draws the ground of the paged world (xrCDB/world_pager.h) into the G-buffer.
 #include "../../xrCore/frame_loads.h"
+#include <mutex>
+#include "r4_world_objects.inl"
 
 struct CRender::WorldPages
 {
@@ -38,6 +40,7 @@ struct CRender::WorldPages
 	ID3DIndexBuffer* shared = nullptr;
 	u32 pass = 0, uploads = 0, next_report = 0;
 	u64 upload_ticks = 0; // of this pass
+	WorldObjectDraws objects;
 
 	~WorldPages()
 	{
@@ -158,6 +161,12 @@ void CRender::render_world_casters(CBackend& commands, const CFrustum& frustum, 
 			++draws;
 		}
 	}
+	if (const auto scene = std::atomic_load(&m_world_pages->objects.scene))
+	{
+		const auto count = m_world_pages->objects.draw(commands, *scene, frustum, true, lamp);
+		m_world_pages->objects.shadow_draws.fetch_add(count.draws, std::memory_order_relaxed);
+		m_world_pages->objects.shadow_objects.fetch_add(count.objects, std::memory_order_relaxed);
+	}
 	commands.set_xform_world(Fidentity);
 	commands.set_Vertices(nullptr, 0);
 	commands.set_Indices(nullptr);
@@ -254,6 +263,9 @@ void CRender::render_world_pages(CBackend& commands)
 		}
 		++visible;
 	}
+	world.objects.prepare(set);
+	if (const auto scene = std::atomic_load(&world.objects.scene))
+		world.objects.last = world.objects.draw(commands, *scene, ViewBase, false, nullptr);
 	// Do not leave the last page's buffers bound to the immediate context.
 	commands.set_xform_world(Fidentity);
 	commands.set_xform_world_prev(Fidentity);
@@ -308,5 +320,9 @@ void CRender::render_world_pages(CBackend& commands)
 		world.next_report = Device.dwFrame + 600;
 		Msg("[RSG-WORLD-R4] event=state frame=%u pages=%u visible=%u triangles=%u uploads=%u waiting=%u casters=%u shadow_draws=%u lamp_draws=%u rain_draws=%u", Device.dwFrame,
 			u32(set->pages.size()), visible, triangles, world.uploads, missing, caster_count, world.shadow_draws.exchange(0), world.lamp_draws.exchange(0), world.rain_draws.exchange(0));
+		auto& o = world.objects;
+		if (!o.materials.empty())
+			Msg("[RSG-WORLD-R4] event=objects frame=%u visible=%u draws=%u triangles=%u models=%u materials_wanted=%u shadow_draws=%u shadow_objects=%u", Device.dwFrame,
+				o.last.objects, o.last.draws, o.last.triangles, o.uploads, u32(o.wanted.size()), o.shadow_draws.exchange(0), o.shadow_objects.exchange(0));
 	}
 }

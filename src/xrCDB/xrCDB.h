@@ -90,7 +90,10 @@ namespace CDB
 	// Name of a game material -> the low 16 bits of TRI::dummy. Returns false for an unknown name. Set by the game.
 	using WorldMaterial = bool(LPCSTR name, u16& bits);
 	extern WorldMaterial* world_material;
-	constexpr u32 world_tris_max = 1u << 22; // of all page places; the bits above are the generation, 1..510; 511: the coarse world
+	// Numbers of triangles: 23 bits for the place in the arrays, above them 8 bits of generation, 1..254; 255: the coarse world.
+	// The first quarter of the places belongs to the ground (256 pages), the rest to the objects (world_objects.inl)
+	constexpr u32 world_tris_max = 1u << 23, world_ground_tris = world_tris_max / 4, world_coarse_generation = 255;
+	extern float world_object_reach; // r4_world_objects: an object is drawn up to so many times its radius away. 0: none
 	struct WorldPager;
 	struct WorldRoots;
 	struct WorldGrass;

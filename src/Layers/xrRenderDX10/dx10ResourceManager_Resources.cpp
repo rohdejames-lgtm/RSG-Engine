@@ -173,6 +173,59 @@ void CResourceManager::_DeletePass(const SPass* P)
 	Msg("! ERROR: Failed to find compiled pass");
 }
 
+// Objects of the paged world (r4_world_objects.inl). While a thread has world_object_shaders set, every vertex shader it asks for
+// is the one of the game with this ending: the same file, but the matrices of the object come from a buffer with one entry for
+// each of the objects drawn in one call. What the file says itself stays as it is, whoever wrote it
+thread_local bool world_object_shaders = false;
+std::atomic<bool> world_object_shaders_failed = false;
+extern const char world_object_shader[] = "@rsg_objects";
+
+// Empty: the file is not of the kind "TYPE main(TYPE NAME)"
+static xr_string world_object_source(const xr_string& file)
+{
+	const auto word = [](char c) { return isalnum(u8(c)) || c == '_'; };
+	for (size_t at = file.find("main"); at != xr_string::npos; at = file.find("main", at + 4))
+	{
+		size_t from = at, open = at + 4;
+		while (open < file.size() && isspace(u8(file[open]))) ++open;
+		if (!from || word(file[from - 1]) || open >= file.size() || file[open] != '(')
+			continue;
+		while (from && isspace(u8(file[from - 1]))) --from;
+		const size_t type_end = from;
+		while (from && word(file[from - 1])) --from;
+		const xr_string result = file.substr(from, type_end - from);
+		size_t in = open + 1;
+		while (in < file.size() && isspace(u8(file[in]))) ++in;
+		size_t in_end = in;
+		while (in_end < file.size() && word(file[in_end])) ++in_end;
+		const size_t close = file.find(')', in);
+		if (result.empty() || in_end == in || close == xr_string::npos || file.substr(in, close - in).find_first_of(",:") != xr_string::npos)
+			return xr_string();
+		const xr_string input = file.substr(in, in_end - in);
+		const bool motion = file.find("m_wvp_prev") != xr_string::npos;
+		xr_string out = "#include \"common.h\"\n";
+		if (motion)
+			out += "#include \"screenspace_mvectors.h\"\n";
+		out +=
+			"#undef FXVS\n#define FXVS\n"
+			"struct rsg_object { float4 x, y, z; };\n"
+			"StructuredBuffer<rsg_object> rsg_objects : register(t0);\n"
+			"uniform float4 rsg_object_base;\n"
+			"static float4x4 rsg_WVP, rsg_prev;\nstatic float3x4 rsg_WV, rsg_W;\n"
+			"#define m_WVP rsg_WVP\n#define m_WV rsg_WV\n#define m_W rsg_W\n#define m_wvp_prev rsg_prev\n#define main rsg_main\n#line 1\n";
+		out += file;
+		out += "\n#undef main\n#undef m_WVP\n#undef m_WV\n#undef m_W\n#undef m_wvp_prev\n";
+		out += result + " main(" + input + " I, uint id : SV_InstanceID)\n{\n"
+			"	rsg_object o = rsg_objects[uint(rsg_object_base.x) + id];\n"
+			"	float4x4 place = float4x4(o.x, o.y, o.z, float4(0, 0, 0, 1));\n"
+			"	rsg_WVP = mul(m_WVP, place);\n	rsg_WV = mul(m_WV, place);\n	rsg_W = mul(m_W, place);\n";
+		out += motion ? "	rsg_prev = mul(m_wvp_prev, place);\n" : "	rsg_prev = rsg_WVP;\n";
+		out += "	return rsg_main(I);\n}\n";
+		return out;
+	}
+	return xr_string();
+}
+
 //--------------------------------------------------------------------------------------------------------------
 SVS* CResourceManager::_CreateVS(LPCSTR _name)
 {  
@@ -221,6 +274,9 @@ SVS* CResourceManager::_CreateVS(LPCSTR _name)
 			strncpy(shName, _name, size);
 			shName[size] = 0;
 		}
+		const bool for_objects = strstr(_name, world_object_shader) != nullptr;
+		if (char* ending = strstr(shName, world_object_shader))
+			*ending = 0;
 
 		string_path cname;
 		strconcat(sizeof(cname), cname, ::Render->getShaderPath(),/*_name*/shName, ".vs");
@@ -260,6 +316,18 @@ SVS* CResourceManager::_CreateVS(LPCSTR _name)
 		{
 			c_target = "vs_2_0";
 			c_entry = "main_vs_2_0";
+		}
+
+		if (for_objects)
+		{
+			const xr_string source = world_object_source(data);
+			if (source.empty() || FAILED(::Render->shader_compile(name, (DWORD const*)source.c_str(), UINT(source.size()), c_entry, c_target,
+				D3D10_SHADER_PACK_MATRIX_ROW_MAJOR, (void*&)_vs)))
+			{
+				Msg("! [RSG-WORLD-R4] event=object_shader result=FAIL file=%s", cname);
+				world_object_shaders_failed = true; // nothing is drawn with it
+			}
+			return register_vs(_vs);
 		}
 
 		HRESULT const _hr = ::Render->shader_compile(name, (DWORD const*)data, size, c_entry, c_target,
