@@ -110,6 +110,8 @@ void CPHShell::Disable()
 		(*i)->Disable();
 	}
 	ClearCashedTries();
+	if (ph_world && asleep_in_hold()) // put to sleep by the game after a load: its page may be there already
+		ph_world->LookAtPagesAgain();
 }
 
 void CPHShell::DisableCollision()
@@ -218,6 +220,12 @@ float CPHShell::getVolume()
 	for (i = elements.begin(); elements.end() != i; ++i) v += (*i)->getVolume();
 
 	return v;
+}
+
+void CPHShell::hold_ended()
+{
+	for (CPHElement* element : elements)
+		element->hold_ended();
 }
 
 float CPHShell::getDensity()

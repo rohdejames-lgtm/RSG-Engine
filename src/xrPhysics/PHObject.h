@@ -118,6 +118,10 @@ public:
 	void remove_from_recently_deactivated();
 	// Fell asleep while it was held over ground that was not loaded: wakes it. False: it lies on something, or is awake
 	bool wake_held();
+	bool asleep_in_hold();
+	void mark_held(); // as if it had fallen asleep in a hold: restored from a save that says so
+	// The ground under it has come: it starts to fall, slow as a body at rest. Its sleep counter starts again
+	virtual void hold_ended() { ; }
 	void check_recently_deactivated();
 	void collision_disable();
 	void collision_enable();

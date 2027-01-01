@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "Physics.h"
 #include "PHNearSearch.h"
 #include "phupdateobject.h"
@@ -59,6 +61,7 @@ class CPHWorld : public pureFrame,
 	xr_vector<CPHObject*> m_step_islands;
 	u32 m_world_seen = 0; // the set of pages of the paged world at the last WakeHeld
 	xr_vector<Fbox> m_world_came;
+	std::atomic<bool> m_world_again{false}; // all pages count as new in the next WakeHeld
 	PH_OBJECT_STORAGE m_freezed_objects;
 	PH_OBJECT_STORAGE m_recently_disabled_objects;
 	PH_UPDATE_OBJECT_STORAGE m_update_objects;
@@ -114,6 +117,7 @@ public:
 
 	void FrameStep(dReal step = 0.025f);
 	void WakeHeld();
+	void LookAtPagesAgain();
 	void Step();
 	void StepTouch();
 	void CutVelocity(float l_limit, float a_limit);

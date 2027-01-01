@@ -5,6 +5,13 @@
 #include "phobject.h"
 #include "phworld.h"
 #include "phshell.h"
+#include "../xrcdb/xr_area.h"
+
+static bool over_paged_world()
+{
+	const CDB::MODEL* model = ph_world ? ph_world->ObjectSpace().GetStaticModel() : nullptr;
+	return model && model->is_world();
+}
 
 void CPHElement::get_State(SPHNetState& state)
 {
@@ -21,7 +28,8 @@ void CPHElement::get_State(SPHNetState& state)
 		state.enabled = false;
 		return;
 	}
-	state.enabled = !!dBodyIsEnabled(m_body);
+	// Asleep in a hold it does not lie on anything: a save keeps it as awake, see set_State
+	state.enabled = dBodyIsEnabled(m_body) || (over_paged_world() && m_shell->asleep_in_hold());
 }
 
 void CPHElement::set_State(const SPHNetState& state)
@@ -51,6 +59,10 @@ void CPHElement::set_State(const SPHNetState& state)
 		Disable();
 	}
 #endif
+	// The object itself is saved as asleep and is put to sleep after this (CPhysicsShellHolder::net_Spawn): the mark stays
+	// and CPHWorld::WakeHeld wakes it over its page. Awake, it loses the mark when it next meets the ground
+	if (state.enabled && over_paged_world())
+		m_shell->mark_held();
 	CPHDisablingFull::Reinit();
 	m_flags.set(flUpdate,TRUE);
 }

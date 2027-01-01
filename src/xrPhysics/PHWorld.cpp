@@ -556,6 +556,8 @@ void CPHWorld::WakeHeld()
 	const CDB::MODEL* model = ObjectSpace().GetStaticModel();
 	if (!model->is_world())
 		return;
+	if (m_world_again.exchange(false))
+		m_world_seen = 0;
 	model->world_came(m_world_seen, m_world_came);
 	u32 woken = 0;
 	for (const Fbox& page : m_world_came)
@@ -571,6 +573,12 @@ void CPHWorld::WakeHeld()
 		Msg("[RSG-WORLD] event=wake bodies=%u pages=%u set=%u", woken, u32(m_world_came.size()), m_world_seen);
 	if (!m_world_came.empty())
 		r_spatial.clear_not_free();
+}
+
+void CPHWorld::LookAtPagesAgain()
+{
+	if (m_step_thread != GetCurrentThreadId()) // a step puts bodies outside of the world to sleep: not again each frame
+		m_world_again = true;
 }
 
 void CPHWorld::FrameStep(dReal step)

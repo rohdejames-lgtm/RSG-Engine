@@ -72,6 +72,7 @@ public:
 	void SetPhObjectInElements();
 	virtual void EnableObject(CPHObject* obj);
 	virtual void DisableObject();
+	virtual void hold_ended();
 
 	virtual void SetAirResistance(dReal linear = default_k_l, dReal angular = default_k_w)
 	{

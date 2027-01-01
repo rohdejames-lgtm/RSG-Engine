@@ -81,7 +81,7 @@ static void visit_geoms(dGeomID geom, const Visit& visit)
 		visit_geoms(dSpaceGetGeom((dSpaceID)geom, i), visit);
 }
 
-bool CPHObject::wake_held()
+bool CPHObject::asleep_in_hold()
 {
 	if (m_flags.test(st_activated) || m_flags.test(st_freezed))
 		return false;
@@ -91,7 +91,21 @@ bool CPHObject::wake_held()
 		const dxGeomUserData* data = retrieveGeomUserData(geom);
 		held |= data && data->hold_y != -dInfinity; // see dSortTriPrimitiveCollide
 	});
-	if (!held)
+	return held;
+}
+
+void CPHObject::mark_held()
+{
+	visit_geoms(dSpacedGeom(), [](dGeomID geom)
+	{
+		if (dxGeomUserData* data = retrieveGeomUserData(geom))
+			data->hold_y = -1e6f; // below every body: a hold that goes on takes the height the body has then
+	});
+}
+
+bool CPHObject::wake_held()
+{
+	if (!asleep_in_hold())
 		return false;
 	EnableObject(0);
 	visit_geoms(dSpacedGeom(), [](dGeomID geom)

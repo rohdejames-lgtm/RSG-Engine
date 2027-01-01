@@ -585,6 +585,17 @@ void CPHElement::Disable()
 	dBodyDisable(m_body);
 }
 
+// A body that falls for less than 0.11 s has moved less than the 6 cm that the level 2 check calls lying still. If its hold
+// ended just before that check, it fell asleep in the air
+void CPHElement::hold_ended()
+{
+	if (!isActive())
+		return;
+	dBodyEnable(m_body);
+	m_disabled = false;
+	CPHDisablingFull::Reinit();
+}
+
 void CPHElement::ReEnable()
 {
 	//dJointGroupEmpty(m_saved_contacts);

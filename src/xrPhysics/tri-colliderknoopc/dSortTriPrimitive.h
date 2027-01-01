@@ -159,7 +159,12 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 			SURFACE(contact, 0)->mode = holds ? data->tri_material : 0;
 			return 1;
 		}
-		data->hold_y = -dInfinity;
+		if (data->hold_y != -dInfinity)
+		{
+			data->hold_y = -dInfinity;
+			if (data->ph_object)
+				data->ph_object->hold_ended();
+		}
 		if (data->world_pages != pages)
 		{
 			pages_changed = true;

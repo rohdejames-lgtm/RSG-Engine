@@ -154,6 +154,7 @@ public: //
 	//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 	virtual void Disable(); //
 	virtual void ReEnable(); //
+	void hold_ended(); // see CPHObject
 	void Enable(); //aux
 	virtual bool isEnabled() const { return isActive() && dBodyIsEnabled(m_body); }
 	virtual bool isFullActive() const { return isActive() && !m_flags.test(flActivating); }
