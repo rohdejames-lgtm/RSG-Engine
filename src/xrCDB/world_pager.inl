@@ -1394,6 +1394,7 @@ struct WorldPager
 			auto& ask = it->second;
 			if (frame > ask.seen + WorldAi::ask_frames)
 			{
+				Msg("[RSG-WORLD] event=ask_forgotten id=%u frame=%u asked=%u seen=%u told=%d", it->first, frame, ask.first, ask.seen, int(ask.told));
 				it = ai->asks.erase(it);
 				continue;
 			}

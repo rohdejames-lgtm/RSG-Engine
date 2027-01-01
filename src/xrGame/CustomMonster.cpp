@@ -502,6 +502,12 @@ void CCustomMonster::update_sound_player()
 	sound().update(client_update_fdelta());
 }
 
+bool CCustomMonster::walks_unseen() const
+{
+	const CLevelGraph* const nodes = ai().get_level_graph();
+	return nodes && nodes->paged() && g_Alive() && !H_Parent() && !getDestroy();
+}
+
 void CCustomMonster::UpdateCL()
 {
 	START_PROFILE("CustomMonster/client_update", PROF_CAT(AI))

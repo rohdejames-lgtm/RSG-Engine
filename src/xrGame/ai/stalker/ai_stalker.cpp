@@ -1033,7 +1033,11 @@ float g_ai_unseen_update_dist = 10.f; // console variable ai_unseen_update_dist
 // covers the time in between, client_update_delta reaches back 100 ms at most
 bool CAI_Stalker::unseen_update_can_wait()
 {
-	if (!g_ai_unseen_update_ms || (Device.dwTimeGlobal - last_client_update_time() >= u32(g_ai_unseen_update_ms)))
+	// Whom only walks_unseen keeps in the list needs no more than 30 updates a second
+	int wait_ms = g_ai_unseen_update_ms;
+	if (wait_ms < 33 && walks_unseen() && Device.vCameraPosition.distance_to_sqr(Position()) > _sqr(CROW_RADIUS))
+		wait_ms = 33;
+	if (!wait_ms || (Device.dwTimeGlobal - last_client_update_time() >= u32(wait_ms)))
 		return false;
 
 	if (!g_Alive() || H_Parent() || !Visual() || (Visual()->getVisData().hom_frame + 2 > Device.dwFrame))
@@ -1658,7 +1662,7 @@ void CAI_Stalker::aim_target(Fvector& result, const CGameObject* object)
 BOOL CAI_Stalker::AlwaysTheCrow()
 {
 	VERIFY(character_physics_support ());
-	return (character_physics_support()->interactive_motion());
+	return (character_physics_support()->interactive_motion() || inherited::AlwaysTheCrow());
 }
 
 smart_cover::cover const* CAI_Stalker::get_current_smart_cover()

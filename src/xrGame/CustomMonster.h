@@ -186,6 +186,10 @@ public:
 	virtual void shedule_Update(u32 DT);
 	virtual void shedule_Sense();
 	virtual void UpdateCL();
+	// Lives in a paged world. Online there reaches far beyond what is drawn, and who is not drawn is updated only with his
+	// schedule, every 0.6 s, of which client_update_delta counts 0.1 s at most: he would creep instead of walk
+	bool walks_unseen() const;
+	virtual BOOL AlwaysTheCrow() { return inherited::AlwaysTheCrow() || walks_unseen(); }
 
 	// Network
 	virtual void net_Export(NET_Packet& P); // export to server
