@@ -300,7 +300,9 @@ IC void dGeomUserDataResetLastPos(dxGeom* geom)
 	(dGeomGetUserData(geom))->pushing_b_neg = false;
 	(dGeomGetUserData(geom))->b_static_colide = true;
 	(dGeomGetUserData(geom))->world_pages = 0;
-	(dGeomGetUserData(geom))->hold_y = -dInfinity;
+	// Held and moved: it is held on where it is now (CPHObject::mark_held). Without the mark nobody would wake a sleeping one when its page comes
+	dReal& hold_y = (dGeomGetUserData(geom))->hold_y;
+	hold_y = hold_y == -dInfinity || hold_y == dInfinity ? -dInfinity : -1e6f;
 
 	(dGeomGetUserData(geom))->last_aabb_size.set(0, 0, 0);
 }
