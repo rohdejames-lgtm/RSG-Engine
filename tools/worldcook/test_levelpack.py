@@ -21,7 +21,12 @@ def main():
         text = lambda n: dict(name=n, game_material="materials\\grass", texture="a\\b", detail="a\\c")
         (t / "world.json").write_text(json.dumps(dict(heights="heights.npy", origin_xz_m=[-512, -512], step_m=2, materials=[text("ground")])))
         run("worldcook.py", "cook", t / "world.json", t / "cooked", "--workers", 1)
-        make = lambda pack: run("levelpack.py", "make", t / "world.json", t / "cooked", t / pack, "--name", "small_world", "--graph", 128)
+        grass = ("level.details", "build_details.dds")
+        (t / "grass").mkdir()
+        for f in grass:
+            (t / "grass" / f).write_text(f)
+        make = lambda pack: run("levelpack.py", "make", t / "world.json", t / "cooked", t / pack, "--name", "small_world", "--graph", 128,
+                                "--grass", t / "grass")
         assert "nodes=16384 travel_points=64 " in make("pack")
         assert "result=PASS" in run("levelpack.py", "verify", t / "world.json", t / "pack")
         make("again")
@@ -32,8 +37,18 @@ def main():
         (game / "configs" / "own.ltx").write_text("x")
         run("levelpack.py", "install", t / "pack", game)
         assert len([p for p in game.rglob("*") if p.is_file()]) == len(a["files"]) + 1
+        for f in grass:
+            assert (game / "levels" / "small_world" / f).read_text() == f, f"{f} was not installed"
         run("levelpack.py", "remove", t / "pack", game)
         assert [p.name for p in game.rglob("*") if p.is_file()] == ["own.ltx"]
+        for f in grass:  # gone from the pack and from its list: verify must still miss it
+            path, listed = t / "again" / "gamedata" / "levels" / "small_world" / f, t / "again" / "pack.json"
+            info = json.loads(listed.read_text())
+            del info["files"][f"levels/small_world/{f}"]
+            listed.write_text(json.dumps(info))
+            path.unlink()
+            assert f"no grass file {f}" in run("levelpack.py", "verify", t / "world.json", t / "again", ok=False)
+            make("again")
         f = t / "pack" / "gamedata" / "levels" / "small_world" / "level.ai"
         data = bytearray(f.read_bytes())
         data[200] ^= 1

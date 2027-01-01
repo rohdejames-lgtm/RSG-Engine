@@ -1,11 +1,11 @@
 """Makes a cooked world a level of the game: a level pack (docs/spawn_overlays.md) with a coarse AI map.
 
   python levelpack.py make   WORLD.json COOKED PACK --name LEVEL [--start X Z] [--node 8] [--graph 512]
-                             [--offset X Y Z] [--link LEVEL X Y Z] [--global-rect X0 Y0 X1 Y1] [--title TEXT]
+                             [--offset X Y Z] [--link LEVEL X Y Z] [--global-rect X0 Y0 X1 Y1] [--title TEXT] [--grass DIR]
   python levelpack.py verify WORLD.json PACK       reads the pack back and compares it with the heights
   python levelpack.py install|remove PACK GAMEDATA copies the pack's files in, or deletes exactly those files
 
-COOKED holds world.wmi. Level metres are world metres. Nothing of the game is changed: PACK\\gamedata holds only new files.
+COOKED holds world.wmi. --grass is the level folder whose grass files (level.details, build_details.dds) the pack takes. Level metres are world metres. Nothing of the game is changed: PACK\\gamedata holds only new files.
 The AI map is one node per --node metres, all neighbours joined: enough to run the level, not to lead people on foot.
 """
 import argparse, hashlib, json, shutil, struct, sys
@@ -17,6 +17,9 @@ import formats as F
 from source import Source
 
 SEED = Path(__file__).parent / "level_seed"  # a 64 m test level: shaders, sun light, one sector
+GRASS = ("level.details", "build_details.dds")  # the engine draws the grass of a paged world from these two
+GRASS_FROM = (Path(__file__).resolve().parents[4] / "engine-snapshot/RSG-Streaming-Prototype/live-junction-game"
+              / "gamedata/levels/wm01_supply_road")
 NO_LINK = (1 << 26) - 1
 NODE = np.dtype([("links", "u1", 13), ("high", "<u2"), ("low", "<u2"), ("plane", "<u2"), ("xz", "<u4"), ("y", "<u2")])
 VERT = np.dtype([("lpos", "<f4", 3), ("gpos", "<f4", 3), ("level", "u1"), ("node", "u1", 3), ("types", "u1", 4),
@@ -200,6 +203,9 @@ def make(a):
         raise SystemExit("levelpack: FAILED: --node must be a multiple of two height steps and divide --graph")
     if a.pack.exists() and not (a.pack / "pack.json").exists() and any(a.pack.iterdir()):
         raise SystemExit("levelpack: FAILED: PACK holds something else")
+    for f in GRASS:
+        if not (a.grass / f).is_file():
+            raise SystemExit(f"levelpack: FAILED: no {f} in {a.grass} (--grass)")
     game = a.pack / "gamedata"
     if game.exists():
         shutil.rmtree(game)
@@ -223,6 +229,8 @@ def make(a):
 
     low, high = float(height.min()), float(height.max())
     write_seed(level, low - 60)
+    for f in GRASS:
+        shutil.copyfile(a.grass / f, level / f)
     # With the pages open the engine takes only the sector from this file: two triangles under the ground
     corners = np.array([(x0, low - 60, z0), (x0, low - 60, z1), (x1, low - 60, z1), (x1, low - 60, z0)], "<f4")
     (level / "level.cform").write_bytes(struct.pack("<3I6f", 4, 4, 2, x0, low - 64, z0, x1, high + 500, z1) + corners.tobytes()
@@ -261,6 +269,8 @@ def verify(a):
     check = lambda ok, text: ok or bad.append(text)
     for f, want in info["files"].items():
         check((game / f).is_file() and hashlib.sha256((game / f).read_bytes()).hexdigest() == want, f"{f} is missing or changed")
+    for f in GRASS:  # also for a pack whose list never had them
+        check((game / "levels" / name / f).is_file(), f"no grass file {f}")
     raw = (game / "levels" / name / "level.ai").read_bytes()
     version, count, cell, factor, bx, by, bz, ex, ey, ez, own = AI_HEADER.unpack_from(raw)
     nodes = np.frombuffer(raw, NODE, count, AI_HEADER.size)
@@ -347,6 +357,7 @@ def main():
     m.add_argument("--offset", type=float, nargs=3, default=(40000., 0., 40000.), metavar=("X", "Y", "Z"))
     m.add_argument("--link", nargs=4, default=("k01_darkscape", "501.00", "-2.18", "-129.84"), metavar=("LEVEL", "X", "Y", "Z"))
     m.add_argument("--global-rect", type=float, nargs=4, default=(2070, 1600, 2086, 1616), metavar=("X0", "Y0", "X1", "Y1"))
+    m.add_argument("--grass", type=Path, default=GRASS_FROM, metavar="DIR")
     v = sub.add_parser("verify")
     v.add_argument("world")
     v.add_argument("pack", type=Path)
