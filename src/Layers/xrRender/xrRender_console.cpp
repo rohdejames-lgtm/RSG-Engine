@@ -1775,10 +1775,16 @@ public:
 //-----------------------------------------------------------------------
 void xrRender_initconsole()
 {
-	own_levels = {ps_r__LOD, ps_r__ssaDISCARD, ps_r2_ssaLOD_A, ps_r2_ssaLOD_B, 0.f};
+	// The engine comes here twice, the second time after user.ltx: what the renderer reads is a product by then, not the player's value
+	static bool own_known = false;
+	if (!own_known)
+	{
+		own_known = true;
+		own_levels = {ps_r__LOD, ps_r__ssaDISCARD, ps_r2_ssaLOD_A, ps_r2_ssaLOD_B, 0.f};
 #ifdef USE_DX11
-	own_levels.objects = CDB::world_object_reach;
+		own_levels.objects = CDB::world_object_reach;
 #endif
+	}
 	CMD2(CCC_WorldLevel, "rsg_chunk_level", &world_levels::chunk_setting); // paged world: how much is loaded and drawn
 	CMD2(CCC_WorldLevel, "rsg_lod_level", &world_levels::lod_setting); // paged world: how fine it is drawn
 	world_levels::apply();
