@@ -361,11 +361,16 @@ void NearCallback(CPHObject* obj1, CPHObject* obj2, dGeomID o1, dGeomID o2)
 	}
 }
 
+thread_local bool ph_hold_ended = false;
+
 void CollideStatic(dGeomID o2, CPHObject* obj2)
 {
 	PROF_EVENT("CollideStatic", PROF_CAT(Physics));
 	CPHIsland* island2 = obj2->DActiveIsland();
+	ph_hold_ended = false;
 	CollideIntoGroup(ph_world->GetMeshGeom(), o2, ContactGroup, island2, island2->MaxJoints());
+	if (ph_hold_ended)
+		obj2->hold_ended();
 }
 
 

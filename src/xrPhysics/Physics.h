@@ -41,6 +41,7 @@ extern CBlockAllocator<CPHContactBodyEffector, 128> ContactEffectors;
 //void NearCallback(void* /*data*/, dGeomID o1, dGeomID o2);
 void NearCallback(CPHObject* obj1, CPHObject* obj2, dGeomID o1, dGeomID o2);
 void CollideStatic(dGeomID o2, CPHObject* obj2);
+extern thread_local bool ph_hold_ended; // set by the collider when the ground under a held geom has come
 
 
 class CPHElement;

@@ -162,8 +162,7 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 		if (data->hold_y != -dInfinity)
 		{
 			data->hold_y = -dInfinity;
-			if (data->ph_object)
-				data->ph_object->hold_ended();
+			ph_hold_ended = true; // CollideStatic tells the body: the geoms of a shell do not know it (ph_object is null)
 		}
 		if (data->world_pages != pages)
 		{
