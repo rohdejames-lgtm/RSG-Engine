@@ -157,6 +157,9 @@ namespace CDB
 		void pin_world(const Fvector* at, u32 count);
 		// For a load only, it waits: the ground at a place is there on return, and pinned. focus: where the player is. False: no place left
 		bool ensure_world(const Fvector& focus, const Fvector& at, u32 frame);
+		// The counts of a load start anew; one line with them. late: bodies made after the loading screen. held: how often a body met no ground
+		void world_load_begins();
+		void world_load_over(u32 late) const;
 		// The end of a ray query: the coarse ground where no page is loaded. Only if is_world()
 		void ray_beyond(COLLIDER& to, const Fvector& from, const Fvector& dir, float range, bool first, bool nearest) const;
 		bool is_junction() const { return junction != nullptr; }

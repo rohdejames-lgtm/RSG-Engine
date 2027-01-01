@@ -1014,17 +1014,19 @@ struct WorldPager
 	}
 
 	// On a load, before a body is made there: the ground around a place and what stands on it are there on return, whatever it
-	// costs. They are pinned like those of any body, pin() goes on with it. False: no place among the pinned, it will be held
+	// costs. They are pinned like those of any body, pin() goes on with it. False: no place left, the body will be held
 	bool ensure(const Fvector& from, const Fvector& at, u32 now_frame)
 	{
 		const float size = float(index->header.page_size), wx = at.x + offset.x, wz = at.z + offset.z;
 		if (!_finite(wx) || !_finite(wz) || fabsf(wx) > 1e6f || fabsf(wz) > 1e6f)
 			return true; // pin() leaves it out too
 		now_frame = _max(now_frame, frame);
-		bool lacks = from.distance_to_xz(focus) > guard, has_place = true;
-		const auto keep = [&](std::map<Key, Pin>& to, const Key& key, bool missing, auto&& away_from)
+		bool has_place = true;
+		ensured_pages.clear();
+		ensured_objects.clear();
+		// Without a place among the pinned, or tried in vain a moment ago: no wait. Each body there would wait again
+		const auto keep = [&](std::map<Key, Pin>& to, std::map<Key, u32>& vain, std::vector<Key>& missing_keys, const Key& key, bool missing, auto&& away_from)
 		{
-			lacks |= missing;
 			auto it = to.find(key);
 			if (it == to.end())
 			{
@@ -1040,24 +1042,49 @@ struct WorldPager
 				it = to.emplace(key, Pin()).first;
 			}
 			it->second.seen = now_frame;
+			if (!missing)
+				return;
+			if (const auto tried = vain.find(key); tried != vain.end() && now_frame < tried->second)
+				has_place = false;
+			else if (std::find(missing_keys.begin(), missing_keys.end(), key) == missing_keys.end())
+				missing_keys.push_back(key);
 		};
 		for (s32 z = s32(floorf((wz - pin_reach) / size)); z <= s32(floorf((wz + pin_reach) / size)); ++z)
 			for (s32 x = s32(floorf((wx - pin_reach) / size)); x <= s32(floorf((wx + pin_reach) / size)); ++x)
 				if (const Key key{x, z}; index->find(x, z))
-					keep(pins, key, !solid.count(key) && !rejected.count(key), [&](const Key& k) { return distance(k, from) > near_load; });
+					keep(pins, pages_in_vain, ensured_pages, key, !solid.count(key) && !rejected.count(key),
+						[&](const Key& k) { return distance(k, from) > near_load; });
 		objects_near(at.x, at.z, pin_reach, [&](const Key& key, float)
 		{
-			keep(object_pins, key, lacks_objects(key), [&](const Key& k) { return object_distance(k, from) > object_load; });
+			keep(object_pins, objects_in_vain, ensured_objects, key, lacks_objects(key), [&](const Key& k) { return object_distance(k, from) > object_load; });
 		});
-		if (!lacks)
-			return has_place;
-		const auto begin = Clock::now();
-		const u32 before = loaded_near, objects_before = objects_loaded;
-		ensured = &at;
-		update(from, now_frame);
-		ensured = nullptr;
-		Msg("[RSG-WORLD] event=ensure at=%.1f,%.1f,%.1f distance=%.0f pages=%u objects=%u place=%d ms=%.1f", VPUSH(at), at.distance_to_xz(from),
-			loaded_near - before, objects_loaded - objects_before, has_place ? 1 : 0, std::chrono::duration<float, std::milli>(Clock::now() - begin).count());
+		if (!ensured_pages.empty() || !ensured_objects.empty() || from.distance_to_xz(focus) > guard)
+		{
+			const auto begin = Clock::now();
+			const u32 before = loaded_near, objects_before = objects_loaded;
+			ensuring = true;
+			update(from, now_frame);
+			ensuring = false;
+			for (const Key& key : ensured_pages)
+				if (!solid.count(key) && !rejected.count(key))
+				{
+					pages_in_vain[key] = now_frame + pin_frames;
+					has_place = false;
+				}
+			for (const Key& key : ensured_objects)
+				if (lacks_objects(key))
+				{
+					objects_in_vain[key] = now_frame + pin_frames;
+					has_place = false;
+				}
+			++ensure_waits;
+			Msg("[RSG-WORLD] event=ensure at=%.1f,%.1f,%.1f distance=%.0f pages=%u objects=%u place=%d ms=%.1f", VPUSH(at), at.distance_to_xz(from),
+				loaded_near - before, objects_loaded - objects_before, has_place ? 1 : 0, std::chrono::duration<float, std::milli>(Clock::now() - begin).count());
+		}
+		ensured_pages.clear();
+		ensured_objects.clear();
+		++ensure_bodies;
+		ensure_refused += !has_place;
 		return has_place;
 	}
 
@@ -1194,45 +1221,37 @@ struct WorldPager
 		// 3. Ground right here must be there now, whatever it costs
 		const auto page = [&](float v) { return s32(floorf(v / float(index->header.page_size))); };
 		const float wx = at.x + offset.x, wz = at.z + offset.z;
-		const auto ground_now = [&](float px, float pz, float reach)
+		const auto ground_now = [&](const Key& key)
 		{
-			for (s32 z = page(pz - reach); z <= page(pz + reach); ++z)
-				for (s32 x = page(px - reach); x <= page(px + reach); ++x)
-				{
-					const Key key{x, z};
-					if (solid.count(key) || rejected.count(key) || !index->find(x, z) || (distance(key, at) > near_load && !pins.count(key)))
-						continue;
-					auto it = requests.find(key);
-					if (it != requests.end() && !it->second.full)
-					{
-						jobs_wait(std::move(it->second.job));
-						requests.erase(it);
-						it = requests.end();
-					}
-					if (it == requests.end())
-					{
-						request(key, true);
-						it = requests.find(key);
-					}
-					take(it, true);
-					++guarded;
-				}
+			if (solid.count(key) || rejected.count(key) || !index->find(key.first, key.second))
+				return;
+			auto it = requests.find(key);
+			if (it != requests.end() && !it->second.full)
+			{
+				jobs_wait(std::move(it->second.job));
+				requests.erase(it);
+				it = requests.end();
+			}
+			if (it == requests.end())
+			{
+				request(key, true);
+				it = requests.find(key);
+			}
+			take(it, true);
+			++guarded;
 		};
-		ground_now(wx, wz, guard);
-		if (ensured)
-			ground_now(ensured->x + offset.x, ensured->z + offset.z, pin_reach);
+		for (s32 z = page(wz - guard); z <= page(wz + guard); ++z)
+			for (s32 x = page(wx - guard); x <= page(wx + guard); ++x)
+				ground_now({x, z});
+		for (const Key& key : ensured_pages)
+			ground_now(key);
 		// And what stands or reaches here, whichever page it belongs to: all are asked for before the first is waited for
 		if (pool)
 		{
 			wanted.clear();
 			objects_near(at.x, at.z, guard, [&](const Key& key, float d) { if (lacks_objects(key)) wanted.push_back({d, key}); });
-			if (ensured)
-				objects_near(ensured->x, ensured->z, pin_reach, [&](const Key& key, float)
-				{
-					const float d = object_distance(key, at);
-					if (lacks_objects(key) && (d <= object_load || object_pins.count(key)))
-						wanted.push_back({d, key});
-				});
+			for (const Key& key : ensured_objects)
+				wanted.push_back({object_distance(key, at), key});
 			sort_wanted();
 			if (wanted.size() > 1)
 				for (const auto& [d, key] : wanted)
@@ -1310,7 +1329,7 @@ struct WorldPager
 		const float publish_ms = lap();
 		const float ms = std::chrono::duration<float, std::milli>(Clock::now() - begin).count();
 		worst_ms = _max(worst_ms, ms);
-		if (ms > 5.f && !first && !ensured)
+		if (ms > 5.f && !first && !ensuring)
 			Msg("[RSG-WORLD] event=slow_update frame=%u ms=%.1f leave=%.1f take=%.1f guard=%.1f guard_pages=%u ask=%.1f publish=%.1f",
 				frame, ms, leave_ms, take_ms, guard_ms, guarded - guarded_before, ask_ms, publish_ms);
 		if (first || frame >= next_report)
@@ -1364,7 +1383,11 @@ struct WorldPager
 	std::vector<std::pair<float, Key>> wanted;
 	bool waiting_for_slot = false;
 	Fvector focus{};
-	const Fvector* ensured = nullptr; // during ensure()
+	// During ensure(): what it waits for. In vain: no slot or place was free, not tried again before that frame
+	bool ensuring = false;
+	std::vector<Key> ensured_pages, ensured_objects;
+	std::map<Key, u32> pages_in_vain, objects_in_vain;
+	u32 ensure_bodies = 0, ensure_waits = 0, ensure_refused = 0;
 };
 
 std::shared_ptr<const WorldRoots> MODEL::world_roots() const
@@ -1488,6 +1511,23 @@ bool MODEL::open_world(LPCSTR path, u16 sector, Fbox& box)
 bool MODEL::ensure_world(const Fvector& focus, const Fvector& at, u32 frame)
 {
 	return !world || world->ensure(focus, at, frame);
+}
+
+void MODEL::world_load_begins()
+{
+	if (!world)
+		return;
+	world->pages_in_vain.clear();
+	world->objects_in_vain.clear();
+	world->ensure_bodies = world->ensure_waits = world->ensure_refused = 0;
+	world->held = 0;
+}
+
+void MODEL::world_load_over(u32 late) const
+{
+	if (world)
+		Msg("[RSG-WORLD] event=load_over bodies=%u waits=%u without_place=%u late=%u held=%u", world->ensure_bodies, world->ensure_waits,
+			world->ensure_refused, late, u32(world->held));
 }
 
 void MODEL::update_world(const Fvector& focus, u32 frame, bool first)

@@ -90,21 +90,51 @@ void CLevel::g_cl_Spawn(LPCSTR name, u8 rp, u16 flags, Fvector pos)
 #	include "ai_debug.h"
 #endif // DEBUG
 
-// A paged world: while a game loads, the ground under every body comes before the body. In play nobody waits: a body without
-// ground is held (dSortTriPrimitiveCollide) until the page that pin_world_pages asks for is there
-static void ensure_world_pages(CObject* object, const CSE_Abstract& E)
+void CLevel::world_load_step()
 {
-	CDB::MODEL* model = Level().ObjectSpace.GetStaticModel();
-	if (!model->is_world() || (Actor() && !Device.dwPrecacheFrame) || E.ID_Parent != 0xffff || !object->cast_physics_shell_holder())
+	auto* model = ObjectSpace.GetStaticModel();
+	if (!model->is_world())
 		return;
+	if (!Actor() || Device.dwPrecacheFrame)
+	{
+		if (!m_world_load_end)
+		{
+			model->world_load_begins();
+			m_world_late = 0;
+		}
+		m_world_load_end = Device.dwFrame + 120;
+	}
+	else if (m_world_load_end && Device.dwFrame >= m_world_load_end)
+	{
+		m_world_load_end = 0;
+		model->world_load_over(m_world_late);
+	}
+}
+
+// A paged world: while a game loads, the ground under every body comes before the body. In play nobody waits: a body without
+// ground is held (dSortTriPrimitiveCollide) until the page that pin_world_pages asks for is there. So is a living NPC that a script
+// puts elsewhere (ForceTransform); in a vehicle there is never one, only at a mounted gun (CAI_Stalker::attach_Holder)
+void CLevel::ensure_world_pages(CObject* object, const CSE_Abstract& E)
+{
+	CDB::MODEL* model = ObjectSpace.GetStaticModel();
+	if (!model->is_world())
+		return;
+	world_load_step(); // the first bodies of a load may come before the first frame that sees it
+	if (!m_world_load_end || E.ID_Parent != 0xffff || !object->cast_physics_shell_holder())
+		return;
+	static const bool no_wait = strstr(Core.Params, "-rsg_world_nowait") != nullptr; // tests: how it is without
+	if (no_wait)
+		return;
+	m_world_late += Actor() && !Device.dwPrecacheFrame;
 	Fvector player = E.o_Position;
-	if (E.s_flags.is(M_SPAWN_OBJECT_ASPLAYER))
-		;
-	else if (Actor())
-		player = Actor()->Position();
-	else if (ai().get_alife())
-		if (const auto* actor = ai().alife().graph().actor())
-			player = actor->o_Position; // it comes later, its ground first
+	if (!E.s_flags.is(M_SPAWN_OBJECT_ASPLAYER))
+	{
+		if (Actor())
+			player = Actor()->Position();
+		else if (ai().get_alife())
+			if (const auto* actor = ai().alife().graph().actor())
+				player = actor->o_Position; // it comes later, its ground first
+	}
 	model->ensure_world(player, E.o_Position, Device.dwFrame);
 }
 

@@ -1459,6 +1459,7 @@ void CLevel::OnFrame()
 	if (auto* model = ObjectSpace.GetStaticModel(); model->is_junction())
 		if (const auto* actor = Actor())
 			model->update_junction(actor->Position(), Device.dwFrame);
+	world_load_step();
 	if (auto* model = ObjectSpace.GetStaticModel(); model->is_world())
 		if (const auto* actor = Actor())
 		{

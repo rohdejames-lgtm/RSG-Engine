@@ -1157,6 +1157,7 @@ void CPHSimpleCharacter::SetPosition(const Fvector& pos)
 	dGeomGetUserData(m_hat)->pushing_neg = false;
 
 	dBodySetPosition(m_body, pos.x, pos.y + m_radius, pos.z);
+	hold_moved();
 	CPHDisablingTranslational::Reinit();
 	m_body_interpolation.ResetPositions();
 	CPHObject::spatial_move();

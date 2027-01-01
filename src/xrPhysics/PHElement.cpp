@@ -248,6 +248,7 @@ void CPHElement::SetTransform(const Fmatrix& m0, motion_history_state history_st
 	dMatrix3 R;
 	PHDynamicData::FMX33toDMX(m33, R);
 	dBodySetRotation(m_body, R);
+	m_shell->hold_moved();
 	CPHDisablingFull::Reinit();
 
 	VERIFY2(dBodyGetPosition(m_body), "not valide safe position");
@@ -290,6 +291,7 @@ void CPHElement::SetGlobalPositionDynamic(const Fvector& position)
 	VERIFY(_valid(position));
 	VERIFY_BOUNDARIES2(position, phBoundaries, PhysicsRefObject(), "SetGlobalPosition argument ");
 	dBodySetPosition(m_body, position.x, position.y, position.z);
+	m_shell->hold_moved();
 	CPHDisablingTranslational::Reinit();
 	m_flags.set(flUpdate,TRUE);
 	m_shell->spatial_move();
@@ -309,6 +311,7 @@ void CPHElement::TransformPosition(const Fmatrix& form, motion_history_state his
 	dBodySetRotation(m_body, dBM);
 	VERIFY_BOUNDARIES2(new_bm.c, phBoundaries, PhysicsRefObject(), "TransformPosition dest pos");
 	dBodySetPosition(m_body, new_bm.c.x, new_bm.c.y, new_bm.c.z);
+	m_shell->hold_moved();
 	CPHDisablingFull::Reinit();
 	m_body_interpolation.ResetPositions();
 	m_body_interpolation.ResetRotations();

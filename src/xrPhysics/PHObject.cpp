@@ -103,6 +103,17 @@ void CPHObject::mark_held()
 	});
 }
 
+void CPHObject::hold_moved()
+{
+	if (!ph_world || !ph_world->ObjectSpace().GetStaticModel()->is_world())
+		return;
+	visit_geoms(dSpacedGeom(), [](dGeomID geom)
+	{
+		if (dxGeomUserData* data = retrieveGeomUserData(geom); data && data->hold_y != -dInfinity && data->hold_y != dInfinity)
+			data->hold_y = -1e6f; // as in mark_held
+	});
+}
+
 bool CPHObject::wake_held()
 {
 	if (!asleep_in_hold())

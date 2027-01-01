@@ -286,6 +286,11 @@ public:
 	models_set spawn_sounds_known; // sections and voices whose sounds were read ahead; ProcessGameEvents only
     bool PostponedSpawn(xr_object_id id);
 	void ProcessSpawnEvents();
+	// A paged world: a load lasts from the time without a player until some frames after the loading screen (M_SPAWN that were still on
+	// their way). While it lasts a body waits for its ground. Frame of its end, 0: play
+	u32 m_world_load_end = 0, m_world_late = 0;
+	void world_load_step();
+	void ensure_world_pages(CObject* object, const CSE_Abstract& E);
 	static void ProcessPrefetchEvents(void* args);
 	void SortSpawnEventsQueue();
 private:
