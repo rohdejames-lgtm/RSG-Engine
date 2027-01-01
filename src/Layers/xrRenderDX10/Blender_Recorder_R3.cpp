@@ -197,10 +197,6 @@ u32 CBlender_Compile::r_dx10Sampler(LPCSTR ResourceName)
 	return stage;
 }
 
-// dx10ResourceManager_Resources.cpp
-extern thread_local bool world_object_shaders;
-extern const char world_object_shader[];
-
 void CBlender_Compile::r_Pass(LPCSTR _vs, LPCSTR _gs, LPCSTR _ps, bool bFog, BOOL bZtest, BOOL bZwrite, BOOL bABlend,
                               D3DBLEND abSRC, D3DBLEND abDST, BOOL aTest, u32 aRef)
 {
@@ -218,7 +214,7 @@ void CBlender_Compile::r_Pass(LPCSTR _vs, LPCSTR _gs, LPCSTR _ps, bool bFog, BOO
 
 	// Create shaders
 	SPS* ps = DEV->_CreatePS(_ps);
-	SVS* vs = DEV->_CreateVS(world_object_shaders && stricmp(_vs, "null") ? (xr_string(_vs) + world_object_shader).c_str() : _vs);
+	SVS* vs = DEV->_CreateVS(_vs);
 	SGS* gs = DEV->_CreateGS(_gs);
 	dest.ps = ps;
 	dest.vs = vs;

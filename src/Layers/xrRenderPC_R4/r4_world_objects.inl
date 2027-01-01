@@ -3,6 +3,7 @@
 // shader take its matrices from a buffer with one entry for each object (dx10ResourceManager_Resources.cpp).
 extern thread_local bool world_object_shaders;
 extern std::atomic<bool> world_object_shaders_failed;
+extern const char world_object_shader[];
 
 struct WorldObjectDraws
 {
@@ -171,6 +172,15 @@ struct WorldObjectDraws
 			materials[row].create(CDB::world_surface(from) == CDB::WorldSurface::holes ? "def_shaders\\def_aref_v" : "def_shaders\\def_vertex", from.texture);
 			world_object_shaders = false;
 			known[row] = 2;
+			// With any other vertex shader all objects would be drawn in one place
+			for (const u32 e : {SE_R2_NORMAL_HQ, SE_R2_NORMAL_LQ, SE_R2_SHADOW})
+				if (const ShaderElement* element = materials[row]._get() ? materials[row]->E[e]._get() : nullptr)
+					for (const auto& drawn : element->passes)
+						if (!strstr(drawn->vs->cName.c_str(), world_object_shader))
+						{
+							Msg("! [RSG-WORLD-R4] event=object_shader result=FAIL shader=%s", drawn->vs->cName.c_str());
+							world_object_shaders_failed = true;
+						}
 			if (world_object_shaders_failed)
 			{
 				Msg("! [RSG-WORLD-R4] event=objects_off reason=vertex_shader: the objects are solid, but not drawn");

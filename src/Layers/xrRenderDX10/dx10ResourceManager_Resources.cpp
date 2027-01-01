@@ -233,6 +233,9 @@ SVS* CResourceManager::_CreateVS(LPCSTR _name)
 	// compile under compileGuard only, so creationGuard users (render thread) don't wait for D3DCompile
 	xrCriticalSectionGuard compile_guard(compileGuard);
 	xr_string res_name = _name;
+	const bool for_objects = world_object_shaders && 0 != stricmp(_name, "null");
+	if (for_objects)
+		res_name += world_object_shader;
 
 	const int m_skinning = Engine.External.GetSkinningMode();
 	// SKIN_0 has a different vertex layout from SKIN_NONE (-1).
@@ -274,9 +277,6 @@ SVS* CResourceManager::_CreateVS(LPCSTR _name)
 			strncpy(shName, _name, size);
 			shName[size] = 0;
 		}
-		const bool for_objects = strstr(_name, world_object_shader) != nullptr;
-		if (char* ending = strstr(shName, world_object_shader))
-			*ending = 0;
 
 		string_path cname;
 		strconcat(sizeof(cname), cname, ::Render->getShaderPath(),/*_name*/shName, ".vs");
