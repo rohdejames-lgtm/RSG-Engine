@@ -4,7 +4,10 @@
 namespace frame_log
 {
 	extern int enabled; // mt_frame_log
-	extern bool on; // this frame is measured; changes only on the main thread between the joins and the next frame
+	// Stamps of this frame are taken, for mt_frame_log and for the long frames of a paged world; changes only on the
+	// main thread between the joins and the next frame
+	extern bool on;
+	extern bool tables; // this frame counts for mt_frame_log: its table and the costs the renderer adds
 	extern stamps current;
 
 	IC void mark(u64& field)

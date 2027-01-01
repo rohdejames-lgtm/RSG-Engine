@@ -1,14 +1,22 @@
 #pragma once
 // What was loaded in a frame that took long (mt_log_long_frames): files read, objects made, and how long the main and
 // the game thread waited for a texture. One line in the log for such a frame, nothing for the others.
+// With a paged world every frame over paged_limit_ms gets the line, with the stages of the frame and named steps.
 // During the load of a level nothing is collected, load_times.h is for that.
 
 namespace frame_loads
 {
-	enum kind { object, model, motion, texture, texture_wait, sound, shader, slow_file, kind_count };
+	// step: a named part of the engine's work; those under a millisecond are left out
+	enum kind { object, model, motion, texture, texture_wait, sound, shader, slow_file, step, kind_count };
 
 	extern XRCORE_API int limit_ms; // mt_log_long_frames, 0: off
 	const int slow_file_ms = 20; // slow_file: a file of any kind whose opening alone took this long
+	extern XRCORE_API bool paged; // a paged world is there
+	const int paged_limit_ms = 50;
+	// A frame that took longer than this gets its line, 0: none
+	XRCORE_API int long_after();
+	// Main thread, before next_frame: where the time of the frame that ends went, for its line
+	XRCORE_API void stages(LPCSTR text);
 
 	// Main thread, at the start of every frame. played: the frame that ends here was one of the running game
 	XRCORE_API void next_frame(bool played);

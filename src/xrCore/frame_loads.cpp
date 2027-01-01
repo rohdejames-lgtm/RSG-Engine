@@ -8,11 +8,12 @@
 namespace frame_loads
 {
 int limit_ms = 250;
+bool paged = false;
 
 namespace
 {
-	const LPCSTR names[kind_count] = {"objects", "models", "motions", "textures", "waits for textures", "sounds", "shaders", "files slow to open"};
-	const LPCSTR one[kind_count] = {"object", "model", "motions", "texture", "wait for", "sound", "shader", "file"};
+	const LPCSTR names[kind_count] = {"objects", "models", "motions", "textures", "waits for textures", "sounds", "shaders", "files slow to open", "steps"};
+	const LPCSTR one[kind_count] = {"object", "model", "motions", "texture", "wait for", "sound", "shader", "file", "step"};
 	const u32 max_longest = 8;
 
 	struct entry
@@ -38,6 +39,7 @@ namespace
 	std::atomic<DWORD> main_thread{0};
 	thread_local bool is_game = false;
 	u64 frame_start = 0; // main thread only
+	string512 stage_text = ""; // main thread only
 
 	double ms(u64 ticks) { return double(ticks) * 1000. / double(CPU::qpc_freq); }
 
@@ -63,9 +65,13 @@ game_scope::~game_scope() { is_game = m_before; }
 
 bool holds_frame() { return is_game || GetCurrentThreadId() == main_thread.load(std::memory_order_relaxed); }
 
+int long_after() { return paged && limit_ms > paged_limit_ms ? paged_limit_ms : limit_ms; }
+
+void stages(LPCSTR text) { strncpy_s(stage_text, text, _TRUNCATE); }
+
 void add(kind k, LPCSTR name, u64 ticks)
 {
-	if (!limit_ms || load_times::running())
+	if (!limit_ms || load_times::running() || (k == step && ms(ticks) < 1.))
 		return;
 	const bool aside = !is_game && GetCurrentThreadId() != main_thread.load(std::memory_order_relaxed);
 
@@ -100,7 +106,10 @@ void next_frame(bool played)
 	const u64 took = frame_start ? now - frame_start : 0;
 	frame_start = now;
 
-	const bool write = played && limit_ms && ms(took) > double(limit_ms) && !load_times::running();
+	const bool write = played && limit_ms && ms(took) > double(long_after()) && !load_times::running();
+	string512 stages_of_it;
+	xr_strcpy(stages_of_it, stage_text);
+	stage_text[0] = 0;
 	if (!write && !any.load(std::memory_order_relaxed))
 		return;
 
@@ -122,6 +131,11 @@ void next_frame(bool played)
 				xr_sprintf(item, "%s%s %s %.0f ms%s", i ? ", " : ". Longest: ", one[E.k], E.name, ms(E.ticks),
 				           E.aside ? " (beside)" : "");
 				line += item;
+			}
+			if (stages_of_it[0])
+			{
+				line += ". Stages, ms: ";
+				line += stages_of_it;
 			}
 		}
 		ZeroMemory(sums, sizeof(sums));

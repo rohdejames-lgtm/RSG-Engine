@@ -65,7 +65,7 @@ private:
 	u32 late_command_context = 0;
 	std::atomic<u32> next{ 0 };
 	std::atomic<u64> record_ticks{ 0 };
-	const bool timed = frame_log::on;
+	const bool timed = frame_log::tables;
 	u64 started = 0;
 
 	static ID graph_id(u32 recorder)

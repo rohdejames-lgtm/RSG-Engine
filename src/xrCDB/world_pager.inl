@@ -3,6 +3,7 @@
 #include <chrono>
 #include <fstream>
 #include <map>
+#include "../xrCore/frame_loads.h"
 #include "../xrCore/jobs.h"
 #include "../xrCore/rt_lzo1x.h"
 
@@ -228,18 +229,17 @@ struct WorldPager
 
 	// Time from one update to the next in steps of 0.1 ms: of this report, and of all since the first 300 frames
 	u32 times[2][1000] = {}, updates = 0;
+	float longest[2] = {};
 	Clock::time_point last_update;
 
-	float slowest_percent(const u32 (&count)[1000], u32& over_60fps, float& longest) const
+	float slowest_percent(const u32 (&count)[1000], u32& over_60fps) const
 	{
 		u32 total = 0, above = 0;
 		over_60fps = 0;
-		longest = 0.f;
 		for (u32 i = 0; i < 1000; ++i)
 		{
 			total += count[i];
 			if (i >= 167) over_60fps += count[i];
-			if (count[i]) longest = float(i + 1) * .1f;
 		}
 		for (u32 i = 1000; i--;)
 			if ((above += count[i]) * 100 > total)
@@ -249,10 +249,10 @@ struct WorldPager
 
 	~WorldPager()
 	{
+		frame_loads::paged = false;
 		u32 slow;
-		float longest;
-		const float percent = slowest_percent(times[1], slow, longest);
-		Msg("[RSG-WORLD] event=frames slowest_1_percent_ms=%.1f longest_ms=%.1f over_16.7ms=%u of=%u", percent, longest, slow, updates);
+		const float percent = slowest_percent(times[1], slow);
+		Msg("[RSG-WORLD] event=frames slowest_1_percent_ms=%.1f longest_ms=%.1f over_16.7ms=%u of=%u", percent, longest[1], slow, updates);
 		jobs_cancel_group(token);
 		for (auto& [key, request] : requests)
 			jobs_wait(std::move(request.job));
@@ -615,12 +615,25 @@ struct WorldPager
 	{
 		if (!_finite(at.x) || !_finite(at.y) || !_finite(at.z))
 			return;
+		frame_loads::scope step(frame_loads::step, "world pager update");
 		const auto begin = Clock::now();
+		auto lap_start = begin;
+		const auto lap = [&lap_start]
+		{
+			const auto now = Clock::now();
+			const float ms = std::chrono::duration<float, std::milli>(now - lap_start).count();
+			lap_start = now;
+			return ms;
+		};
+		const u32 guarded_before = guarded;
 		if (now_frame == frame + 1 && ++updates > 300)
 		{
 			const float ms = std::chrono::duration<float, std::milli>(begin - last_update).count();
-			for (auto& count : times)
-				++count[_min(u32(ms * 10.f), 999u)];
+			for (u32 i = 0; i < 2; ++i)
+			{
+				++times[i][_min(u32(ms * 10.f), 999u)];
+				longest[i] = _max(longest[i], ms);
+			}
 		}
 		last_update = begin;
 		frame = _max(now_frame, frame);
@@ -653,6 +666,8 @@ struct WorldPager
 			it = meshes.erase(it);
 			draw_changed = true;
 		}
+
+		const float leave_ms = lap();
 
 		// 2. Take what is ready
 		const auto take = [&](std::map<Key, Request>::iterator it, bool urgent)
@@ -709,6 +724,8 @@ struct WorldPager
 			it = next;
 		}
 
+		const float take_ms = lap();
+
 		// 3. Ground right here must be there now, whatever it costs
 		const auto page = [&](float v) { return s32(floorf(v / float(index->header.page_size))); };
 		const float wx = at.x + offset.x, wz = at.z + offset.z;
@@ -733,6 +750,8 @@ struct WorldPager
 				take(it, true);
 				++guarded;
 			}
+
+		const float guard_ms = lap();
 
 		// 4. Ask for the nearest that are missing
 		u32 near_open = 0, far_open = 0, pin_open = 0;
@@ -775,6 +794,8 @@ struct WorldPager
 			}
 		}
 
+		const float ask_ms = lap();
+
 		// 5. Publish at once
 		if (solid_changed)
 		{
@@ -802,19 +823,22 @@ struct WorldPager
 				next->pages.push_back(m);
 			std::atomic_store(&drawn, std::shared_ptr<const WorldDrawSet>(std::move(next)));
 		}
+		const float publish_ms = lap();
 		const float ms = std::chrono::duration<float, std::milli>(Clock::now() - begin).count();
 		worst_ms = _max(worst_ms, ms);
+		if (ms > 5.f && !first)
+			Msg("[RSG-WORLD] event=slow_update frame=%u ms=%.1f leave=%.1f take=%.1f guard=%.1f guard_pages=%u ask=%.1f publish=%.1f",
+				frame, ms, leave_ms, take_ms, guard_ms, guarded - guarded_before, ask_ms, publish_ms);
 		if (first || frame >= next_report)
 		{
 			next_report = frame + 600;
 			u32 slow;
-			float longest;
-			const float percent = slowest_percent(times[0], slow, longest);
+			const float percent = slowest_percent(times[0], slow);
 			ZeroMemory(times[0], sizeof(times[0]));
 			Msg("[RSG-WORLD] event=state frame=%u at=%.1f,%.1f,%.1f world=%.1f,%.1f resident=%u meshes=%u open=%u near_loads=%u far_loads=%u evicted=%u guard=%u rejected=%u pins=%u held=%u worst_update_ms=%.2f frame_1_percent_ms=%.1f longest_ms=%.1f",
 				frame, VPUSH(at), wx, wz, u32(solid.size()), u32(meshes.size()), u32(requests.size()), loaded_near, loaded_far, evicted,
-				guarded, u32(rejected.size()), u32(pins.size()), u32(held), worst_ms, percent, longest);
-			worst_ms = 0.f;
+				guarded, u32(rejected.size()), u32(pins.size()), u32(held), worst_ms, percent, longest[0]);
+			worst_ms = longest[0] = 0.f;
 		}
 	}
 
@@ -905,6 +929,7 @@ bool MODEL::open_world(LPCSTR path, u16 sector, Fbox& box)
 	world->tris = tris;
 	box = world->box;
 	status = S_READY;
+	frame_loads::paged = true;
 	return true;
 }
 

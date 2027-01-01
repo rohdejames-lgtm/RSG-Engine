@@ -49,15 +49,13 @@ namespace frame_log
 	class table
 	{
 	public:
-		// "next" is the start of the following frame
-		void add(const stamps& s, unsigned long long next, double ms_per_tick)
+		// The times of one frame; "next" is the start of the following frame
+		static void split(const stamps& s, unsigned long long next, double ms_per_tick, float (&v)[column_count])
 		{
 			const auto ms = [ms_per_tick](unsigned long long from, unsigned long long to)
 			{
 				return from && to > from ? float((to - from) * ms_per_tick) : 0.f;
 			};
-			row r;
-			float* v = r.v;
 			const auto* g = s.game;
 			v[frame] = ms(s.start, next);
 			v[destroy] = ms(s.start, s.update);
@@ -89,6 +87,34 @@ namespace frame_log
 			v[serial_time] = (std::max)(0.f, v[frame] - ms(s.launch, s.joined));
 			// If a render thread drew the last frame while the game computes the next, with no cost for copies
 			v[pipelined] = (std::max)(v[render_time], v[serial_time] + v[game_time]);
+		}
+
+		// One long frame: the parts of a millisecond and more, and what lies in none of the main thread's parts
+		static void long_frame(const float (&v)[column_count], char* to, size_t size)
+		{
+			float outside = v[frame];
+			for (const int c : {destroy, frame_move, prepare_tasks, reflex_wait, limit, render_time, wait_bones, wait_game})
+				outside -= v[c];
+			size_t used = 0;
+			const auto part = [&](const char* what, float ms)
+			{
+				if (ms < 1.f || used + 1 >= size)
+					return;
+				const int n = std::snprintf(to + used, size - used, "%s%s %.1f", used ? "; " : "", what, ms);
+				used += n > 0 ? size_t(n) : 0;
+			};
+			if (size)
+				to[0] = 0;
+			for (int c = destroy; c < serial_time; ++c)
+				part(name(c), v[c]);
+			part("outside the stages", outside);
+		}
+
+		void add(const stamps& s, unsigned long long next, double ms_per_tick)
+		{
+			row r;
+			float* v = r.v;
+			split(s, next, ms_per_tick, r.v);
 			// Longer than a tenth of a ms: the main thread stood still for the game thread
 			r.game_bound = v[wait_bones] + v[wait_game] > 0.1f;
 			r.same = s.main_cache < 0 || s.game_cache < 0 ? -1 : s.main_cache == s.game_cache;

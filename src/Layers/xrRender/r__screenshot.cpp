@@ -1,6 +1,7 @@
 #include "stdafx.h"
 //#include "../../xrEngine/xr_effgamma.h"
 #include "xr_effgamma.h"
+#include "../../xrCore/frame_loads.h"
 #include "dxRenderDeviceRender.h"
 #include "../xrRender/tga.h"
 #include "../../xrEngine/xrImage_Resampler.h"
@@ -627,6 +628,7 @@ _end_:
 
 void CRender::Screenshot(ScreenshotMode mode, LPCSTR name)
 {
+	frame_loads::scope step(frame_loads::step, "screenshot");
 	ScreenshotImpl(mode, name, NULL);
 }
 

@@ -46,7 +46,7 @@ class MainScenePass
 	inline static DynamicCost dynamic_costs[DynamicWays] = {};
 	u64 chunk_ticks[RenderContext::SceneDynamicCount] = {};
 	DynamicCost cost = {}; // of this frame
-	const bool timed = frame_log::on;
+	const bool timed = frame_log::tables;
 
 	static u32 dynamic_way()
 	{

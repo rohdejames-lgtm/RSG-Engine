@@ -1,4 +1,6 @@
 // Included by r4_R_render.cpp. Draws the ground of the paged world (xrCDB/world_pager.h) into the G-buffer.
+#include "../../xrCore/frame_loads.h"
+
 struct CRender::WorldPages
 {
 	struct Buffers
@@ -35,6 +37,7 @@ struct CRender::WorldPages
 	std::atomic<u32> shadow_draws{0};
 	ID3DIndexBuffer* shared = nullptr;
 	u32 pass = 0, uploads = 0, next_report = 0;
+	u64 upload_ticks = 0; // of this pass
 
 	~WorldPages()
 	{
@@ -55,6 +58,7 @@ struct CRender::WorldPages
 
 	bool upload(Buffers& to)
 	{
+		const u64 started = CPU::QPC();
 		const auto& page = *to.page;
 		static_assert(sizeof(world_format::Vertex) == sizeof(JunctionVertex));
 		HRESULT result = create(page.vertices.data(), page.vertices.size() * sizeof(JunctionVertex), D3D11_BIND_VERTEX_BUFFER, &to.vertices);
@@ -71,6 +75,7 @@ struct CRender::WorldPages
 		if (to.skin)
 			to.skin_geometry.create(junction_vertex_declaration, to.skin, nullptr);
 		++uploads;
+		upload_ticks += CPU::QPC() - started;
 		return true;
 	}
 };
@@ -151,7 +156,9 @@ void CRender::render_world_pages(CBackend& commands)
 		return;
 	if (!m_world_pages)
 		m_world_pages = xr_new<WorldPages>();
+	frame_loads::scope step(frame_loads::step, "world ground draw");
 	auto& world = *m_world_pages;
+	world.upload_ticks = 0;
 	if (!world.shared && FAILED(WorldPages::create(set->indices->data(), set->indices->size() * 2, D3D11_BIND_INDEX_BUFFER, &world.shared)))
 		return;
 	++world.pass;
@@ -272,6 +279,7 @@ void CRender::render_world_pages(CBackend& commands)
 	};
 	if (!textures_ready())
 		casters->clear();
+	frame_loads::add(frame_loads::step, "world page uploads", world.upload_ticks);
 	const u32 caster_count = u32(casters->size());
 	std::atomic_store(&world.casters, std::shared_ptr<const std::vector<WorldPages::Caster>>(std::move(casters)));
 
