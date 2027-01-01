@@ -150,6 +150,7 @@ public:
 	world_ai::Node* nodes() const { return block; } // all slots side by side, from reserve() on
 
 	bool resident(const Key& key) const { return tiles.count(key) != 0; }
+	bool leaves(const Key& key) const { const auto it = tiles.find(key); return it != tiles.end() && it->second.leaving; }
 	u32 count() const { return u32(tiles.size()); }
 	bool has_free(u32 frame) const { return !no_memory && free_slot(frame, false) != 0; }
 	u32 take(u32 frame, bool urgent); // a slot to be filled. 0: none

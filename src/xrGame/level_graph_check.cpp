@@ -15,6 +15,7 @@
 // a line [AI-NODES] PAGE PASS or FAIL. Its planted fault, 8: one node has the number of the next cell
 // And for each neighbour page that is there a path is searched from the one to the other, with the search memory of the
 // level: a line [AI-NODES] EDGE PASS or FAIL. Its planted fault, 9: a search memory of one page
+// 10 is planted in the pager (WorldPager::needs_ai): nobody waits for the AI nodes of ground that came before the level graph
 #include "stdafx.h"
 #include "level_graph_check.h"
 #include "level_graph.h"

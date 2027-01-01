@@ -519,6 +519,8 @@ struct WorldPager
 	std::map<Key, u32> ai_seen; // the checksum of the nodes of every page that was ever loaded
 	std::map<Key, bool> ai_rejected;
 	u32 ai_loaded = 0, ai_again = 0, ai_different = 0, ai_no_slot = 0;
+	u32 ai_known_user = 0; // WorldAi::number() that the last update saw
+	u32 ai_bare = 0; // how often ground was found without its AI nodes
 	std::unique_ptr<const WorldCoarse> coarse;
 	Slot slots[slots_max];
 	// Of the page whose triangles lie in a slot; 0: none, or being written. A triangle number is good only with this
@@ -962,7 +964,7 @@ struct WorldPager
 		r.full = full;
 		r.start = Clock::now();
 		r.load = std::make_shared<WorldLoad>();
-		if (full && wants_ai(key))
+		if (full && (wants_ai(key) || (ai && ai->used() && ai->leaves(key)))) // those that leave may be gone when this is read
 		{
 			r.load->ai_slot = ai->take(frame, urgent);
 			if (r.load->ai_slot)
@@ -990,6 +992,27 @@ struct WorldPager
 
 	// The same for a page whose ground is here: it is read once more, as soon as there is a slot
 	bool lacks_ai(const Key& key) const { return wants_ai(key) && ai->has_free(frame); }
+
+	// Somebody is about to stand on the page: what it lacks has to come now. RSG_AI_NODES=10 plants a fault: nobody waits
+	bool needs_ai(const Key& key) const
+	{
+		static const bool nobody_waits = []
+		{
+			char text[16] = {};
+			const DWORD length = GetEnvironmentVariableA("RSG_AI_NODES", text, sizeof(text));
+			return length && length < sizeof(text) && atoi(text) == 10;
+		}();
+		return !nobody_waits && lacks_ai(key);
+	}
+
+	// Ground is never without its nodes as long as somebody reads them. Each time it is, is counted, the first is told
+	void bare_ground(const Key& key, LPCSTR where)
+	{
+		if (!solid.count(key) || !wants_ai(key))
+			return;
+		if (!ai_bare++)
+			Msg("! [RSG-WORLD] event=ai_bare page=%d,%d at=%s frame=%u: ground without AI nodes", key.first, key.second, where, frame);
+	}
 
 	// The ground of the page is solid: its AI nodes too
 	void take_ai(const Key& key, WorldLoad& load)
@@ -1027,8 +1050,8 @@ struct WorldPager
 
 	void ai_report(LPCSTR event, u32 resident) const
 	{
-		Msg("[RSG-WORLD] event=%s frame=%u resident=%u loads=%u drops=%u again=%u different=%u rejected=%u no_slot=%u empty_reads=%u outside_reads=%u",
-			event, frame, resident, ai_loaded, ai->dropped, ai_again, ai_different, u32(ai_rejected.size()), ai_no_slot, u32(ai->empty_reads), u32(ai->outside_reads));
+		Msg("[RSG-WORLD] event=%s frame=%u resident=%u loads=%u drops=%u again=%u different=%u rejected=%u no_slot=%u bare=%u empty_reads=%u outside_reads=%u",
+			event, frame, resident, ai_loaded, ai->dropped, ai_again, ai_different, u32(ai_rejected.size()), ai_no_slot, ai_bare, u32(ai->empty_reads), u32(ai->outside_reads));
 	}
 
 	Slot* free_slot(bool urgent)
@@ -1347,8 +1370,13 @@ struct WorldPager
 		for (s32 z = s32(floorf((wz - pin_reach) / size)); z <= s32(floorf((wz + pin_reach) / size)); ++z)
 			for (s32 x = s32(floorf((wx - pin_reach) / size)); x <= s32(floorf((wx + pin_reach) / size)); ++x)
 				if (const Key key{x, z}; index->find(x, z))
+				{
 					keep(pins, pages_in_vain, ensured_pages, key, !solid.count(key) && !rejected.count(key),
 						[&](const Key& k) { return distance(k, from) > near_load; });
+					// The ground is here and its AI nodes are not
+					if (solid.count(key) && needs_ai(key) && std::find(ensured_pages.begin(), ensured_pages.end(), key) == ensured_pages.end())
+						ensured_pages.push_back(key);
+				}
 		objects_near(at.x, at.z, pin_reach, [&](const Key& key, float)
 		{
 			keep(object_pins, objects_in_vain, ensured_objects, key, lacks_objects(key), [&](const Key& k) { return object_distance(k, from) > object_load; });
@@ -1378,6 +1406,7 @@ struct WorldPager
 		}
 		ensured_pages.clear();
 		ensured_objects.clear();
+		bare_ground({s32(floorf(wx / size)), s32(floorf(wz / size))}, "spawn");
 		++ensure_bodies;
 		ensure_refused += !has_place;
 		return has_place;
@@ -1528,7 +1557,7 @@ struct WorldPager
 		const float wx = at.x + offset.x, wz = at.z + offset.z;
 		const auto ground_now = [&](const Key& key)
 		{
-			if (solid.count(key) || rejected.count(key) || !index->find(key.first, key.second))
+			if ((solid.count(key) && !needs_ai(key)) || rejected.count(key) || !index->find(key.first, key.second))
 				return;
 			auto it = requests.find(key);
 			if (it != requests.end() && !it->second.full)
@@ -1545,6 +1574,34 @@ struct WorldPager
 			take(it, true);
 			++guarded;
 		};
+		// The first ground is loaded before there is a level graph. Now there is one: whatever came without AI nodes gets them
+		// in this update, before anybody is put on it
+		const bool new_reader = ai && ai->used() && ai->number() != ai_known_user;
+		if (new_reader)
+		{
+			ai_known_user = ai->number();
+			const auto start = Clock::now();
+			std::vector<Key> late;
+			for (const auto& [key, r] : requests)
+				if (r.full && !r.load->ai_slot && needs_ai(key))
+					late.push_back(key); // began without
+			for (const Key& key : late)
+				take(requests.find(key), false);
+			late.clear();
+			for (const auto& [key, s] : solid)
+				if (needs_ai(key))
+					late.push_back(key);
+			for (const Key& key : late)
+				if (!requests.count(key))
+					request(key, true, true); // all at once, then the wait
+			for (const Key& key : late)
+				ground_now(key);
+			u32 without = 0;
+			for (const auto& [key, s] : solid)
+				without += wants_ai(key);
+			Msg("%s[RSG-WORLD] event=ai_start result=%s frame=%u ground=%u without_ai=%u read_again=%u ms=%.1f", without ? "! " : "", without ? "FAIL" : "PASS",
+				frame, u32(solid.size()), without, u32(late.size()), std::chrono::duration<float, std::milli>(Clock::now() - start).count());
+		}
 		for (s32 z = page(wz - guard); z <= page(wz + guard); ++z)
 			for (s32 x = page(wx - guard); x <= page(wx + guard); ++x)
 				ground_now({x, z});
@@ -1616,6 +1673,9 @@ struct WorldPager
 		const float ask_ms = lap();
 
 		// 5. Publish at once
+		if (ai && ai->used() && (solid_changed || new_reader))
+			for (const auto& [key, s] : solid)
+				bare_ground(key, "update");
 		if (solid_changed)
 			publish_roots();
 		if (draw_changed)
