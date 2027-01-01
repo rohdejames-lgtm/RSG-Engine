@@ -49,10 +49,8 @@ public:
 #endif // AI_COMPILER
 	typedef CDataStorageBucketList<u32, u32, 8 * 1024, false> CPriorityQueue;
 
-	// 26 bits for the vertex number, as many as a link of level.ai version 13 has, and 6 for the "opened" flag,
-	// which only ever holds 0 or 1. It was 24 and 8: a level with more than 16,777,216 nodes got wrong paths.
-	// The size of a search vertex stays the same.
-	typedef CVertexManagerFixed<u32, u32, 6> CVertexManager;
+	// The vertex number has all 32 bits, the "opened" flag its own place
+	typedef CVertexManagerFixed<u32, u32> CVertexManager;
 
 #ifndef AI_COMPILER
 	typedef CVertexManagerHashFixed<
@@ -71,7 +69,8 @@ public:
 #ifdef AI_COMPILER
 	typedef CVertexAllocatorFixed<2*1024*1024>				CVertexAllocator;
 #else
-	typedef CVertexAllocatorFixed<64 * 1024> CVertexAllocator;
+	enum { vertex_block = 64 * 1024 };
+	typedef CVertexAllocatorFixed<vertex_block> CVertexAllocator;
 	typedef CVertexAllocatorFixed<8 * 1024> CSolverVertexAllocator;
 	typedef CVertexAllocatorFixed<1024> CStringVertexAllocator;
 #endif // AI_COMPILER
@@ -125,6 +124,15 @@ public:
 	virtual ~CGraphEngine();
 #ifndef AI_COMPILER
 	IC const CSolverAlgorithm& solver_algorithm() const;
+
+	// Bytes taken for searches on the level and the game graph: search tiles, buckets and the first block of search
+	// vertices. A search over more vertices than that block holds takes further ones for a time
+	size_t search_memory() const
+	{
+		const auto& storage = m_algorithm->data_storage();
+		typedef typename std::decay<decltype(storage)>::type CStorage;
+		return (sizeof(CStorage) + storage.index_memory() + size_t(vertex_block) * sizeof(typename CStorage::CGraphVertex));
+	}
 #endif // AI_COMPILER
 
 	template <

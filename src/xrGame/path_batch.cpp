@@ -11,6 +11,12 @@
 
 __declspec(thread) CPathContext* g_path_context = nullptr;
 
+CPathContext::CPathContext(const u32 max_vertex_count) : engine(xr_new<CGraphEngine>(max_vertex_count)) {}
+
+CPathContext::~CPathContext() { xr_delete(engine); }
+
+size_t CPathContext::memory() const { return engine->search_memory() + marks.memory(); }
+
 namespace path_batch
 {
 	int workers = 0;
@@ -73,12 +79,10 @@ namespace path_batch
 		const u32 vertex_count = ai().level_graph().flat_vertex_count();
 		while (contexts.size() < used)
 		{
-			CPathContext* context = xr_new<CPathContext>();
-			context->engine = xr_new<CGraphEngine>(_max(vertex_count, u32(ai().game_graph().header().vertex_count())));
-			context->stamps.create(vertex_count);
-			context->epoch = 1;
+			CPathContext* context = xr_new<CPathContext>(_max(vertex_count, u32(ai().game_graph().header().vertex_count())));
 			contexts.push_back(context);
-			Msg("* mt_paths: %d search spaces for %d vertices each", contexts.size(), vertex_count);
+			Msg("* mt_paths: %d search spaces for %d vertices each, %.1f MB at first", contexts.size(), vertex_count,
+			    double(context->memory()) / 1048576.);
 		}
 
 		Device.Statistic->AI_Path.Begin();
@@ -121,10 +125,12 @@ namespace path_batch
 
 	void free_contexts()
 	{
-		for (CPathContext* context : contexts)
+		for (u32 i = 0; i < contexts.size(); ++i)
 		{
-			xr_delete(context->engine);
-			xr_delete(context);
+			const auto& storage = contexts[i]->engine->m_algorithm->data_storage();
+			Msg("* mt_paths: search space %u took %.1f MB, %u of %u search tiles", i + 1, double(contexts[i]->memory()) / 1048576.,
+			    storage.tiles_used(), storage.tile_count());
+			xr_delete(contexts[i]);
 		}
 		contexts.clear();
 	}

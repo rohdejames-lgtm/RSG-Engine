@@ -14,20 +14,21 @@ class CLevelPathBuilder;
 struct CPathContext
 {
 	CGraphEngine* engine;
-	CPathStamps stamps; // vertex is closed if its stamp is the current epoch
-	u32 epoch;
+	CPathMarks marks; // the closed vertices
 
-	IC bool masked(u32 vertex_id) const { return stamps[vertex_id] == epoch; }
-	IC void mask(u32 vertex_id) { stamps[vertex_id] = epoch; }
-	IC void unmask(u32 vertex_id) { stamps[vertex_id] = 0; }
+	// max_vertex_count: what CGraphEngine takes
+	explicit CPathContext(u32 max_vertex_count);
+	~CPathContext();
+	CPathContext(const CPathContext&) = delete;
+	CPathContext& operator=(const CPathContext&) = delete;
 
-	IC void open_all()
-	{
-		if (++epoch)
-			return;
-		stamps.clear();
-		epoch = 1;
-	}
+	IC bool masked(u32 vertex_id) const { return marks.closed(vertex_id); }
+	IC void mask(u32 vertex_id) { marks.close(vertex_id); }
+	IC void unmask(u32 vertex_id) { marks.open(vertex_id); }
+	IC void open_all() { marks.open_all(); }
+
+	// bytes taken by now: the search memory of the engine and the closed vertices
+	size_t memory() const;
 };
 
 // Not thread_local: that adds an initialisation check to every use in another file

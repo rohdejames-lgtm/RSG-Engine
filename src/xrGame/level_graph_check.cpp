@@ -5,11 +5,18 @@
 // on to the game). It runs at the end of each load of an AI map and writes one line: [AI-NODES] PASS or [AI-NODES] FAIL.
 // A planted fault has to fail: -rsg_ai_nodes N or RSG_AI_NODES=N, with N
 //   2: each 997th node loses a link    3: each 997th node lies a little higher    4: two slots are exchanged
+//
+// Step 2, the search memory: the old paths are searched in the old memory too (one entry a node, 26 bits for its number).
+// A second line, [AI-SEARCH] PASS or [AI-SEARCH] FAIL, is about the same 1,000 paths searched by the 8 workers of
+// mt_paths 8, with and without closed nodes, and about the memory of a worker. Its planted faults:
+//   5: the workers have one search tile only (a level of one page does not notice)    6: closed nodes are not opened again
+//   7: numbers of nodes are cut to 26 bits
 #include "stdafx.h"
 #include "level_graph_check.h"
 #include "level_graph.h"
 #include "ai_space.h"
 #include "graph_engine.h"
+#include "path_batch.h"
 #include "cover_manager.h"
 #include "cover_point.h"
 #include <atomic>
@@ -50,6 +57,18 @@ namespace
 }
 
 class COldGraph;
+class COldEngine;
+
+typedef SBaseParameters<GraphEngineSpace::_dist_type, GraphEngineSpace::_index_type, GraphEngineSpace::_iteration_type> CCheckParameters;
+
+// One of the 1,000 paths: from, to, and what the old code finds
+struct CCheckWay
+{
+	u32 start, goal;
+	bool found, found_closed;
+	xr_vector<u32> path, path_closed; // without closed nodes, and with these closed:
+	xr_vector<u32> closed;
+};
 
 class CLevelGraphCheck
 {
@@ -84,6 +103,10 @@ public:
 	static void run(CLevelGraph& graph, LPCSTR level_name);
 	static u32 compare_nodes(const CLevelGraph& graph, const COldGraph& old);
 	static u32 compare_no_nodes(const CLevelGraph& graph);
+	static u32 compare_numbers();
+	static u32 compare_few_tiles(const CLevelGraph& graph, const xr_vector<CCheckWay>& ways, const CCheckParameters& parameters);
+	static void run_search(CLevelGraph& graph, COldGraph& old, COldEngine& old_engine, xr_vector<CCheckWay>& ways,
+	                       const CCheckParameters& parameters, LPCSTR level_name);
 };
 
 // CLevelGraph as it was in 2.0.84, as far as its answers hang on the array of nodes
@@ -609,6 +632,129 @@ public:
 	IC const _index_type get_value(u32& i) const { return this->graph->value(best_node, i); }
 };
 
+// The search memory up to 2.0.85 (vertex_manager_fixed*.h): an entry for each node of the level
+struct COldVertexManager
+{
+	template <template <typename _T> class T1>
+	struct VertexManager
+	{
+		template <typename T2>
+		struct _vertex : public T1<T2>
+		{
+			typedef u32 _index_type;
+			u32 _index : 26;
+			u32 _opened : 6;
+			IC u32 index() const { return _index; }
+			IC u32 opened() const { return _opened; }
+		};
+	};
+
+	template <
+		template <typename _T> class _vertex = CEmptyClassTemplate,
+		template <typename _T1, typename _T2> class _index_vertex = CEmptyClassTemplate2,
+		typename _data_storage = CBuilderAllocatorConstructor
+	>
+	class CDataStorage : public _data_storage::template CDataStorage<VertexManager<_vertex>::_vertex>
+	{
+	public:
+		typedef typename _data_storage::template CDataStorage<VertexManager<_vertex>::_vertex> inherited;
+		typedef typename inherited::CGraphVertex CGraphVertex;
+		typedef typename CGraphVertex::_index_type _index_type;
+
+#pragma pack(push,1)
+		template <typename _path_id_type>
+		struct SGraphIndexVertex : public _index_vertex<CGraphVertex, SGraphIndexVertex<_path_id_type>>
+		{
+			_path_id_type m_path_id;
+			CGraphVertex* m_vertex;
+		};
+#pragma pack(pop)
+		typedef u32 _path_id_type;
+		typedef SGraphIndexVertex<u32> CGraphIndexVertex;
+
+	protected:
+		u32 m_current_path_id;
+		CGraphIndexVertex* m_indexes;
+		bool m_indexes_pages;
+
+	public:
+		IC CDataStorage(const u32 vertex_count) : inherited(vertex_count), m_current_path_id(0), m_indexes(nullptr)
+		{
+			const size_t bytes = size_t(vertex_count) * sizeof(CGraphIndexVertex);
+			m_indexes_pages = vertex_count >= 4 * 1024 * 1024;
+			if (m_indexes_pages)
+			{
+				m_indexes = (CGraphIndexVertex*)VirtualAlloc(nullptr, bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+				R_ASSERT2(m_indexes, "No memory for the test of the AI search");
+			}
+			else
+			{
+				m_indexes = xr_alloc<CGraphIndexVertex>(vertex_count);
+				ZeroMemory((void*)m_indexes, bytes);
+			}
+		}
+		virtual ~CDataStorage()
+		{
+			if (m_indexes_pages)
+				VirtualFree(m_indexes, 0, MEM_RELEASE);
+			else
+				xr_free(m_indexes);
+		}
+		IC void init()
+		{
+			inherited::init();
+			++m_current_path_id;
+		}
+		IC bool is_opened(const CGraphVertex& vertex) const { return !!vertex.opened(); }
+		IC bool is_visited(const _index_type& vertex_id) const { return m_indexes[vertex_id].m_path_id == m_current_path_id; }
+		IC CGraphVertex& get_node(const _index_type& vertex_id) const { return *m_indexes[vertex_id].m_vertex; }
+		IC CGraphVertex& create_vertex(CGraphVertex& vertex, const _index_type& vertex_id)
+		{
+			m_indexes[vertex_id].m_vertex = &vertex;
+			m_indexes[vertex_id].m_path_id = m_current_path_id;
+			vertex._index = vertex_id;
+			return vertex;
+		}
+		IC void add_opened(CGraphVertex& vertex) { vertex._opened = 1; }
+		IC void add_closed(CGraphVertex& vertex) { vertex._opened = 0; }
+		IC u32 current_path_id() const { return m_current_path_id; }
+	};
+};
+
+// CGraphEngine::search as far as the level paths use it, over the old nodes in the old memory
+class COldEngine
+{
+	typedef CAStar<GraphEngineSpace::_dist_type, CGraphEngine::CPriorityQueue, COldVertexManager, CGraphEngine::CVertexAllocator> CAlgorithm;
+	CAlgorithm m_algorithm;
+
+public:
+	explicit COldEngine(u32 vertex_count) : m_algorithm(vertex_count) {}
+
+	bool search(const COldGraph& graph, u32 start, u32 goal, xr_vector<u32>* path, const CCheckParameters& parameters)
+	{
+		if (start == u32(-1) || goal == u32(-1))
+			return false;
+		Device.Statistic->AI_Path.Begin();
+		CPathManager<COldGraph, CAlgorithm::CDataStorage, CCheckParameters, GraphEngineSpace::_dist_type,
+		             GraphEngineSpace::_index_type, GraphEngineSpace::_iteration_type> path_manager;
+		m_algorithm.data_storage().set_min_bucket_value(GraphEngineSpace::_dist_type(0));
+		m_algorithm.data_storage().set_max_bucket_value(GraphEngineSpace::_dist_type(2000));
+		m_algorithm.data_storage().set_sorted(true);
+		path_manager.setup(&graph, &m_algorithm.data_storage(), path, start, goal, parameters);
+		const bool found = m_algorithm.find(path_manager);
+		Device.Statistic->AI_Path.End();
+		return found;
+	}
+
+	// what a worker took: 12 bytes a node for the search and 4 for the closed marks, both for the whole level (from 4
+	// million nodes on as address space; real were the touched parts)
+	static size_t worker_memory(u32 vertex_count)
+	{
+		return sizeof(CAlgorithm::CDataStorage) + size_t(vertex_count) * (12 + 4) +
+			size_t(CGraphEngine::vertex_block) * sizeof(CAlgorithm::CDataStorage::CGraphVertex);
+	}
+};
+
 void CLevelGraphCheck::plant(CLevelGraph& graph, const bool take_out)
 {
 	const int number = fault();
@@ -685,7 +831,7 @@ void CLevelGraphCheck::run(CLevelGraph& graph, LPCSTR level_name)
 {
 	CTimer timer;
 	timer.Start();
-	const COldGraph old(graph);
+	COldGraph old(graph);
 	const u32 count = old.count;
 	if (!count || count != graph.flat_vertex_count())
 	{
@@ -813,7 +959,7 @@ void CLevelGraphCheck::run(CLevelGraph& graph, LPCSTR level_name)
 	// 1,000 paths, half of them near and half across the level (400 m on a large one). Old and new take turns in going
 	// first; of up to three passes the fastest counts
 	const u32 path_count = 1000;
-	xr_vector<std::pair<u32, u32>> ways;
+	xr_vector<CCheckWay> ways;
 	{
 		CCheckRandom random(99);
 		while (ways.size() < path_count)
@@ -823,12 +969,17 @@ void CLevelGraphCheck::run(CLevelGraph& graph, LPCSTR level_name)
 			Fvector p = graph.vertex_position(old.vertex(start)->position());
 			p.add(Fvector().set(random.between(-reach, reach), 0.f, random.between(-reach, reach)));
 			const u32 goal = (!large && (ways.size() & 1)) ? random.below(count) : old.nearest_node(p);
-			ways.push_back(std::make_pair(start, goal));
+			CCheckWay way;
+			way.start = start;
+			way.goal = goal;
+			way.found = way.found_closed = false;
+			ways.push_back(way);
 		}
 	}
-	const SBaseParameters<GraphEngineSpace::_dist_type, GraphEngineSpace::_index_type, GraphEngineSpace::_iteration_type> parameters(
+	const CCheckParameters parameters(
 		type_max(GraphEngineSpace::_dist_type), GraphEngineSpace::_iteration_type(-1), large ? 200000 : 65500);
 	CGraphEngine& engine = ai().graph_engine();
+	COldEngine old_engine(count);
 	xr_vector<u32> path_then, path_now;
 	u32 wrong_path = 0, found = 0, passes = 0;
 	u64 ticks_then = u64(-1), ticks_now = u64(-1);
@@ -844,18 +995,21 @@ void CLevelGraphCheck::run(CLevelGraph& graph, LPCSTR level_name)
 				const u64 start = CPU::QPC();
 				if ((turn ^ i ^ passes) & 1)
 				{
-					ok_now = engine.search(graph, ways[i].first, ways[i].second, &path_now, parameters);
+					ok_now = engine.search(graph, ways[i].start, ways[i].goal, &path_now, parameters);
 					sum_now += CPU::QPC() - start;
 				}
 				else
 				{
-					ok_then = engine.search(old, ways[i].first, ways[i].second, &path_then, parameters);
+					ok_then = old_engine.search(old, ways[i].start, ways[i].goal, &path_then, parameters);
 					sum_then += CPU::QPC() - start;
 				}
 			}
 			if (passes)
 				continue;
 			found += ok_then;
+			ways[i].found = ok_then;
+			if (ok_then)
+				ways[i].path = path_then;
 			wrong_path += (ok_now != ok_then) || (ok_now && path_now != path_then);
 		}
 		ticks_then = _min(ticks_then, sum_then);
@@ -877,6 +1031,192 @@ void CLevelGraphCheck::run(CLevelGraph& graph, LPCSTR level_name)
 	    wrong_nodes, wrong_none, u32(wrong_position), u32(on_node), u32(wrong_nearest), u32(wrong_from), u32(wrong_cell), u32(wrong_iterate),
 	    u32(wrong_rect), u32(wrong_nearby), same_covers ? "same" : "DIFFER", u32(covers_then.size()), u32(covers_now.size()), wrong_path,
 	    path_count, found, ms_then, ms_now, slower ? " SLOWER" : "", passes, timer.GetElapsed_sec());
+
+	run_search(graph, old, old_engine, ways, parameters, level_name);
+}
+
+// The search memory takes any number of 32 bits, and pages for which no tile is left count as closed
+u32 CLevelGraphCheck::compare_numbers()
+{
+	const u32 tiles = 64;
+	CGraphEngine engine(tiles << 15);
+	auto& storage = engine.m_algorithm->data_storage();
+	typedef std::decay<decltype(storage)>::type::CGraphVertex CSearchVertex;
+	CCheckRandom random(2026);
+	xr_vector<u32> pages, ids;
+	xr_vector<const CSearchVertex*> vertices;
+	u32 wrong = 0;
+	for (u32 round = 0; round < 3; ++round)
+	{
+		storage.init();
+		for (const u32 id : ids)
+			wrong += storage.is_visited(id);
+		ids.clear();
+		vertices.clear();
+		pages.clear();
+		pages.push_back((1 << 17) - 1);
+		while (pages.size() < tiles)
+		{
+			const u32 page = random.below(1 << 17);
+			if (std::find(pages.begin(), pages.end(), page) == pages.end())
+				pages.push_back(page);
+		}
+		for (u32 i = 0; i < 5000; ++i)
+		{
+			const u32 id = (pages[i % tiles] << 15) + random.below(1 << 15);
+			if (std::find(ids.begin(), ids.end(), id) != ids.end())
+				continue;
+			wrong += storage.is_visited(id);
+			ids.push_back(id);
+			vertices.push_back(&storage.create_vertex(fault() == 7 ? id & 0x03ffffff : id));
+		}
+		for (u32 i = 0; i < ids.size(); ++i)
+		{
+			wrong += !storage.is_visited(ids[i]) || &storage.get_node(ids[i]) != vertices[i] || vertices[i]->index() != ids[i];
+			const u32 other = ids[i] ^ (1 << 26);
+			if (std::find(pages.begin(), pages.end(), other >> 15) == pages.end())
+				wrong += !storage.is_visited(other) || storage.is_opened(storage.get_node(other));
+		}
+	}
+	return wrong;
+}
+
+// With one search tile a path stays in the page where it starts, and is found if the old one does
+u32 CLevelGraphCheck::compare_few_tiles(const CLevelGraph& graph, const xr_vector<CCheckWay>& ways, const CCheckParameters& parameters)
+{
+	CGraphEngine engine(1);
+	xr_vector<u32> path;
+	u32 wrong = 0;
+	for (u32 i = 0; i < 100; ++i)
+	{
+		const CCheckWay& way = ways[i];
+		const auto stays = [&](const xr_vector<u32>& nodes)
+		{
+			for (const u32 id : nodes)
+				if ((id >> 15) != (way.start >> 15))
+					return false;
+			return true;
+		};
+		if (engine.search(graph, way.start, way.goal, &path, parameters))
+			wrong += !stays(path);
+		else
+			wrong += way.found && stays(way.path);
+	}
+	return wrong;
+}
+
+void CLevelGraphCheck::run_search(CLevelGraph& graph, COldGraph& old, COldEngine& old_engine, xr_vector<CCheckWay>& ways,
+                                  const CCheckParameters& parameters, LPCSTR level_name)
+{
+	CTimer timer;
+	timer.Start();
+	const u32 worker_count = 8, way_count = ways.size();
+
+	// Each way once more with every 16th node of its path closed: one thread, old and new
+	u32 wrong_one = 0, found = 0, found_closed = 0, closed_count = 0;
+	xr_vector<u32> path;
+	for (CCheckWay& way : ways)
+	{
+		for (u32 i = 8; i + 1 < way.path.size(); i += 16)
+			if (way.path[i] != way.start && way.path[i] != way.goal)
+				way.closed.push_back(way.path[i]);
+		closed_count += way.closed.size();
+
+		for (const u32 id : way.closed)
+			old.mask[id] = false;
+		way.found_closed = old_engine.search(old, way.start, way.goal, &path, parameters);
+		if (way.found_closed)
+			way.path_closed = path;
+		for (const u32 id : way.closed)
+			old.mask[id] = true;
+
+		graph.set_mask_no_check(way.closed);
+		const bool ok = ai().graph_engine().search(graph, way.start, way.goal, &path, parameters);
+		graph.clear_mask_no_check(way.closed);
+		wrong_one += (ok != way.found_closed) || (ok && path != way.path_closed);
+		found += way.found;
+		found_closed += way.found_closed;
+	}
+
+	// The workers of mt_paths 8, as path_batch makes them
+	const u32 count = graph.flat_vertex_count();
+	xr_vector<CPathContext*> contexts;
+	for (u32 i = 0; i < worker_count; ++i)
+		contexts.push_back(xr_new<CPathContext>(fault() == 5 ? 1u : _max(count, u32(ai().game_graph().header().vertex_count()))));
+	const double first_mb = double(contexts[0]->memory()) / 1048576.;
+
+	std::atomic<u32> wrong_open(0), wrong_closed(0), wrong_marks(0);
+	// with_closed: each way with and without its closed nodes in turn, and half of the closed ones stay for open_all()
+	const auto work = [&](const bool with_closed)
+	{
+		std::atomic<u32> next(0);
+		const u32 jobs = with_closed ? way_count * 2 : way_count;
+		const u64 start = CPU::QPC();
+		xr_parallel_for(0u, worker_count, [&](u32 worker)
+		{
+			CPathContext* const previous = g_path_context;
+			CPathContext& context = *contexts[worker];
+			g_path_context = &context;
+			xr_vector<u32> result;
+			for (u32 job; (job = next++) < jobs;)
+			{
+				const CCheckWay& way = ways[with_closed ? job / 2 : job];
+				const bool closed = with_closed && !(job & 1);
+				if (fault() != 6)
+					context.open_all();
+				if (closed)
+					graph.set_mask_no_check(way.closed);
+				const bool ok = context.engine->search(graph, way.start, way.goal, &result, parameters);
+				if (closed)
+				{
+					wrong_closed += (ok != way.found_closed) || (ok && result != way.path_closed);
+					for (const u32 id : way.closed)
+						wrong_marks += graph.is_accessible(id);
+					if (job & 2)
+						graph.clear_mask_no_check(way.closed);
+				}
+				else
+				{
+					wrong_open += (ok != way.found) || (ok && result != way.path);
+					for (const u32 id : way.closed)
+						wrong_marks += !graph.is_accessible(id);
+				}
+			}
+			g_path_context = previous;
+		});
+		return double(CPU::QPC() - start) * 1000. / double(CPU::qpc_freq);
+	};
+	double ms = work(false);
+	ms = _min(ms, work(false));
+	work(true);
+
+	size_t most = 0, sum = 0;
+	u32 tiles = 0;
+	const u32 tile_count = contexts[0]->engine->m_algorithm->data_storage().tile_count();
+	for (CPathContext*& context : contexts)
+	{
+		const size_t bytes = context->memory();
+		most = _max(most, bytes);
+		sum += bytes;
+		tiles = _max(tiles, context->engine->m_algorithm->data_storage().tiles_used());
+		xr_delete(context);
+	}
+	// a small level has less to save than the two tables and the empty tile take
+	const size_t before = COldEngine::worker_memory(count);
+	const bool more = most > before + 2 * 1024 * 1024;
+
+	const u32 wrong_numbers = compare_numbers();
+	const u32 wrong_few = compare_few_tiles(graph, ways, parameters);
+
+	const bool pass = !wrong_one && !wrong_open && !wrong_closed && !wrong_marks && !wrong_numbers && !wrong_few && found &&
+		closed_count && !more;
+	Msg("[AI-SEARCH] %s level=%s nodes=%u fault=%d; wrong: one thread with closed nodes %u of %u (%u found, %u nodes closed), "
+	    "%u workers %u of %u (%u found), with closed nodes %u of %u, closed marks %u, 32-bit numbers %u, one tile %u of 100; "
+	    "%u workers %.1f ms; a worker %.1f MB at first, %.1f MB at most%s (%u of %u search tiles), all %.1f MB, before %.1f MB a worker; %.1f s",
+	    pass ? "PASS" : "FAIL", level_name, count, fault() > 1 ? fault() : 0, wrong_one, way_count, found_closed, closed_count,
+	    worker_count, u32(wrong_open), 2 * way_count + way_count, found, u32(wrong_closed), way_count, u32(wrong_marks),
+	    wrong_numbers, wrong_few, worker_count, ms, first_mb, double(most) / 1048576., more ? " MORE" : "", tiles, tile_count,
+	    double(sum) / 1048576., double(before) / 1048576., timer.GetElapsed_sec());
 }
 
 namespace level_graph_check

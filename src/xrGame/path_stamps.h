@@ -1,53 +1,68 @@
 #pragma once
 
-// One number for every node of the level, 0 at first: the marks of a search space of mt_paths (path_batch.h).
+// The closed vertices of a search space of mt_paths (path_batch.h), one bit each.
 //
-// On a large level (tens of millions of nodes) this is up to 200 MB for each search space, of which a search touches a
-// small part. From 4 million nodes on, as with the index table of the search (vertex_manager_fixed_inline.h), it is
-// taken as pages from the system: they are zero already and take memory only where they are touched.
-class CPathStamps
+// A search closes the vertices along the borders of a few restrictors, so the bits are held in tiles of 32768, and a
+// page (the upper 17 bits of a vertex number) gets one when its first vertex is closed. Any number may be asked about.
+// open_all() goes over the pages in use only.
+class CPathMarks
 {
-	u32* m_data = nullptr;
-	u32 m_count = 0;
-	bool m_pages = false;
+	enum
+	{
+		tile_shift = 15,
+		tile_words = 1 << (tile_shift - 5),
+		page_count = 1 << (32 - tile_shift)
+	};
+
+	xr_vector<u16> m_tile_of; // for each page its tile; 0: no vertex of it is closed
+	xr_vector<u32> m_bits; // the tiles side by side; those not in use, and tile 0 for ever, are all zero
+	xr_vector<u32> m_pages; // the pages with a tile; the first has tile 1, and so on
+
+	IC u32 word(const u32 vertex_id) const
+	{
+		return ((u32(m_tile_of[vertex_id >> tile_shift]) << (tile_shift - 5)) + ((vertex_id & ((1 << tile_shift) - 1)) >> 5));
+	}
+
+	void give_tile(const u32 page)
+	{
+		m_pages.push_back(page);
+		const u32 tile = m_pages.size();
+		R_ASSERT2(tile <= 65535, "Closed vertices in too many pages");
+		if (m_bits.size() < (tile + 1) * tile_words)
+			m_bits.resize((tile + 1) * tile_words, 0u);
+		m_tile_of[page] = u16(tile);
+	}
 
 public:
-	enum { pages_from_count = 4 * 1024 * 1024 };
+	CPathMarks() : m_tile_of(page_count, u16(0)), m_bits(tile_words, 0u) {}
+	CPathMarks(const CPathMarks&) = delete;
+	CPathMarks& operator=(const CPathMarks&) = delete;
 
-	CPathStamps() = default;
-	CPathStamps(const CPathStamps&) = delete;
-	CPathStamps& operator=(const CPathStamps&) = delete;
-	~CPathStamps() { release(); }
+	IC bool closed(const u32 vertex_id) const { return ((m_bits[word(vertex_id)] >> (vertex_id & 31)) & 1) != 0; }
 
-	void create(const u32 count)
+	IC void close(const u32 vertex_id)
 	{
-		release();
-		if (count >= u32(pages_from_count))
-		{
-			m_data = (u32*)VirtualAlloc(0, size_t(count) * sizeof(u32), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-			m_pages = (m_data != 0);
-		}
-		if (!m_pages)
-			m_data = xr_alloc<u32>(count);
-		m_count = count;
-		if (!m_pages)
-			clear();
+		const u32 page = vertex_id >> tile_shift;
+		if (!m_tile_of[page])
+			give_tile(page);
+		m_bits[word(vertex_id)] |= 1u << (vertex_id & 31);
 	}
 
-	void release()
+	// where nothing is closed this writes a zero over a zero of tile 0
+	IC void open(const u32 vertex_id) { m_bits[word(vertex_id)] &= ~(1u << (vertex_id & 31)); }
+
+	void open_all()
 	{
-		if (m_pages)
-			VirtualFree(m_data, 0, MEM_RELEASE);
-		else
-			xr_free(m_data);
-		m_data = nullptr;
-		m_count = 0;
-		m_pages = false;
+		if (m_pages.empty())
+			return;
+		ZeroMemory(m_bits.data() + tile_words, size_t(m_pages.size()) * tile_words * sizeof(u32));
+		for (u32 i = 0, n = m_pages.size(); i < n; ++i)
+			m_tile_of[m_pages[i]] = 0;
+		m_pages.clear();
 	}
 
-	// once in 4 billion searches, so it may touch every page
-	void clear() { ZeroMemory(m_data, size_t(m_count) * sizeof(u32)); }
-
-	IC u32& operator[](const u32 index) { return m_data[index]; }
-	IC const u32& operator[](const u32 index) const { return m_data[index]; }
+	size_t memory() const
+	{
+		return (m_tile_of.capacity() * sizeof(u16) + (m_bits.capacity() + m_pages.capacity()) * sizeof(u32));
+	}
 };

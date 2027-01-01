@@ -11,8 +11,7 @@
 #define TEMPLATE_SPECIALIZATION \
 	template <\
 		typename _path_id_type,\
-		typename _index_type,\
-		u8 mask\
+		typename _index_type\
 	>\
 	template <\
 		template <typename _T> class _vertex,\
@@ -20,73 +19,78 @@
 		typename _data_storage\
 	>
 
-#define CFixedVertexManager	CVertexManagerFixed<_path_id_type,_index_type,mask>::CDataStorage<_vertex,_index_vertex,_data_storage>
+#define CFixedVertexManager	CVertexManagerFixed<_path_id_type,_index_type>::CDataStorage<_vertex,_index_vertex,_data_storage>
 
 TEMPLATE_SPECIALIZATION
 IC CFixedVertexManager::CDataStorage(const u32 vertex_count) :
 	inherited(vertex_count)
 {
-	// The vertex number is kept in a bit field (see _vertex). The last safety net, in every build: stop with the
-	// numbers instead of cutting a vertex number and returning wrong paths. level.ai itself cannot hold more.
-	const u64 index_limit = u64(1) << (8 * sizeof(_index_type) - mask);
-	if (u64(vertex_count) > index_limit)
-	{
-		Msg("! path search: the graph has %u vertices, the search can number %I64u", vertex_count, index_limit);
-		Debug.fatal(DEBUG_INFO, "Too many vertices for the path search: %u, the limit is %I64u", vertex_count, index_limit);
-	}
-
 	m_current_path_id = _path_id_type(0);
-	m_max_node_count = vertex_count;
+	// a tile number has 16 bits; 65535 tiles are 2.1 billion vertices
+	m_tile_count = _min(_max(u32((u64(vertex_count) + tile_size - 1) >> tile_shift), u32(1)), u32(65535));
+	m_tiles_real = 0;
+	m_full = false;
+	ZeroMemory((void*)&m_closed, sizeof(m_closed));
 
-	u32 memory_usage = 0;
-	u32 byte_count;
+	m_tile_of = xr_alloc<u16>(page_count);
+	ZeroMemory(m_tile_of, page_count * sizeof(u16));
 
-	byte_count = (vertex_count) * sizeof(CGraphIndexVertex);
-	m_indexes = 0;
-	m_indexes_pages = false;
-#ifdef _WIN32
-	if (vertex_count >= u32(pages_from_vertex_count))
-	{
-		// A large level (tens of millions of nodes): the table has hundreds of MB, and every search space of
-		// mt_paths has its own. Pages from the system are zero already and take memory only where a search
-		// has touched them; writing zeros over all of them would make every page real at once.
-		m_indexes = (CGraphIndexVertex*)VirtualAlloc(0, size_t(vertex_count) * sizeof(CGraphIndexVertex),
-			MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-		m_indexes_pages = (m_indexes != 0);
-	}
-#endif // _WIN32
-	if (!m_indexes_pages)
-	{
-		m_indexes = xr_alloc<CGraphIndexVertex>(vertex_count);
-		ZeroMemory(m_indexes, byte_count);
-	}
-	memory_usage += byte_count;
+	m_indexes = (CGraphIndexVertex*)VirtualAlloc(0, size_t(m_tile_count + 1) * tile_bytes, MEM_RESERVE, PAGE_READWRITE);
+	if (!m_indexes || !VirtualAlloc(m_indexes, tile_bytes, MEM_COMMIT, PAGE_READWRITE))
+		Debug.fatal(DEBUG_INFO, "No memory for the path search: %u vertices", vertex_count);
+	for (u32 i = 0; i < u32(tile_size); ++i)
+		m_indexes[i].m_vertex = &m_closed;
 }
 
 TEMPLATE_SPECIALIZATION
 CFixedVertexManager::~CDataStorage()
 {
-#ifdef _WIN32
-	if (m_indexes_pages)
-	{
-		VirtualFree(m_indexes, 0, MEM_RELEASE);
-		return;
-	}
-#endif // _WIN32
-	xr_free(m_indexes);
+	VirtualFree(m_indexes, 0, MEM_RELEASE);
+	xr_free(m_tile_of);
 }
 
 TEMPLATE_SPECIALIZATION
 IC void CFixedVertexManager::init()
 {
 	inherited::init();
+	for (u32 i = 0, n = m_pages.size(); i < n; ++i)
+		m_tile_of[m_pages[i]] = 0;
+	m_pages.clear();
+	m_full = false;
+
+	// what earlier searches left in the tiles has an older number and so is not visited
 	++m_current_path_id;
 	if (!m_current_path_id)
 	{
 		// once in 4 billion searches
-		ZeroMemory(m_indexes, size_t(m_max_node_count) * sizeof(CGraphIndexVertex));
+		ZeroMemory((void*)(m_indexes + tile_size), size_t(m_tiles_real) * tile_bytes);
 		++m_current_path_id;
 	}
+}
+
+TEMPLATE_SPECIALIZATION
+void CFixedVertexManager::give_tile(const u32 page)
+{
+	// cannot be: is_visited() says yes for a page that gets none, and a new search has all tiles free
+	R_ASSERT2(!m_full, "The path search has no search tile left");
+
+	m_pages.push_back(page);
+	const u32 tile = m_pages.size();
+	if (tile > m_tiles_real)
+	{
+		// zero already
+		if (!VirtualAlloc(m_indexes + size_t(tile) * tile_size, tile_bytes, MEM_COMMIT, PAGE_READWRITE))
+			Debug.fatal(DEBUG_INFO, "No memory for the path search: tile %u of %u", tile, m_tile_count);
+		m_tiles_real = tile;
+	}
+	m_tile_of[page] = u16(tile);
+	m_full = (tile == m_tile_count);
+}
+
+TEMPLATE_SPECIALIZATION
+IC typename CFixedVertexManager::CGraphIndexVertex&CFixedVertexManager::entry(const u32 vertex_id) const
+{
+	return (m_indexes[(size_t(m_tile_of[vertex_id >> tile_shift]) << tile_shift) + (vertex_id & (tile_size - 1))]);
 }
 
 TEMPLATE_SPECIALIZATION
@@ -98,31 +102,34 @@ IC bool CFixedVertexManager::is_opened(const CGraphVertex& vertex) const
 TEMPLATE_SPECIALIZATION
 IC bool CFixedVertexManager::is_visited(const _index_type& vertex_id) const
 {
-	VERIFY(vertex_id < m_max_node_count);
-	return (m_indexes[vertex_id].m_path_id == m_current_path_id);
+	if (entry(vertex_id).m_path_id == m_current_path_id)
+		return (true);
+	return (m_full && !m_tile_of[u32(vertex_id) >> tile_shift]);
 }
 
 TEMPLATE_SPECIALIZATION
 IC bool CFixedVertexManager::is_closed(const CGraphVertex& vertex) const
 {
-	return (is_visited(vertex) && !is_opened(vertex));
+	return (is_visited(vertex.index()) && !is_opened(vertex));
 }
 
 TEMPLATE_SPECIALIZATION
 IC typename CFixedVertexManager::CGraphVertex&CFixedVertexManager::get_node(const _index_type& vertex_id) const
 {
-	VERIFY(vertex_id < m_max_node_count);
 	VERIFY(is_visited(vertex_id));
-	return (*m_indexes[vertex_id].m_vertex);
+	return (*entry(vertex_id).m_vertex);
 }
 
 TEMPLATE_SPECIALIZATION
 IC typename CFixedVertexManager::CGraphVertex&CFixedVertexManager::create_vertex(
 	CGraphVertex& vertex, const _index_type& vertex_id)
 {
-	VERIFY(vertex_id < m_max_node_count);
-	m_indexes[vertex_id].m_vertex = &vertex;
-	m_indexes[vertex_id].m_path_id = m_current_path_id;
+	const u32 page = u32(vertex_id) >> tile_shift;
+	if (!m_tile_of[page])
+		give_tile(page);
+	CGraphIndexVertex& index = entry(vertex_id);
+	index.m_vertex = &vertex;
+	index.m_path_id = m_current_path_id;
 	vertex._index = vertex_id;
 	return (vertex);
 }
