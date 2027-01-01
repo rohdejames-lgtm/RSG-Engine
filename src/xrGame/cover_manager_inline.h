@@ -8,13 +8,13 @@
 
 #pragma once
 
-IC CCoverManager::CPointQuadTree& CCoverManager::covers() const
+IC CCoverPages& CCoverManager::covers() const
 {
 	VERIFY(m_covers);
 	return (*m_covers);
 }
 
-IC CCoverManager::CPointQuadTree* CCoverManager::get_covers()
+IC CCoverPages* CCoverManager::get_covers()
 {
 	return (m_covers);
 }

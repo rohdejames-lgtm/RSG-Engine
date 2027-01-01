@@ -26,8 +26,8 @@ IC u32 CSpaceRestrictionBridge::accessible_nearest(T restriction, const Fvector&
 {
 #pragma todo("Dima to Dima : _Warning : this place can be optimized in case of a slowdown")
 	VERIFY(initialized());
-	VERIFY(!restriction->border().empty());
-	VERIFY(!restriction->accessible_neighbour_border(restriction,out_restriction).empty());
+	VERIFY(by_page() || !restriction->border().empty());
+	VERIFY(by_page() || !restriction->accessible_neighbour_border(restriction,out_restriction).empty());
 
 	float min_dist_sqr = flt_max;
 	u32 selected = u32(-1);
@@ -50,7 +50,7 @@ IC u32 CSpaceRestrictionBridge::accessible_nearest(T restriction, const Fvector&
 		}
 	}
 	VERIFY2(
-		ai().level_graph().valid_vertex_id(selected),
+		by_page() || ai().level_graph().valid_vertex_id(selected),
 		make_string(
 			"vertex_id[%d], object[%s], position[%f][%f][%f]",
 			selected,
@@ -140,5 +140,8 @@ IC u32 CSpaceRestrictionBridge::accessible_nearest(T restriction, const Fvector&
 template <typename T>
 IC const xr_vector<u32>& CSpaceRestrictionBridge::accessible_neighbour_border(T& restriction, bool out_restriction)
 {
+	// A border held by page knows these nodes already, see border_pages::compute
+	if (by_page())
+		return (page_neighbours(out_restriction));
 	return (object().accessible_neighbour_border(restriction, out_restriction));
 }

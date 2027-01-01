@@ -86,13 +86,231 @@ IC bool CCoverManager::critical_cover(u32 index) const
 // of a new block. A level of the game has 24,000 to 28,000 points; larger ones get more blocks while the level loads
 static const u32 TREE_NODES = 65536;
 static const u32 TREE_ITEMS = 32768;
+// The same for the tree of one page of a tiled level
+static const u32 PAGE_TREE_NODES = 1024;
+static const u32 PAGE_TREE_ITEMS = 256;
+
+CCoverPages::CCoverPages(const Fbox& box, float min_cell_size)
+{
+	m_level = xr_new<CPointQuadTree>(box, min_cell_size, TREE_NODES, TREE_ITEMS);
+}
+
+CCoverPages::~CCoverPages()
+{
+	for (SPage& page : m_pages)
+		xr_delete(page.tree);
+	xr_delete(m_level);
+}
+
+CCoverPages::SPage* CCoverPages::find(u32 key)
+{
+	const auto I = std::lower_bound(m_pages.begin(), m_pages.end(), key, [](const SPage& page, u32 value) { return (page.key < value); });
+	return ((I != m_pages.end()) && (I->key == key) ? &*I : nullptr);
+}
+
+CCoverPages::SPage* CCoverPages::page_of(const CCoverPoint* point)
+{
+	if (point->m_is_smart_cover)
+		return (nullptr);
+	const Fvector& p = point->position();
+	for (SPage& page : m_pages)
+		if (page.tree && (p.x >= page.min_x) && (p.x < page.max_x) && (p.z >= page.min_z) && (p.z < page.max_z))
+			return (&page);
+	return (nullptr);
+}
+
+void CCoverPages::insert(CCoverPoint* point)
+{
+	SPage* const page = page_of(point);
+	if (page)
+		page->points.push_back(point);
+	(page ? page->tree : m_level)->insert(point);
+}
+
+void CCoverPages::remove(CCoverPoint* point)
+{
+	SPage* const page = page_of(point);
+	if (page)
+		page->points.erase(std::remove(page->points.begin(), page->points.end(), point), page->points.end());
+	(page ? page->tree : m_level)->remove(point);
+}
+
+void CCoverPages::nearest(const Fvector& position, float radius, PointVector& points, bool clear) const
+{
+	m_level->nearest(position, radius, points, clear);
+	for (const SPage& page : m_pages)
+		if (page.tree && (position.x + radius >= page.min_x) && (position.x - radius <= page.max_x) &&
+			(position.z + radius >= page.min_z) && (position.z - radius <= page.max_z))
+			page.tree->nearest(position, radius, points, false);
+}
+
+void CCoverPages::all(PointVector& points, bool clear) const
+{
+	m_level->all(points, clear);
+	for (const SPage& page : m_pages)
+		if (page.tree)
+			page.tree->all(points, false);
+}
+
+void CCoverPages::every(PointVector& points) const
+{
+	m_level->all(points);
+	for (const SPage& page : m_pages)
+		points.insert(points.end(), page.points.begin(), page.points.end());
+}
+
+size_t CCoverPages::size() const
+{
+	size_t result = m_level->size();
+	for (const SPage& page : m_pages)
+		if (page.tree)
+			result += page.tree->size();
+	return (result);
+}
+
+size_t CCoverPages::memory() const
+{
+	size_t result = m_level->memory();
+	for (const SPage& page : m_pages)
+		if (page.tree)
+			result += page.tree->memory();
+	return (result);
+}
+
+void CCoverPages::add_page(u32 key, const Fbox& box, const PointVector& points)
+{
+	VERIFY(!find(key));
+	SPage page;
+	page.key = key;
+	page.min_x = box.min.x;
+	page.min_z = box.min.z;
+	page.max_x = box.max.x;
+	page.max_z = box.max.z;
+	page.tree = nullptr;
+	page.points = points;
+	const auto I = std::lower_bound(m_pages.begin(), m_pages.end(), key, [](const SPage& other, u32 value) { return (other.key < value); });
+	m_pages.insert(I, page);
+}
+
+void CCoverPages::show_page(u32 key)
+{
+	SPage* const page = find(key);
+	if (!page || page->tree)
+		return;
+	Fbox box;
+	box.min.set(page->min_x, 0.f, page->min_z);
+	box.max.set(page->max_x, 0.f, page->max_z);
+	page->tree = xr_new<CPointQuadTree>(box, ai().level_graph().header().cell_size() * .5f, PAGE_TREE_NODES, PAGE_TREE_ITEMS);
+	for (CCoverPoint* point : page->points)
+		page->tree->insert(point);
+}
+
+void CCoverPages::hide_page(u32 key)
+{
+	if (SPage* const page = find(key))
+		xr_delete(page->tree);
+}
+
+void CCoverManager::load_page(u32 page, const Fbox& box, const u32* ids, u32 count)
+{
+	if (!m_covers->known(page))
+	{
+		PointVector points;
+		points.reserve(count);
+		for (u32 i = 0; i < count; ++i)
+			points.push_back(xr_new<CCoverPoint>(ai().level_graph().vertex_position(ids[i]), ids[i]));
+		m_covers->add_page(page, box, points);
+	}
+	m_covers->show_page(page);
+
+	// smart covers that came while the page was away
+	for (Cover* const cover : m_smart_covers)
+	{
+		const Fvector& p = cover->object().Position();
+		const float reach = 2.f * cover->object().Radius() + 1.f;
+		if ((p.x + reach >= box.min.x) && (p.x - reach <= box.max.x) && (p.z + reach >= box.min.z) && (p.z - reach <= box.max.z))
+			remove_nearby_covers(*cover, cover->object());
+	}
+}
+
+void CCoverManager::drop_page(u32 page)
+{
+	if (m_covers)
+		m_covers->hide_page(page);
+}
+
+// -rsg_ai_pages: the points of this level once more in one plain tree, as before, and cut in pages of 128 m. 10,000
+// searches: the manager has to answer the list of the plain tree in its order, so each evaluator chooses the same cover;
+// the pages the same points, also after half of them went and came back. -rsg_ai_pages_fault leaves one point out
+void CCoverManager::check_pages(const Fbox& box, float min_cell_size) const
+{
+	PointVector points, a, b;
+	m_covers->all(points);
+	if (points.empty())
+	{
+		Msg("! [AI-PAGES] FAIL covers: the level has none");
+		return;
+	}
+	std::sort(points.begin(), points.end(), [](const CCoverPoint* l, const CCoverPoint* r) { return (l->level_vertex_id() < r->level_vertex_id()); });
+
+	CCoverPages::CPointQuadTree plain(box, min_cell_size, TREE_NODES, TREE_ITEMS);
+	xr_map<u32, PointVector> cut;
+	const auto page_key = [](const Fvector& p) { return (u32(iFloor(p.x / 128.f) + 32768) << 16 | u32(iFloor(p.z / 128.f) + 32768)); };
+	for (CCoverPoint* point : points)
+	{
+		plain.insert(point);
+		cut[page_key(point->position())].push_back(point);
+	}
+	if (strstr(Core.Params, "-rsg_ai_pages_fault"))
+		cut.begin()->second.pop_back();
+
+	CCoverPages pages(box, min_cell_size);
+	for (const auto& page : cut)
+	{
+		Fbox rect;
+		rect.min.set((int(page.first >> 16) - 32768) * 128.f, 0.f, (int(page.first & 65535) - 32768) * 128.f);
+		rect.max.set(rect.min.x + 128.f, 0.f, rect.min.z + 128.f);
+		pages.add_page(page.first, rect, page.second);
+		pages.show_page(page.first);
+	}
+
+	u32 wrong_lists = 0, wrong_pages = 0, found = 0, seed = 1;
+	const auto random = [&seed]() { seed = seed * 1664525u + 1013904223u; return (float(seed >> 8) / 16777216.f); };
+	for (u32 i = 0; i < 10000; ++i)
+	{
+		if (i == 5000)
+		{
+			u32 n = 0;
+			for (const auto& page : cut)
+				if (++n & 1)
+					pages.hide_page(page.first);
+			for (const auto& page : cut)
+				pages.show_page(page.first);
+		}
+		Fvector p = points[_min(u32(random() * points.size()), u32(points.size() - 1))]->position();
+		p.x += random() * 40.f - 20.f;
+		p.z += random() * 40.f - 20.f;
+		const float radius = 1.f + random() * 49.f;
+		plain.nearest(p, radius, a);
+		m_covers->nearest(p, radius, b);
+		found += u32(a.size());
+		wrong_lists += a != b;
+		pages.nearest(p, radius, b);
+		std::sort(a.begin(), a.end());
+		std::sort(b.begin(), b.end());
+		wrong_pages += a != b;
+	}
+	const bool good = !wrong_lists && !wrong_pages && (pages.size() == points.size()) && (m_covers->size() == points.size());
+	Msg("%s [AI-PAGES] %s covers: %u points, %u in %u pages; 10000 searches, %u found; other lists: %u, pages %u",
+	    good ? "*" : "!", good ? "PASS" : "FAIL", u32(points.size()), u32(pages.size()), u32(cut.size()), found, wrong_lists, wrong_pages);
+}
 
 void CCoverManager::compute_static_cover()
 {
 	PROF_EVENT(PROF_CAT(Navigation));
 	clear();
 	xr_delete(m_covers);
-	m_covers = xr_new<CPointQuadTree>(ai().level_graph().header().box(), ai().level_graph().header().cell_size() * .5f, TREE_NODES, TREE_ITEMS);
+	m_covers = xr_new<CCoverPages>(ai().level_graph().header().box(), ai().level_graph().header().cell_size() * .5f);
 	m_temp.resize(ai().level_graph().flat_vertex_count());
 
 	const CLevelGraph& Graph = ai().level_graph();
@@ -142,6 +360,8 @@ void CCoverManager::compute_static_cover()
 	m_temp.clear_and_free();
 	Msg("* cover points: %u of %u nodes, tree %u KB; ms: edges %.1f, points %.1f, insert %.1f", u32(m_covers->size()),
 	    LevelVertexCount, u32(m_covers->memory() / 1024), edges_ms, points_ms - edges_ms, timer.GetElapsed_ms_f() - points_ms);
+	if (LevelVertexCount && strstr(Core.Params, "-rsg_ai_pages"))
+		check_pages(ai().level_graph().header().box(), ai().level_graph().header().cell_size() * .5f);
 
 	VERIFY					(!m_smart_covers_storage);
 	m_smart_covers_storage	= xr_new<smart_cover::storage>();
@@ -171,9 +391,10 @@ void CCoverManager::clear()
 	if (!get_covers())
 		return;
 
-	covers().all(m_nearest);
+	covers().every(m_nearest);
 	clear_covers(m_nearest);
-	m_covers->clear();
+	clear_covers(m_hidden);
+	xr_delete(m_covers);
 	xr_delete(m_smart_covers_storage);
 	m_smart_covers.clear();
 }
@@ -225,7 +446,9 @@ void CCoverManager::remove_nearby_covers(smart_cover::cover const& cover, smart_
 		for (; i != e; ++i)
 			m_covers->remove(*i);
 
-		clear_covers(m_nearest);
+		// NPCs and scripts may hold pointers to them
+		m_hidden.insert(m_hidden.end(), m_nearest.begin(), m_nearest.end());
+		m_nearest.clear();
 	}
 }
 

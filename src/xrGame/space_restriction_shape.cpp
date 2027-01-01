@@ -113,6 +113,18 @@ void CSpaceRestrictionShape::fill_shape(const CCF_Shape::shape_def& shape)
 void CSpaceRestrictionShape::build_border()
 {
 	m_border.clear();
+	if (border_pages::tiled() || border_pages::check_wanted())
+	{
+		border_pages::VOLUMES volumes;
+		border_pages::add_volume(volumes, *m_restrictor);
+		if (border_pages::tiled())
+		{
+			hold_by_page(volumes);
+			return;
+		}
+		set_volumes(volumes);
+	}
+
 	CCF_Shape* shape = smart_cast<CCF_Shape*>(m_restrictor->collidable.model);
 	VERIFY(shape);
 	xr_vector<CCF_Shape::shape_def>::const_iterator I = shape->Shapes().begin();
@@ -132,6 +144,9 @@ void CSpaceRestrictionShape::build_border()
 	}
 
 	process_borders();
+
+	if (volumes())
+		border_pages::check(*volumes(), m_border, *m_restrictor->cName());
 
 	VERIFY3(!border().empty(), "space restrictor has no border", *m_restrictor->cName());
 

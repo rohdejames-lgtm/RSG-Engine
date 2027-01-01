@@ -139,6 +139,20 @@ void CSpaceRestrictionComposition::initialize()
 
 	m_initialized = true;
 
+	if (border_pages::tiled() || border_pages::check_wanted())
+	{
+		border_pages::VOLUMES all;
+		for (const CBaseRestrictionPtr& restriction : m_restrictions)
+			if (const border_pages::VOLUMES* const part = restriction->object().volumes())
+				all.insert(all.end(), part->begin(), part->end());
+		if (border_pages::tiled())
+		{
+			hold_by_page(all);
+			return;
+		}
+		set_volumes(all);
+	}
+
 	m_border.erase(
 		std::remove_if(
 			m_border.begin(),
@@ -149,6 +163,9 @@ void CSpaceRestrictionComposition::initialize()
 	);
 
 	process_borders();
+
+	if (volumes())
+		border_pages::check(*volumes(), m_border, *m_space_restrictors);
 
 #ifdef DEBUG
 	test_correctness			();

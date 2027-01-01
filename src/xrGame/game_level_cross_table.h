@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <memory>
+
 #ifdef AI_COMPILER
 #	include "../../xrEngine/xrLevel.h"
 #else // AI_COMPILER
@@ -89,6 +91,29 @@ private:
 	const u32* m_vertex_map = nullptr;
 	u32 m_vertex_map_size = 0;
 
+public:
+	// A game point near a page of a tiled level
+	struct SPoint
+	{
+		u32 game_vertex_id;
+		float x, z; // where it is, world metres
+	};
+
+private:
+	enum { PAGE_SHIFT = 15, PAGE_NODES = 1 << PAGE_SHIFT, PAGE_COUNT = 1 << 16 };
+	struct SPage
+	{
+		xr_vector<SPoint> points; // up to 256
+		xr_vector<u8> nodes; // PAGE_NODES, the place in points; empty: all have the first one
+	};
+	struct SPages
+	{
+		xr_vector<SPoint> far_points; // by page: the point of its main region, for pages that are not loaded
+		xr_vector<std::unique_ptr<SPage>> loaded; // by page
+	};
+	std::shared_ptr<SPages> m_pages; // tiled levels only
+	IC CCell page_vertex(u32 level_vertex_id) const;
+
 #ifdef AI_COMPILER
 private:
 	IReader					*m_tpCrossTableVFS;
@@ -103,6 +128,14 @@ public:
 	// buffer as above, read through vertex_map; the header says what a table written anew in the wide form would. Both
 	// have to live as long as this object
 	IC CGameLevelCrossTable(const void* buffer, const u32* vertex_map, u32 vertex_map_size, const xrGUID& game_guid);
+	// A tiled level, no page loaded. Every page answers `anywhere` until set_far_point gives it a better point
+	IC CGameLevelCrossTable(const xrGUID& level_guid, const xrGUID& game_guid, u32 game_vertex_count, const SPoint& anywhere);
+	// Tiled levels, main thread, while no other thread asks. page: the id of a node >> 15, without the storey bit.
+	// nodes: an entry a node (32768) or none at all
+	IC void set_far_point(u32 page, const SPoint& point);
+	IC void load_page(u32 page, xr_vector<SPoint>&& points, xr_vector<u8>&& nodes);
+	IC void drop_page(u32 page);
+	IC bool tiled() const { return (m_pages != nullptr); }
 	IC static bool readable_version(u32 version);
 	IC static u32 cell_size(u32 version);
 #ifdef AI_COMPILER

@@ -24,9 +24,19 @@ void CSpaceRestrictionBridge::change_implementation(CSpaceRestrictionBase* objec
 	m_object = object;
 }
 
+bool CSpaceRestrictionBridge::by_page() const
+{
+	return (object().by_page());
+}
+
+const xr_vector<u32>& CSpaceRestrictionBridge::page_neighbours(bool inside) const
+{
+	return (object().page_neighbours(inside));
+}
+
 const xr_vector<u32>& CSpaceRestrictionBridge::border() const
 {
-	return (object().border());
+	return (object().by_page() ? object().page_border() : object().border());
 }
 
 bool CSpaceRestrictionBridge::initialized() const
@@ -46,6 +56,8 @@ shared_str CSpaceRestrictionBridge::name() const
 
 u32 CSpaceRestrictionBridge::accessible_nearest(const Fvector& position, Fvector& result, bool out_restriction)
 {
+	if (by_page())
+		return (accessible_nearest(this, position, result, out_restriction));
 	return (accessible_nearest(m_object, position, result, out_restriction));
 }
 
@@ -102,6 +114,9 @@ bool CSpaceRestrictionBridge::on_border(const Fvector& position) const
 		;
 
 		VERIFY(ai().level_graph().valid_vertex_position(position));
+
+		if (object().by_page())
+			return (object().on_page_border(ai().level_graph().vertex_id(position)));
 
 		CLevelGraph::CPosition pos = ai().level_graph().vertex_position(position);
 

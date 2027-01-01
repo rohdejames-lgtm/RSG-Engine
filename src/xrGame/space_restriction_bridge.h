@@ -25,6 +25,9 @@ public:
 	IC CSpaceRestrictionBridge(CSpaceRestrictionBase* object);
 	virtual ~CSpaceRestrictionBridge();
 	void change_implementation(CSpaceRestrictionBase* object);
+	bool by_page() const; // see border_pages in space_restriction_base.h
+	// The border nodes with a neighbour wholly inside (true) or wholly outside (false)
+	const xr_vector<u32>& page_neighbours(bool inside) const;
 	const xr_vector<u32>& border() const;
 	bool initialized() const;
 	void initialize();
