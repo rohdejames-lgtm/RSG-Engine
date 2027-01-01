@@ -24,6 +24,19 @@ IC bool CSpaceRestriction::initialized() const
 	return (m_initialized);
 }
 
+IC const xr_vector<u32>& CSpaceRestriction::border()
+{
+	return (m_by_page ? m_border : inherited::border());
+}
+
+template <typename T>
+IC const xr_vector<u32>& CSpaceRestriction::accessible_neighbour_border(T& restriction, bool out_restriction)
+{
+	if (m_by_page && m_border.empty())
+		return (m_border);
+	return (inherited::accessible_neighbour_border(restriction, out_restriction));
+}
+
 IC shared_str CSpaceRestriction::out_restrictions() const
 {
 	return (m_out_restrictions);

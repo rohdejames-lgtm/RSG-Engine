@@ -11,6 +11,7 @@
 #include "ai_space.h"
 #include "level_graph.h"
 #include "space_restrictor.h"
+#include "space_restriction.h"
 #include "../xrEngine/xr_collide_form.h"
 
 #define DEFAULT_RADIUS EPS_L
@@ -90,7 +91,6 @@ namespace
 
 	xr_vector<CSpaceRestrictionBase*> g_by_page; // main thread only
 	u32 g_last_owner = 0;
-	u32 g_version = 0;
 
 	// CSpaceRestrictor::inside
 	bool inside_volume(const border_pages::SVolume& volume, const Fsphere& sphere)
@@ -251,11 +251,6 @@ bool border_pages::check_wanted()
 	return (strstr(Core.Params, "-rsg_ai_pages") != nullptr);
 }
 
-u32 border_pages::version()
-{
-	return (g_version);
-}
-
 // CSpaceRestrictor::prepare
 void border_pages::add_volume(VOLUMES& volumes, const CSpaceRestrictor& restrictor)
 {
@@ -330,6 +325,9 @@ void border_pages::compute(SJob& job, const LevelGraph::CVertex* nodes, u32 coun
 
 void border_pages::page_loaded(JOBS& jobs)
 {
+	if (jobs.empty())
+		return;
+	const u32 page = jobs.front().part.page;
 	for (SJob& job : jobs)
 		for (CSpaceRestrictionBase* const restriction : g_by_page)
 			if ((restriction->m_page_owner == job.owner) && !job.part.ids.empty())
@@ -339,6 +337,7 @@ void border_pages::page_loaded(JOBS& jobs)
 				break;
 			}
 	jobs.clear();
+	CSpaceRestriction::page_changed(page);
 }
 
 void border_pages::page_dropped(u32 page)
@@ -352,6 +351,7 @@ void border_pages::page_dropped(u32 page)
 		parts.erase(I);
 		restriction->join_parts();
 	}
+	CSpaceRestriction::page_changed(page);
 }
 
 void border_pages::check(const VOLUMES& volumes, const xr_vector<u32>& border, LPCSTR name)
@@ -402,7 +402,6 @@ void CSpaceRestrictionBase::join_parts()
 		m_next_inside.insert(m_next_inside.end(), part.next_inside.begin(), part.next_inside.end());
 		m_next_outside.insert(m_next_outside.end(), part.next_outside.begin(), part.next_outside.end());
 	}
-	++g_version;
 }
 
 void CSpaceRestrictionBase::hold_by_page(const border_pages::VOLUMES& volumes)

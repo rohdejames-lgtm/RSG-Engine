@@ -63,11 +63,10 @@ namespace border_pages
 	bool page_jobs(u32 page, const Fbox& box, JOBS& jobs);
 	// Any thread. nodes: those of the page, count of them, not published yet. The level graph has to stay until it is done
 	void compute(SJob& job, const LevelGraph::CVertex* nodes, u32 count);
-	// Main thread, while no search runs, together with the nodes
+	// Main thread, while no search runs. page_loaded comes after the nodes are published: the borders that NPCs have from
+	// out- and in-restrictors together are merged again for that page (CSpaceRestriction::page_changed)
 	void page_loaded(JOBS& jobs);
 	void page_dropped(u32 page);
-	// Goes up with each change of a border: for those who keep a copy of one
-	u32 version();
 	// With -rsg_ai_pages, stock levels: the border by pages of 128 m against that of the level, one line a restrictor
 	void check(const VOLUMES& volumes, const xr_vector<u32>& border, LPCSTR name);
 }

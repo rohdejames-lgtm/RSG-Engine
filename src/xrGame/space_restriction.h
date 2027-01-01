@@ -62,6 +62,14 @@ protected:
 #endif
 
 private:
+	bool m_by_page = false; // tiled level, and m_border is merged from an out-restrictor held by page
+
+	// The merged border of one page. out, in: the borders of both, by id
+	void merge_page(const xr_vector<u32>& out, const xr_vector<u32>& in, u32 page, xr_vector<u32>& result) const;
+	void check_merge() const;
+	void on_page_changed(u32 page);
+
+private:
 	IC bool intersects(CBaseRestrictionPtr bridge);
 	IC bool intersects(SpaceRestrictionHolder::CBaseRestrictionPtr bridge0,
 	                   SpaceRestrictionHolder::CBaseRestrictionPtr bridge1);
@@ -79,6 +87,13 @@ protected:
 public:
 	CSpaceRestriction(CSpaceRestrictionManager* space_restriction_manager, shared_str out_restrictions,
 	                  shared_str in_restrictions);
+	virtual ~CSpaceRestriction();
+	// Tiled levels, main thread, while no search runs: the borders of the restrictors changed on this page
+	static void page_changed(u32 page);
+	// On a tiled level both may be empty: no page of the border is loaded
+	IC const xr_vector<u32>& border();
+	template <typename T>
+	IC const xr_vector<u32>& accessible_neighbour_border(T& restriction, bool out_restriction);
 	void initialize();
 	void remove_border();
 	template <typename T1, typename T2>

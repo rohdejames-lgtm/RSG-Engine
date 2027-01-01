@@ -187,6 +187,87 @@ void CSpaceRestriction::merge_in_out_restrictions()
 	STOP_PROFILE;
 }
 
+static xr_vector<CSpaceRestriction*> g_merged_by_page; // main thread only
+
+CSpaceRestriction::~CSpaceRestriction()
+{
+	if (m_by_page)
+		g_merged_by_page.erase(std::remove(g_merged_by_page.begin(), g_merged_by_page.end(), this), g_merged_by_page.end());
+}
+
+void CSpaceRestriction::page_changed(u32 page)
+{
+	for (CSpaceRestriction* const restriction : g_merged_by_page)
+		restriction->on_page_changed(page);
+}
+
+// merge_in_out_restrictions for the nodes of one page
+void CSpaceRestriction::merge_page(const xr_vector<u32>& out, const xr_vector<u32>& in, u32 page, xr_vector<u32>& result) const
+{
+	const u32 first = page << 15, last = first | 32767;
+	const auto add = [&](const xr_vector<u32>& border, const auto& unwanted)
+	{
+		const auto E = std::upper_bound(border.begin(), border.end(), last);
+		for (auto I = std::lower_bound(border.begin(), border.end(), first); I != E; ++I)
+			if (!unwanted(*I))
+				result.push_back(*I);
+	};
+	result.clear();
+	add(out, CMergeInOutPredicate<true>(m_out_space_restriction, m_in_space_restriction));
+	add(in, CMergeInOutPredicate<false>(m_out_space_restriction, m_in_space_restriction));
+	std::sort(result.begin(), result.end());
+	result.erase(std::unique(result.begin(), result.end()), result.end());
+}
+
+void CSpaceRestriction::on_page_changed(u32 page)
+{
+	VERIFY(!m_applied);
+	static const xr_vector<u32> none;
+	// a restrictor that has left the level meanwhile has no border by page
+	const bool out = m_out_space_restriction->by_page(), in = m_in_space_restriction && m_in_space_restriction->by_page();
+	merge_page(out ? m_out_space_restriction->border() : none, in ? m_in_space_restriction->border() : none, page, m_temp);
+
+	const u32 first = page << 15, last = first | 32767;
+	const auto old_end = std::upper_bound(m_border.begin(), m_border.end(), last);
+	const auto old_begin = std::lower_bound(m_border.begin(), old_end, first);
+	// A border node next to the page has won or lost neighbours, even where the border itself has no node on the page
+	bool close = (old_begin != old_end) || !m_temp.empty();
+	for (auto I = m_border.begin(); !close && (I != m_border.end());)
+	{
+		const u32 other = *I >> 15;
+		close = (_abs(int(other >> 8 & 255) - int(page >> 8 & 255)) <= 1) && (_abs(int(other & 255) - int(page & 255)) <= 1);
+		I = std::upper_bound(I, m_border.end(), other << 15 | 32767);
+	}
+	if (!close)
+		return;
+
+	m_border.insert(m_border.erase(old_begin, old_end), m_temp.begin(), m_temp.end());
+	// made again by the next accessible_nearest
+	m_accessible_neighbour_border.clear();
+	m_accessible_neighbour_border_actual = false;
+}
+
+// -rsg_ai_pages, stock levels: merge_page over all ids has to give what merge_in_out_restrictions gave
+void CSpaceRestriction::check_merge() const
+{
+	xr_vector<u32> out(m_out_space_restriction->border()), in, now, part;
+	if (m_in_space_restriction)
+		in = m_in_space_restriction->border();
+	std::sort(out.begin(), out.end());
+	std::sort(in.begin(), in.end());
+	for (u32 page = 0, n = ai().level_graph().flat_vertex_count() >> 15; page <= n; ++page)
+	{
+		merge_page(out, in, page, part);
+		now.insert(now.end(), part.begin(), part.end());
+	}
+	if (strstr(Core.Params, "-rsg_ai_pages_fault") && !now.empty())
+		now.pop_back();
+	const bool good = now == m_border;
+	Msg("%s [AI-PAGES] %s merged border of '%s' without '%s': %u nodes, by page %u", good ? "*" : "!", good ? "PASS" : "FAIL",
+	    m_out_restrictions.size() ? *m_out_restrictions : "", m_in_restrictions.size() ? *m_in_restrictions : "",
+	    u32(m_border.size()), u32(now.size()));
+}
+
 CSpaceRestriction::CBaseRestrictionPtr CSpaceRestriction::merge(CBaseRestrictionPtr bridge,
                                                                 const RESTRICTIONS& temp_restrictions) const
 {
@@ -279,7 +360,16 @@ void CSpaceRestriction::initialize()
 		return;
 
 	if (m_out_space_restriction)
+	{
 		merge_in_out_restrictions();
+		if (border_pages::tiled())
+		{
+			m_by_page = true;
+			g_merged_by_page.push_back(this);
+		}
+		else if (border_pages::check_wanted())
+			check_merge();
+	}
 #ifdef USE_FREE_IN_RESTRICTIONS
 	else
 		merge_free_in_retrictions	();
