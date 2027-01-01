@@ -76,7 +76,7 @@ namespace path_batch
 		const u32 count = running.size();
 		// never more search spaces than threads to run them, whatever a settings file from another PC says
 		const u32 used = _min(count, _min(u32(_max(workers, 1)), _max(CPU::pool_threads, u32(1))));
-		const u32 vertex_count = ai().level_graph().flat_vertex_count();
+		const u32 vertex_count = ai().level_graph().search_vertex_count();
 		while (contexts.size() < used)
 		{
 			CPathContext* context = xr_new<CPathContext>(_max(vertex_count, u32(ai().game_graph().header().vertex_count())));

@@ -161,6 +161,9 @@ public:
 	IC bool for_sorted_cell(u32 xz, u32 near_id, const F& fn) const;
 	// The number of nodes of a stock level, whose ids are 0 to this less one: for tables with an entry a node
 	IC u32 flat_vertex_count() const { return (m_count); }
+	// For how many vertices a path search on this level needs memory. A paged world: 64 search tiles, those of the pages a
+	// search enters; more pages count as closed
+	IC u32 search_vertex_count() const { return (paged() ? u32(64 * slot_size) : m_count); }
 	// A level of a paged world: nodes come and go with the ground around the player. flat_vertex_count() is 0
 	IC bool paged() const { return (m_world != nullptr); }
 	IC CDB::WorldAi* world() const { return (m_world.get()); }

@@ -141,7 +141,7 @@ void CAI_Space::load(LPCSTR level_name)
 		m_graph_engine = xr_new<CGraphEngine>(
 			_max(
 				game_graph().header().vertex_count(),
-				level_graph().flat_vertex_count()
+				level_graph().search_vertex_count()
 			)
 		);
 	}

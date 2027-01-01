@@ -13,6 +13,8 @@
 //   7: numbers of nodes are cut to 26 bits
 // A paged world has no level.ai to compare with. There each page is looked at when it comes in, also when it comes again:
 // a line [AI-NODES] PAGE PASS or FAIL. Its planted fault, 8: one node has the number of the next cell
+// And for each neighbour page that is there a path is searched from the one to the other, with the search memory of the
+// level: a line [AI-NODES] EDGE PASS or FAIL. Its planted fault, 9: a search memory of one page
 #include "stdafx.h"
 #include "level_graph_check.h"
 #include "level_graph.h"
@@ -76,6 +78,7 @@ class CLevelGraphCheck
 {
 public:
 	static void page(CLevelGraph& graph, u32 entry);
+	static void page_edge(const CLevelGraph& graph, u32 from, int side);
 
 	static int fault()
 	{
@@ -1263,6 +1266,65 @@ void CLevelGraphCheck::page(CLevelGraph& graph, const u32 entry)
 	Msg("[AI-NODES] PAGE %s entry=%u nodes=%u links=%u over_edge=%u wrong_ids=%u wrong_pointers=%u wrong_links=%u fault=%d",
 		count && !wrong_ids && !wrong_pointers && !wrong_links ? "PASS" : "FAIL", entry, count, links, over_edge, wrong_ids, wrong_pointers, wrong_links,
 		fault() > 1 ? fault() : 0);
+
+	// The first link over each edge to a page that is there
+	for (int side = 0; side < 4; ++side)
+		for (u32 i = 0; i < CLevelGraph::slot_size; ++i)
+		{
+			const u32 to = nodes[i].link(side);
+			if (to != CLevelGraph::no_vertex && (to >> CLevelGraph::slot_shift) != entry && graph.valid_vertex_id(to))
+			{
+				page_edge(graph, first + i, side);
+				break;
+			}
+		}
+}
+
+// from has a link over the edge of its page. Start and goal lie up to 20 nodes behind the edge on either side, and links
+// lead from the one to the other, so there is a path
+void CLevelGraphCheck::page_edge(const CLevelGraph& graph, const u32 from, const int side)
+{
+	const auto away = [&graph](u32 id, const int direction)
+	{
+		const u32 page = id >> CLevelGraph::slot_shift;
+		for (u32 step = 0; step < 20; ++step)
+		{
+			const u32 next = graph.any_vertex(id)->link(direction);
+			if (next == CLevelGraph::no_vertex || (next >> CLevelGraph::slot_shift) != page)
+				break;
+			id = next;
+		}
+		return id;
+	};
+	const u32 start = away(from, (side + 2) & 3), goal = away(graph.any_vertex(from)->link(side), side);
+	const CCheckParameters parameters(
+		type_max(GraphEngineSpace::_dist_type), GraphEngineSpace::_iteration_type(-1), 65500);
+	xr_vector<u32> path;
+	bool found;
+	if (fault() == 9)
+	{
+		CGraphEngine one_page(1);
+		found = one_page.search(graph, start, goal, &path, parameters);
+	}
+	else
+		found = ai().graph_engine().search(graph, start, goal, &path, parameters);
+
+	u32 wrong_steps = 0, in_start = 0, in_goal = 0;
+	for (u32 i = 0; i < path.size(); ++i)
+	{
+		in_start += (path[i] >> CLevelGraph::slot_shift) == (start >> CLevelGraph::slot_shift);
+		in_goal += (path[i] >> CLevelGraph::slot_shift) == (goal >> CLevelGraph::slot_shift);
+		if (!i)
+			continue;
+		bool linked = false;
+		for (int k = 0; k < 4; ++k)
+			linked = linked || graph.any_vertex(path[i - 1])->link(k) == path[i];
+		wrong_steps += !linked;
+	}
+	const bool ends = !path.empty() && path.front() == start && path.back() == goal;
+	Msg("[AI-NODES] EDGE %s from=%u to=%u side=%d found=%d ends=%d nodes=%u in_start=%u in_goal=%u wrong_steps=%u fault=%d",
+		found && ends && in_start && in_goal && !wrong_steps ? "PASS" : "FAIL", start, goal, side, found ? 1 : 0, ends ? 1 : 0,
+		u32(path.size()), in_start, in_goal, wrong_steps, fault() > 1 ? fault() : 0);
 }
 
 namespace level_graph_check
