@@ -169,6 +169,12 @@ bool world_draw(const wf::Index& index, const wf::Page& page, u32 first_lod, Wor
 	return true;
 }
 
+// The normal of an AI node. Level ground has the slope 0, that is -0 as a normal, and pvCompress makes a wall of a -0: paths then
+// led up and down instead of ahead. Not by "== 0": /fp:fast does not keep the sign of a zero apart
+static u16 pack_ai_plane(float a, float b, float c)
+{
+	return pvCompress(Fvector().set(fabsf(a) > 1e-6f ? a : 0.f, b, fabsf(c) > 1e-6f ? c : 0.f));
+}
 // In a job: the AI nodes of a page that was read in full, into the slot that was taken for it
 void world_ai_nodes(const wf::Index& index, const wf::Page& page, const WorldAi& ai, WorldLoad& out)
 {
@@ -192,7 +198,7 @@ void world_ai_nodes(const wf::Index& index, const wf::Page& page, const WorldAi&
 	ground.quad_size = float(index.header.quad_size);
 	ground.origin_y = float(page.header.origin[1]);
 	auto* nodes = ai.nodes() + size_t(out.ai_slot) * world_ai::slot_nodes;
-	world_ai::expand_tile(tile, x, z, ground, ai.range, [](float a, float b, float c) { return pvCompress(Fvector().set(a, b, c)); }, nodes);
+	world_ai::expand_tile(tile, x, z, ground, ai.range, pack_ai_plane, nodes);
 	out.ai_nodes = tile.header.free_cells;
 	out.ai_crc = wf::crc32(nodes, WorldAi::slot_bytes);
 	out.ai_done = ai.run(out.ai_user, *out.ai_work, nodes, tile);
@@ -220,7 +226,7 @@ bool WorldAi::reserve()
 		}
 		world_ai::Tile nothing;
 		nothing.header.kind = world_ai::TileKind::absent;
-		world_ai::expand_tile(nothing, 0, 0, {}, range, [](float a, float b, float c) { return pvCompress(Fvector().set(a, b, c)); }, memory);
+		world_ai::expand_tile(nothing, 0, 0, {}, range, pack_ai_plane, memory);
 		block = memory;
 	}
 	return true;
