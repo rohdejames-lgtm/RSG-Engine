@@ -51,7 +51,9 @@ local function kill_offline(id)
 	local se = alife_object(id)
 	if not se then return forget(id) end
 	if se.online then return end -- on its way back: the online rule takes it
-	if se:alive() and depth(se.position) >= line then
+	-- its position means something here only if it is on this level; on another one it is out of the zone
+	local level_id = game_graph():vertex(se.m_game_vertex_id):level_id()
+	if se:alive() and alife():level_name(level_id) == level.name() and depth(se.position) >= line then
 		say(string.format("killed %d %s ms=%d offline", id, se:section_name(), inside[id]))
 		se:kill()
 	end
@@ -174,7 +176,7 @@ end
 
 local function save_state(m)
 	local t = nil
-	if on ~= false and next(inside) then
+	if next(inside) then -- also on a level without the zone: the entries wait there; stock games have none
 		t = {}
 		for id, ms in pairs(inside) do t[id] = ms end
 	end
@@ -186,8 +188,9 @@ local function load_state(m)
 	for id, ms in pairs(m.rsg_radiation or {}) do inside[tonumber(id)] = ms end
 end
 
+-- The player is out; the creatures stay where they are, offline, and their entries wait for the return
 local function level_changing()
-	inside, done = {}, {}
+	inside[0], done = nil, {}
 end
 
 local function unregistered(se)
