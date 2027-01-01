@@ -9,6 +9,7 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 
 #ifdef AI_COMPILER
 #	include "../../xrEngine/xrLevel.h"
@@ -109,7 +110,7 @@ private:
 	struct SPages
 	{
 		xr_vector<SPoint> far_points; // by page: the point of its main region, for pages that are not loaded
-		xr_vector<std::unique_ptr<SPage>> loaded; // by page
+		std::vector<std::unique_ptr<SPage>> loaded; // by page. No xr_vector: its allocator copies what it is told to move
 	};
 	std::shared_ptr<SPages> m_pages; // tiled levels only
 	IC CCell page_vertex(u32 level_vertex_id) const;
