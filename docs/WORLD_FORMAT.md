@@ -12,7 +12,7 @@ The header is the exact definition of every record. This file says why, and what
 |---|---|---|---|---|
 | Ground drawing | `level.geom` / junction tiles | ready vertex buffers per page and LOD | M3.3 | `terrain_vb/_ib/_ranges`, `overlay_vb/_ranges` |
 | Ground collision | `level.cform`, one tree (`xr_area.cpp`) | verts, tris and tree per page, no build at run time | M3.2 | `heights`, `tree_spans`, `tri_materials` |
-| Buildings, static objects | `level.geom`, `level.cform` | placements by asset; own collision mesh and tree | M7 | `instances` (48 B each), `mesh_verts/_tris/_nodes`, index table `assets` |
+| Buildings, static objects | `level.geom`, `level.cform` | placements by asset; each model once, with its collision mesh and tree. Cooked since job E12a, not read by the engine yet: section 7 | M7 | `instances` (48 B each), `instance_fit`, `instance_nodes`; `assets.wmp`; index table `assets` and five more |
 | AI nodes | `level.ai`, 26-bit links = 67M nodes | tile per page, id = tile and local | 8.1 paper, M8 | `ai_tile` |
 | Covers | computed over all nodes at load (`cover_manager.cpp:89`) | cooked with the AI tile | M8 | inside `ai_tile` |
 | Access flags | one per node (`level_graph.cpp:76`) | per resident tile | M8 | run time only |
@@ -37,6 +37,7 @@ It reaches 256 m below the lowest and 1024 m above the highest ground.
 
     world.wmi          index, read whole at world open (2.9 MB for 29 km)
     r+00-01.wmp        pack: the pages of one region of 16 x 16 pages (2 km), region x then z
+    assets.wmp         pack: all models, each once (only when the world has objects, section 7)
 
 - Little-endian. Pack offsets are 64-bit. Pages start on 4096-byte borders, so unbuffered reads are possible.
 - Page (x, z) covers `[x, x+1) * 128 m`; page 0,0 starts at the world origin. Lookup is one array access.
@@ -48,8 +49,8 @@ It reaches 256 m below the lowest and 1024 m above the highest ground.
 **Index:** header with CRC-32 of the whole file; tables: page directory (48 B each: place, sizes, heights, LOD errors),
 packs, materials, LODs, and the *template* that all pages share: index buffers, collision triangles, collision tree.
 
-**Page:** 64 B header, section table (32 B each), sections in this order: coarse LODs, finest LOD, road skins, collision, slots.
-- Reading the first `far_bytes` gives every LOD but the finest. That is 11 kB of the average 52 kB.
+**Page:** 64 B header, section table (32 B each), sections in this order: instances, coarse LODs, finest LOD, road skins, collision, slots, instance tree.
+- Reading the first `far_bytes` gives the instances and every LOD but the finest. Without instances that is 11 kB of the average 52 kB.
 - Every section has its own CRC-32 over the *stored* bytes and is checked before it is unpacked. Header and section table have
   one too, also kept in the index, so a pack from another cook is refused.
 - Codecs: raw; LZO1X (already in xrCore); the same after regrouping bytes by their position in the record. The cooker keeps the smallest.
@@ -81,7 +82,9 @@ and two textures. Triangle materials come from the regions' `kind.npy` and the r
     python export_v5.py "X:\Waymark Outlands Supermap" OUT\source     describes the map team's v5 world
     python worldcook.py cook OUT\source\world.json OUT\29km [--window X Z NX NZ]
     python worldcook.py verify OUT\29km
+    python objects.py check OUT\source\world.json OUT\29km         every placement once and in its place (section 7)
     python test_worldcook.py                                      cooker tests
+    python test_objects.py                                        objects: cooker, planted faults, the engine's reader (g++)
     sh tests/world_format/run.sh FOLDER [pages]                   reader and collision tests (g++)
 
 - Same input, same bytes, whatever the number of workers. A region is cooked again only when its heights, materials, roads,
@@ -164,3 +167,66 @@ Optional; a level that is missing there gets the default or nothing, and no scri
 | Smart terrains, simulation | by name of the smart terrain, not of the level (`simulation_objects_props.ltx`, `sim_*.ltx`, `configs\scripts\<level>\smart`); by level: `smr_spawns_mcm.script`, `smr_pop.script`, `blacklist_helper.script`, `grok_no_north_faction_in_south.script`, `night_mutants.script` |
 | Items, stashes, tasks | `configs\items\settings\dynamic_item_spawn.ltx`, `treasure_manager.script`, `drx_da_main*.script`, `configs\drx\drx_da_config.ltx`, `tb_rf_receiver_packages.script`, `tasks_guide.script`, `nta_utils.script`, `new_tasks_addon_tasks_utils.script` |
 | Pictures (missing ones are only logged) | `intro\intro_<level>_1`, `water\<level>_flowmap` |
+
+## 7. Objects: buildings, props, plants (plan 7.1, cooker side; job E12a)
+
+`tools/worldcook/objects.py`. world.json gets
+
+    "objects": {"placements": folder of <region>.npz, "models": "H:/Waymark Map", "flora": folder written by flora_export.py,
+                "repairs": {"wm13_neon_basin": "...\\repair-wm13\\out"}}
+
+- A repaired region takes its placements from the repair folder, and every model of it is opened through `repair.model_file`.
+  A repaired model is a model of its own (`n6_motel_a@repair-wm13`). A repair that nothing uses stops the cook.
+- Trees and rocks exist only in `flora.blend`; `flora_export.py` (inside Blender) writes them as model files. Trees higher than 6 m
+  get the post of the level builder as collision (0.44 m square, -0.5..3 m), rocks their own mesh (in the old levels they had none).
+- **Versioning:** still version 1; no old record changed. The reader of 2.0.75 skips table kinds it does not know (`Index::parse`, `default:`)
+  and never looks at a section it does not ask for (`Page::find`). `test_objects.py reader FOLDER` proves it with the real `world_format.h`.
+  Without `"objects"` the pages are byte for byte what they were.
+
+**In the page** (an object belongs to the page under the middle of its box; it may reach up to about 160 m over the rim):
+
+| Kind | Record | Holds |
+|---|---|---|
+| 19 `instances` | `Instance`, 48 B | largest first, so a far page can draw the first ones only. In the part that `far_bytes` covers |
+| 31 `instance_fit` | u32 instance, f32[9] | fences stretched and sheared to the ground (409 in the world): this matrix replaces turn and scale. Flag bit 0. Far part too |
+| 32 `instance_nodes` | `CollisionNode` | tree over the solid instances, a leaf is an instance number; absent when fewer than two are solid |
+
+`Instance`: point = position + scale * rotate(rotation, v), rotate(q, v) = v + 2 cross(q.xyz, cross(q.xyz, v) + q.w v). flags: bit 0 fitted, bit 1 solid,
+bits 8-9 class (0 building, 1 prop, 2 plant or rock, 3 line object). id = region file << 27 | row in it. material_set is 0.
+
+**In the index:**
+
+| Table | Record | Holds |
+|---|---|---|
+| 8 `assets` | text | model names, zero-terminated, position = `Instance::asset` |
+| 9 `asset_pages` | `PageEntry` | where the model is (pack = the last one) |
+| 10 `asset_info` | 64 B | box min, max (f32[6]); u32 vertices, indices, collision vertices, collision triangles, uses; u32[5] reserved |
+| 11 `asset_materials` | 192 B | shader (56), compiler shader (24), texture (108), u32 flags: 1 two-sided. 1,694 pairs |
+| 12 `game_materials` | 64 B | name (56): a number is an id of gamemtl.xr; u32 flags: 1 suppress shadows, 2 suppress wallmarks; u32 reserved |
+| 13 `page_objects` | 48 B per page | box of the objects, world (f32[6]); u32 objects, solid ones, their collision vertices and triangles, drawn triangles; u32 reserved |
+
+**A model** is stored exactly like a page, so `Page::parse(entry, number, INT32_MIN)` and `Page::section` read it. Axes of the game, origin at its placement point.
+
+| Kind | Record | Holds |
+|---|---|---|
+| 33 `asset_vb` | `Vertex`, 32 B | `v_static_color` as in level.geom: hemi in normal.a, sun in color.a, colour = light; u, v 1024 per repeat, the rest in tangent.a and binormal.a |
+| 34 `asset_ib` | u16, or u32 above 65,535 vertices (19 models; see the stride) | wound like the ground |
+| 35 `asset_ranges` | `DrawRange` | one per material (table 11) |
+| 16-18 `mesh_verts/_tris/_nodes` | as in section 1 | collision; the low 14 bits of `data` are a row of table 12. A model with one triangle has no nodes |
+
+**Collision of a page** (`objects.page_collision` is the reference, 40 lines): copy the arrays of each solid instance, transform the vertices, add the
+first triangle to the leaves, hang the trees under `instance_nodes`, then set all boxes anew from the last node to the first (children always come later). No tree is built.
+
+Cooked 31 Dec 2026 (24 workers) from `paged\objects-v1\world.json` (repaired v7 ground, wm13 repairs):
+
+| | wm13 (39 x 38 pages) | 29 km |
+|---|---|---|
+| Objects | 84,423 of 84,423 rows | 3,089,206; 3 rows have no model |
+| Time, models included | 29 s | 151 s |
+| Disk, objects in the pages | | 117 MB; 2.2 kB a page, worst 93 kB |
+| Disk, models | 339 MB, always all 2,353 | the same |
+| Collision in memory if copied per page | mean 0.97 MB, worst 35 MB | mean 0.37 MB, 99 % of the pages with objects below 7.7 MB, worst 45.8 MB (676,925 triangles, page -1,0) |
+| The same for the worst 3 x 3, 5 x 5, 7 x 7 pages | | 207, 279, 344 MB; 3.2, 4.3, 6.2 million triangles |
+
+All models in memory once: 458 MB to draw, 329 MB of collision. Mind `world_tris_max` (2^22 triangle numbers, half of them taken by the ground):
+the objects of all pages within 320 m do not fit in the towns.
