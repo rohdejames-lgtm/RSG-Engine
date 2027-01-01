@@ -23,7 +23,7 @@ struct CRender::WorldPages
 		}
 	};
 	std::map<const CDB::WorldDrawPage*, Buffers> pages;
-	// What the sun may draw. The cascades are recorded on other threads while the ground is drawn, so they
+	// What the shadow maps may draw. Sun, rain and lamps are recorded on other threads, some while the ground is drawn, so they
 	// read a finished list; the buffers in it stay for keep_passes after the page is gone.
 	struct Caster
 	{
@@ -34,7 +34,7 @@ struct CRender::WorldPages
 	static constexpr u32 keep_passes = 4;
 	static constexpr float caster_distance = 1200.f; // tweak_COP_initial_offs: how far towards the sun a cascade looks
 	std::shared_ptr<const std::vector<Caster>> casters; // std::atomic_load and atomic_store only
-	std::atomic<u32> shadow_draws{0};
+	std::atomic<u32> shadow_draws{0}, lamp_draws{0}, rain_draws{0}; // shadow_draws: all passes
 	ID3DIndexBuffer* shared = nullptr;
 	u32 pass = 0, uploads = 0, next_report = 0;
 	u64 upload_ticks = 0; // of this pass
@@ -90,15 +90,39 @@ static u32 world_page_lod(const CDB::WorldDrawPage& page, float distance)
 	return lod;
 }
 
-bool CRender::has_world_casters() const
+static float world_page_distance(const Fbox& box, const Fvector& from)
+{
+	const float dx = _max(_max(box.min.x - from.x, from.x - box.max.x), 0.f);
+	const float dy = _max(_max(box.min.y - from.y, from.y - box.max.y), 0.f);
+	const float dz = _max(_max(box.min.z - from.z, from.z - box.max.z), 0.f);
+	return _sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// A lamp lights nothing beyond its range, so no page beyond it throws a shadow that the lamp could show
+static bool world_page_casts(const CDB::WorldDrawPage& page, const CFrustum& frustum, const light* lamp)
+{
+	if (lamp && world_page_distance(page.box, lamp->position) > lamp->range)
+		return false;
+	Fvector centre;
+	page.box.getcenter(centre);
+	u32 mask = frustum.getMask();
+	return frustum.testSphere(centre, page.box.getradius(), mask) != fcvNone;
+}
+
+bool CRender::has_world_casters(const light* lamp) const
 {
 	if (!m_world_pages)
 		return false;
 	const auto casters = std::atomic_load(&m_world_pages->casters);
-	return casters && !casters->empty();
+	if (!casters)
+		return false;
+	return std::any_of(casters->begin(), casters->end(), [lamp](const WorldPages::Caster& caster)
+	{
+		return !lamp || world_page_casts(*caster.page, lamp->X.S.frustum, lamp);
+	});
 }
 
-void CRender::render_world_casters(CBackend& commands, const CFrustum& frustum)
+void CRender::render_world_casters(CBackend& commands, const CFrustum& frustum, const light* lamp)
 {
 	if (!m_world_pages)
 		return;
@@ -109,10 +133,7 @@ void CRender::render_world_casters(CBackend& commands, const CFrustum& frustum)
 	for (const auto& caster : *casters)
 	{
 		const auto& page = *caster.page;
-		Fvector centre;
-		page.box.getcenter(centre);
-		u32 mask = frustum.getMask();
-		if (frustum.testSphere(centre, page.box.getradius(), mask) == fcvNone)
+		if (!world_page_casts(page, frustum, lamp))
 			continue;
 		Fmatrix place;
 		place.translate(page.origin);
@@ -142,6 +163,10 @@ void CRender::render_world_casters(CBackend& commands, const CFrustum& frustum)
 	commands.set_Indices(nullptr);
 	commands.set_CullMode(CULL_CCW);
 	m_world_pages->shadow_draws.fetch_add(draws, std::memory_order_relaxed);
+	if (lamp)
+		m_world_pages->lamp_draws.fetch_add(draws, std::memory_order_relaxed);
+	else if (&frustum == &rainwet_cull_frustum)
+		m_world_pages->rain_draws.fetch_add(draws, std::memory_order_relaxed);
 }
 
 void CRender::release_world_pages()
@@ -175,13 +200,6 @@ void CRender::render_world_pages(CBackend& commands)
 	u32 fresh = 0, visible = 0, triangles = 0, missing = 0;
 	// Everything at once behind the loading screen, a few in a frame later
 	const u32 budget = Device.dwPrecacheFrame || world.pass == 1 ? 1000u : 6u;
-	const auto distance_to = [&eye](const Fbox& box)
-	{
-		const float dx = _max(_max(box.min.x - eye.x, eye.x - box.max.x), 0.f);
-		const float dy = _max(_max(box.min.y - eye.y, eye.y - box.max.y), 0.f);
-		const float dz = _max(_max(box.min.z - eye.z, eye.z - box.max.z), 0.f);
-		return _sqrt(dx * dx + dy * dy + dz * dz);
-	};
 	for (const auto& page : set->pages)
 	{
 		auto& buffers = world.pages[page.get()];
@@ -206,7 +224,7 @@ void CRender::render_world_pages(CBackend& commands)
 				continue;
 			}
 		}
-		const u32 lod = world_page_lod(*page, distance_to(page->box));
+		const u32 lod = world_page_lod(*page, world_page_distance(page->box, eye));
 
 		Fmatrix place;
 		place.translate(page->origin);
@@ -249,7 +267,7 @@ void CRender::render_world_pages(CBackend& commands)
 	for (const auto& page : set->pages)
 	{
 		auto& buffers = world.pages[page.get()];
-		const float distance = distance_to(page->box);
+		const float distance = world_page_distance(page->box, eye);
 		if (buffers.failed || distance > WorldPages::caster_distance)
 			continue;
 		if (!buffers.page)
@@ -288,7 +306,7 @@ void CRender::render_world_pages(CBackend& commands)
 	if (Device.dwFrame >= world.next_report)
 	{
 		world.next_report = Device.dwFrame + 600;
-		Msg("[RSG-WORLD-R4] event=state frame=%u pages=%u visible=%u triangles=%u uploads=%u waiting=%u casters=%u shadow_draws=%u", Device.dwFrame,
-			u32(set->pages.size()), visible, triangles, world.uploads, missing, caster_count, world.shadow_draws.exchange(0));
+		Msg("[RSG-WORLD-R4] event=state frame=%u pages=%u visible=%u triangles=%u uploads=%u waiting=%u casters=%u shadow_draws=%u lamp_draws=%u rain_draws=%u", Device.dwFrame,
+			u32(set->pages.size()), visible, triangles, world.uploads, missing, caster_count, world.shadow_draws.exchange(0), world.lamp_draws.exchange(0), world.rain_draws.exchange(0));
 	}
 }

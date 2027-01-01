@@ -212,13 +212,15 @@ void CRender::render_rain()
 	//. !!! We should clip based on shrinked frustum (again)
 	{
 		const bool bNormal = dsgraph.RGraph.mapStaticPasses[0][0].size() || dsgraph.RGraph.mapDynamicPasses[0][0].size();
-		if (bNormal)
+		// In a paged world the ground may be all that casts, and the map must be cleared for it
+		if (bNormal || has_world_casters())
 		{
 			Target->phase_smap_direct(dsgraph.cmd_list, &RainLight, SE_SUN_RAIN_SMAP);
 			dsgraph.cmd_list.set_xform_world(Fidentity);
 			dsgraph.cmd_list.set_xform_view(Fidentity);
 			dsgraph.cmd_list.set_xform_project(RainLight.X.D[0].combine);
 			dsgraph.r_dsgraph_render_graph(0);
+			render_world_casters(dsgraph.cmd_list, rainwet_cull_frustum);
 		}
 	}
 

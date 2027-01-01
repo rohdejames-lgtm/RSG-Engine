@@ -396,14 +396,19 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			const bool bGrassShadows = Details && Details->dtSlots && check_grass_shadow(L, ViewBase) &&
 				L->flags.bShadow && !entry.decorative;
 #if RENDER == R_R4
+			// The ground of the paged world casts as static geometry does, which a decorative lamp does not draw.
+			// Without this a lamp with nothing else around it is clipped below and lights nothing
+			const bool bWorld_Shadows = !entry.decorative && has_world_casters(L);
 			if (ahead && (bForward_Shadows || (bGrassShadows && !grass_apart) || !dsgraph.can_record_async()))
 				return;
+#else
+			constexpr bool bWorld_Shadows = false;
 #endif
 			entry.recorded = true;
 #if RENDER == R_R2
 			entry.casts = bDeferred_Shadows || bForward_Shadows || bGrassShadows;
 #else
-			entry.casts = bDeferred_Shadows || bForward_Shadows;
+			entry.casts = bDeferred_Shadows || bForward_Shadows || bWorld_Shadows;
 #endif
 			if (!entry.casts)
 			{
@@ -415,7 +420,7 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 			}
 
 			if (!entry.static_recorded || !dsgraph.RGraph.mapDynamicPasses[0][0].empty() ||
-				bGrassShadows || bForward_Shadows)
+				bGrassShadows || bForward_Shadows || bWorld_Shadows)
 			{
 				Target->phase_smap_spot(dsgraph.cmd_list, L);
 				dsgraph.cmd_list.set_xform_world(Fidentity);
@@ -424,6 +429,9 @@ void CRender::render_lights(CBackend& cmd_list, light_Package& LP)
 				if (!entry.static_recorded)
 					dsgraph.r_dsgraph_render_lamp_static();
 #if RENDER == R_R4
+				// Not part of the cached static queues: drawn for every map
+				if (bWorld_Shadows)
+					render_world_casters(dsgraph.cmd_list, L->X.S.frustum, L);
 				begin_lamp_caster_lod(dsgraph.lamp_lod, *L, entry.decorative);
 				// Only the lists of r2_mt_lamps_ahead (grass_apart), and no lamp of the hands
 				dsgraph.lamp_lod.once = grass_apart && ps_r2_lamp_skin_once && !L->flags.bHudMode;
