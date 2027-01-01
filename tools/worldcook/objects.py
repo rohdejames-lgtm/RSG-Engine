@@ -281,7 +281,8 @@ class Objects:
                 sys.path.pop(0)
                 path = repaired / path.name
                 listed = repaired / "overrides.json"
-                unused = set(json.loads(listed.read_text())) if listed.exists() else set()
+                overridden = set(json.loads(listed.read_text())) if listed.exists() else set()
+                unused = set(overridden)
             with np.load(path, allow_pickle=False) as z:
                 models, found, count = z["model_path"], z["model_found"], np.bincount(z["model"], minlength=len(z["model_path"]))
             found = np.concatenate([found, models[len(found):] != ""])  # the wm13 repair added models, but not to model_found
@@ -298,7 +299,7 @@ class Objects:
                     name, file = Path(m).stem, near(d["models"]) / m
                     if repaired is not None:
                         own = Path(module.model_file(str(repaired), m))  # an override wins over the library
-                        if m in unused:
+                        if m in overridden:  # a model_path may be listed twice: every entry takes the repaired file
                             unused.discard(m)
                             name, file = name + "@" + repaired.parent.name, own
                 if wanted.setdefault(name, file) != file:
