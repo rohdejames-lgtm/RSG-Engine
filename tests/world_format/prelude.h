@@ -15,6 +15,8 @@ typedef int16_t s16;
 #endif
 #define xr_sprintf snprintf
 #define _fileno fileno
+#ifndef _WIN32
 #define _commit fsync
+#endif
 inline unsigned GetCurrentProcessId() { return unsigned(getpid()); }
 template <class T> void xr_delete(T*& p) { delete p; p = nullptr; }

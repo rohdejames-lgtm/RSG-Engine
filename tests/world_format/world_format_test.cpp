@@ -10,6 +10,7 @@
 #undef private
 #include "../../src/xrEngine/world/world_format.h"
 #include "../../src/xrCore/rt_lzo1x.h"
+#undef random // MinGW and the engine's headers have a macro of this name
 namespace wf = world_format;
 
 static int failures = 0;
