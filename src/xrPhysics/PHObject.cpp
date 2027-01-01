@@ -2,6 +2,7 @@
 #include "Physics.h"
 #include "PHObject.h"
 #include "PHWorld.h"
+#include "../xrcdb/xr_area.h"
 #include "PHMoveStorage.h"
 #include "dRayMotions.h"
 #include "PHCollideValidator.h"
