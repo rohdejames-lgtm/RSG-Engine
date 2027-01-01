@@ -7,6 +7,9 @@
 #include "game_level_cross_table.h"
 #include "level_graph.h"
 #include "client_spawn_manager.h"
+#include "Actor.h"
+#include "alife_simulator.h"
+#include "alife_graph_registry.h"
 #include "../xrEngine/xr_object.h"
 #include "../xrEngine/IGame_Persistent.h"
 #include "../xrCore/frame_loads.h"
@@ -87,6 +90,24 @@ void CLevel::g_cl_Spawn(LPCSTR name, u8 rp, u16 flags, Fvector pos)
 #	include "ai_debug.h"
 #endif // DEBUG
 
+// A paged world: while a game loads, the ground under every body comes before the body. In play nobody waits: a body without
+// ground is held (dSortTriPrimitiveCollide) until the page that pin_world_pages asks for is there
+static void ensure_world_pages(CObject* object, const CSE_Abstract& E)
+{
+	CDB::MODEL* model = Level().ObjectSpace.GetStaticModel();
+	if (!model->is_world() || (Actor() && !Device.dwPrecacheFrame) || E.ID_Parent != 0xffff || !object->cast_physics_shell_holder())
+		return;
+	Fvector player = E.o_Position;
+	if (E.s_flags.is(M_SPAWN_OBJECT_ASPLAYER))
+		;
+	else if (Actor())
+		player = Actor()->Position();
+	else if (ai().get_alife())
+		if (const auto* actor = ai().alife().graph().actor())
+			player = actor->o_Position; // it comes later, its ground first
+	model->ensure_world(player, E.o_Position, Device.dwFrame);
+}
+
 void CLevel::g_sv_Spawn(CSE_Abstract* E)
 {
 #ifdef DEBUG_MEMORY_MANAGER
@@ -125,6 +146,7 @@ void CLevel::g_sv_Spawn(CSE_Abstract* E)
         return;
     }
 
+	ensure_world_pages(O, *E);
 	if (!O->net_Spawn(E))
 	{
         Msg("! Failed to spawn entity '%s', net_Spawn failed", *E->s_name);

@@ -145,7 +145,8 @@ IC int dcTriListCollider::dSortTriPrimitiveCollide(
 				return 0;
 			}
 			// A contact is soft: with the depth below a fixed height the weight finds its balance and does not sink on
-			if (data->hold_y == -dInfinity || data->hold_y == dInfinity || p[1] > data->hold_y + .1f)
+			// Far below its hold it did not sink, it was put there: else it is pushed up to the old height
+			if (data->hold_y == -dInfinity || data->hold_y == dInfinity || p[1] > data->hold_y + .1f || p[1] < data->hold_y - 1.f)
 				data->hold_y = p[1];
 			contact->g1 = o2;
 			contact->g2 = o1;
