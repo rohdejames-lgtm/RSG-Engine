@@ -1,0 +1,213 @@
+-- Radiation zone round the outer edge of a paged world (a level with level.rsgworld): 10 s inside kill player, NPC and
+-- mutant, and nothing protects. Design: windows-continue\papers\layout\RADIATION.md. Stock levels: nothing runs per frame.
+-- Start options for tests only: -rsg_norad = off, -rsg_rad_edge N = the line at N world metres.
+local LINE, LIMIT_MS, WARN_M = 13500, 10000, 120 -- LINE: the same number as edge_level in AI_DESIGN.md part 13
+local PER_FRAMES, HITCH_MS, SLEEP_S = 15, 500, 120
+
+local on, line, ox, oz -- on: nil = not asked yet on this level
+local inside = {}      -- id -> ms inside (saved)
+local list, slot = {}, {} -- online creatures, and id -> place in list
+local done = {}        -- id -> ms at the kill: killed once
+local cursor, last, last_game = 0, nil, nil
+local clicks, next_click = {}, 0
+
+local function say(text) printf("%s", "[RSG-RAD] " .. text) exec_console_cmd("flush") end
+
+local function depth(p) return math.max(math.abs(p.x + ox), math.abs(p.z + oz)) end
+
+local function object(id)
+	if id == 0 then return db.actor end
+	return level.object_by_id(id)
+end
+
+local function where(obj)
+	local car = obj.get_attached_vehicle and obj:get_attached_vehicle()
+	return (car or obj):position()
+end
+
+local function forget(id)
+	inside[id], done[id] = nil, nil
+end
+
+local function add(obj)
+	local id = obj:id()
+	if not slot[id] then
+		list[#list + 1] = id
+		slot[id] = #list
+	end
+end
+
+local function remove(obj)
+	local id = obj:id()
+	local i = slot[id]
+	if not i then return end
+	local moved = list[#list]
+	list[i], slot[moved] = moved, i
+	list[#list], slot[id] = nil, nil
+end
+
+-- A creature that went offline while inside: its clock has run out
+local function kill_offline(id)
+	local se = alife_object(id)
+	if not se then return forget(id) end
+	if se.online then return end -- on its way back: the online rule takes it
+	if se:alive() and depth(se.position) >= line then
+		say(string.format("killed %d %s ms=%d offline", id, se:section_name(), inside[id]))
+		se:kill()
+	end
+	forget(id)
+end
+
+local function look(id, dt, kill)
+	local obj = object(id)
+	if not obj then
+		if inside[id] then
+			inside[id] = inside[id] + dt
+			if inside[id] >= LIMIT_MS then kill_offline(id) end
+		end
+		return
+	end
+	if not obj:alive() then return forget(id) end
+	if depth(where(obj)) >= line then
+		if not inside[id] then
+			inside[id] = 0
+			say("in " .. id)
+			return
+		end
+		inside[id] = inside[id] + dt
+		if inside[id] >= LIMIT_MS and not done[id] then kill[#kill + 1] = id end
+	elseif inside[id] then
+		say(string.format("out %d ms=%d", id, inside[id]))
+		forget(id)
+	end
+end
+
+local function geiger(now)
+	local d = depth(where(db.actor))
+	if d < line - WARN_M or now < next_click then return end
+	local pause = d >= line and 80 or 1200 - (d - (line - WARN_M)) / WARN_M * 1050
+	next_click = now + pause
+	local n = math.random(8)
+	clicks[n] = clicks[n] or sound_object("detectors\\geiger_" .. n)
+	clicks[n]:play(db.actor, 0, sound_object.s2d)
+end
+
+local function update()
+	if not on or not db.actor then return end
+	local now, game_now = time_global(), game.get_game_time()
+	local dt = last and math.min(math.max(now - last, 0), HITCH_MS) or 0
+	local slept = last_game and game_now:diffSec(last_game) > SLEEP_S
+	last, last_game = now, game_now
+
+	local kill = {}
+	local was_inside = inside[0] ~= nil
+	look(0, dt, kill)
+	if slept and was_inside and inside[0] and not done[0] and inside[0] < LIMIT_MS then kill[#kill + 1] = 0 end
+
+	local ids = {}
+	for id in pairs(inside) do
+		if id ~= 0 then ids[#ids + 1] = id end
+	end
+	for i = 1, #ids do look(ids[i], dt, kill) end
+
+	local n = #list
+	for _ = 1, math.ceil(n / PER_FRAMES) do
+		cursor = cursor % n + 1
+		local id = list[cursor]
+		if not inside[id] then look(id, 0, kill) end
+	end
+
+	for i = 1, #kill do
+		local id = kill[i]
+		local obj = object(id)
+		if obj and obj:alive() then
+			done[id] = inside[id]
+			say(string.format("killed %d %s ms=%d", id, obj:section(), inside[id]))
+			-- true: past actor_on_before_death, where a script could cancel the death; god mode is not asked either
+			obj:kill(obj, true)
+		end
+	end
+
+	if db.actor:alive() then geiger(now) end
+end
+
+-- Points of the level graph near and past the line are closed, so that no offline squad walks in. Held in memory only.
+local function close_graph()
+	local graph, sim, name, closed = game_graph(), alife(), level.name(), 0
+	for id = 0, 65534 do
+		if graph:valid_vertex_id(id) then
+			local v = graph:vertex(id)
+			if sim:level_name(v:level_id()) == name and depth(v:level_point()) >= line - 100 then
+				graph:accessible(id, false)
+				closed = closed + 1
+			end
+		end
+	end
+	say("closed=" .. closed)
+end
+
+local function read_offset()
+	local ok, x, z = pcall(function()
+		local ini = ini_file(getFS():r_open("$level$", "level.rsgworld"), "")
+		local a, _, c = ini:r_string("world", "offset"):match("^%s*([^,%s]+)%s*,%s*([^,%s]+)%s*,%s*([^,%s]+)")
+		return tonumber(a), tonumber(c)
+	end)
+	if ok and x and z then return x, z end
+end
+
+local function first_update()
+	on = false
+	if getFS():exist("$level$", "level.rsgworld") then
+		ox, oz = read_offset()
+		if ox then on = true else printf("! [RSG-RAD] no offset, zone OFF") end
+	end
+	if not on then
+		UnregisterScriptCallback("actor_on_update", update)
+		return
+	end
+	line = tonumber((" " .. command_line() .. " "):match(" %-rsg_rad_edge (%d+) ")) or LINE
+	last, last_game = nil, nil
+	RegisterScriptCallback("actor_on_update", update)
+	say(string.format("on edge=%d offset=%g,%g", line, ox, oz))
+	close_graph()
+end
+
+local function save_state(m)
+	local t = nil
+	if on ~= false and next(inside) then
+		t = {}
+		for id, ms in pairs(inside) do t[id] = ms end
+	end
+	m.rsg_radiation = t
+end
+
+local function load_state(m)
+	inside, done = {}, {}
+	for id, ms in pairs(m.rsg_radiation or {}) do inside[tonumber(id)] = ms end
+end
+
+local function level_changing()
+	inside, done = {}, {}
+end
+
+local function unregistered(se)
+	forget(se.id)
+end
+
+-- for the test script
+function status() return on, line end
+function killed_ms(id) return done[id] end
+function inside_ms(id) return inside[id] end
+
+function on_game_start()
+	if (" " .. command_line() .. " "):find(" -rsg_norad ", 1, true) then return end
+	RegisterScriptCallback("npc_on_net_spawn", add)
+	RegisterScriptCallback("monster_on_net_spawn", add)
+	RegisterScriptCallback("npc_on_net_destroy", remove)
+	RegisterScriptCallback("monster_on_net_destroy", remove)
+	RegisterScriptCallback("actor_on_first_update", first_update)
+	RegisterScriptCallback("server_entity_on_unregister", unregistered)
+	RegisterScriptCallback("save_state", save_state)
+	RegisterScriptCallback("load_state", load_state)
+	RegisterScriptCallback("on_before_level_changing", level_changing)
+end
