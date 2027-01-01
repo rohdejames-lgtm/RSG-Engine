@@ -300,7 +300,7 @@ public:
 	void look_at_online()
 	{
 		const u32 frame = Device.dwFrame;
-		const CActor* const actor = Actor();
+		const CActor* const actor = g_actor; // not Actor(): without a game that one crashes
 		if (frame % 8 != 7 || !g_pGameLevel || !actor)
 			return;
 		CDB::WorldAi& world = *m_graph.m_world;

@@ -122,8 +122,9 @@ bool CALifeSwitchManager::ground_ready(CSE_ALifeDynamicObject* object)
 	static const bool nobody_waits = strstr(Core.Params, "-rsg_ai_nowait") != nullptr; // tests: how it is without
 	const CLevelGraph& nodes = ai().level_graph();
 	CDB::WorldAi* const world = nodes.world();
-	// While a game loads, the ground comes before each body (CLevel::ensure_world_pages)
-	if (!world || !world->used() || nobody_waits || !g_pGameLevel || !Actor() || Device.dwPrecacheFrame)
+	// While a game loads, the ground comes before each body (CLevel::ensure_world_pages). g_actor and not Actor(): that one asks
+	// for the game type, and in CLevel::net_start2 the first switch runs before the level has its game
+	if (!world || !world->used() || nobody_waits || !g_pGameLevel || !g_actor || Device.dwPrecacheFrame)
 		return (true);
 
 	xr_vector<CSE_ALifeCreatureAbstract*> who;

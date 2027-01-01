@@ -144,6 +144,9 @@ public:
 				// doubles with every failure in a row for the same destination, up to 8 times (12 to 20 s)
 				if (ai().level_graph().large())
 				{
+					if (!m_fail_count && ai().level_graph().paged())
+						Msg("[AI-WORLD] event=path_failed object=%s from=%u to=%u distance=%.0f", m_object->object().cName().c_str(), m_start_vertex_id, m_dest_vertex_id,
+							ai().level_graph().vertex_position(m_start_vertex_id).distance_to_xz(ai().level_graph().vertex_position(m_dest_vertex_id)));
 					m_next_retry_time += (m_next_retry_time - Device.dwTimeGlobal) * ((1u << m_fail_count) - 1);
 					if (m_fail_count < 3)
 						++m_fail_count;
