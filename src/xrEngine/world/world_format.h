@@ -2,6 +2,7 @@
 // Waymark paged world, format version 1. See docs/WORLD_FORMAT.md; written by tools/worldcook.
 // Needs only the C++17 standard library. The engine passes its own LZO decompressor (Decompress).
 // Everything is little-endian. All geometry in a page is relative to that page's whole-metre origin.
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -491,6 +492,77 @@ private:
 			std::memcpy(to.data(), bytes.data() + t.offset, to.size() * sizeof(T));
 		return true;
 	}
+};
+
+// Whose solid objects are near a point. An object belongs to the page under the middle of its box and may reach some 160 m over
+// the rim, so the box of the page's objects counts and not the page. Never changes after build: for any thread
+class ObjectOwners
+{
+public:
+	struct Owner { std::int32_t x, z; };
+
+	void build(const Index& index)
+	{
+		const auto& h = index.header;
+		std::vector<std::pair<std::size_t, std::size_t>> over; // page of ground, owner
+		for (std::size_t k = 0; k < index.page_objects.size(); ++k)
+		{
+			const auto& p = index.page_objects[k];
+			if (!p.solid || !p.solid_tris || !index.pages[k].bytes)
+				continue;
+			std::int32_t from[2], to[2]; // x, z
+			for (int a = 0; a < 2; ++a)
+			{
+				const std::int32_t least = a ? h.min_z : h.min_x, most = least + std::int32_t(a ? h.pages_z : h.pages_x) - 1;
+				const double low = p.box_min[a * 2], high = p.box_max[a * 2], limit = 1e6;
+				from[a] = low > -limit ? std::max(index.page_of(std::min(low, limit)), least) : least; // not a number: everywhere
+				to[a] = high < limit ? std::min(index.page_of(std::max(high, -limit)), most) : most;
+			}
+			for (auto z = from[1]; z <= to[1]; ++z)
+				for (auto x = from[0]; x <= to[0]; ++x)
+					over.push_back({std::size_t(z - h.min_z) * h.pages_x + std::size_t(x - h.min_x), k});
+		}
+		std::sort(over.begin(), over.end());
+		first.assign(index.page_objects.size() + 1, 0);
+		owners.clear();
+		for (const auto& [ground, k] : over)
+		{
+			++first[ground + 1];
+			owners.push_back({h.min_x + std::int32_t(k % h.pages_x), h.min_z + std::int32_t(k / h.pages_x)});
+		}
+		for (std::size_t i = 1; i < first.size(); ++i)
+			first[i] += first[i - 1];
+	}
+
+	// Level ground only, world metres
+	static float distance(const PageObjects& p, double x, double z)
+	{
+		const double dx = std::max({p.box_min[0] - x, x - p.box_max[0], 0.}), dz = std::max({p.box_min[2] - z, z - p.box_max[2], 0.});
+		return float(std::sqrt(dx * dx + dz * dz));
+	}
+
+	// found(x, z, distance) for each owner within reach; for the same one as often as its box lies over a page within reach
+	template <class Found>
+	void near_point(const Index& index, double x, double z, double reach, Found&& found) const
+	{
+		const auto& h = index.header;
+		if (first.empty())
+			return;
+		const auto x0 = std::max(index.page_of(x - reach), h.min_x), x1 = std::min(index.page_of(x + reach), h.min_x + std::int32_t(h.pages_x) - 1);
+		const auto z0 = std::max(index.page_of(z - reach), h.min_z), z1 = std::min(index.page_of(z + reach), h.min_z + std::int32_t(h.pages_z) - 1);
+		for (auto pz = z0; pz <= z1; ++pz)
+			for (auto px = x0; px <= x1; ++px)
+			{
+				const auto ground = std::size_t(pz - h.min_z) * h.pages_x + std::size_t(px - h.min_x);
+				for (auto i = first[ground]; i < first[ground + 1]; ++i)
+					if (const float d = distance(*index.objects(owners[i].x, owners[i].z), x, z); d <= reach)
+						found(owners[i].x, owners[i].z, d);
+			}
+	}
+
+private:
+	std::vector<std::uint32_t> first; // by page of ground, into owners
+	std::vector<Owner> owners;
 };
 
 // One page as read from disk. parse() checks the header; section() checks and unpacks one section at a time,

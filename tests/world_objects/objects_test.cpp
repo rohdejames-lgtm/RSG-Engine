@@ -76,7 +76,34 @@ int main(int count, char** arguments)
 	std::vector<std::uint16_t> materials(index.game_materials.size());
 	for (std::size_t i = 0; i < materials.size(); ++i)
 		materials[i] = std::uint16_t(i);
-	std::size_t triangles = 0, rays = 0, hits = 0, empty = 0;
+	// Whose objects are near a point: the same as from a look at every page
+	wf::ObjectOwners owners;
+	owners.build(index);
+	std::size_t triangles = 0, rays = 0, hits = 0, empty = 0, found_near = 0, over_rim = 0;
+	for (int n = 0; n < 2000; ++n)
+	{
+		const auto& box = index.page_objects[order[std::size_t(n) % order.size()]];
+		std::uniform_real_distribution<double> place(-40, 40);
+		const double x = (n & 1 ? box.box_min[0] : box.box_max[0]) + place(random), z = (n & 2 ? box.box_min[2] : box.box_max[2]) + place(random);
+		const double reach = n % 3 == 0 ? 2 : n % 3 == 1 ? 24 : 256;
+		std::vector<std::uint32_t> all, quick;
+		for (std::uint32_t k = 0; k < index.pages.size(); ++k)
+			if (const auto& p = index.page_objects[k]; p.solid && p.solid_tris && wf::ObjectOwners::distance(p, x, z) <= reach)
+				all.push_back(k);
+		owners.near_point(index, x, z, reach, [&](std::int32_t px, std::int32_t pz, float)
+		{
+			quick.push_back(std::uint32_t(pz - h.min_z) * h.pages_x + std::uint32_t(px - h.min_x));
+			over_rim += n % 3 == 0 && (px != index.page_of(x) || pz != index.page_of(z));
+		});
+		std::sort(quick.begin(), quick.end());
+		quick.erase(std::unique(quick.begin(), quick.end()), quick.end());
+		// A place outside the grid has no ground: nobody asks there
+		if (!index.find(index.page_of(x), index.page_of(z)))
+			continue;
+		need(all == quick, "owners near " + std::to_string(x) + "," + std::to_string(z) + ": " + std::to_string(quick.size()) + " of " + std::to_string(all.size()));
+		found_near += all.size();
+	}
+	need(found_near > 1000 && over_rim > 100, "the places try nothing");
 	double slowest = 0;
 	for (const auto k : order)
 	{
@@ -128,6 +155,13 @@ int main(int count, char** arguments)
 			}
 			expected += solid.tris.size();
 		}
+		// The engine loads, keeps and waits by this box
+		for (std::size_t i = 0; i < at; ++i)
+			for (int a = 0; a < 3; ++a)
+			{
+				const double v = double(verts[i][a]) - (fault && count > 4 && i == at / 2 ? 500 : 0);
+				need(v > room.box_min[a] - .1 && v < room.box_max[a] + .1, where + "a vertex is outside the box of the page's objects");
+			}
 		if (!expected)
 		{
 			need(nodes.empty(), where + "nodes without triangles");

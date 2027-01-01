@@ -85,9 +85,10 @@ struct WorldRoots
 	struct Tree { std::shared_ptr<const Opcode::OPCODE_Model> tree; u32 tag; }; // tag: the generation bits of its triangles
 	std::vector<Tree> trees;
 	std::vector<std::pair<s32, s32>> pages; // sorted
-	std::vector<u32> since; // the number of the set that each page came with
+	std::vector<u32> since; // the number of the set that the ground of each page came with
 	std::vector<std::shared_ptr<const WorldGrass>> grass; // may hold nullptr
-	std::vector<float> waits; // flt_max, or the objects of the page are still to come and none reaches above this, level metres
+	std::vector<std::pair<s32, s32>> objects; // sorted: pages whose solid objects are in, or can not be read
+	std::vector<u32> objects_since; // the same for them
 	u32 number = 1;
 };
 }

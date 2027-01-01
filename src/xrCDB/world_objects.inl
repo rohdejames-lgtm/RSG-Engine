@@ -9,9 +9,10 @@ float world_object_reach = 150.f;
 WorldSurface world_surface(const world_format::AssetMaterial& material)
 {
 	const auto is = [&](LPCSTR part) { return strstr(material.shader, part) != nullptr; };
-	if (is("wallmark") || is("lightplanes") || is("trans") || is("refl"))
+	if (is("wallmark") || is("lightplanes") || is("refl") || (is("trans") && strncmp(material.texture, "glas\\", 5) == 0))
 		return WorldSurface::none; // blended over the finished picture: not drawn yet
-	return is("aref") || is("leaf_wave") ? WorldSurface::holes : WorldSurface::solid;
+	// Barbed wire, nets and the mesh of fences are blended too, but what one runs into must be seen: they get holes
+	return is("aref") || is("leaf_wave") || is("trans") ? WorldSurface::holes : WorldSurface::solid;
 }
 
 namespace

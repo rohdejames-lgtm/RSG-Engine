@@ -9,4 +9,5 @@ g++ -std=c++17 -O2 -Wall -Wextra -I "$e\src\xrEngine\world" "$PSScriptRoot\objec
 if($LASTEXITCODE){ 'FAIL: does not compile'; exit 1 }
 & "$out\objects_test.exe" $World $Pages; if($LASTEXITCODE){ exit 1 }
 $text=& "$out\objects_test.exe" $World 20 fault; "planted fault: $text"; if(!$LASTEXITCODE){ 'FAIL: the planted fault was not found'; exit 1 }
+$text=& "$out\objects_test.exe" $World 20 fault box; "planted fault: $text"; if(!$LASTEXITCODE -or $text -notmatch 'outside the box'){ 'FAIL: the planted vertex outside the box was not found'; exit 1 }
 'PASS'

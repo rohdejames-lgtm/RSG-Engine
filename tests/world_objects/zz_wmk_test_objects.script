@@ -1,7 +1,9 @@
--- Test of job E12b (docs/WORLD_FORMAT.md section 5, point 15): walls of the paged world stop a ray, bullets, a thrown thing and
--- the player. Only in the paged test world, and only when the route teleports to one of the places below. In world metres:
---   run-test.ps1 -Route "-113,57 -105,57 t289,251 289,258"
+-- Test of job E12b (docs/WORLD_FORMAT.md section 5, point 15): walls and roofs of the paged world stop a ray, bullets, a thrown
+-- thing and the player. Only in the paged test world, and only for those places below that the route teleports to. World metres:
+--   run-test.ps1 -Route "-113,57 -105,57 t289,251 289,258 t-12094,-5053 -12154,-5053 t960,64 960,4"
 -- Wall 1 stands in the page of its building. Wall 2 is part of a building of page 2,2 and stands in page 2,1, half a metre from the border.
+-- Roof 3 belongs to page -1,0 and is 44 m outside of it: the player comes there from 12 km away and must not fall.
+-- Thing 4 is put on the same roof while the player is 1.1 km away, and is kept awake: it must come to rest there.
 -- Prints [WMK-OBJ] PASS or FAIL for each. The walk script pushes against the wall; after the proof this one puts the player behind it.
 local function v3(x, y, z) return vector():set(x, y, z) end
 local function log(text) printf("%s", "[WMK-OBJ] " .. text); exec_console_cmd("flush") end
@@ -9,16 +11,72 @@ local function log(text) printf("%s", "[WMK-OBJ] " .. text); exec_console_cmd("f
 local PLACES = {
     {name = "1 inside_a_page", x = -119, z = 63, dx = 1, dz = 0, wall = 4.78, behind = 7.6},
     {name = "2 across_a_border", x = 283, z = 257, dx = 0, dz = 1, wall = 4.50, behind = 6.8},
+    {name = "3 onto_a_roof", x = -12100, z = -5047, roof = "player"},
+    {name = "4 far_from_the_player", x = 954, z = 70, roof = "thing"},
 }
-local now_at, t0, shots, hits, furthest, item, thrown, gone, pushes, reached, ray_m
+local ROOF = {x = -143.5, y = -19.92, z = -36.5} -- level metres; the ground is 10 m lower
+local lowest, home, online, switch, seen
+local now_at, t0, shots, hits, furthest, nearest, item, thrown, gone, pushes, reached, touched, ray_m
 local SHOTS = 5
 local function along(w, p) return (p.x - w.x) * w.dx + (p.z - w.z) * w.dz end
 local function aside(w, p) return -(p.x - w.x) * w.dz + (p.z - w.z) * w.dx end
 local function at(w, far, side, y) return v3(w.x + w.dx * far - w.dz * side, y, w.z + w.dz * far + w.dx * side) end
 local function near(a, b, by) return math.abs(a - b) <= by end
 
+local function release()
+    if item and alife():object(item) then alife():release(alife():object(item), true) end
+    item = nil
+end
+
+local function begin_roof(w, p)
+    now_at, t0, lowest, home, online, item, seen = w, time_global(), 1e9, v3(p.x, p.y, p.z), nil, nil, 0
+    w.done = true
+    if w.roof == "thing" then
+        switch = alife():switch_distance()
+        alife():set_switch_distance(1500)
+        item = alife():create("bread", v3(ROOF.x, ROOF.y + .5, ROOF.z), db.actor:level_vertex_id(), db.actor:game_vertex_id()).id
+    end
+end
+
+local function finish_roof(w, ok, text)
+    log(string.format("%s roof=%s lowest=%.2f expected=%.2f %s", ok and "PASS" or "FAIL", w.name, lowest, ROOF.y, text))
+    if switch then alife():set_switch_distance(switch); switch = nil end
+    release()
+    now_at = nil
+end
+
+local function step_roof(w, p, now)
+    if w.roof == "player" then
+        if not online then
+            if now - t0 > 300 then online = now; db.actor:set_actor_position(v3(ROOF.x, ROOF.y + .1, ROOF.z)) end
+            return
+        end
+        if near(p.x, ROOF.x, 3) and near(p.z, ROOF.z, 3) then lowest, seen = math.min(lowest, p.y), seen + 1 end
+        if now - online > 2000 then
+            exec_console_cmd("screenshot x")
+            local there = near(p.x, ROOF.x, 3) and near(p.z, ROOF.z, 3)
+            db.actor:set_actor_position(home)
+            finish_roof(w, there and seen > 10 and lowest > ROOF.y - .3 and p.y < ROOF.y + .5, string.format("last=%.2f frames=%d", p.y, seen))
+        end
+        return
+    end
+    local o = level.object_by_id(item)
+    local shell = o and o:get_physics_shell()
+    if shell then
+        online = online or now
+        local y = o:position().y
+        lowest, seen = math.min(lowest, y), seen + 1
+        shell:apply_force(0, 1, 0) -- asleep it would stay in the air without a roof
+        if now - online > 5000 then
+            finish_roof(w, lowest > ROOF.y - .3 and y < ROOF.y + .3, string.format("last=%.2f frames=%d distance=%.0f", y, seen, p:distance_to(o:position())))
+        end
+    elseif now - t0 > 12000 then
+        finish_roof(w, false, "the thing never came online, or left")
+    end
+end
+
 local function begin(w, p)
-    now_at, t0, shots, hits, furthest, item, thrown, gone, pushes, reached = w, time_global(), 0, 0, -99, nil, nil, -99, 0, nil
+    now_at, t0, shots, hits, furthest, nearest, item, thrown, gone, pushes, reached, touched = w, time_global(), 0, 0, -99, 99, nil, nil, -99, 0, nil, -99
     w.done = true
     local d = v3(w.dx, 0, w.dz)
     local ray = ray_pick(at(w, 0, 0, p.y + 1.2), d, 12, 2, db.actor)
@@ -31,11 +89,11 @@ local function begin(w, p)
 end
 
 local function finish(w, player)
-    local ray, bullets, box = near(ray_m, w.wall, .3), hits == shots and furthest < w.wall + .3, gone > w.wall - .5 and gone < w.wall + .2
+    local ray, bullets, box = near(ray_m, w.wall, .3), hits == shots and nearest > w.wall - .3 and furthest < w.wall + .3, gone > w.wall - .5 and gone < w.wall + .2
     local ok = ray and bullets and box and player
-    log(string.format("%s wall=%s ray=%.2f bullets=%d/%d furthest=%.2f box=%.2f pushes=%d player=%s expected=%.2f", ok and "PASS" or "FAIL", w.name, ray_m,
-        hits, shots, furthest, gone, pushes, player and "stopped" or "WENT_THROUGH", w.wall))
-    if item and alife():object(item) then alife():release(alife():object(item), true) end
+    log(string.format("%s wall=%s ray=%.2f bullets=%d/%d nearest=%.2f furthest=%.2f box=%.2f pushes=%d player=%s at=%.2f expected=%.2f", ok and "PASS" or "FAIL", w.name, ray_m,
+        hits, shots, nearest, furthest, gone, pushes, player and "stopped" or "WENT_THROUGH", touched, w.wall))
+    release()
     now_at = nil
 end
 
@@ -45,10 +103,11 @@ local function step()
     local w = now_at
     if not w then
         for _, place in ipairs(PLACES) do
-            if not place.done and near(p.x, place.x, .5) and near(p.z, place.z, .5) then begin(place, p) end
+            if not place.done and near(p.x, place.x, .5) and near(p.z, place.z, .5) then (place.roof and begin_roof or begin)(place, p) end
         end
         return
     end
+    if w.roof then return step_roof(w, p, now) end
     local o = item and level.object_by_id(item)
     if o then
         gone = math.max(gone, along(w, o:position()))
@@ -61,8 +120,9 @@ local function step()
     end
     local far = along(w, p)
     if far > w.wall + .2 then return finish(w, false) end
-    -- pushed against the wall for two and a half seconds
-    if far > w.wall - 1.5 and not reached then reached = now end
+    touched = math.max(touched, far)
+    -- touching the wall (the middle of the player stays some .3 m from it) and pushed against it for two and a half seconds
+    if far > w.wall - .5 and not reached then reached = now end
     if reached and now - reached > 2500 then
         exec_console_cmd("screenshot x")
         finish(w, true)
@@ -75,16 +135,17 @@ function on_game_start()
     if not line:find("-wmk_walkpiece", 1, true) then return end
     local wanted = false
     for _, w in ipairs(PLACES) do
-        local pattern = string.format("t%%%s_[%%d%%.%%-]+_%d", w.x < 0 and w.x or "" .. w.x, w.z):gsub("t%%(%d)", "t%1")
-        w.done = not line:find(pattern)
+        local function plain(number) return (tostring(number):gsub("%-", "%%-")) end
+        w.done = not line:find("t" .. plain(w.x) .. "_[%d%.%-]+_" .. plain(w.z))
         wanted = wanted or not w.done
     end
     if not wanted then return end
     local before = _G.CBulletOnImpact
     _G.CBulletOnImpact = function(t)
         local w = now_at
-        if w and t.position and math.abs(aside(w, t.position) + .5) < .4 then
-            hits, furthest = hits + 1, math.max(furthest, along(w, t.position))
+        if w and w.wall and t.position and math.abs(aside(w, t.position) + .5) < .4 then
+            local far = along(w, t.position)
+            hits, nearest, furthest = hits + 1, math.min(nearest, far), math.max(furthest, far)
         end
         if before then return before(t) end
     end

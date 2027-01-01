@@ -246,7 +246,7 @@ struct WorldPager
 	// Pages far from the actor that are kept for the objects on them: at most so many, held so long after the last
 	// object left. Slots: some 60 near pages, as many that rest after a teleport, the pins and those that rest
 	static constexpr u32 pin_max = 64, pin_jobs = 4, pin_frames = 300;
-	static constexpr float pin_reach = 8.f;
+	static constexpr float pin_reach = 8.f, held_reach = 2.f;
 	static constexpr u32 coarse_generation = world_coarse_generation;
 	// Objects: solid within object_load (5 x 5 pages and more) as far as the places go round, the nearest first; whoever is
 	// nearer by object_gain takes the place of another. Models: read when one of them is to be drawn
@@ -287,7 +287,8 @@ struct WorldPager
 	std::vector<u16> object_materials; // by Index::game_materials
 	std::map<Key, Objects> objects;
 	std::map<Key, ObjectRequest> object_requests;
-	std::map<Key, bool> objects_rejected;
+	std::map<Key, u32> objects_rejected; // the number of the set since which nobody waits for them
+	wf::ObjectOwners owners; // whose objects are near a point
 	std::vector<Model> models; // by asset
 	std::map<u32, ModelRequest> model_requests;
 	std::vector<std::pair<float, u32>> models_wanted;
@@ -297,6 +298,9 @@ struct WorldPager
 	std::map<Key, Pin> pins;
 	std::map<Key, u32> pin_count; // scratch
 	u32 pin_refused = 0, pin_loads = 0, pin_most = 0;
+	std::map<Key, Pin> object_pins; // pages whose objects are kept: their box is near a body, the page itself may not be
+	std::map<Key, u32> object_pin_count;
+	u32 object_pin_refused = 0, object_pin_most = 0;
 	std::unique_ptr<const WorldCoarse> coarse;
 	Slot slots[slots_max];
 	// Of the page whose triangles lie in a slot; 0: none, or being written. A triangle number is good only with this
@@ -343,7 +347,7 @@ struct WorldPager
 		for (auto& [asset, request] : model_requests)
 			jobs_wait(std::move(request.job));
 		if (pool)
-			Msg("[RSG-WORLD] event=close_objects loads=%u evicted=%u rejected=%u models=%u", objects_loaded, objects_evicted, u32(objects_rejected.size()), models_loaded);
+			Msg("[RSG-WORLD] event=close_objects loads=%u evicted=%u rejected=%u models=%u pins_most=%u", objects_loaded, objects_evicted, u32(objects_rejected.size()), models_loaded, object_pin_most);
 		Msg("[RSG-WORLD] event=close near_loads=%u far_loads=%u evicted=%u guard=%u rejected=%u reused=%u stale=%u held=%u pin_loads=%u pins_most=%u", loaded_near, loaded_far,
 			evicted, guarded, u32(rejected.size()), reused, u32(stale), u32(held), pin_loads, pin_most);
 	}
@@ -428,6 +432,7 @@ struct WorldPager
 		}
 		pool = std::make_unique<ObjectPool>();
 		models.resize(index->asset_info.size());
+		owners.build(*index);
 		u64 count = 0;
 		for (const auto& p : index->page_objects)
 			count += p.count;
@@ -442,11 +447,17 @@ struct WorldPager
 		return on && on->solid && on->solid_tris && !objects_rejected.count(key) ? on : nullptr;
 	}
 
-	// The same from any thread: what the index says, also of a page whose objects can not be read
-	const wf::PageObjects* solid_objects_of(const Key& key) const
+	// Pages that have solid objects within reach of a place, level metres. Any thread. The same page may come more than once
+	template <class Found>
+	void objects_near(float x, float z, float reach, Found&& found) const
 	{
-		const auto* on = pool ? index->objects(key.first, key.second) : nullptr;
-		return on && on->solid ? on : nullptr;
+		owners.near_point(*index, double(x) + offset.x, double(z) + offset.z, reach, [&](s32 px, s32 pz, float d) { found(Key{px, pz}, d); });
+	}
+
+	// From the box of its objects and not from the page: a building reaches over the rim
+	float object_distance(const Key& key, const Fvector& at) const
+	{
+		return wf::ObjectOwners::distance(*index->objects(key.first, key.second), double(at.x) + offset.x, double(at.z) + offset.z);
 	}
 
 	bool lacks_objects(const Key& key) const { return solid_objects(key) && !objects.count(key); }
@@ -466,14 +477,17 @@ struct WorldPager
 		ObjectPool::Place place;
 		while (!pool->take(on->solid_tris, on->solid_vertices, place))
 		{
+			// The furthest of those no body needs; if there is none, of the others: bodies there are held still then
 			auto furthest = objects.end();
-			float most = distance(key, at) + (urgent ? 1.f : object_gain);
+			const float least = object_distance(key, at) + (urgent ? 1.f : object_gain);
+			std::pair<bool, float> most{false, 0.f};
 			for (auto it = objects.begin(); it != objects.end(); ++it)
-				if (const float d = distance(it->first, at); it->second.tree && d > most)
-				{
-					most = d;
-					furthest = it;
-				}
+				if (const float d = object_distance(it->first, at); it->second.tree && d > least)
+					if (const std::pair<bool, float> now{!object_pins.count(it->first), d}; furthest == objects.end() || now > most)
+					{
+						most = now;
+						furthest = it;
+					}
 			if (furthest == objects.end() || (!urgent && !pool->resting.empty()))
 				return false; // what rests already may do
 			retire_objects(furthest);
@@ -502,10 +516,10 @@ struct WorldPager
 		if (!load.error.empty())
 		{
 			Msg("! [RSG-WORLD] event=reject_objects page=%d,%d reason=%s", key.first, key.second, load.error.c_str());
-			objects_rejected[key] = true;
+			objects_rejected[key] = u32(published) + 1;
 			added = true; // nobody waits for them any more
 		}
-		else if (distance(key, at) <= object_keep || pins.count(key))
+		else if (object_distance(key, at) <= object_keep || object_pins.count(key))
 		{
 			std::shared_ptr<OPCODE_Model> tree;
 			u32 tag = 0;
@@ -524,7 +538,7 @@ struct WorldPager
 			object_ms = _max(object_ms, ms);
 			++objects_loaded;
 			Msg("[RSG-WORLD] event=load_objects page=%d,%d triangles=%u distance=%.0f pages=%u places_used=%u ms=%.1f", key.first, key.second,
-				tree ? load.count + 1 : 0, distance(key, at), u32(objects.size()) + 1, pool->used_tris(), ms);
+				tree ? load.count + 1 : 0, object_distance(key, at), u32(objects.size()) + 1, pool->used_tris(), ms);
 			if (!tree)
 				pool->mark(r.place, 0);
 			objects[key] = {r.place, tag, tree, u32(published) + 1};
@@ -571,16 +585,23 @@ struct WorldPager
 		auto next = std::make_shared<WorldRoots>();
 		for (const auto& [key, s] : solid)
 		{
-			const auto on = objects.find(key);
 			next->trees.push_back({s.tree, s.tag});
 			next->pages.push_back(key);
-			next->since.push_back(on == objects.end() ? s.since : _max(s.since, on->second.since));
+			next->since.push_back(s.since);
 			next->grass.push_back(s.grass);
-			next->waits.push_back(lacks_objects(key) ? index->objects(key.first, key.second)->box_max[1] - offset.y : flt_max);
 		}
+		std::map<Key, u32> in = objects_rejected;
 		for (const auto& [key, o] : objects)
+		{
+			in[key] = o.since;
 			if (o.tree)
 				next->trees.push_back({o.tree, o.tag});
+		}
+		for (const auto& [key, since] : in)
+		{
+			next->objects.push_back(key);
+			next->objects_since.push_back(since);
+		}
 		next->number = u32(published) + 1;
 		old_roots.push_back({published, std::atomic_load(&roots)});
 		std::atomic_store(&roots, std::shared_ptr<const WorldRoots>(std::move(next)));
@@ -924,11 +945,13 @@ struct WorldPager
 		return entry.max_y - offset.y;
 	}
 
-	// Where objects with physics or AI are now, or will be shortly: their pages load and stay, wherever the actor is
+	// Where objects with physics or AI are now, or will be shortly: their pages load and stay, wherever the actor is, and so do
+	// the objects that reach there from other pages
 	void pin(const Fvector* at, u32 count)
 	{
 		const float size = float(index->header.page_size);
 		pin_count.clear();
+		object_pin_count.clear();
 		for (u32 i = 0; i < count; ++i)
 		{
 			const float wx = at[i].x + offset.x, wz = at[i].z + offset.z;
@@ -938,33 +961,56 @@ struct WorldPager
 				for (s32 x = s32(floorf((wx - pin_reach) / size)); x <= s32(floorf((wx + pin_reach) / size)); ++x)
 					if (index->find(x, z))
 						++pin_count[{x, z}];
+			objects_near(at[i].x, at[i].z, pin_reach, [&](const Key& key, float) { ++object_pin_count[key]; });
 		}
-		for (auto& [key, pin] : pins)
+		hold(pins, pin_count, pin_refused, pin_most, "pin_limit", [&](const Key& key) { return distance(key, focus) > near_load; });
+		hold(object_pins, object_pin_count, object_pin_refused, object_pin_most, "object_pin_limit",
+			[&](const Key& key) { return object_distance(key, focus) > object_load; });
+	}
+
+	template <class Away>
+	void hold(std::map<Key, Pin>& to, const std::map<Key, u32>& now, u32& refused_before, u32& most, LPCSTR event, Away away_from)
+	{
+		for (auto& [key, pin] : to)
 			pin.count = 0;
 		// Those that have a page keep it, whoever comes later
 		u32 far_pins = 0, refused = 0;
-		for (const auto& [key, pin] : pins)
-			far_pins += distance(key, focus) > near_load;
-		for (const auto& [key, objects] : pin_count)
+		for (const auto& [key, pin] : to)
+			far_pins += away_from(key);
+		for (const auto& [key, bodies] : now)
 		{
-			auto it = pins.find(key);
-			if (it == pins.end())
+			auto it = to.find(key);
+			if (it == to.end())
 			{
-				const bool away = distance(key, focus) > near_load;
+				const bool away = away_from(key);
 				if (away && far_pins >= pin_max)
 				{
 					++refused;
 					continue;
 				}
 				far_pins += away;
-				it = pins.emplace(key, Pin()).first;
+				it = to.emplace(key, Pin()).first;
 			}
-			it->second = {objects, frame};
+			it->second = {bodies, frame};
 		}
-		pin_most = _max(pin_most, far_pins);
-		if (refused != pin_refused)
-			Msg("%s[RSG-WORLD] event=pin_limit pages_without_place=%u pinned=%u limit=%u: bodies there are held still", refused ? "! " : "", refused, far_pins, pin_max);
-		pin_refused = refused;
+		most = _max(most, far_pins);
+		if (refused != refused_before)
+			Msg("%s[RSG-WORLD] event=%s pages_without_place=%u pinned=%u limit=%u: bodies there are held still", refused ? "! " : "", event, refused, far_pins, pin_max);
+		refused_before = refused;
+	}
+
+	template <class Away>
+	void let_go(std::map<Key, Pin>& from, Away away_from)
+	{
+		u32 far_pins = 0;
+		for (auto it = from.begin(); it != from.end();)
+		{
+			const bool away = away_from(it->first);
+			if (frame > it->second.seen + pin_frames || (away && far_pins >= pin_max))
+				it = from.erase(it);
+			else
+				far_pins += away, ++it;
+		}
 	}
 
 	// The finest mesh of a page that was far, pinned or not, is not read yet
@@ -1002,15 +1048,8 @@ struct WorldPager
 		frame = _max(now_frame, frame);
 		bool solid_changed = false, draw_changed = false;
 		focus = at;
-		u32 far_pins = 0;
-		for (auto it = pins.begin(); it != pins.end();)
-		{
-			const bool away = distance(it->first, at) > near_load;
-			if (frame > it->second.seen + pin_frames || (away && far_pins >= pin_max))
-				it = pins.erase(it);
-			else
-				far_pins += away, ++it;
-		}
+		let_go(pins, [&](const Key& key) { return distance(key, at) > near_load; });
+		let_go(object_pins, [&](const Key& key) { return object_distance(key, at) > object_load; });
 
 		// 1. Leave what is too far
 		for (auto it = solid.begin(); it != solid.end();)
@@ -1026,7 +1065,7 @@ struct WorldPager
 		for (auto it = objects.begin(); it != objects.end();)
 		{
 			const auto gone = it++;
-			if (distance(gone->first, at) <= object_keep || pins.count(gone->first))
+			if (object_distance(gone->first, at) <= object_keep || object_pins.count(gone->first))
 				continue;
 			retire_objects(gone);
 			solid_changed = true;
@@ -1111,7 +1150,6 @@ struct WorldPager
 			for (s32 x = page(wx - guard); x <= page(wx + guard); ++x)
 			{
 				const Key key{x, z};
-				guard_objects(key, at, solid_changed);
 				if (solid.count(key) || rejected.count(key) || !index->find(x, z))
 					continue;
 				auto it = requests.find(key);
@@ -1129,6 +1167,19 @@ struct WorldPager
 				take(it, true);
 				++guarded;
 			}
+		// And what stands or reaches here, whichever page it belongs to: all are asked for before the first is waited for
+		if (pool)
+		{
+			wanted.clear();
+			objects_near(at.x, at.z, guard, [&](const Key& key, float d) { if (lacks_objects(key)) wanted.push_back({d, key}); });
+			sort_wanted();
+			if (wanted.size() > 1)
+				for (const auto& [d, key] : wanted)
+					if (!object_requests.count(key) && !request_objects(key, at, true, solid_changed))
+						break;
+			for (const auto& [d, key] : wanted)
+				guard_objects(key, at, solid_changed);
+		}
 
 		const float guard_ms = lap();
 
@@ -1212,28 +1263,34 @@ struct WorldPager
 				guarded, u32(rejected.size()), u32(pins.size()), u32(held), worst_ms, percent, longest[0]);
 			worst_ms = longest[0] = 0.f;
 			if (pool)
-				Msg("[RSG-WORLD] event=objects_state frame=%u pages=%u open=%u waiting=%u places_used=%u of=%u vertex_places=%u loads=%u evicted=%u rejected=%u worst_load_ms=%.0f models=%u models_missing=%u model_mb=%u",
+				Msg("[RSG-WORLD] event=objects_state frame=%u pages=%u open=%u waiting=%u places_used=%u of=%u vertex_places=%u loads=%u evicted=%u rejected=%u worst_load_ms=%.0f models=%u models_missing=%u model_mb=%u pins=%u",
 					frame, u32(objects.size()), u32(object_requests.size()), objects_waiting, pool->used_tris(), ObjectPool::tri_pieces * ObjectPool::piece,
-					pool->used_verts(), objects_loaded, objects_evicted, u32(objects_rejected.size()), object_ms, models_loaded, models_missing, u32(model_bytes >> 20));
+					pool->used_verts(), objects_loaded, objects_evicted, u32(objects_rejected.size()), object_ms, models_loaded, models_missing, u32(model_bytes >> 20), u32(object_pins.size()));
 			object_ms = 0.f;
 		}
 	}
 
-	// Solid objects of the pages within object_load and of the pinned ones, the nearest first
+	void sort_wanted()
+	{
+		std::sort(wanted.begin(), wanted.end());
+		wanted.erase(std::unique(wanted.begin(), wanted.end()), wanted.end());
+	}
+
+	// Solid objects that reach within object_load and the pinned ones, the nearest first
 	void ask_objects(const Fvector& at, bool& changed)
 	{
 		wake_places(slot_rest_frames);
 		objects_waiting = 0;
 		wanted.clear();
-		const float size = float(index->header.page_size), wx = at.x + offset.x, wz = at.z + offset.z;
-		for (s32 z = s32(floorf((wz - object_load) / size)); z <= s32(floorf((wz + object_load) / size)); ++z)
-			for (s32 x = s32(floorf((wx - object_load) / size)); x <= s32(floorf((wx + object_load) / size)); ++x)
-				if (const float d = distance({x, z}, at); d <= object_load && lacks_objects({x, z}) && !object_requests.count({x, z}))
-					wanted.push_back({d, {x, z}});
-		for (const auto& [key, pin] : pins)
-			if (const float d = distance(key, at); d > object_load && lacks_objects(key) && !object_requests.count(key))
+		const auto want = [&](const Key& key, float d)
+		{
+			if (lacks_objects(key) && !object_requests.count(key))
 				wanted.push_back({d, key});
-		std::sort(wanted.begin(), wanted.end());
+		};
+		objects_near(at.x, at.z, object_load, want);
+		for (const auto& [key, pin] : object_pins)
+			want(key, object_distance(key, at));
+		sort_wanted();
 		for (const auto& [d, key] : wanted)
 		{
 			if (object_requests.size() >= object_jobs || !request_objects(key, at, false, changed))
@@ -1263,20 +1320,17 @@ u32 MODEL::world_ground(float x, float z, bool& missing, float& top) const
 	const auto active = world_roots();
 	const float size = float(world->index->header.page_size);
 	const WorldPager::Key key{s32(floorf((x + world->offset.x) / size)), s32(floorf((z + world->offset.z) / size))};
-	const auto page = std::lower_bound(active->pages.begin(), active->pages.end(), key);
-	if (page != active->pages.end() && *page == key)
-	{
-		// The ground is here. Without the objects what stands on a floor or a roof would fall through it
-		const float objects = active->waits[size_t(page - active->pages.begin())];
-		if ((missing = objects != flt_max))
-			top = objects;
-	}
-	else if (const auto* entry = world->index->find(key.first, key.second); (missing = entry != nullptr))
-	{
-		top = world->top_at(x, z, *entry);
-		if (const auto* objects = world->solid_objects_of(key))
-			top = _max(top, objects->box_max[1] - world->offset.y);
-	}
+	const auto* entry = std::binary_search(active->pages.begin(), active->pages.end(), key) ? nullptr : world->index->find(key.first, key.second);
+	missing = entry != nullptr;
+	top = entry ? world->top_at(x, z, *entry) : -flt_max;
+	// Without the objects what stands on a floor or a roof would fall through it, also where the ground is here and the
+	// building belongs to another page. Above all of them it may fly on
+	if (world->pool)
+		world->objects_near(x, z, WorldPager::held_reach, [&](const WorldPager::Key& owner, float)
+		{
+			top = _max(top, world->index->objects(owner.first, owner.second)->box_max[1] - world->offset.y);
+			missing |= !std::binary_search(active->objects.begin(), active->objects.end(), owner);
+		});
 	world->held += missing;
 	return active->number;
 }
@@ -1293,6 +1347,14 @@ void MODEL::world_came(u32& seen, xr_vector<Fbox>& to) const
 		{
 			const float x = active->pages[i].first * size - world->offset.x, z = active->pages[i].second * size - world->offset.z;
 			to.push_back(Fbox().set(x, -1e4f, z, x + size, 1e4f, z + size));
+		}
+	for (size_t i = 0; i < active->objects.size(); ++i)
+		if (active->objects_since[i] > seen)
+		{
+			const auto& box = *world->index->objects(active->objects[i].first, active->objects[i].second);
+			const float more = WorldPager::held_reach;
+			to.push_back(Fbox().set(box.box_min[0] - world->offset.x - more, -1e4f, box.box_min[2] - world->offset.z - more,
+				box.box_max[0] - world->offset.x + more, 1e4f, box.box_max[2] - world->offset.z + more));
 		}
 	seen = active->number;
 }
