@@ -13,6 +13,8 @@
 #include "xrmessages.h"
 #include "clsid_game.h"
 
+#include "../xrCDB/world_pager.h"
+
 extern LPCSTR LEVEL_GRAPH_NAME;
 
 namespace
@@ -29,6 +31,23 @@ namespace
 	bool level_ai_loadable(const u32 version)
 	{
 		return version == XRAI_CURRENT_VERSION || version == XRAI_LARGE_VERSION;
+	}
+
+	// A level of a paged world needs no level.ai: CLevelGraph takes the AI map of the world then. That one has no GUID, so
+	// there is nothing to compare the pack with
+	bool paged_level(const LPCSTR level_name)
+	{
+		string_path relative, file_name;
+		xr_sprintf(relative, "%s\\level.rsgworld", level_name);
+		if (!FS.exist(file_name, "$game_levels$", relative))
+			return false;
+		CDB::WorldFiles files;
+		std::string error;
+		if (CDB::open_world_files(file_name, files, error) && files.ai)
+			return true;
+		Msg("! [spawn_overlays] level '%s' has a level.rsgworld, but no AI map in it: %s", level_name, !error.empty() ? error.c_str() :
+			files.ai_error.empty() ? "the world was cooked without" : files.ai_error.c_str());
+		return false;
 	}
 
 	void close_pack(CSpawnPacks::SPack* pack)
@@ -777,7 +796,13 @@ u32 CSpawnPacks::append_levels(CGameGraphBuilder& builder, float tolerance, cons
 
 			xrGUID installed{};
 			u32 ai_version = 0;
-			if (!installed_level(level_name, installed, ai_version))
+			if (!present && !installed_level(level_name, installed, ai_version) && paged_level(level_name))
+			{
+				Msg("* [spawn_overlays] pack %s: level '%s' has no level.ai, it takes the AI map of its paged world", file_name, level_name);
+				installed = level.guid();
+				ai_version = XRAI_CURRENT_VERSION;
+			}
+			else if (!installed_level(level_name, installed, ai_version))
 			{
 				if (!present)
 				{
