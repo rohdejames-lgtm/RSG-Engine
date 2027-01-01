@@ -1,4 +1,4 @@
-# Paged world, format version 1
+# Paged world, format version 1, AI map version 1
 
 The 29 km Waymark world cut into square pages that the engine can load one by one. Written offline by `tools/worldcook`,
 read by `src/xrEngine/world/world_format.h` (header only, C++17 standard library; the caller passes the LZO function).
@@ -13,10 +13,10 @@ The header is the exact definition of every record. This file says why, and what
 | Ground drawing | `level.geom` / junction tiles | ready vertex buffers per page and LOD | M3.3 | `terrain_vb/_ib/_ranges`, `overlay_vb/_ranges` |
 | Ground collision | `level.cform`, one tree (`xr_area.cpp`) | verts, tris and tree per page, no build at run time | M3.2 | `heights`, `tree_spans`, `tri_materials` |
 | Buildings, static objects | `level.geom`, `level.cform` | placements by asset; each model once, with its collision mesh and tree. Section 7; used by the engine since 2.0.76: section 5, point 15 | M7 | `instances` (48 B each), `instance_fit`, `instance_nodes`; `assets.wmp`; index table `assets` and five more |
-| AI nodes | `level.ai`, 26-bit links = 67M nodes | tile per page, id = tile and local | 8.1 paper, M8 | `ai_tile` |
-| Covers | computed over all nodes at load (`cover_manager.cpp:89`) | cooked with the AI tile | M8 | inside `ai_tile` |
+| AI nodes | `level.ai`, 26-bit links = 67M nodes | tile per page, id = place; section 8. Cooked, not yet loaded by the engine | 8.2 | `ai_tile`, index tables 14 to 18 |
+| Covers | computed over all nodes at load (`cover_manager.cpp:89`) | cooked with the AI tile | 8.3 | inside `ai_tile`; the list is empty today |
 | Access flags | one per node (`level_graph.cpp:76`) | per resident tile | M8 | run time only |
-| Cross table | `level.gct`, one entry per node, 2 GB limit | per AI tile | 2.4 coarse, M8 | inside `ai_tile` |
+| Cross table | `level.gct`, one entry per node, 2 GB limit | per AI tile | 2.4 coarse, M8 | not in the tile yet |
 | Grass | all slots allocated (`DetailManager.cpp:231`), about 4 GB at 29 km; height -200..619 m | slot block per page, height relative to the page | M3.4 | `grass` |
 | Sectors | found by a ray down to the ground (`r__sector_detect.cpp:151`), 0 over no ground | one default outdoor sector, always there; interiors per page | M3.4 | `sectors`; `CDB::TRI` sector is 16 bits |
 | `level.hom` | whole (`HOM.cpp:83`) | per page | M3.4 | `occluders` |
@@ -85,10 +85,12 @@ and two textures. Triangle materials come from the regions' `kind.npy` and the r
     python objects.py check OUT\source\world.json OUT\29km         every placement once, every model as its source (section 7)
     python test_worldcook.py                                      cooker tests
     python test_objects.py                                        objects: cooker, planted faults, the engine's reader (g++)
+    python test_ai.py                                             AI map: cooker, planted faults, the engine's reader (g++)
+    python test_ai.py world WORLD.json X Z NX NZ                   the same on a window of a real world
     sh tests/world_format/run.sh FOLDER [pages]                   reader and collision tests (g++)
 
 - Same input, same bytes, whatever the number of workers. A region is cooked again only when its heights, materials, roads,
-  slot files or the cooker's code changed.
+  slot files, AI limit or the cooker's code changed. Any change of the cooker's code gives the world a new id: run `coarse.py` after the cook.
 - Refused: a world whose middle is more than one page off the origin, or whose pages pass 16384 m (spatial tree, `ISpatial.h:32`).
 - Slot data: files `<x>_<z>.<slot>` in the folder named by `"slots"` in world.json.
 
@@ -249,3 +251,61 @@ Cooked 31 Dec 2026 (24 workers) from `paged\objects-v1\world.json`:
 
 All models in memory once: 458 MB to draw, 329 MB of collision. The engine has room for 6.3 million triangles of objects
 (section 5, point 15).
+
+## 8. The AI map (plan 8.2, step 4)
+
+Rules and reader: `src/xrEngine/world/world_ai.h`. Cooker: `tools/worldcook/ai.py`. Both hold the same rules; `test_ai.py` compares them cell by cell.
+Nothing in the engine loads it yet. world.json asks for it:
+
+    "ai": {"max_slope_deg": 45}        {} takes this default; without "ai" no tile and no table is written
+
+- **Versioning:** the world format stays version 1: one section kind that was reserved, and five new table kinds, which older readers skip. The AI map
+  has its own version (`world_ai::version`, in every tile and in `ai_info`). With "ai" all other sections and tables keep their bytes (only the places of
+  the pages in the packs, and so the tables `pages` and `packs`, change). A world without it loads; `World::present()` is then false.
+- **Needs** pages of 128 m and a sample step that divides 16 m. Slot files named `ai_tile` and "ai" together are refused.
+
+**Cells and ids.** 181 x 181 cells of 128 / 181 m (0.707 m) a page, cell = x * 181 + z. Id: bit 31 storey, bits 30..15 page `(x + 128) << 8 | (z + 128)`, bits 14..0 cell.
+Ground ids are computed from the place and never change with a new cook. None is 0xFFFFFFFF. Sides and links: 0 = -x, 1 = +z, 2 = +x, 3 = -z, as in the level graph.
+
+**Rules.**
+- Height and slope of a cell are those of the collision triangle under its middle. Whole numbers decide which triangle that is, so cooker and engine cannot differ.
+- Free: rise of at most tan(max_slope_deg), the limit as stored in `ai_info`. Two neighbours are linked when both are free, also over a page edge.
+- At the outer rim of the whole world no link leads out. At the rim of a cooked *window* links do lead out: to ids of pages that are not there, so a page is the same in every window.
+- Ground past the source (`page_edge_fill`) is flat and free, like its collision.
+
+**Section 20 `ai_tile`** (after the collision, not in the far part). No section: no free cell.
+
+| Part | Size | In kind |
+|---|---|---|
+| `TileHeader`: version, kind, u16 free cells, covers, storeys, u16[4] reserved | 16 B | 0 and 1 |
+| free bits, bit = cell | 4096 B | 1 |
+| edge bits, bit = side * 181 + place along the side: this rim cell leads to the next page | 92 B | 1 |
+| `Cover`: u16 cell (bit 15: cover point), u16 high, u16 low | 6 B each | 1 |
+
+Kind 0: all cells free and all rim cells linked. Kind 2 (storeys) is reserved. `expand_tile` makes the 28-byte nodes of a slot (the bytes of `LevelGraph::CVertex`) from the tile and the
+section `heights`.
+
+**In the index:**
+
+| Table | Record | Holds |
+|---|---|---|
+| 14 `ai_info` | 48 B, one | version, cells a side, height step, heights in x and z, lowest height, height unit, slope limit |
+| 15 `ai_tiles` | 8 B a page, and one to end the last | first region, free cells, kind (255: no tile) |
+| 16 `ai_regions` | 8 B, and one to end the last | a connected part of one tile: first edge, cell next to its middle, cells. The largest first; region 0 is the main one |
+| 17 `ai_edges` | 8 B, stored with both regions | region on the other side, cell to cross at (middle of the widest gap), cost in 0.1 m (straight lines centre, gap, centre) |
+| 18 `ai_heights` | u16 [x][z] every 16 m | ground where no page is loaded |
+
+A tile numbers at most 255 regions; cells of smaller parts get `no_region` (255) and are not in the tile graph, though their nodes and links exist.
+
+Cooked 1 Jan 2027 from the v1 source (ground only, 45 degrees):
+
+| | 2 km (-25 -8 16 16) | 29 km |
+|---|---|---|
+| Tiles open / ground | 176 / 80 | 45,105 / 6,879 |
+| Cells free | 99.75 % | 99.69 % |
+| Regions, edges | 268, 982 | 60,861, 213,778 |
+| Index | 45 kB | 9.3 MB, of it heights 6.7 |
+| Cook; again with nothing changed | 5 s | 138 s; 7.4 s |
+
+**Not in it yet:** obstacles (buildings, trees, rocks) and so covers: both need the placements (8.3); the cover list is written empty. Water: world.json has none,
+so ground under water is free. Game points. The levels of the radiation edge.

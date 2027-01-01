@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+import ai as A
 import formats as F
 import objects as O
 import page as P
@@ -26,7 +27,7 @@ SELF = Path(__file__).parent
 def code_hash():
     """A changed cooker cooks everything again."""
     h = hashlib.sha256()
-    for name in ("formats.py", "template.py", "page.py", "source.py", "objects.py", "worldcook.py"):
+    for name in ("formats.py", "template.py", "page.py", "source.py", "objects.py", "ai.py", "worldcook.py"):
         h.update((SELF / name).read_bytes().replace(b"\r\n", b"\n"))
     return h.digest()
 
@@ -74,7 +75,7 @@ def write_pack(path, want, rx, rz, where, blobs):
 
 def cook_region(job):
     """Writes one pack, or keeps it when its input hash is the same. Returns what the index needs."""
-    rx, rz, window, size, lods, out, code, rows = job
+    rx, rz, window, size, lods, out, code, rows, gentle, whole = job
     s, q = _source, _source.step
     n, border = size // q, 1 << (lods - 1)
     pages = region_pages(rx, rz, window)
@@ -95,11 +96,17 @@ def cook_region(job):
     if rows is not None:
         rows = rows[np.lexsort((rows["id"], -rows["radius"], rows["x"], rows["z"]))]  # by page, the largest first
         h.update(rows.tobytes())
+    if gentle is not None:
+        h.update(repr(("ai", A.VERSION, gentle, whole)).encode())
     want = h.digest()
     path = Path(out) / pack_name(rx, rz)
     old = read_pack_table(path)
     if old and old[0] == want:
-        return rx, rz, want, path.stat().st_size, old[1], old[2], False
+        try:
+            tiles = A.read_pack(path, old[1]) if gentle is not None else None
+            return rx, rz, want, path.stat().st_size, old[1], old[2], False, tiles
+        except (ValueError, struct.error):  # a damaged tile: cook the pack again
+            pass
 
     def blobs():
         for x, z in pages:
@@ -113,15 +120,18 @@ def cook_region(job):
                 key = rows["z"].astype(np.int64) * 65536 + rows["x"]
                 mine = rows[np.searchsorted(key, z * 65536 + x):np.searchsorted(key, z * 65536 + x, "right")]
                 things = lambda origin: O.page_sections(mine, origin)
-            data, far, crc, low, high, errors = P.cook(
-                x, z, size, q, lods, field[i:i + n + 1 + 2 * border, j:j + n + 1 + 2 * border], border,
-                kinds[i:i + n, j:j + n], near, flags, slots.get((x, z), {}), things)
+            ground, extra = field[i:i + n + 1 + 2 * border, j:j + n + 1 + 2 * border], slots.get((x, z), {})
+            if gentle is not None:
+                sides = x > whole[0], z + 1 < whole[1] + whole[3], x + 1 < whole[0] + whole[2], z > whole[1]
+                tile = A.tile(A.walkable(ground, border, n, q, gentle), sides)
+                extra = {**extra, "ai_tile": tile} if tile else extra
+            data, far, crc, low, high, errors = P.cook(x, z, size, q, lods, ground, border, kinds[i:i + n, j:j + n], near, flags, extra, things)
             e = np.zeros(1, F.PAGE_ENTRY)
             e["bytes"], e["far_bytes"], e["header_crc"] = len(data), far, crc
             e["min_y"], e["max_y"], e["lod_error"], e["flags"] = low, high, errors, flags
             yield e[0], data
     entries = write_pack(path, want, rx, rz, pages, blobs())
-    return rx, rz, want, path.stat().st_size, entries, np.array(pages, "<i4"), True
+    return rx, rz, want, path.stat().st_size, entries, np.array(pages, "<i4"), True, A.read_pack(path, entries) if gentle is not None else None
 
 
 def read_pack_table(path, most=REGION ** 2):
@@ -140,15 +150,18 @@ def read_pack_table(path, most=REGION ** 2):
         return None
 
 
-def write_index(out, source, window, size, lods, box, results, objects=None, page_objects=None):
+def write_index(out, source, window, size, lods, box, results, objects=None, page_objects=None, gentle=None):
     x0, z0, nx, nz = window
     q, n = source.step, size // source.step
     pages, packs = np.zeros(nx * nz, F.PAGE_ENTRY), np.zeros(len(results) + bool(objects), F.PACK_ENTRY)
-    for k, (rx, rz, want, size_bytes, entries, where, _) in enumerate(results):
+    tiles = [None] * (nx * nz)
+    for k, (rx, rz, want, size_bytes, entries, where, _, ai) in enumerate(results):
         packs[k] = (pack_name(rx, rz).encode(), size_bytes, rx, rz, np.void(want[:16]))
         at = (where[:, 1] - z0) * nx + where[:, 0] - x0
         pages[at] = entries
         pages["pack"][at] = k
+        for i, t in zip(at.tolist(), ai or ()):
+            tiles[i] = t
     if objects:  # the models are one more pack, the last
         packs[-1] = (F.ASSET_PACK.encode(), objects.bytes, 0, 0, np.void(objects.want[:16]))
         objects.entries["pack"] = len(results)
@@ -165,6 +178,8 @@ def write_index(out, source, window, size, lods, box, results, objects=None, pag
               ("indices", 1, index_bytes), ("tris", 12, T.quad_tris(n).astype("<u4").tobytes()),
               ("nodes", F.NODE.itemsize, nodes.tobytes())]
     tables += objects.tables(page_objects) if objects else [("assets", 1, b"")]
+    if gentle is not None:
+        tables += A.tables(source, window, gentle, tiles)
     at = F.INDEX_HEADER.size + F.TABLE_ENTRY.size * len(tables)
     records, body = b"", []
     for name, stride, data in tables:
@@ -200,6 +215,9 @@ def cook(a):
     if window[2] < 1 or window[3] < 1 or window[0] < whole[0] or window[1] < whole[1] or \
             window[0] + window[2] > whole[0] + whole[2] or window[1] + window[3] > whole[1] + whole[3]:
         raise SystemExit(f"worldcook: FAILED: window {window} leaves the world's pages {whole}")
+    gentle = A.max_gradient(source.config, size, q)
+    if gentle is not None and any("ai_tile" in s for s in source.slots.values()):
+        raise SystemExit("worldcook: FAILED: the world has both \"ai\" and slot files named ai_tile")
     a.out.mkdir(parents=True, exist_ok=True)
     regions = [(rx, rz) for rz in range(window[1] // REGION, (window[1] + window[3] - 1) // REGION + 1)
                for rx in range(window[0] // REGION, (window[0] + window[2] - 1) // REGION + 1)]
@@ -219,11 +237,11 @@ def cook(a):
             rows = rows[order]
             key = (rows["z"] // REGION).astype(np.int64) * 65536 + rows["x"] // REGION
             lots = {(rx, rz): rows[np.searchsorted(key, rz * 65536 + rx):np.searchsorted(key, rz * 65536 + rx, "right")] for rx, rz in regions}
-        results = list(run(cook_region, ((rx, rz, window, size, a.lods, str(a.out), code, lots[rx, rz]) for rx, rz in regions)))
+        results = list(run(cook_region, ((rx, rz, window, size, a.lods, str(a.out), code, lots[rx, rz], gentle, whole) for rx, rz in regions)))
     finally:
         if pool:
             pool.shutdown()
-    index = write_index(a.out, source, window, size, a.lods, box, results, objects, table)
+    index = write_index(a.out, source, window, size, a.lods, box, results, objects, table, gentle)
     known = {pack_name(*r) for r in regions}
     stale = [f for f in a.out.glob("r*.wmp") if f.name not in known]
     for f in stale:  # packs of an earlier, larger window of this same output
@@ -234,6 +252,12 @@ def cook(a):
     print(f"worldcook: pages={count} packs={len(results)} cooked={sum(r[6] for r in results)} kept={sum(not r[6] for r in results)} "
           f"removed={len(stale)} bytes={total + index} per_page={used // count} far_per_page={sum(int(r[4]['far_bytes'].sum()) for r in results) // count} "
           f"largest={max(int(r[4]['bytes'].max()) for r in results)} index={index} seconds={time.perf_counter() - begun:.1f}")
+    if gentle is not None:
+        t = read_tables(a.out)[1]
+        tiles = np.frombuffer(t["ai_tiles"], A.TILE_ENTRY)[:-1]
+        print(f"ai: open={int((tiles['kind'] == A.OPEN).sum())} ground={int((tiles['kind'] == A.GROUND).sum())} absent={int((tiles['kind'] == A.ABSENT).sum())} "
+              f"free={tiles['free_cells'].mean() / A.CELLS ** 2:.4f} regions={len(t['ai_regions']) // A.REGION.itemsize - 1} "
+              f"edges={len(t['ai_edges']) // A.EDGE.itemsize} index_bytes={sum(len(t[k]) for k in A.TABLES)}")
     if objects:
         memory = table["solid_tris"] * 16.0 + table["solid_vertices"] * 12.0 + np.maximum(table["solid_tris"].astype(float) - 1, 0) * 32
         worst = int(memory.argmax())
@@ -282,8 +306,8 @@ def read_page(data, x, z, entry, only=None):
 
 
 def verify_pack(job):
-    out, name, pages, n, info = job
-    bad, rims = [], []
+    out, name, pages, n, info, step, gentle = job
+    bad, rims, tiles = [], [], []
     with open(Path(out) / name, "rb") as f:
         for x, z, entry, things in pages:
             f.seek(int(entry["offset"]))
@@ -299,7 +323,14 @@ def verify_pack(job):
             if things is not None:
                 bad += [f"! worldcook: page {x},{z}: {text}" for text in O.check_page(parts, h, things, info)]
             rims.append((x, z, y[0].copy(), y[-1].copy(), y[:, 0].copy(), y[:, -1].copy()))
-    return bad, rims
+            if gentle is not None:
+                try:
+                    tile = parts.get((F.KIND["ai_tile"], 0))
+                    bad += [f"! worldcook: page {x},{z}: {text}" for text in A.check_page(tile, y, n, step, gentle)]
+                    tiles.append((x, z, A.summary(tile)))
+                except (ValueError, struct.error) as e:
+                    bad.append(f"! worldcook: page {x},{z}: {e}")
+    return bad, rims, tiles
 
 
 def verify_assets(job):
@@ -313,7 +344,7 @@ def verify_assets(job):
                 bad += [f"! worldcook: model {k}: {text}" for text in O.check_asset(parts, r, draw, solid)]
             except (ValueError, struct.error) as error:
                 bad.append(f"! worldcook: model {k} rejected: {error}")
-    return bad, []
+    return bad, [], []
 
 
 def verify(a):
@@ -323,11 +354,12 @@ def verify(a):
     info = np.frombuffer(tables.get("asset_info", b""), F.ASSET)
     things = np.frombuffer(tables["page_objects"], F.PAGE_OBJECTS) if len(info) else None
     n, (x0, z0, nx, nz) = h[7], h[10:14]
+    gentle = A.INFO.unpack(tables["ai_info"])[7] if "ai_info" in tables else None
     jobs = [[] for _ in packs]
     for i, e in enumerate(pages):
         if e["bytes"]:
             jobs[e["pack"]].append((x0 + i % nx, z0 + i // nx, e, None if things is None else things[i]))
-    jobs = [(str(a.out), p["name"].decode(), j, n, info) for p, j in zip(packs, jobs) if j]
+    jobs = [(str(a.out), p["name"].decode(), j, n, info, h[8], gentle) for p, j in zip(packs, jobs) if j]
     models = np.frombuffer(tables.get("asset_pages", b""), F.PAGE_ENTRY)
     lots = [(str(a.out), k, models[k:k + 64], info[k:k + 64], len(tables["asset_materials"]) // F.ASSET_MATERIAL.itemsize,
              len(tables["game_materials"]) // F.GAME_MATERIAL.itemsize) for k in range(0, len(models), 64)]
@@ -345,6 +377,12 @@ def verify(a):
                 borders += 1
                 if not np.array_equal(mine, rims[other][side]):
                     bad.append(f"! worldcook: border of {x},{z} and {other[0]},{other[1]} differs")
+    if gentle is not None:
+        found = {(x, z): t for r in results for x, z, t in r[2]}
+        if len(found) == nx * nz:
+            bad += A.check_graph(tables, nx, nz, [found[x0 + i % nx, z0 + i // nx] for i in range(nx * nz)])
+        else:
+            bad.append(f"! worldcook: AI tiles of {nx * nz - len(found)} pages not read, the tile graph was not checked")
     print("\n".join(bad[:20] + [f"worldcook: verify pages={len(rims)} borders={borders} models={len(models)} errors={len(bad)} "
                                 f"seconds={time.perf_counter() - begun:.1f} result={'FAIL' if bad else 'PASS'}"]))
     return 1 if bad else 0

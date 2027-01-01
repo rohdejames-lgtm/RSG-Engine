@@ -5,7 +5,8 @@
   "materials": [{"name", "game_material", "texture", "detail"}, ...],      position = id, 0 = plain ground
   "kinds": [{"bounds_m": [x0, x1, z0, z1], "file": "kind.npy", "map": {"3": 1}}, ...],   uint8 [x, z] per 2 m quad, first match wins
   "roads": "roads.json",               [{"name", "width_m", "material", "line_xz_m": [[x, z], ...]}, ...]
-  "slots": "folder" }                  optional: <page x>_<page z>.<slot name>, e.g. 3_-2.ai_tile
+  "ai": {"max_slope_deg": 45},         optional: cook the AI map (ai.py); {} takes the default shown
+  "slots": "folder" }                  optional: <page x>_<page z>.<slot name>, e.g. 3_-2.grass
 """
 import json
 from pathlib import Path

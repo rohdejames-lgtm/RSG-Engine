@@ -18,7 +18,7 @@ KIND = dict(terrain_vb=1, terrain_ib=2, terrain_ranges=3, overlay_vb=4, overlay_
             spawns=30, instance_fit=31, instance_nodes=32, asset_vb=33, asset_ib=34, asset_ranges=35)
 SLOT_STRIDE = {"mesh_verts": 12, "mesh_tris": 16, "mesh_nodes": 32, "instances": 48}  # other slots are opaque bytes
 TABLE = dict(pages=1, packs=2, materials=3, lods=4, indices=5, tris=6, nodes=7, assets=8, asset_pages=9, asset_info=10, asset_materials=11,
-             game_materials=12, page_objects=13)
+             game_materials=12, page_objects=13, ai_info=14, ai_tiles=15, ai_regions=16, ai_edges=17, ai_heights=18)  # 14 to 18: ai.py
 IS_ASSET, ASSET_Z, ASSET_PACK = 2, -2147483648, "assets.wmp"  # a model is stored like a page: x = its number, z = ASSET_Z
 FITTED, SOLID, POST, CLASS_SHIFT = 1, 2, 4, 8  # Instance.flags: bits 0 to 2, and the class of placements.py from bit 8 on
 ID_BITS, REGIONS = 27, 32  # Instance.id = region number << 27 | row
