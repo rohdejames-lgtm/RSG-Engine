@@ -27,6 +27,9 @@ constexpr u32 world_ground_slots = 256, world_ground_verts = 1u << 21;
 
 struct WorldLoad
 {
+	u32 ai_slot = 0; // taken for this load, 0: no AI nodes wanted
+	u32 ai_nodes = 0, ai_crc = 0;
+	std::string ai_error;
 	wf::Collision solid; // only of a near page
 	std::shared_ptr<WorldDrawPage> draw;
 	std::shared_ptr<WorldGrass> grass; // only of a near page, and only if the level has grass
@@ -161,6 +164,199 @@ bool world_draw(const wf::Index& index, const wf::Page& page, u32 first_lod, Wor
 	}
 	return true;
 }
+
+// In a job: the AI nodes of a page that was read in full, into the slot that was taken for it
+void world_ai_nodes(const wf::Index& index, const wf::Page& page, const WorldAi& ai, WorldLoad& out)
+{
+	std::vector<u8> bytes;
+	std::vector<float> heights;
+	world_ai::Tile tile;
+	if (!page.section(wf::Kind::ai_tile, 0, world_decompress, bytes, out.ai_error) ||
+		!page.section(wf::Kind::heights, 0, world_decompress, heights, out.ai_error) || !tile.parse(bytes, out.ai_error))
+		return;
+	const s32 x = page.header.x, z = page.header.z;
+	const auto* entry = ai.world.tile(x, z);
+	const u32 posts = index.header.quads + 1;
+	if (!entry || entry->kind != tile.header.kind || entry->free_cells != tile.header.free_cells || heights.size() != size_t(posts) * posts)
+	{
+		out.ai_error = "the tile does not fit its index";
+		return;
+	}
+	world_ai::Ground ground;
+	ground.heights = heights.data();
+	ground.quads = index.header.quads;
+	ground.quad_size = float(index.header.quad_size);
+	ground.origin_y = float(page.header.origin[1]);
+	auto* nodes = ai.nodes() + size_t(out.ai_slot) * world_ai::slot_nodes;
+	world_ai::expand_tile(tile, x, z, ground, ai.range, [](float a, float b, float c) { return pvCompress(Fvector().set(a, b, c)); }, nodes);
+	out.ai_nodes = tile.header.free_cells;
+	out.ai_crc = wf::crc32(nodes, WorldAi::slot_bytes);
+}
+}
+
+WorldAi::~WorldAi()
+{
+	if (block)
+		VirtualFree(block, 0, MEM_RELEASE);
+}
+
+bool WorldAi::attach(WorldAiUser* to)
+{
+	std::lock_guard<std::mutex> lock(user_lock);
+	R_ASSERT2(!user.load(), "two level graphs on one paged world");
+	if (!block)
+	{
+		// The addresses of all slots, memory for the empty one; the others get theirs when they are first used
+		auto* memory = static_cast<world_ai::Node*>(VirtualAlloc(nullptr, slots * slot_bytes, MEM_RESERVE, PAGE_READWRITE));
+		if (!memory)
+			return false;
+		if (!VirtualAlloc(memory, slot_bytes, MEM_COMMIT, PAGE_READWRITE))
+		{
+			VirtualFree(memory, 0, MEM_RELEASE);
+			return false;
+		}
+		world_ai::Tile nothing;
+		nothing.header.kind = world_ai::TileKind::absent;
+		world_ai::expand_tile(nothing, 0, 0, {}, range, [](float a, float b, float c) { return pvCompress(Fvector().set(a, b, c)); }, memory);
+		block = memory;
+	}
+	for (const auto& [key, tile] : tiles)
+		to->ai_tile_in(entry(key), tile.slot);
+	user.store(to);
+	return true;
+}
+
+void WorldAi::detach(WorldAiUser* from)
+{
+	std::lock_guard<std::mutex> lock(user_lock);
+	if (user.load() == from)
+		user.store(nullptr);
+}
+
+u32 WorldAi::free_slot(u32 frame, bool urgent) const
+{
+	u32 best = 0;
+	for (u32 i = 1; i < slots; ++i)
+		if (!state[i].used && (!state[i].frame || frame > state[i].frame + (urgent ? 2 : rest_frames)) &&
+			(!best || state[i].frame < state[best].frame))
+			best = i;
+	return best;
+}
+
+u32 WorldAi::take(u32 frame, bool urgent)
+{
+	const u32 slot = block ? free_slot(frame, urgent) : 0;
+	if (!slot)
+		return 0;
+	no_memory = !VirtualAlloc(block + size_t(slot) * world_ai::slot_nodes, slot_bytes, MEM_COMMIT, PAGE_READWRITE);
+	if (no_memory)
+		return 0;
+	state[slot].used = true;
+	return slot;
+}
+
+void WorldAi::publish(const Key& key, u32 slot)
+{
+	std::lock_guard<std::mutex> lock(user_lock);
+	tiles[key] = {slot, false};
+	if (auto* to = user.load())
+		to->ai_tile_in(entry(key), slot);
+}
+
+void WorldAi::leave(const Key& key)
+{
+	if (const auto it = tiles.find(key); it != tiles.end())
+		it->second.leaving = any_leaving = true;
+}
+
+void WorldAi::stay(const Key& key)
+{
+	if (const auto it = tiles.find(key); it != tiles.end())
+		it->second.leaving = false;
+}
+
+void WorldAi::drop_leaving(u32 frame)
+{
+	if (!any_leaving)
+		return;
+	any_leaving = false;
+	std::lock_guard<std::mutex> lock(user_lock);
+	for (auto it = tiles.begin(); it != tiles.end();)
+	{
+		if (!it->second.leaving) { ++it; continue; }
+		const u32 slot = it->second.slot;
+		if (auto* to = user.load())
+			to->ai_tile_out(entry(it->first), slot);
+		state[slot] = {false, _max(frame, 1u)};
+		++dropped;
+		Msg("[RSG-WORLD] event=ai_drop page=%d,%d slot=%u frame=%u", it->first.first, it->first.second, slot, frame);
+		it = tiles.erase(it);
+	}
+}
+
+bool open_world_files(LPCSTR level_rsgworld, WorldFiles& to, std::string& error)
+{
+	to = {};
+	CInifile ini(level_rsgworld, TRUE, TRUE, FALSE);
+	if (!ini.line_exist("world", "index") || !ini.line_exist("world", "offset"))
+		return wf::fail(error, "level.rsgworld needs index and offset");
+	to.offset = ini.r_fvector3("world", "offset");
+	if (to.offset.x != floorf(to.offset.x) || to.offset.z != floorf(to.offset.z))
+		return wf::fail(error, "offset x and z must be whole metres");
+	const shared_str file = ini.r_string_wb("world", "index"); // in quotes: a plain value loses its spaces
+	to.name = file.c_str();
+
+	// The second of the two that open it gets what the first one has, as long as that is alive
+	static std::mutex lock;
+	static std::string last_name, last_ai_error;
+	static bool last_had_ai = false;
+	static Fvector last_offset;
+	static std::weak_ptr<const wf::Index> last_index;
+	static std::weak_ptr<WorldAi> last_ai;
+	std::lock_guard<std::mutex> guard(lock);
+	if (to.name == last_name && to.offset.x == last_offset.x && to.offset.y == last_offset.y && to.offset.z == last_offset.z)
+	{
+		to.index = last_index.lock();
+		to.ai = last_ai.lock();
+		to.ai_error = last_ai_error;
+		if (to.index && (to.ai || !last_had_ai))
+			return true;
+		to.index = nullptr;
+		to.ai = nullptr;
+		to.ai_error.clear();
+	}
+
+	std::ifstream stream(to.name, std::ios::binary | std::ios::ate);
+	if (!stream)
+		return wf::fail(error, "world index: cannot open " + to.name);
+	const u64 size = u64(stream.tellg());
+	if (size < sizeof(wf::IndexHeader) || size > (u64(1) << 31))
+		return wf::fail(error, "world index: bad file size");
+	std::vector<u8> bytes(static_cast<size_t>(size));
+	stream.seekg(0);
+	if (!stream.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(size)))
+		return wf::fail(error, "world index: read failed");
+	auto index = std::make_shared<wf::Index>();
+	const auto cut = to.name.find_last_of("/\\");
+	index->folder = cut == std::string::npos ? std::string() : to.name.substr(0, cut + 1);
+	if (!index->parse(bytes, error))
+		return false;
+	auto ai = std::make_shared<WorldAi>();
+	if (ai->world.parse(bytes, to.ai_error) && ai->world.present())
+	{
+		ai->offset = to.offset;
+		ai->range.low = index->header.box_min[1] - 1.f;
+		ai->range.size = _max(index->header.box_max[1] + 1.f - ai->range.low, 1.f);
+		to.ai = ai;
+	}
+	to.index = index;
+	last_name = to.name;
+	last_offset = to.offset;
+	last_index = to.index;
+	last_ai = to.ai;
+	last_had_ai = to.ai != nullptr;
+	last_ai_error = to.ai_error;
+	return true;
 }
 }
 #include "world_objects.inl"
@@ -301,6 +497,10 @@ struct WorldPager
 	std::map<Key, Pin> object_pins; // pages whose objects are kept: their box is near a body, the page itself may not be
 	std::map<Key, u32> object_pin_count;
 	u32 object_pin_refused = 0, object_pin_most = 0;
+	std::shared_ptr<WorldAi> ai; // null: a world without an AI map. Filled only when a level graph uses it
+	std::map<Key, u32> ai_seen; // the checksum of the nodes of every page that was ever loaded
+	std::map<Key, bool> ai_rejected;
+	u32 ai_loaded = 0, ai_again = 0, ai_different = 0, ai_no_slot = 0;
 	std::unique_ptr<const WorldCoarse> coarse;
 	Slot slots[slots_max];
 	// Of the page whose triangles lie in a slot; 0: none, or being written. A triangle number is good only with this
@@ -341,11 +541,24 @@ struct WorldPager
 		Msg("[RSG-WORLD] event=frames slowest_1_percent_ms=%.1f longest_ms=%.1f over_16.7ms=%u of=%u", percent, longest[1], slow, updates);
 		jobs_cancel_group(token);
 		for (auto& [key, request] : requests)
+		{
 			jobs_wait(std::move(request.job));
+			if (request.load->ai_slot)
+				ai->give_back(request.load->ai_slot);
+		}
 		for (auto& [key, request] : object_requests)
 			jobs_wait(std::move(request.job));
 		for (auto& [asset, request] : model_requests)
 			jobs_wait(std::move(request.job));
+		if (ai)
+		{
+			for (const auto& [key, s] : solid)
+				ai->leave(key);
+			const u32 resident = ai->count();
+			ai->drop_leaving(frame);
+			if (ai_loaded)
+				ai_report("ai_close", resident);
+		}
 		if (pool)
 			Msg("[RSG-WORLD] event=close_objects loads=%u evicted=%u rejected=%u models=%u pins_most=%u", objects_loaded, objects_evicted, u32(objects_rejected.size()), models_loaded, object_pin_most);
 		Msg("[RSG-WORLD] event=close near_loads=%u far_loads=%u evicted=%u guard=%u rejected=%u reused=%u stale=%u held=%u pin_loads=%u pins_most=%u", loaded_near, loaded_far,
@@ -354,18 +567,17 @@ struct WorldPager
 
 	bool open(LPCSTR path)
 	{
-		CInifile ini(path, TRUE, TRUE, FALSE);
 		const auto refuse = [](LPCSTR why) { Msg("! [RSG-WORLD] event=open result=FAIL reason=%s", why); return false; };
-		if (!ini.line_exist("world", "index") || !ini.line_exist("world", "offset"))
-			return refuse("level.rsgworld needs index and offset");
-		offset = ini.r_fvector3("world", "offset");
-		if (offset.x != floorf(offset.x) || offset.z != floorf(offset.z))
-			return refuse("offset x and z must be whole metres");
-		auto opened = std::make_shared<wf::Index>();
+		WorldFiles files;
 		std::string error;
-		const shared_str file = ini.r_string_wb("world", "index"); // in quotes: a plain value loses its spaces
-		if (!opened->open(file.c_str(), error))
+		if (!open_world_files(path, files, error))
 			return refuse(error.c_str());
+		offset = files.offset;
+		const auto opened = files.index;
+		const std::string& file = files.name;
+		if (!files.ai_error.empty())
+			Msg("! [RSG-WORLD] event=ai result=FAIL reason=%s", files.ai_error.c_str());
+		ai = files.ai;
 		for (const auto& m : opened->materials)
 		{
 			u16 bits = 0;
@@ -701,7 +913,7 @@ struct WorldPager
 	}
 
 	static void work(const wf::Index& index, Key key, bool full, const std::vector<u16>& materials,
-		const std::vector<u16>& grass_materials, u16 sector, const Fvector& offset, WorldLoad& out)
+		const std::vector<u16>& grass_materials, u16 sector, const Fvector& offset, const WorldAi* ai, WorldLoad& out)
 	{
 		wf::Reader reader(index);
 		wf::Page page;
@@ -721,19 +933,71 @@ struct WorldPager
 		draw->box.max.set(float(index.header.page_size), page.header.max_y + 1.f, float(index.header.page_size));
 		if (full && !grass_materials.empty() && index.header.page_size % WorldGrass::step == 0)
 			out.grass = world_grass_slots(index, page, out.solid, grass_materials);
+		if (out.ai_slot)
+			world_ai_nodes(index, page, *ai, out); // the ground is good without it
 		out.draw = std::move(draw);
 	}
 
-	void request(const Key& key, bool full)
+	void request(const Key& key, bool full, bool urgent = false)
 	{
 		auto& r = requests[key];
 		r.full = full;
 		r.start = Clock::now();
 		r.load = std::make_shared<WorldLoad>();
+		if (full && wants_ai(key) && !(r.load->ai_slot = ai->take(frame, urgent)) && !ai_no_slot++)
+			Msg("! [RSG-WORLD] event=ai_no_slot page=%d,%d resident=%u", key.first, key.second, ai->count());
 		r.job = jobs_run([index = index, key, full, load = r.load, this]()
 		{
-			work(*index, key, full, materials, grass_materials, sector, offset, *load);
+			work(*index, key, full, materials, grass_materials, sector, offset, ai.get(), *load);
 		}, {JobPriority::Stream, &token, "world page"});
+	}
+
+	// The page has AI nodes, somebody reads them, and they are not here
+	bool wants_ai(const Key& key) const
+	{
+		if (!ai || !ai->used() || ai->resident(key) || ai_rejected.count(key))
+			return false;
+		const auto* tile = ai->world.tile(key.first, key.second);
+		return tile && tile->kind != world_ai::TileKind::absent;
+	}
+
+	// The same for a page whose ground is here: it is read once more, as soon as there is a slot
+	bool lacks_ai(const Key& key) const { return wants_ai(key) && ai->has_free(frame); }
+
+	// The ground of the page is solid: its AI nodes too
+	void take_ai(const Key& key, WorldLoad& load)
+	{
+		if (!ai)
+			return;
+		ai->stay(key);
+		const u32 slot = load.ai_slot;
+		if (!slot)
+			return;
+		load.ai_slot = 0;
+		if (!load.ai_error.empty() || ai->resident(key))
+		{
+			ai->give_back(slot);
+			if (!load.ai_error.empty())
+			{
+				Msg("! [RSG-WORLD] event=ai_reject page=%d,%d reason=%s", key.first, key.second, load.ai_error.c_str());
+				ai_rejected[key] = true;
+			}
+			return;
+		}
+		ai->publish(key, slot);
+		++ai_loaded;
+		const auto [seen, first_time] = ai_seen.emplace(key, load.ai_crc);
+		const bool same = seen->second == load.ai_crc;
+		ai_again += !first_time;
+		ai_different += !same;
+		Msg("%s[RSG-WORLD] event=ai_load page=%d,%d slot=%u nodes=%u frame=%u resident=%u again=%d same=%d", same ? "" : "! ", key.first, key.second,
+			slot, load.ai_nodes, frame, ai->count(), first_time ? 0 : 1, same ? 1 : 0);
+	}
+
+	void ai_report(LPCSTR event, u32 resident) const
+	{
+		Msg("[RSG-WORLD] event=%s frame=%u resident=%u loads=%u drops=%u again=%u different=%u rejected=%u no_slot=%u empty_reads=%u outside_reads=%u",
+			event, frame, resident, ai_loaded, ai->dropped, ai_again, ai_different, u32(ai_rejected.size()), ai_no_slot, u32(ai->empty_reads), u32(ai->outside_reads));
 	}
 
 	Slot* free_slot(bool urgent)
@@ -1092,7 +1356,7 @@ struct WorldPager
 	bool complete(const Key& key) const
 	{
 		const auto it = meshes.find(key);
-		return it != meshes.end() && !it->second->lods[0].ranges.empty() && solid.count(key);
+		return it != meshes.end() && !it->second->lods[0].ranges.empty() && solid.count(key) && !lacks_ai(key);
 	}
 
 	void update(const Fvector& at, u32 now_frame, bool first = false)
@@ -1133,6 +1397,8 @@ struct WorldPager
 			auto& slot = slots[it->second.slot];
 			slot = {false, _max(frame, 1u), published + 1};
 			Msg("[RSG-WORLD] event=evict page=%d,%d slot=%u", it->first.first, it->first.second, it->second.slot);
+			if (ai)
+				ai->leave(it->first);
 			it = solid.erase(it);
 			++evicted;
 			solid_changed = true;
@@ -1161,6 +1427,12 @@ struct WorldPager
 			auto& r = it->second;
 			jobs_wait(std::move(r.job)); // ended, or needed now
 			const auto done = Clock::now();
+			const auto forget = [&]
+			{
+				if (r.load->ai_slot)
+					ai->give_back(r.load->ai_slot);
+				requests.erase(it);
+			};
 			if (!r.load->draw)
 			{
 				Msg("! [RSG-WORLD] event=reject page=%d,%d reason=%s", key.first, key.second, r.load->error.c_str());
@@ -1174,11 +1446,13 @@ struct WorldPager
 					if (urgent || !waiting_for_slot)
 						Msg("! [RSG-WORLD] event=no_slot page=%d,%d resident=%u", key.first, key.second, u32(solid.size()));
 					waiting_for_slot = true;
-					requests.erase(key); // asked for again later
+					forget(); // asked for again later
 					return;
 				}
 				waiting_for_slot = false;
 				solid_changed |= new_solid;
+				if (r.full)
+					take_ai(key, *r.load);
 				if (distance(key, at) <= far_keep && (r.full || !meshes.count(key)))
 				{
 					auto& page = *r.load->draw;
@@ -1195,7 +1469,7 @@ struct WorldPager
 						solid[key].slot, frame, u32(solid.size()), u32(meshes.size()), urgent ? 1 : 0, pinned ? 1 : 0,
 						std::chrono::duration<float, std::milli>(done - r.start).count());
 			}
-			requests.erase(key);
+			forget();
 		};
 		u32 taken = 0;
 		for (auto it = requests.begin(); it != requests.end();)
@@ -1234,7 +1508,7 @@ struct WorldPager
 			}
 			if (it == requests.end())
 			{
-				request(key, true);
+				request(key, true, true);
 				it = requests.find(key);
 			}
 			take(it, true);
@@ -1271,7 +1545,7 @@ struct WorldPager
 		{
 			if (pin_open >= pin_jobs)
 				break;
-			if (distance(key, at) > near_load && !solid.count(key) && !requests.count(key) && !rejected.count(key))
+			if (distance(key, at) > near_load && (!solid.count(key) || lacks_ai(key)) && !requests.count(key) && !rejected.count(key))
 			{
 				request(key, true);
 				++pin_open;
@@ -1342,6 +1616,8 @@ struct WorldPager
 				frame, VPUSH(at), wx, wz, u32(solid.size()), u32(meshes.size()), u32(requests.size()), loaded_near, loaded_far, evicted,
 				guarded, u32(rejected.size()), u32(pins.size()), u32(held), worst_ms, percent, longest[0]);
 			worst_ms = longest[0] = 0.f;
+			if (ai && ai->used())
+				ai_report("ai_state", ai->count());
 			if (pool)
 				Msg("[RSG-WORLD] event=objects_state frame=%u pages=%u open=%u waiting=%u places_used=%u of=%u vertex_places=%u loads=%u evicted=%u rejected=%u worst_load_ms=%.0f models=%u models_missing=%u model_mb=%u pins=%u",
 					frame, u32(objects.size()), u32(object_requests.size()), objects_waiting, pool->used_tris(), ObjectPool::tri_pieces * ObjectPool::piece,

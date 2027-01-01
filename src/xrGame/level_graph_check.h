@@ -11,4 +11,6 @@ namespace level_graph_check
 	void plant(CLevelGraph& graph);
 	// When the AI map of a level is ready: compares, writes one line [AI-NODES] PASS or FAIL, takes the fault out again
 	void run(CLevelGraph& graph, LPCSTR level_name);
+	// A page of a paged world came in, entry = id >> 15: every node is found again by its place, every link leads back
+	void page(CLevelGraph& graph, u32 entry);
 }

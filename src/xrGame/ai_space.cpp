@@ -123,13 +123,15 @@ void CAI_Space::load(LPCSTR level_name)
 		load_times::step time("nodes (level.ai) and cross table");
 		m_level_graph = xr_new<CLevelGraph>();
 		level_graph_check::plant(level_graph());
+		if (level_graph().paged())
+			level_graph().world_guid(current_level.guid());
 		game_graph().set_current_level(current_level.id());
 	}
 	R_ASSERT2(cross_table().header().level_guid() == level_graph().header().guid(),
 	          "cross_table doesn't correspond to the AI-map");
 	R_ASSERT2(cross_table().header().game_guid() == game_graph().header().guid(),
 	          "graph doesn't correspond to the cross table");
-	if (cross_table().header().level_vertex_count() != level_graph().flat_vertex_count())
+	if (!level_graph().paged() && cross_table().header().level_vertex_count() != level_graph().flat_vertex_count())
 		Msg("! [spawn_overlays] level '%s': levels\\%s\\level.ai has %d AI nodes but the game graph was built for %d, with the same GUID; the level files and the spawn are different builds",
 		    level_name, level_name, level_graph().flat_vertex_count(), cross_table().header().level_vertex_count());
 	{

@@ -11,6 +11,8 @@
 // mt_paths 8, with and without closed nodes, and about the memory of a worker. Its planted faults:
 //   5: the workers have one search tile only (a level of one page does not notice)    6: closed nodes are not opened again
 //   7: numbers of nodes are cut to 26 bits
+// A paged world has no level.ai to compare with. There each page is looked at when it comes in, also when it comes again:
+// a line [AI-NODES] PAGE PASS or FAIL. Its planted fault, 8: one node has the number of the next cell
 #include "stdafx.h"
 #include "level_graph_check.h"
 #include "level_graph.h"
@@ -73,6 +75,8 @@ struct CCheckWay
 class CLevelGraphCheck
 {
 public:
+	static void page(CLevelGraph& graph, u32 entry);
+
 	static int fault()
 	{
 		static const int number = []()
@@ -1219,19 +1223,67 @@ void CLevelGraphCheck::run_search(CLevelGraph& graph, COldGraph& old, COldEngine
 	    double(sum) / 1048576., double(before) / 1048576., timer.GetElapsed_sec());
 }
 
+void CLevelGraphCheck::page(CLevelGraph& graph, const u32 entry)
+{
+	const u32 first = entry << CLevelGraph::slot_shift;
+	CLevelGraph::CVertex* const nodes = graph.any_vertex(first);
+	CLevelGraph::CVertex* changed = nullptr;
+	if (fault() == 8)
+		for (u32 i = CLevelGraph::slot_size / 4; !changed && i < CLevelGraph::slot_size; ++i)
+			if (nodes[i].position().xz() != u32(-1))
+				changed = nodes + i;
+	if (changed)
+		changed->m_position.xz(changed->position().xz() + 1);
+
+	u32 count = 0, wrong_ids = 0, wrong_pointers = 0, links = 0, over_edge = 0, wrong_links = 0;
+	for (u32 i = 0; i < CLevelGraph::slot_size; ++i)
+	{
+		const u32 id = first + i;
+		if (!graph.valid_vertex_id(id))
+			continue;
+		++count;
+		wrong_ids += graph.vertex_id(graph.vertex_position(id)) != id;
+		wrong_pointers += graph.vertex(nodes + i) != id;
+		for (int side = 0; side < 4; ++side)
+		{
+			const u32 to = nodes[i].link(side);
+			if (to == CLevelGraph::no_vertex)
+				continue;
+			++links;
+			const bool other_page = (to >> CLevelGraph::slot_shift) != entry;
+			over_edge += other_page;
+			if (!graph.valid_vertex_id(to))
+				wrong_links += !other_page || graph.m_slot[to >> CLevelGraph::slot_shift]; // else it is not loaded
+			else
+				wrong_links += graph.any_vertex(to)->link((side + 2) & 3) != id;
+		}
+	}
+	if (changed)
+		changed->m_position.xz(changed->position().xz() - 1);
+	Msg("[AI-NODES] PAGE %s entry=%u nodes=%u links=%u over_edge=%u wrong_ids=%u wrong_pointers=%u wrong_links=%u fault=%d",
+		count && !wrong_ids && !wrong_pointers && !wrong_links ? "PASS" : "FAIL", entry, count, links, over_edge, wrong_ids, wrong_pointers, wrong_links,
+		fault() > 1 ? fault() : 0);
+}
+
 namespace level_graph_check
 {
 	bool wanted() { return CLevelGraphCheck::fault() > 0; }
 
 	void plant(CLevelGraph& graph)
 	{
-		if (wanted())
+		if (wanted() && !graph.paged())
 			CLevelGraphCheck::plant(graph, false);
 	}
 
 	void run(CLevelGraph& graph, LPCSTR level_name)
 	{
-		if (wanted())
+		if (wanted() && !graph.paged())
 			CLevelGraphCheck::run(graph, level_name);
+	}
+
+	void page(CLevelGraph& graph, const u32 entry)
+	{
+		if (wanted())
+			CLevelGraphCheck::page(graph, entry);
 	}
 }

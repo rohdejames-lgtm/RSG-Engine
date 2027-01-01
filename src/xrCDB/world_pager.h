@@ -5,11 +5,14 @@
 //   index  = "X:\...\world.wmi"
 //   offset = x, y, z   ; world metres = level metres + offset; x and z whole
 //   spawn  = x, z      ; level metres
+#include <atomic>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <vector>
 #pragma warning(push)
 #pragma warning(disable:4995 4996)
-#include "../xrEngine/world/world_format.h"
+#include "../xrEngine/world/world_ai.h"
 #pragma warning(pop)
 
 namespace Opcode { class OPCODE_Model; }
@@ -91,4 +94,77 @@ struct WorldRoots
 	std::vector<u32> objects_since; // the same for them
 	u32 number = 1;
 };
+
+// Who reads the AI nodes of a paged world: the level graph. entry: the upper bits of the node ids of a page (id >> 15)
+class WorldAiUser
+{
+public:
+	virtual void ai_tile_in(u32 entry, u32 slot) = 0; // the nodes are in the slot and may be read
+	virtual void ai_tile_out(u32 entry, u32 slot) = 0; // still there for rest_frames, then another page may be written over them
+protected:
+	~WorldAiUser() = default;
+};
+
+// The AI map of a paged world (docs/WORLD_FORMAT.md section 8): its tables, always in memory, and the nodes of the pages whose
+// ground is solid, a slot of 32768 nodes each. Made by whoever opens the world first, the level graph or the pager, and shared
+// by both. The pager fills slots in its jobs, publishes them, and says which pages leave; those go in drop_leaving() only, which
+// CLevel::OnFrame calls. Everything on the owner thread of the pager, except attach and detach
+class WorldAi
+{
+public:
+	using Key = std::pair<s32, s32>; // page x, z
+	// As many as the ground has, and some for pages that are read or rest. Slot 0 is the empty one
+	static constexpr u32 slots = 1 + 256 + 32, rest_frames = 120;
+	static constexpr size_t slot_bytes = size_t(world_ai::slot_nodes) * sizeof(world_ai::Node);
+
+	world_ai::World world; // never changes
+	Fvector offset{}; // world = level + offset
+	world_ai::HeightRange range; // of the nodes, world metres
+	std::atomic<u32> empty_reads{0}, outside_reads{0}; // nodes read of a page that is not loaded; of no page at all. Any thread
+	u32 dropped = 0;
+
+	WorldAi() = default;
+	WorldAi(const WorldAi&) = delete;
+	WorldAi& operator=(const WorldAi&) = delete;
+	~WorldAi();
+	bool attach(WorldAiUser* to); // tells it of every page that is there. False: no memory
+	void detach(WorldAiUser* from);
+	bool used() const { return user.load() != nullptr; }
+	world_ai::Node* nodes() const { return block; } // all slots side by side, from attach() on
+
+	bool resident(const Key& key) const { return tiles.count(key) != 0; }
+	u32 count() const { return u32(tiles.size()); }
+	bool has_free(u32 frame) const { return !no_memory && free_slot(frame, false) != 0; }
+	u32 take(u32 frame, bool urgent); // a slot to be filled. 0: none
+	void give_back(u32 slot) { state[slot] = Slot(); } // never published
+	void publish(const Key& key, u32 slot);
+	void leave(const Key& key); // the ground of the page is gone
+	void stay(const Key& key); // it came back before the nodes went
+	void drop_leaving(u32 frame);
+
+	static u32 entry(const Key& key) { return world_ai::make_id(key.first, key.second, 0) >> 15; }
+
+private:
+	struct Slot { bool used = false; u32 frame = 0; }; // frame: since when it rests. 0: nobody ever saw it
+	struct Tile { u32 slot; bool leaving; };
+	u32 free_slot(u32 frame, bool urgent) const;
+
+	std::mutex user_lock; // of user and tiles: a level graph may come or go while another thread loads the level
+	std::atomic<WorldAiUser*> user{nullptr};
+	world_ai::Node* block = nullptr;
+	Slot state[slots];
+	std::map<Key, Tile> tiles;
+	bool any_leaving = false, no_memory = false;
+};
+
+// What level.rsgworld names. world.wmi is read once for the level graph and the pager
+struct WorldFiles
+{
+	std::string name; // of world.wmi
+	Fvector offset{};
+	std::shared_ptr<const world_format::Index> index;
+	std::shared_ptr<WorldAi> ai; // null: a world without an AI map
+	std::string ai_error; // why, if it has one
+};
+bool open_world_files(LPCSTR level_rsgworld, WorldFiles& to, std::string& error);
 }

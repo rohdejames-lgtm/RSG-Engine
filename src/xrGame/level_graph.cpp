@@ -9,6 +9,9 @@
 #include "stdafx.h"
 #include "level_graph.h"
 #include "profiler.h"
+#include "level_graph_check.h"
+#include "../xrCDB/world_pager.h"
+#include <intrin.h>
 
 LPCSTR LEVEL_GRAPH_NAME = "level.ai";
 
@@ -24,6 +27,8 @@ CLevelGraph::CLevelGraph()
 #endif
 	string_path file_name;
 	FS.update_path(file_name, "$level$", LEVEL_GRAPH_NAME);
+	if (!FS.exist(file_name) && open_world())
+		return;
 #else
 	string256					file_name;
 	strconcat					(sizeof(file_name), file_name, filename, LEVEL_GRAPH_NAME);
@@ -124,9 +129,152 @@ void CLevelGraph::load_nodes(IReader& file, LPCSTR file_name)
 	});
 }
 
+// What the pager tells. Nodes are written before a page comes in, and stay a while after it went: another thread that still
+// has the old entry of m_slot reads good memory either way
+class CLevelGraph::CWorldUser final : public CDB::WorldAiUser
+{
+	CLevelGraph& m_graph;
+
+	void set(u32 entry, u32 slot) { reinterpret_cast<volatile std::atomic<u16>&>(m_graph.m_slot[entry]).store(u16(slot), std::memory_order_release); }
+
+public:
+	explicit CWorldUser(CLevelGraph& graph) : m_graph(graph) {}
+
+	void ai_tile_in(const u32 entry, const u32 slot) override
+	{
+		const auto mask = m_graph.m_access_mask.begin() + size_t(slot) * slot_size;
+		std::fill(mask, mask + slot_size, true);
+		m_graph.m_slot_page[slot] = entry;
+		set(entry, slot);
+		if (m_graph.m_slots) // not yet for those that are there when the graph is made
+			level_graph_check::page(m_graph, entry);
+	}
+
+	void ai_tile_out(const u32 entry, u32) override { set(entry, 0); }
+};
+
+static_assert(sizeof(std::atomic<u16>) == sizeof(u16), "An entry of m_slot is written as one");
+
+// A level of a paged world that has no level.ai: all pages lead to the empty slot until the pager brings them
+bool CLevelGraph::open_world()
+{
+	static_assert(sizeof(world_ai::Node) == sizeof(CVertex) && world_ai::slot_nodes == slot_size && world_ai::side_cells == page_cells,
+	              "The nodes of a page are read as they are");
+	string_path file_name;
+	if (!FS.exist(file_name, "$level$", "level.rsgworld"))
+		return (false);
+	CDB::WorldFiles files;
+	std::string error;
+	if (!CDB::open_world_files(file_name, files, error) || !files.ai)
+	{
+		Msg("! [AI-WORLD] no level.ai, and the paged world has no AI map: %s", !error.empty() ? error.c_str() :
+			files.ai_error.empty() ? "cook it with \"ai\": {} in world.json" : files.ai_error.c_str());
+		return (false);
+	}
+	m_world = files.ai;
+
+	m_header = xr_alloc<CHeader>(1);
+	hdrNODES& h = *m_header;
+	ZeroMemory(&h, sizeof(h));
+	const float cell = float(world_ai::cell_size), first = -128.f * float(world_ai::page_metres) + cell * .5f;
+	const float side = float(double(world_ai::row_length - 1) * world_ai::cell_size);
+	h.version = XRAI_CURRENT_VERSION;
+	h.count = 0;
+	h.size = cell;
+	h.size_y = m_world->range.size;
+	// As in level.ai the box goes from the middle of the first cell to that of the last
+	h.aabb.min.set(first, m_world->range.low, first).sub(m_world->offset);
+	h.aabb.max.set(h.aabb.min.x + side, h.aabb.min.y + h.size_y, h.aabb.min.z + side);
+
+	m_count = 0;
+	m_row_length = m_column_length = world_ai::row_length;
+	m_last_column = m_max_x = m_max_z = world_ai::row_length - 1;
+	m_sorted_begin = 0;
+	ZeroMemory(m_slot, sizeof(m_slot));
+	m_slot_page.assign(CDB::WorldAi::slots, u32(slot_entries - 1));
+	m_access_mask.assign(size_t(CDB::WorldAi::slots) * slot_size, true);
+
+	m_slots = nullptr;
+	m_world_user = xr_new<CWorldUser>(*this);
+	if (!m_world->attach(m_world_user))
+		R_ASSERT2(false, "Not enough memory for the AI nodes");
+	m_slots = reinterpret_cast<CVertex*>(m_world->nodes());
+	m_nodes = m_slots + slot_size; // never read: m_count is 0
+	Msg("[AI-WORLD] no level.ai: AI map of the paged world, pages=%ux%u regions=%u height=%.0f..%.0f", m_world->world.pages_x, m_world->world.pages_z,
+		u32(m_world->world.regions.size()) - 1, h.aabb.min.y, h.aabb.max.y);
+	return (true);
+}
+
+void CLevelGraph::world_guid(const xrGUID& guid)
+{
+	static_cast<hdrNODES*>(m_header)->guid = guid;
+}
+
+void CLevelGraph::drop_far_pages() const
+{
+	if (m_world)
+		m_world->drop_leaving(Device.dwFrame);
+}
+
+u32 CLevelGraph::world_ground_id(const Fvector& position) const
+{
+	const Fvector& offset = m_world->offset;
+	const u32 id = world_ai::ground_id(double(position.x) + offset.x, double(position.z) + offset.z);
+	return (m_world->world.known(id) ? id : no_vertex);
+}
+
+// Where a node is that is not here: a ground node from its number, a storey in the middle of its page. The height is that of
+// the ground, from the posts every 16 m
+Fvector CLevelGraph::far_position(const u32 vertex_id) const
+{
+	if (!m_world->world.known(vertex_id))
+	{
+		m_world->outside_reads.fetch_add(1, std::memory_order_relaxed);
+		return (Fvector().set(0.f, 0.f, 0.f));
+	}
+	double x, z;
+	if (world_ai::is_storey(vertex_id))
+	{
+		x = (world_ai::page_x(vertex_id) + .5) * world_ai::page_metres;
+		z = (world_ai::page_z(vertex_id) + .5) * world_ai::page_metres;
+	}
+	else
+		world_ai::ground_place(vertex_id, x, z);
+	const Fvector& offset = m_world->offset;
+	return (Fvector().set(float(x - offset.x), m_world->world.height(x, z) - offset.y, float(z - offset.z)));
+}
+
+// Somebody read a node of a page that is not loaded without asking first. He got a node without links. Counted, and each place
+// in the code that does it is written to the log once: vertex() is part of its caller, so the address is the caller's
+__declspec(noinline) void CLevelGraph::empty_read(const u32 vertex_id) const
+{
+	const bool known = m_world->world.known(vertex_id);
+	(known ? m_world->empty_reads : m_world->outside_reads).fetch_add(1, std::memory_order_relaxed);
+	static std::atomic<const void*> places[64];
+	const void* const caller = _ReturnAddress();
+	for (auto& place : places)
+	{
+		const void* there = place.load(std::memory_order_relaxed);
+		if (!there && place.compare_exchange_strong(there, caller))
+		{
+			Msg("! [AI-WORLD] event=empty_read id=%u page=%d,%d %s caller=exe+0x%llx frame=%u", vertex_id, world_ai::page_x(vertex_id), world_ai::page_z(vertex_id),
+				known ? "not loaded" : "no such node", u64((const char*)caller - (const char*)GetModuleHandle(nullptr)), Device.dwFrame);
+			return;
+		}
+		if (there == caller)
+			return;
+	}
+}
+
 CLevelGraph::~CLevelGraph()
 {
-	VirtualFree(m_slots, 0, MEM_RELEASE);
+	if (m_world)
+	{
+		m_world->detach(m_world_user);
+		xr_delete(m_world_user);
+	}
+	else
+		VirtualFree(m_slots, 0, MEM_RELEASE);
 	xr_free(m_header);
 }
 
@@ -137,6 +285,16 @@ int g_ai_vertex_search = 1;
 
 u32 CLevelGraph::vertex(const Fvector& position) const
 {
+	if (m_world)
+	{
+		// Where the page is not loaded the number of the ground there is known all the same; else the nearest node that is loaded
+		const u32 ground = world_ground_id(position);
+		if ((ground != no_vertex) && !m_slot[ground >> slot_shift])
+			return (ground);
+		u32 nearest_id = no_vertex;
+		return (vertex_by_rings(position, nearest_id) ? nearest_id : no_vertex);
+	}
+
 	if (!g_ai_vertex_search)
 		return (vertex_by_loop(position));
 
@@ -163,7 +321,7 @@ bool CLevelGraph::vertex_by_rings(const Fvector& position, u32& result) const
 {
 	const u32 count = m_count;
 	const float cell = header().cell_size();
-	if (!count || !m_row_length || !(cell > EPS_L))
+	if ((!count && !m_world) || !m_row_length || !(cell > EPS_L))
 		return (false);
 
 	const float fx = (position.x - header().box().min.x) / cell;
@@ -182,9 +340,10 @@ bool CLevelGraph::vertex_by_rings(const Fvector& position, u32& result) const
 	else if (cx > max_x) first = cx - max_x;
 	if (cz < 0) first = _max(first, -cz);
 	else if (cz > max_z) first = _max(first, cz - max_z);
-	const int last = _max(_max(cx, max_x - cx), _max(cz, max_z - cz));
+	// A paged world is looked through up to 200 m from the position, whatever it takes
+	const int last = m_world ? 283 : _max(_max(cx, max_x - cx), _max(cz, max_z - cz));
 
-	const u32 work_limit = count / 8 + 4096;
+	const u32 work_limit = m_world ? u32(-1) : count / 8 + 4096;
 	u32 work = 0;
 	float best = flt_max;
 	u32 selected = u32(-1);
@@ -479,6 +638,12 @@ u32 CLevelGraph::vertex_id(const Fvector& position) const
 		return (true);
 	});
 
+	if (m_world && (best_vertex_id == no_vertex))
+	{
+		const u32 ground = world_ground_id(position);
+		if ((ground != no_vertex) && !m_slot[ground >> slot_shift])
+			return (ground); // not loaded: valid_vertex_id says no, but the number is right
+	}
 	return (best_vertex_id);
 }
 

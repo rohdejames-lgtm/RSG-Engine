@@ -18,6 +18,7 @@
 #include "level_graph_space.h"
 #include "game_graph_space.h"
 #include "path_batch.h"
+#include <memory>
 
 #include "../Include/xrRender/DebugShader.h"
 
@@ -38,6 +39,11 @@ namespace LevelGraph
 };
 
 class CCoverPoint;
+
+namespace CDB
+{
+	class WorldAi;
+}
 
 class CLevelGraph
 {
@@ -70,7 +76,12 @@ private:
 	u32 m_last_column; // the largest x with a node
 	xr_vector<u32> m_slot_page; // the entry of m_slot that leads to a slot
 	u16 m_slot[slot_entries];
-	xr_vector<bool> m_access_mask;
+	xr_vector<bool> m_access_mask; // by node on a stock level, by place in the block on a paged one
+	// A paged world: a level with level.rsgworld and without level.ai (../xrCDB/world_pager.h). The block belongs to
+	// m_world, there is no flat run, and the pager has pages put in and taken out of m_slot through m_world_user
+	class CWorldUser;
+	std::shared_ptr<CDB::WorldAi> m_world;
+	CWorldUser* m_world_user = nullptr;
 	GameGraph::_LEVEL_ID m_level_id; // unique level identifier
 	u32 m_row_length;
 	u32 m_column_length;
@@ -80,6 +91,20 @@ private:
 
 private:
 	u32 guess_vertex_id(u32 const& current_vertex_id, Fvector const& position) const;
+	// A paged world: the cells of a side of a page, and where the nodes of the cell number xz are
+	enum : u32 { page_cells = 181 };
+	static ICF u32 page_entry(const u32 x, const u32 z) { return ((x / page_cells) << 8 | (z / page_cells)); }
+	static ICF u32 page_local(const u32 x, const u32 z) { return (x % page_cells * page_cells + z % page_cells); }
+	bool open_world();
+	u32 world_ground_id(const Fvector& position) const; // no_vertex: no AI map there. The page may not be loaded
+	Fvector far_position(u32 vertex_id) const;
+	void empty_read(u32 vertex_id) const;
+	// As vertex(), for who looks himself whether there is a node
+	ICF CVertex* any_vertex(u32 vertex_id) const
+	{
+		return (m_slots + ((size_t(m_slot[vertex_id >> slot_shift]) << slot_shift) | (vertex_id & (slot_size - 1))));
+	}
+	ICF size_t mask_place(const u32 vertex_id) const { return (m_count ? size_t(vertex_id) : size_t(any_vertex(vertex_id) - m_slots)); }
 
 public:
 	u32 vertex(const Fvector& position) const;
@@ -133,6 +158,13 @@ public:
 	IC bool for_sorted_cell(u32 xz, u32 near_id, const F& fn) const;
 	// The number of nodes of a stock level, whose ids are 0 to this less one: for tables with an entry a node
 	IC u32 flat_vertex_count() const { return (m_count); }
+	// A level of a paged world: nodes come and go with the ground around the player. flat_vertex_count() is 0
+	IC bool paged() const { return (m_world != nullptr); }
+	IC CDB::WorldAi* world() const { return (m_world.get()); }
+	// Once a frame, from CLevel::OnFrame: pages whose ground went lose their nodes here and nowhere else
+	void drop_far_pages() const;
+	// A paged world has no guid of its own, it takes that of the level in the game graph
+	void world_guid(const xrGUID& guid);
 
 	IC void set_mask(const xr_vector<u32>& mask);
 	IC void set_mask_no_check(const xr_vector<u32>& mask);
@@ -163,7 +195,7 @@ public:
 	// A level path search on a large level that has visited this many nodes looks whether the goal is closed in,
 	// among at most as many nodes around it. A power of two
 	enum { goal_check_node_count = 64 * 1024 };
-	IC bool large() const { return (m_count >= u32(large_vertex_count)); }
+	IC bool large() const { return (paged() || (m_count >= u32(large_vertex_count))); }
 	// From this node on all are sorted by cell, so that the nodes of a cell lie side by side. In front of them the map
 	// tools put copies of game graph points, in cells that have nodes in the sorted part too. Looked for once, when the
 	// level is loaded

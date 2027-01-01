@@ -17,12 +17,15 @@ ICF bool CLevelGraph::valid_vertex_id(u32 id) const
 {
 	// The first half answers for each node of a stock level without reading memory: this stands in the innermost loop
 	// of the path search
-	return ((id < m_count) || (vertex(id)->position().xz() != u32(-1)));
+	return ((id < m_count) || (any_vertex(id)->position().xz() != u32(-1)));
 }
 
 ICF CLevelGraph::CVertex* CLevelGraph::vertex(const u32 vertex_id) const
 {
-	return (m_slots + ((size_t(m_slot[vertex_id >> slot_shift]) << slot_shift) | (vertex_id & (slot_size - 1))));
+	const size_t slot = m_slot[vertex_id >> slot_shift];
+	if (!slot && m_world) // never on a stock level: its nodes lie in the slots from 1 on
+		empty_read(vertex_id);
+	return (m_slots + ((slot << slot_shift) | (vertex_id & (slot_size - 1))));
 }
 
 ICF u32 CLevelGraph::vertex(const CVertex* vertex_p) const
@@ -102,7 +105,10 @@ IC const CLevelGraph::CPosition& CLevelGraph::vertex_position(CLevelGraph::CPosi
 
 IC const Fvector CLevelGraph::vertex_position(u32 vertex_id) const
 {
-	Fvector t = vertex_position(vertex(vertex_id));
+	const CVertex* const node = any_vertex(vertex_id);
+	if ((node->position().xz() == u32(-1)) && m_world)
+		return (far_position(vertex_id));
+	Fvector t = vertex_position(node);
 	return (t);
 }
 
@@ -236,12 +242,18 @@ IC float CLevelGraph::vertex_plane_y(const CLevelGraph::CVertex* vertex) const
 
 IC float CLevelGraph::vertex_plane_y(const u32 vertex_id, const float X, const float Z) const
 {
-	return (vertex_plane_y(vertex(vertex_id), X, Z));
+	const CVertex* const node = any_vertex(vertex_id);
+	if ((node->position().xz() == u32(-1)) && m_world)
+		return (far_position(vertex_id).y);
+	return (vertex_plane_y(node, X, Z));
 }
 
 IC float CLevelGraph::vertex_plane_y(const u32 vertex_id) const
 {
-	return (vertex_plane_y(vertex(vertex_id)));
+	const CVertex* const node = any_vertex(vertex_id);
+	if ((node->position().xz() == u32(-1)) && m_world)
+		return (far_position(vertex_id).y);
+	return (vertex_plane_y(node));
 }
 
 ICF u32 CLevelGraph::CHeader::version() const
@@ -357,7 +369,7 @@ IC u32 CLevelGraph::value(const u32 vertex_id, const_iterator& i) const
 
 IC bool CLevelGraph::is_accessible(const u32 vertex_id) const
 {
-	return (valid_vertex_id(vertex_id) && m_access_mask[vertex_id] && !(g_path_context && g_path_context->masked(vertex_id)));
+	return (valid_vertex_id(vertex_id) && m_access_mask[mask_place(vertex_id)] && !(g_path_context && g_path_context->masked(vertex_id)));
 }
 
 IC void CLevelGraph::set_invalid_vertex(u32& vertex_id, CVertex** vertex) const
@@ -630,7 +642,7 @@ IC void CLevelGraph::clear_mask_no_check(const xr_vector<u32>& mask)
 
 IC void CLevelGraph::set_mask(u32 vertex_id)
 {
-	VERIFY(g_path_context || m_access_mask[vertex_id]);
+	VERIFY(g_path_context || m_access_mask[mask_place(vertex_id)]);
 	set_mask_no_check(vertex_id);
 }
 
@@ -639,12 +651,12 @@ IC void CLevelGraph::set_mask_no_check(u32 vertex_id)
 	if (g_path_context)
 		g_path_context->mask(vertex_id);
 	else
-		m_access_mask[vertex_id] = false;
+		m_access_mask[mask_place(vertex_id)] = false;
 }
 
 IC void CLevelGraph::clear_mask(u32 vertex_id)
 {
-	VERIFY(g_path_context || !m_access_mask[vertex_id]);
+	VERIFY(g_path_context || !m_access_mask[mask_place(vertex_id)]);
 	clear_mask_no_check(vertex_id);
 }
 
@@ -653,13 +665,22 @@ IC void CLevelGraph::clear_mask_no_check(u32 vertex_id)
 	if (g_path_context)
 		g_path_context->unmask(vertex_id);
 	else
-		m_access_mask[vertex_id] = true;
+		m_access_mask[mask_place(vertex_id)] = true;
 }
 
 // The nodes of a stock level are sorted by their packed cell number (x * row length + z)
 template <typename F>
 IC bool CLevelGraph::for_xz(const u32 xz, const F& fn) const
 {
+	if (m_world)
+	{
+		const u32 x = xz / m_row_length, z = xz % m_row_length;
+		if (x > m_last_column)
+			return (true);
+		const u32 id = page_entry(x, z) << slot_shift | page_local(x, z);
+		const CVertex& node = *any_vertex(id);
+		return ((node.position().xz() != xz) || fn(id, node));
+	}
 	const CVertex* const E = m_nodes + m_count;
 	const CVertex* I = std::lower_bound((const CVertex*)m_nodes, E, xz,
 	                                    [](const CVertex& node, const u32 value) { return (node.position().xz() < value); });
@@ -687,6 +708,27 @@ IC bool CLevelGraph::for_rect(int x0, int x1, int z0, int z1, const F& fn) const
 	if (z0 > z1)
 		return (true);
 
+	if (m_world)
+	{
+		for (int x = x0; x <= x1; ++x)
+			for (int z = z0; z <= z1;)
+			{
+				// what the rectangle has of this column in one page
+				const int end = _min(z1, int((u32(z) / page_cells + 1) * page_cells) - 1);
+				const u32 entry = page_entry(u32(x), u32(z));
+				if (m_slot[entry])
+				{
+					u32 id = entry << slot_shift | page_local(u32(x), u32(z));
+					const CVertex* node = any_vertex(id);
+					for (; z <= end; ++z, ++id, ++node)
+						if ((node->position().xz() != u32(-1)) && !fn(id, *node))
+							return (false);
+				}
+				z = end + 1;
+			}
+		return (true);
+	}
+
 	const CVertex* const E = m_nodes + m_count;
 	for (int x = x0; x <= x1; ++x)
 	{
@@ -704,6 +746,8 @@ IC bool CLevelGraph::for_rect(int x0, int x1, int z0, int z1, const F& fn) const
 template <typename F>
 IC bool CLevelGraph::for_sorted_cell(const u32 xz, const u32 near_id, const F& fn) const
 {
+	if (m_world)
+		return (for_xz(xz, fn));
 	u32 n = near_id;
 	if ((n >= m_sorted_begin) && (n < m_count) && (m_nodes[n].position().xz() == xz))
 	{
@@ -753,6 +797,11 @@ template <typename P>
 IC void CLevelGraph::iterate_vertices(const Fvector& min_position, const Fvector& max_position,
                                       const P& predicate) const
 {
+	if (m_world)
+	{
+		iterate_vertices(min_position, max_position, min_position.z, max_position.z, predicate);
+		return;
+	}
 	const_vertex_iterator I, E;
 	flat_range(min_position, max_position, I, E);
 	for (; I != E; ++I)
@@ -763,6 +812,21 @@ template <typename P>
 IC void CLevelGraph::iterate_vertices(const Fvector& min_position, const Fvector& max_position, float z_min,
                                       float z_max, const P& predicate) const
 {
+	if (m_world)
+	{
+		const auto cell_of = [this](const float value, const float low)
+		{
+			return (iFloor(clampr((value - low) / header().cell_size() + .5f, -1.f, float(m_row_length))));
+		};
+		const Fvector& low = header().box().min;
+		for_rect(cell_of(min_position.x, low.x), cell_of(max_position.x, low.x), cell_of(z_min, low.z) - 1, cell_of(z_max, low.z) + 1,
+		         [&predicate](u32, const CVertex& node)
+		         {
+			         predicate(node);
+			         return (true);
+		         });
+		return;
+	}
 	const_vertex_iterator I, E;
 	flat_range(min_position, max_position, I, E);
 

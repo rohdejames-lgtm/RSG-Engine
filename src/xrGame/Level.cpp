@@ -1466,6 +1466,8 @@ void CLevel::OnFrame()
 			if (Device.dwFrame % 8 == 0)
 				pin_world_pages(Objects, *model);
 			model->update_world(actor->Position(), Device.dwFrame);
+			if (const auto* graph = ai().get_level_graph())
+				graph->drop_far_pages(); // here only: no path search runs now
 		}
 #ifdef SPAWN_ANTIFREEZE
 	{
