@@ -112,6 +112,9 @@ namespace
 		events.reserve(R.r_count());
 		for (const collide::rq_result* it = R.r_begin(); it != R.r_end(); ++it)
 		{
+			// A paged world, its page is not loaded: the coarse ground is metres off. The item stays and is held
+			if (Level().ObjectSpace.GetStaticModel()->is_world() && u32(it->element) >= CDB::world_coarse_generation * CDB::world_tris_max)
+				return false;
 			const CDB::StaticTri tri = Level().ObjectSpace.resolve_tri(it->element);
 			if (!tri.found() || GMLib.GetMaterialByIdx(tri.material)->Flags.is(SGameMtl::flPassable))
 				continue;
