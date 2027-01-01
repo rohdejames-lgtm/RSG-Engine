@@ -59,6 +59,13 @@ enum class Kind : std::uint16_t
 	lights = 28,         // opaque
 	graph_points = 29,   // opaque
 	spawns = 30,         // opaque
+	// Objects (section 7 of WORLD_FORMAT.md)
+	instance_fit = 31,   // InstanceFit[]: fences stretched and sheared to the ground
+	instance_nodes = 32, // CollisionNode[]: tree over the solid instances, a leaf is an instance number
+	// In the page of a model (Reader::read_asset), beside mesh_verts, mesh_tris and mesh_nodes:
+	asset_vb = 33,       // Vertex[], u and v 1024 per repeat
+	asset_ib = 34,       // u16[], or u32[] above 65,535 vertices
+	asset_ranges = 35,   // DrawRange[], material: a row of Table::asset_materials
 };
 
 enum class Table : std::uint32_t
@@ -70,7 +77,12 @@ enum class Table : std::uint32_t
 	indices = 5,   // template index buffer of all LODs
 	tris = 6,      // u32[3][]: template collision triangles
 	nodes = 7,     // CollisionNode[], template tree, y left at zero
-	assets = 8,    // slot: names used by Instance::asset, zero-terminated
+	assets = 8,    // names used by Instance::asset, zero-terminated
+	asset_pages = 9,      // PageEntry[], where each model is
+	asset_info = 10,      // AssetInfo[]
+	asset_materials = 11, // AssetMaterial[]
+	game_materials = 12,  // GameMaterial[]: what the low 14 bits of a model's CollisionTri::data name
+	page_objects = 13,    // PageObjects[], as Table::pages
 };
 
 struct IndexHeader
@@ -196,6 +208,51 @@ struct Instance
 };
 static_assert(sizeof(Instance) == 48);
 
+enum InstanceFlags : std::uint32_t
+{
+	instance_fitted = 1, // an InstanceFit replaces turn and scale
+	instance_solid = 2,
+	instance_post = 4,   // the collision stands straight: scaled in x and z only, not turned
+};
+enum : std::uint32_t { class_building = 0, class_prop = 1, class_plant = 2, class_line = 3 };
+inline std::uint32_t instance_class(const Instance& i) { return i.flags >> 8 & 3; }
+
+struct InstanceFit
+{
+	std::uint32_t instance;
+	float matrix[9]; // for row vectors: point * matrix + position
+};
+static_assert(sizeof(InstanceFit) == 40);
+
+struct AssetInfo
+{
+	float box_min[3], box_max[3];
+	std::uint32_t vertices, indices, solid_vertices, solid_tris, uses, flags, reserved[4];
+};
+static_assert(sizeof(AssetInfo) == 64);
+
+struct AssetMaterial
+{
+	char shader[56], compiler[24], texture[108];
+	std::uint32_t flags; // 1: two-sided
+};
+static_assert(sizeof(AssetMaterial) == 192);
+
+struct GameMaterial
+{
+	char name[56]; // digits only: an id of gamemtl.xr
+	std::uint32_t flags; // 1: suppress shadows, 2: suppress wallmarks
+	std::uint32_t reserved;
+};
+static_assert(sizeof(GameMaterial) == 64);
+
+struct PageObjects
+{
+	float box_min[3], box_max[3]; // world
+	std::uint32_t count, solid, solid_vertices, solid_tris, draw_tris, reserved; // of all classes
+};
+static_assert(sizeof(PageObjects) == 48);
+
 struct PageHeader
 {
 	std::uint32_t magic;
@@ -277,6 +334,11 @@ public:
 	std::vector<std::uint8_t> indices, assets;
 	std::vector<std::array<std::uint32_t, 3>> tris;
 	std::vector<CollisionNode> nodes;
+	std::vector<PageEntry> asset_pages; // this and the next four: empty in a world without objects
+	std::vector<AssetInfo> asset_info;
+	std::vector<AssetMaterial> asset_materials;
+	std::vector<GameMaterial> game_materials;
+	std::vector<PageObjects> page_objects;
 	std::string folder; // with a trailing slash, or empty
 
 	bool open(const std::string& path, std::string& error)
@@ -337,6 +399,11 @@ public:
 			case Table::tris: ok = take(tris, bytes, t); break;
 			case Table::nodes: ok = take(nodes, bytes, t); break;
 			case Table::assets: ok = take(assets, bytes, t); break;
+			case Table::asset_pages: ok = take(asset_pages, bytes, t); break;
+			case Table::asset_info: ok = take(asset_info, bytes, t); break;
+			case Table::asset_materials: ok = take(asset_materials, bytes, t); break;
+			case Table::game_materials: ok = take(game_materials, bytes, t); break;
+			case Table::page_objects: ok = take(page_objects, bytes, t); break;
 			default: break; // a later addition this build does not need
 			}
 		}
@@ -366,7 +433,16 @@ public:
 		for (auto& p : packs)
 			if (std::memchr(p.name, 0, sizeof(p.name)) == nullptr || std::strpbrk(p.name, "/\\:"))
 				return fail(error, "world index: bad pack name");
-		return true;
+		return objects_fit() || fail(error, "world index: bad object tables");
+	}
+
+	bool has_objects() const { return !asset_info.empty(); }
+
+	// Null without objects and outside the grid
+	const PageObjects* objects(std::int32_t x, std::int32_t z) const
+	{
+		const auto* entry = page_objects.empty() ? nullptr : find(x, z);
+		return entry ? &page_objects[std::size_t(entry - pages.data())] : nullptr;
 	}
 
 	// Page number of a world coordinate.
@@ -383,6 +459,28 @@ public:
 	}
 
 private:
+	bool objects_fit() const
+	{
+		if (asset_info.empty() && asset_pages.empty() && page_objects.empty())
+			return true;
+		std::size_t names = 0;
+		for (const auto c : assets)
+			names += !c;
+		if (asset_info.size() != asset_pages.size() || names != asset_info.size() || page_objects.size() != pages.size() ||
+			asset_materials.empty() || asset_materials.size() > 65535 || game_materials.size() > 16384)
+			return false;
+		for (const auto& p : asset_pages)
+			if (p.pack >= packs.size() || p.bytes < sizeof(PageHeader) || p.offset > packs[p.pack].bytes || p.bytes > packs[p.pack].bytes - p.offset)
+				return false;
+		for (const auto& m : asset_materials)
+			if (!std::memchr(m.shader, 0, sizeof(m.shader)) || !std::memchr(m.texture, 0, sizeof(m.texture)))
+				return false;
+		for (const auto& m : game_materials)
+			if (!std::memchr(m.name, 0, sizeof(m.name)))
+				return false;
+		return true;
+	}
+
 	template <class T>
 	static bool take(std::vector<T>& to, const std::vector<std::uint8_t>& bytes, const TableEntry& t)
 	{
@@ -509,24 +607,41 @@ public:
 		const auto* entry = index.find(x, z);
 		if (!entry)
 			return fail(error, "world page " + std::to_string(x) + "," + std::to_string(z) + ": not in this world");
-		if (!file.is_open() || open_pack != entry->pack)
-		{
-			file.close();
-			file.clear();
-			file.open(index.folder + index.packs[entry->pack].name, std::ios::binary);
-			open_pack = entry->pack;
-		}
 		page.bytes.resize(far_only ? entry->far_bytes : entry->bytes);
-		if (!file.is_open() || !file.seekg(static_cast<std::streamoff>(entry->offset)) ||
-			!file.read(reinterpret_cast<char*>(page.bytes.data()), std::streamsize(page.bytes.size())))
-		{
-			file.close();
+		if (!load(*entry, page))
 			return fail(error, "world page " + std::to_string(x) + "," + std::to_string(z) + ": cannot read " + index.packs[entry->pack].name);
-		}
 		return page.parse(*entry, x, z, error);
 	}
 
+	// A model: a page whose number is that of the asset
+	bool read_asset(std::uint32_t asset, Page& page, std::string& error)
+	{
+		if (asset >= index.asset_pages.size())
+			return fail(error, "world model " + std::to_string(asset) + ": not in this world");
+		const auto& entry = index.asset_pages[asset];
+		page.bytes.resize(entry.bytes);
+		if (!load(entry, page))
+			return fail(error, "world model " + std::to_string(asset) + ": cannot read " + index.packs[entry.pack].name);
+		return page.parse(entry, std::int32_t(asset), INT32_MIN, error);
+	}
+
 private:
+	bool load(const PageEntry& entry, Page& page)
+	{
+		if (!file.is_open() || open_pack != entry.pack)
+		{
+			file.close();
+			file.clear();
+			file.open(index.folder + index.packs[entry.pack].name, std::ios::binary);
+			open_pack = entry.pack;
+		}
+		if (file.is_open() && file.seekg(static_cast<std::streamoff>(entry.offset)) &&
+			file.read(reinterpret_cast<char*>(page.bytes.data()), std::streamsize(page.bytes.size())))
+			return true;
+		file.close();
+		return false;
+	}
+
 	const Index& index;
 	std::ifstream file;
 	std::uint32_t open_pack = 0;
@@ -592,6 +707,261 @@ inline bool hydrate_collision(const Index& index, const Page& page, Decompress d
 				*link += place.first_triangle << 1;
 		node.center[1] = base + float(spans[i].low + spans[i].high) * (tree_unit / 2);
 		node.extents[1] = float(spans[i].high - spans[i].low) * (tree_unit / 2);
+	}
+	return true;
+}
+
+// ---- Objects. The reference is page_collision in tools/worldcook/objects.py
+
+// An object as the engine uses it: point = v.x * turn[0] + v.y * turn[1] + v.z * turn[2] + place (page-local)
+struct Placed
+{
+	std::uint32_t asset, flags, kind; // kind: class_*
+	float turn[3][3], place[3];
+};
+
+// All instances of a page, in their order
+inline bool read_objects(const Index& index, const Page& page, Decompress decompress, std::vector<Placed>& out, std::string& error)
+{
+	std::vector<Instance> from;
+	std::vector<InstanceFit> fits;
+	out.clear();
+	if (!page.section(Kind::instances, 0, decompress, from, error) || !page.section(Kind::instance_fit, 0, decompress, fits, error))
+		return false;
+	const auto where = "world page " + std::to_string(page.header.x) + "," + std::to_string(page.header.z) + ": ";
+	out.resize(from.size());
+	for (std::size_t i = 0; i < from.size(); ++i)
+	{
+		const auto& a = from[i];
+		auto& to = out[i];
+		if (a.asset >= index.asset_info.size())
+			return fail(error, where + "unknown model");
+		to.asset = a.asset;
+		to.flags = a.flags;
+		to.kind = instance_class(a);
+		const float x = a.rotation[0], y = a.rotation[1], z = a.rotation[2], w = a.rotation[3], s = a.scale;
+		const float turn[3][3] = {
+			{s * (1 - 2 * (y * y + z * z)), s * 2 * (x * y + w * z), s * 2 * (x * z - w * y)},
+			{s * 2 * (x * y - w * z), s * (1 - 2 * (x * x + z * z)), s * 2 * (y * z + w * x)},
+			{s * 2 * (x * z + w * y), s * 2 * (y * z - w * x), s * (1 - 2 * (x * x + y * y))}};
+		std::memcpy(to.turn, turn, sizeof(turn));
+		std::memcpy(to.place, a.position, sizeof(to.place));
+		for (const auto& row : to.turn)
+			if (!std::isfinite(row[0] + row[1] + row[2]))
+				return fail(error, where + "bad placement");
+		if (!std::isfinite(to.place[0] + to.place[1] + to.place[2]))
+			return fail(error, where + "bad placement");
+	}
+	for (const auto& f : fits)
+	{
+		if (f.instance >= out.size())
+			return fail(error, where + "fit of an unknown object");
+		std::memcpy(out[f.instance].turn, f.matrix, sizeof(f.matrix));
+	}
+	return true;
+}
+
+// The collision of one model, checked: every link of the tree leads forward, every number is inside
+struct AssetSolid
+{
+	std::vector<std::array<float, 3>> verts;
+	std::vector<CollisionTri> tris;
+	std::vector<CollisionNode> nodes; // triangles - 1; none for a single triangle
+	std::size_t bytes() const { return verts.size() * sizeof(verts[0]) + tris.size() * sizeof(tris[0]) + nodes.size() * sizeof(nodes[0]); }
+};
+
+inline bool tree_fits(const std::vector<CollisionNode>& nodes, std::size_t leaves)
+{
+	for (std::size_t i = 0; i < nodes.size(); ++i)
+		for (const auto link : {nodes[i].pos, nodes[i].neg})
+			if (link & 1 ? (link >> 1) >= leaves : !link || i + link / 2 >= nodes.size())
+				return false;
+	return true;
+}
+
+inline bool read_asset_solid(const Index& index, Reader& reader, std::uint32_t asset, Decompress decompress, AssetSolid& out, std::string& error)
+{
+	Page page;
+	if (!reader.read_asset(asset, page, error) || !page.section(Kind::mesh_verts, 0, decompress, out.verts, error) ||
+		!page.section(Kind::mesh_tris, 0, decompress, out.tris, error) || !page.section(Kind::mesh_nodes, 0, decompress, out.nodes, error))
+		return false;
+	bool ok = out.nodes.size() == (out.tris.size() > 1 ? out.tris.size() - 1 : 0) && tree_fits(out.nodes, out.tris.size());
+	for (const auto& t : out.tris)
+		ok &= t.verts[0] < out.verts.size() && t.verts[1] < out.verts.size() && t.verts[2] < out.verts.size() &&
+			(t.data & 0x3fff) < index.game_materials.size();
+	return ok || fail(error, "world model " + std::to_string(asset) + ": bad collision");
+}
+
+// Where the collision of the objects of a page goes: the first vertex and triangle of its place, and how many fit
+struct ObjectTarget
+{
+	std::array<float, 3>* verts;
+	CollisionTri* tris;
+	std::uint32_t first_vertex, first_triangle, vertex_room, triangle_room;
+	double shift[3]; // page-local + shift = the metres wanted
+};
+
+// Writes vertices and triangles to their place and makes the tree (triangles - 1 nodes, but one node for a single triangle).
+// classes: bits 1 << class_*. get(asset): something like const AssetSolid*, null when it can not be read.
+// materials: one per Index::game_materials, as in hydrate_collision. Nothing solid: true, and no nodes.
+template <class Get>
+bool hydrate_objects(const Page& page, const std::vector<Placed>& objects, std::uint32_t classes, Decompress decompress,
+	Get get, const std::uint16_t* materials, std::uint16_t sector, const ObjectTarget& target, std::vector<CollisionNode>& nodes, std::string& error)
+{
+	const auto where = "world page " + std::to_string(page.header.x) + "," + std::to_string(page.header.z) + ": ";
+	using Solid = decltype(get(0u));
+	struct Part { Solid solid; std::uint32_t object, first_triangle, first_node; };
+	std::vector<Part> parts;
+	std::vector<std::int32_t> part_of(objects.size(), -1);
+	nodes.clear();
+	std::size_t vertices = 0, triangles = 0;
+	for (std::size_t i = 0; i < objects.size(); ++i)
+	{
+		if (!(objects[i].flags & instance_solid) || !(classes >> objects[i].kind & 1))
+			continue;
+		Solid solid = get(objects[i].asset);
+		if (!solid)
+			return fail(error, where + "the collision of model " + std::to_string(objects[i].asset) + " is missing");
+		if (solid->tris.empty())
+			continue;
+		if (vertices + solid->verts.size() > target.vertex_room || triangles + solid->tris.size() > target.triangle_room)
+			return fail(error, where + "more collision than the index says");
+		const auto& o = objects[i];
+		float turn[3][3];
+		std::memcpy(turn, o.turn, sizeof(turn));
+		if (o.flags & instance_post)
+		{
+			const float wide = std::sqrt(o.turn[0][0] * o.turn[0][0] + o.turn[0][1] * o.turn[0][1] + o.turn[0][2] * o.turn[0][2]);
+			const float post[3][3] = {{wide, 0, 0}, {0, 1, 0}, {0, 0, wide}};
+			std::memcpy(turn, post, sizeof(turn));
+		}
+		const double at[3] = {o.place[0] + target.shift[0], o.place[1] + target.shift[1], o.place[2] + target.shift[2]};
+		auto* to = target.verts + vertices;
+		for (const auto& v : solid->verts)
+		{
+			for (int k = 0; k < 3; ++k)
+				(*to)[k] = float(at[k] + double(v[0] * turn[0][k] + v[1] * turn[1][k] + v[2] * turn[2][k]));
+			++to;
+		}
+		auto* tri = target.tris + triangles;
+		const auto first = target.first_vertex + std::uint32_t(vertices);
+		for (const auto& t : solid->tris)
+			*tri++ = {{t.verts[0] + first, t.verts[1] + first, t.verts[2] + first}, materials[t.data & 0x3fff] | std::uint32_t(sector) << 16};
+		part_of[i] = std::int32_t(parts.size());
+		parts.push_back({std::move(solid), std::uint32_t(i), std::uint32_t(triangles), 0});
+		vertices += parts.back().solid->verts.size();
+		triangles += parts.back().solid->tris.size();
+	}
+	if (parts.empty())
+		return true;
+	nodes.resize(triangles > 1 ? triangles - 1 : 1);
+	std::uint32_t base = std::uint32_t(parts.size()) - 1; // the tree over the objects comes first, one node less than objects
+	for (auto& part : parts)
+	{
+		part.first_node = base;
+		const auto shift = part.first_triangle << 1;
+		for (auto node : part.solid->nodes)
+		{
+			for (auto* link : {&node.pos, &node.neg})
+				if (*link & 1)
+					*link += shift;
+			nodes[base++] = node;
+		}
+	}
+	const auto link_to = [&](std::int32_t part, std::uint32_t from)
+	{
+		const auto& p = parts[std::size_t(part)];
+		return p.solid->nodes.empty() ? p.first_triangle << 1 | 1 : (p.first_node - from) << 1;
+	};
+	if (parts.size() > 1)
+	{
+		// The tree of the page without the objects that are left out
+		std::vector<CollisionNode> top;
+		if (!page.section(Kind::instance_nodes, 0, decompress, top, error))
+			return false;
+		if (top.empty() || !tree_fits(top, objects.size()))
+			return fail(error, where + "bad tree of objects");
+		std::vector<std::uint32_t> below(top.size()); // objects that stay, under each node
+		const auto under = [&](std::size_t i, std::uint32_t link) { return link & 1 ? std::uint32_t(part_of[link >> 1] >= 0) : below[i + link / 2]; };
+		for (std::size_t i = top.size(); i--;)
+			below[i] = under(i, top[i].pos) + under(i, top[i].neg);
+		if (below[0] != parts.size())
+			return fail(error, where + "the tree of objects does not hold each once");
+		struct Open { std::size_t from; std::uint32_t at; };
+		std::vector<Open> open{{0, 0}};
+		std::uint32_t made = 1;
+		while (!open.empty())
+		{
+			auto [i, at] = open.back();
+			open.pop_back();
+			while (!under(i, top[i].pos) || !under(i, top[i].neg)) // one side is left out: what is under the other takes its place
+			{
+				const auto link = under(i, top[i].pos) ? top[i].pos : top[i].neg;
+				i += link / 2; // no leaf: two objects or more are under this node
+			}
+			std::uint32_t links[2];
+			for (int side = 0; side < 2; ++side)
+			{
+				auto link = side ? top[i].neg : top[i].pos;
+				auto child = i;
+				while (!(link & 1) && below[child + link / 2] == 1)
+				{
+					child += link / 2;
+					link = under(child, top[child].pos) ? top[child].pos : top[child].neg;
+				}
+				if (link & 1)
+					links[side] = link_to(part_of[link >> 1], at);
+				else
+				{
+					if (made + 1 >= parts.size())
+						return fail(error, where + "bad tree of objects");
+					open.push_back({child + link / 2, made});
+					links[side] = (made++ - at) << 1;
+				}
+			}
+			nodes[at].pos = links[0];
+			nodes[at].neg = links[1];
+		}
+	}
+	else if (triangles == 1)
+		nodes[0].pos = nodes[0].neg = 1;
+	// All boxes anew, children first
+	std::vector<std::array<float, 6>> boxes(nodes.size());
+	for (std::size_t i = nodes.size(); i--;)
+	{
+		auto& box = boxes[i];
+		box = {INFINITY, INFINITY, INFINITY, -INFINITY, -INFINITY, -INFINITY};
+		for (auto* link : {&nodes[i].pos, &nodes[i].neg})
+		{
+			if (*link & 1)
+			{
+				for (const auto id : target.tris[*link >> 1].verts)
+				{
+					const auto& v = target.verts[id - target.first_vertex];
+					for (int k = 0; k < 3; ++k)
+					{
+						box[k] = v[k] < box[k] ? v[k] : box[k];
+						box[k + 3] = v[k] > box[k + 3] ? v[k] : box[k + 3];
+					}
+				}
+				*link += target.first_triangle << 1;
+			}
+			else
+			{
+				const auto& child = boxes[i + *link / 2];
+				for (int k = 0; k < 3; ++k)
+				{
+					box[k] = child[k] < box[k] ? child[k] : box[k];
+					box[k + 3] = child[k + 3] > box[k + 3] ? child[k + 3] : box[k + 3];
+				}
+			}
+		}
+		for (int k = 0; k < 3; ++k)
+		{
+			const float middle = (box[k] + box[k + 3]) * .5f, up = box[k + 3] - middle, down = middle - box[k];
+			nodes[i].center[k] = middle;
+			nodes[i].extents[k] = (up > down ? up : down) + .002f; // a float at 16 km has steps of 0.001
+		}
 	}
 	return true;
 }
