@@ -15,9 +15,12 @@ EDGE_FILL = 1
 KIND = dict(terrain_vb=1, terrain_ib=2, terrain_ranges=3, overlay_vb=4, overlay_ranges=5, heights=6, tree_spans=7,
             tri_materials=8, mesh_verts=16, mesh_tris=17, mesh_nodes=18, instances=19, ai_tile=20, grass=21, sectors=22,
             occluders=23, sound_occluders=24, sound_static=25, particles=26, fog_volumes=27, lights=28, graph_points=29,
-            spawns=30)
+            spawns=30, instance_fit=31, instance_nodes=32, asset_vb=33, asset_ib=34, asset_ranges=35)
 SLOT_STRIDE = {"mesh_verts": 12, "mesh_tris": 16, "mesh_nodes": 32, "instances": 48}  # other slots are opaque bytes
-TABLE = dict(pages=1, packs=2, materials=3, lods=4, indices=5, tris=6, nodes=7, assets=8)
+TABLE = dict(pages=1, packs=2, materials=3, lods=4, indices=5, tris=6, nodes=7, assets=8, asset_pages=9, asset_info=10, asset_materials=11,
+             game_materials=12, page_objects=13)
+IS_ASSET, ASSET_Z, ASSET_PACK = 2, -2147483648, "assets.wmp"  # a model is stored like a page: x = its number, z = ASSET_Z
+FITTED, SOLID, CLASS_SHIFT, ID_BITS = 1, 2, 8, 27  # Instance.flags: bits 0, 1, and the class of placements.py from bit 8 on; id = region << 27 | row
 
 INDEX_HEADER = struct.Struct("<8sIIQII4I2i2I4i6f16sI5I")
 TABLE_ENTRY = struct.Struct("<IIQQ")
@@ -34,6 +37,16 @@ VERTEX = np.dtype([("pos", "<f4", 3), ("normal", "<u4"), ("tangent", "<u4"), ("b
 NODE = np.dtype([("center", "<f4", 3), ("extents", "<f4", 3), ("link", "<u4", 2)])
 SPAN = np.dtype([("low", "<u2"), ("high", "<u2")])
 DRAW_RANGE = np.dtype([("material", "<u4"), ("first", "<u4"), ("count", "<u4"), ("skirt_count", "<u4")])
+TRI = np.dtype([("verts", "<u4", 3), ("data", "<u4")])
+INSTANCE = np.dtype([("asset", "<u4"), ("flags", "<u4"), ("pos", "<f4", 3), ("rot", "<f4", 4), ("scale", "<f4"), ("material_set", "<u4"), ("id", "<u4")])
+FIT = np.dtype([("instance", "<u4"), ("matrix", "<f4", 9)])
+ASSET = np.dtype([("low", "<f4", 3), ("high", "<f4", 3), ("vertices", "<u4"), ("indices", "<u4"), ("solid_vertices", "<u4"), ("solid_tris", "<u4"),
+                  ("uses", "<u4"), ("reserved", "<u4", 5)])
+ASSET_MATERIAL = np.dtype([("shader", "S56"), ("compiler", "S24"), ("texture", "S108"), ("flags", "<u4")])  # flags: 1 = two-sided
+GAME_MATERIAL = np.dtype([("name", "S56"), ("flags", "<u4"), ("reserved", "<u4")])  # name: a number is the id in gamemtl.xr; flags: 1 no shadow, 2 no wallmark
+PAGE_OBJECTS = np.dtype([("low", "<f4", 3), ("high", "<f4", 3), ("count", "<u4"), ("solid", "<u4"), ("solid_vertices", "<u4"), ("solid_tris", "<u4"),
+                         ("draw_tris", "<u4"), ("reserved", "<u4")])
+assert (TRI.itemsize, INSTANCE.itemsize, FIT.itemsize, ASSET.itemsize, ASSET_MATERIAL.itemsize, GAME_MATERIAL.itemsize, PAGE_OBJECTS.itemsize) == (16, 48, 40, 64, 192, 64, 48)
 assert (INDEX_HEADER.size, PACK_HEADER.size, PAGE_HEADER.size, SECTION.size) == (144, 64, 64, 32)
 assert (PAGE_ENTRY.itemsize, PACK_ENTRY.itemsize, MATERIAL.itemsize, VERTEX.itemsize, NODE.itemsize) == (48, 64, 192, 32, 32)
 

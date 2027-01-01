@@ -89,8 +89,9 @@ def overlays(roads, y, normals, tri_kind, quad_size):
     return found
 
 
-def cook(px, pz, size, quad_size, lods, field, border, kinds, roads, flags, slots):
-    """field: world heights with `border` extra samples on each side. Returns (bytes, far bytes, header crc, min y, max y, errors)."""
+def cook(px, pz, size, quad_size, lods, field, border, kinds, roads, flags, slots, objects=None):
+    """field: world heights with `border` extra samples on each side. Returns (bytes, far bytes, header crc, min y, max y, errors).
+    objects: origin -> (sections for the far part, sections after the collision), see objects.page_sections."""
     n = size // quad_size
     inner = field[border:border + n + 1, border:border + n + 1]
     floor = int(np.floor(inner.min()))
@@ -104,7 +105,8 @@ def cook(px, pz, size, quad_size, lods, field, border, kinds, roads, flags, slot
     rim_error = max((max(e[0].max(), e[-1].max(), e[:, 0].max(), e[:, -1].max()) for e in errors), default=0.0)
     skirt = np.float32(np.ceil(2 * rim_error * 4 + 1) / 4)  # both sides of a border may be off by rim_error
 
-    sections = []  # (kind, lod, stride, bytes)
+    far_objects, near_objects = objects(origin) if objects else ([], [])
+    sections = list(far_objects)  # (kind, lod, stride, bytes)
     add = lambda kind, lod, a: sections.append((F.KIND[kind], lod, a.itemsize, a.tobytes()))
     quad_kind = kinds if kinds is not None else np.zeros((n, n), np.uint8)
     tri_kind = np.repeat(quad_kind.ravel(), 2)
@@ -172,7 +174,15 @@ def cook(px, pz, size, quad_size, lods, field, border, kinds, roads, flags, slot
         stride = F.SLOT_STRIDE.get(name, 1)
         assert len(data) % stride == 0, f"page {px},{pz}: slot {name} is not made of {stride}-byte records"
         sections.append((F.KIND[name], 0, stride, data))
+    sections += near_objects
+    assert len({s[:2] for s in sections}) == len(sections), f"page {px},{pz}: a slot file for a section that the cooker writes itself"
+    worst = [float(np.float32(e.max())) for e in errors] + [0.0] * (F.MAX_LODS - lods)
+    data, far_bytes, crc = assemble(sections, far, px, pz, origin, flags, base, float(y.min()), float(y.max()), float(skirt), worst)
+    return data, far_bytes, crc, float(y.min()) + floor, float(y.max()) + floor, worst
 
+
+def assemble(sections, far, px, pz, origin, flags, base, low, high, skirt, worst):
+    """(page bytes, bytes up to the end of section number `far`, header crc)."""
     at = F.PAGE_HEADER.size + F.SECTION.size * len(sections)
     records, body, far_bytes = b"", [], at
     for i, (kind, lod, stride, data) in enumerate(sections):
@@ -184,8 +194,6 @@ def cook(px, pz, size, quad_size, lods, field, border, kinds, roads, flags, slot
         at += len(stored)
         if far is not None and i < far:
             far_bytes = at
-    worst = [float(np.float32(e.max())) for e in errors] + [0.0] * (F.MAX_LODS - lods)
-    head = lambda crc: F.PAGE_HEADER.pack(0x47504D57, F.VERSION, len(sections), px, pz, *origin, flags, base, float(y.min()),
-                                          float(y.max()), float(skirt), *worst, crc)
+    head = lambda crc: F.PAGE_HEADER.pack(0x47504D57, F.VERSION, len(sections), px, pz, *origin, flags, base, low, high, skirt, *worst, crc)
     crc = zlib.crc32(head(0) + records)
-    return head(crc) + records + b"".join(body), far_bytes, crc, float(y.min()) + floor, float(y.max()) + floor, worst
+    return head(crc) + records + b"".join(body), far_bytes, crc
