@@ -1,0 +1,95 @@
+-- Test of job E12b (docs/WORLD_FORMAT.md section 5, point 15): walls of the paged world stop a ray, bullets, a thrown thing and
+-- the player. Only in the paged test world, and only when the route teleports to one of the places below. In world metres:
+--   run-test.ps1 -Route "-113,57 -105,57 t289,251 289,258"
+-- Wall 1 stands in the page of its building. Wall 2 is part of a building of page 2,2 and stands in page 2,1, half a metre from the border.
+-- Prints [WMK-OBJ] PASS or FAIL for each. The walk script pushes against the wall; after the proof this one puts the player behind it.
+local function v3(x, y, z) return vector():set(x, y, z) end
+local function log(text) printf("%s", "[WMK-OBJ] " .. text); exec_console_cmd("flush") end
+-- level metres: world - 6 in x, + 6 in z. wall: metres from the place, along dir
+local PLACES = {
+    {name = "1 inside_a_page", x = -119, z = 63, dx = 1, dz = 0, wall = 4.78, behind = 7.6},
+    {name = "2 across_a_border", x = 283, z = 257, dx = 0, dz = 1, wall = 4.50, behind = 6.8},
+}
+local now_at, t0, shots, hits, furthest, item, thrown, gone, pushes, reached, ray_m
+local SHOTS = 5
+local function along(w, p) return (p.x - w.x) * w.dx + (p.z - w.z) * w.dz end
+local function aside(w, p) return -(p.x - w.x) * w.dz + (p.z - w.z) * w.dx end
+local function at(w, far, side, y) return v3(w.x + w.dx * far - w.dz * side, y, w.z + w.dz * far + w.dx * side) end
+local function near(a, b, by) return math.abs(a - b) <= by end
+
+local function begin(w, p)
+    now_at, t0, shots, hits, furthest, item, thrown, gone, pushes, reached = w, time_global(), 0, 0, -99, nil, nil, -99, 0, nil
+    w.done = true
+    local d = v3(w.dx, 0, w.dz)
+    local ray = ray_pick(at(w, 0, 0, p.y + 1.2), d, 12, 2, db.actor)
+    ray_m = ray:query() and ray:get_distance() or 99
+    for i = 1, SHOTS do
+        level.add_bullet(at(w, .8, -.5, p.y + .4 + i * .25), d, 700, .5, 5, 0, hit.fire_wound, 300, "ammo_5.45x39_fmj", .1)
+        shots = shots + 1
+    end
+    item = alife():create("bread", at(w, 1, 1.1, p.y + 1.2), db.actor:level_vertex_id(), db.actor:game_vertex_id()).id
+end
+
+local function finish(w, player)
+    local ray, bullets, box = near(ray_m, w.wall, .3), hits == shots and furthest < w.wall + .3, gone > 1.8 and gone < w.wall + .2
+    local ok = ray and bullets and box and player
+    log(string.format("%s wall=%s ray=%.2f bullets=%d/%d furthest=%.2f box=%.2f pushes=%d player=%s expected=%.2f", ok and "PASS" or "FAIL", w.name, ray_m,
+        hits, shots, furthest, gone, pushes, player and "stopped" or "WENT_THROUGH", w.wall))
+    if item and alife():object(item) then alife():release(alife():object(item), true) end
+    now_at = nil
+end
+
+local function step()
+    if not db.actor or device():is_paused() or level.name() ~= "rsg_outlands_junction" then return end
+    local p, now = db.actor:position(), time_global()
+    local w = now_at
+    if not w then
+        for _, place in ipairs(PLACES) do
+            if not place.done and near(p.x, place.x, .5) and near(p.z, place.z, .5) then begin(place, p) end
+        end
+        return
+    end
+    local o = item and level.object_by_id(item)
+    if o then
+        gone = math.max(gone, along(w, o:position()))
+        -- thrown for a third of a second, or until it flies
+        local shell = now - t0 > 300 and o:get_physics_shell()
+        if shell and gone < 1.5 and (not thrown or now - thrown < 300) then
+            thrown, pushes = thrown or now, pushes + 1
+            shell:apply_force(w.dx * 150, 40, w.dz * 150)
+        end
+    end
+    local far = along(w, p)
+    if far > w.wall + .2 then return finish(w, false) end
+    -- pushed against the wall for two and a half seconds
+    if far > w.wall - 1.5 and not reached then reached = now end
+    if reached and now - reached > 2500 then
+        exec_console_cmd("screenshot x")
+        finish(w, true)
+        db.actor:set_actor_position(at(w, w.behind, 0, p.y + .1))
+    end
+end
+
+function on_game_start()
+    local line = command_line()
+    if not line:find("-wmk_walkpiece", 1, true) then return end
+    local wanted = false
+    for _, w in ipairs(PLACES) do
+        local pattern = string.format("t%%%s_[%%d%%.%%-]+_%d", w.x < 0 and w.x or "" .. w.x, w.z):gsub("t%%(%d)", "t%1")
+        w.done = not line:find(pattern)
+        wanted = wanted or not w.done
+    end
+    if not wanted then return end
+    local before = _G.CBulletOnImpact
+    _G.CBulletOnImpact = function(t)
+        local w = now_at
+        if w and t.position and math.abs(aside(w, t.position) + .5) < .4 then
+            hits, furthest = hits + 1, math.max(furthest, along(w, t.position))
+        end
+        if before then return before(t) end
+    end
+    RegisterScriptCallback("actor_on_update", function()
+        local ok, why = pcall(step)
+        if not ok then log("FAIL " .. tostring(why)); now_at = nil; for _, w in ipairs(PLACES) do w.done = true end end
+    end)
+end

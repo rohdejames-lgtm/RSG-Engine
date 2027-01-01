@@ -180,9 +180,43 @@ thread_local bool world_object_shaders = false;
 std::atomic<bool> world_object_shaders_failed = false;
 extern const char world_object_shader[] = "@rsg_objects";
 
-// Empty: the file is not of the kind "TYPE main(TYPE NAME)"
-static xr_string world_object_source(const xr_string& file)
+// Many files only define something and include another .vs: the text with those put in
+static xr_string world_object_text(const xr_string& file, u32 depth = 0)
 {
+	xr_string out;
+	for (size_t at = 0; at < file.size();)
+	{
+		size_t end = file.find('\n', at);
+		end = end == xr_string::npos ? file.size() : end + 1;
+		const xr_string line = file.substr(at, end - at);
+		at = end;
+		const size_t first = line.find_first_not_of(" \t"), open = line.find('"');
+		const size_t close = open == xr_string::npos ? open : line.find('"', open + 1);
+		if (depth < 4 && first != xr_string::npos && line.compare(first, 8, "#include") == 0 && close != xr_string::npos)
+		{
+			const xr_string name = line.substr(open + 1, close - open - 1);
+			if (name.size() > 3 && 0 == stricmp(name.c_str() + name.size() - 3, ".vs"))
+			{
+				string_path path;
+				strconcat(sizeof(path), path, ::Render->getShaderPath(), name.c_str());
+				FS.update_path(path, "$game_shaders$", path);
+				if (IReader* reader = FS.r_open(path))
+				{
+					const xr_string inner(static_cast<const char*>(reader->pointer()), reader->length());
+					FS.r_close(reader);
+					out += world_object_text(inner, depth + 1) + "\n";
+					continue;
+				}
+			}
+		}
+		out += line;
+	}
+	return out;
+}
+// Empty: the file is not of the kind "TYPE main(TYPE NAME)"
+static xr_string world_object_source(const xr_string& from_file)
+{
+	const xr_string file = world_object_text(from_file);
 	const auto word = [](char c) { return isalnum(u8(c)) || c == '_'; };
 	for (size_t at = file.find("main"); at != xr_string::npos; at = file.find("main", at + 4))
 	{
@@ -202,8 +236,13 @@ static xr_string world_object_source(const xr_string& file)
 		if (result.empty() || in_end == in || close == xr_string::npos || file.substr(in, close - in).find_first_of(",:") != xr_string::npos)
 			return xr_string();
 		const xr_string input = file.substr(in, in_end - in);
+		// What stands before main sees the matrices of the game: it must not use them
+		const xr_string before = file.substr(0, from);
+		if (before.find("m_W") != xr_string::npos || before.find("m_wvp") != xr_string::npos)
+			return xr_string();
 		const bool motion = file.find("m_wvp_prev") != xr_string::npos;
-		xr_string out = "#include \"common.h\"\n";
+		// After the defines of the file, which decide what is in the structures of common.h
+		xr_string out = before + "\n#include \"common.h\"\n";
 		if (motion)
 			out += "#include \"screenspace_mvectors.h\"\n";
 		out +=
@@ -212,8 +251,8 @@ static xr_string world_object_source(const xr_string& file)
 			"StructuredBuffer<rsg_object> rsg_objects : register(t0);\n"
 			"uniform float4 rsg_object_base;\n"
 			"static float4x4 rsg_WVP, rsg_prev;\nstatic float3x4 rsg_WV, rsg_W;\n"
-			"#define m_WVP rsg_WVP\n#define m_WV rsg_WV\n#define m_W rsg_W\n#define m_wvp_prev rsg_prev\n#define main rsg_main\n#line 1\n";
-		out += file;
+			"#define m_WVP rsg_WVP\n#define m_WV rsg_WV\n#define m_W rsg_W\n#define m_wvp_prev rsg_prev\n#define main rsg_main\n";
+		out += file.substr(from);
 		out += "\n#undef main\n#undef m_WVP\n#undef m_WV\n#undef m_W\n#undef m_wvp_prev\n";
 		out += result + " main(" + input + " I, uint id : SV_InstanceID)\n{\n"
 			"	rsg_object o = rsg_objects[uint(rsg_object_base.x) + id];\n"
