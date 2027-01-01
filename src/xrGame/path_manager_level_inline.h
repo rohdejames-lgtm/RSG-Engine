@@ -160,7 +160,7 @@ IC bool CLevelPathManager::is_limit_reached(const _iteration_type iteration_coun
 TEMPLATE_SPECIALIZATION
 IC bool CLevelPathManager::goal_closed_in() const
 {
-	const u32 count = graph->header().vertex_count(), row = graph->row_length(), sorted = graph->sorted_begin();
+	const u32 row = graph->row_length(), sorted = graph->sorted_begin();
 	const u32 limit = u32(_Graph::goal_check_node_count), table_mask = 4 * limit - 1;
 
 	if (!graph->is_accessible(goal_node_index))
@@ -210,32 +210,14 @@ IC bool CLevelPathManager::goal_closed_in() const
 			const u32 cells[4] = {xz - row, xz + 1, xz + row, xz - 1}; // in the order of the links
 			for (int k = 0; k < 4; ++k)
 			{
-				// The first sorted node of the cell: near the one this node links to, else by a binary search
-				u32 n = node->link(k);
-				if (n >= sorted && n < count && graph->vertex(n)->position().xz() == cells[k])
-					while (n > sorted && graph->vertex(n - 1)->position().xz() == cells[k])
-						--n;
-				else
+				// The sorted nodes of the cell: near the one this node links to, else by a binary search
+				if (!graph->for_sorted_cell(cells[k], node->link(k), [&](const u32 n, const _Graph::CVertex& other)
 				{
-					u32 end = count;
-					for (n = sorted; n < end;)
-					{
-						const u32 middle = n + (end - n) / 2;
-						if (graph->vertex(middle)->position().xz() < cells[k])
-							n = middle + 1;
-						else
-							end = middle;
-					}
-				}
-
-				for (; n < count && graph->vertex(n)->position().xz() == cells[k]; ++n)
-				{
-					const _Graph::CVertex* other = graph->vertex(n);
-					if (other->link(0) != id && other->link(1) != id && other->link(2) != id && other->link(3) != id)
-						continue;
-					if (!add(n))
-						return (false);
-				}
+					if (other.link(0) != id && other.link(1) != id && other.link(2) != id && other.link(3) != id)
+						return (true);
+					return (add(n));
+				}))
+					return (false);
 			}
 		}
 
@@ -244,7 +226,7 @@ IC bool CLevelPathManager::goal_closed_in() const
 			for (int k = 0; k < 4; ++k)
 			{
 				const u32 to = graph->vertex(n)->link(k);
-				if (to < count && table[place(to)] == to && !add(n))
+				if (graph->valid_vertex_id(to) && table[place(to)] == to && !add(n))
 					return (false);
 			}
 		if (i == nodes.size())

@@ -194,14 +194,24 @@ bool CPatrolPoint::resolve_offmesh(const CLevelGraph* level_graph, const CGameLe
 	if (game_graph->vertex(m_game_vertex_id)->level_id() != level_graph->level_id())
 		return false;
 
+	// A level in tiles has no list of all its nodes: the node of the game point itself
+	if (!level_graph->flat_vertex_count())
+	{
+		const u32 own = game_graph->vertex(m_game_vertex_id)->level_vertex_id();
+		if (!level_graph->valid_vertex_id(own))
+			return false;
+		m_level_vertex_id = own;
+		return true;
+	}
+
 	// Restrict the nearest-node search to cells owned by the compiled game vertex.
 	if (nodes_by_vertex.empty())
 	{
 		// Mismatched level/cross-table builds: node indices do not correspond, leave the point unresolved.
-		if (level_graph->header().vertex_count() != cross->header().level_vertex_count())
+		if (level_graph->flat_vertex_count() != cross->header().level_vertex_count())
 			return false;
 		nodes_by_vertex.resize(game_graph->header().vertex_count());
-		for (u32 node = 0; node < level_graph->header().vertex_count(); ++node)
+		for (u32 node = 0; node < level_graph->flat_vertex_count(); ++node)
 		{
 			const auto owner = cross->vertex(node).game_vertex_id();
 			if (game_graph->valid_vertex_id(owner))

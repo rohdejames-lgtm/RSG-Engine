@@ -587,8 +587,7 @@ void CLevelGraph::nearby_vertices(const Fvector &position, float radius, xr_vect
 	// With ai_vertex_search 1: only the columns of cells the circle can reach, found by binary search in the
 	// sorted nodes. The test is the one of the loop below, and the nodes come in the same order (rising number).
 	const float cell = header().cell_size();
-	const u32 count = header().vertex_count();
-	if ((g_ai_vertex_search == 1) && count && m_row_length && (cell > EPS_L))
+	if ((g_ai_vertex_search == 1) && m_count && m_row_length && (cell > EPS_L))
 	{
 		const float fx = (position.x - header().box().min.x) / cell;
 		const float fz = (position.z - header().box().min.z) / cell;
@@ -598,32 +597,19 @@ void CLevelGraph::nearby_vertices(const Fvector &position, float radius, xr_vect
 			const int reach = iFloor(cells) + 2;
 			const int cx = iFloor(fx + .5f);
 			const int cz = iFloor(fz + .5f);
-			CVertex* const B = m_nodes;
-			CVertex* const E = m_nodes + count;
-			const int max_x = int((E - 1)->position().xz() / m_row_length);
-			const int z0 = _max(cz - reach, 0);
-			const int z1 = _min(cz + reach, int(m_row_length) - 1);
-			const int x1 = _min(cx + reach, max_x);
-			if (z0 <= z1)
+			for_rect(cx - reach, cx + reach, cz - reach, cz + reach, [&](const u32 id, const CVertex& node)
 			{
-				for (int x = _max(cx - reach, 0); x <= x1; ++x)
-				{
-					const u32 xz0 = u32(x) * m_row_length + u32(z0);
-					const u32 xz1 = u32(x) * m_row_length + u32(z1);
-					for (CVertex* I = std::lower_bound(B, E, xz0); (I != E) && (I->position().xz() <= xz1); ++I)
-					{
-						Fvector vec;
-						vertex_position(vec, I->position());
-						if (vec.distance_to_xz_sqr(position) < radius_sqr)
-							res.push_back(I);
-					}
-				}
-			}
+				Fvector vec;
+				vertex_position(vec, node.position());
+				if (vec.distance_to_xz_sqr(position) < radius_sqr)
+					res.push_back(vertex(id));
+				return (true);
+			});
 			return;
 		}
 	}
 
-	for (u32 i = 0; i < header().vertex_count(); ++i)
+	for (u32 i = 0; i < m_count; ++i)
 	{
 		CVertex *ver = m_nodes + i;
 		Fvector vec;

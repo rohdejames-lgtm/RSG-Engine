@@ -371,7 +371,9 @@ u32 vertex_link(u32 level_vertex_id, int index)
 	{
 		return u32(-1);
 	}
-	return ai().level_graph().vertex(level_vertex_id)->link(index);
+	// Scripts get the number for "no link" that they always got here
+	const u32 link = ai().level_graph().vertex(level_vertex_id)->link(index);
+	return link == CLevelGraph::no_vertex ? NodeCompressed13::LINK_MASK : link;
 }
 
 float high_cover_in_direction(u32 level_vertex_id, const Fvector& direction)

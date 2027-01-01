@@ -33,26 +33,27 @@ CCoverManager::~CCoverManager()
 	xr_delete(m_smart_covers_storage);
 }
 
+// What counts is whether a node has a link, not whether the node behind it is loaded
 IC bool CCoverManager::edge_vertex(u32 index) const
 {
 	CLevelGraph::CVertex* v = ai().level_graph().vertex(index);
 	return (
-		(!ai().level_graph().valid_vertex_id(v->link(0)) && (v->high_cover(0) < MIN_COVER_VALUE)) ||
-		(!ai().level_graph().valid_vertex_id(v->link(1)) && (v->high_cover(1) < MIN_COVER_VALUE)) ||
-		(!ai().level_graph().valid_vertex_id(v->link(2)) && (v->high_cover(2) < MIN_COVER_VALUE)) ||
-		(!ai().level_graph().valid_vertex_id(v->link(3)) && (v->high_cover(3) < MIN_COVER_VALUE)) ||
-		(!ai().level_graph().valid_vertex_id(v->link(0)) && (v->low_cover(0) < MIN_COVER_VALUE)) ||
-		(!ai().level_graph().valid_vertex_id(v->link(1)) && (v->low_cover(1) < MIN_COVER_VALUE)) ||
-		(!ai().level_graph().valid_vertex_id(v->link(2)) && (v->low_cover(2) < MIN_COVER_VALUE)) ||
-		(!ai().level_graph().valid_vertex_id(v->link(3)) && (v->low_cover(3) < MIN_COVER_VALUE))
+		((v->link(0) == CLevelGraph::no_vertex) && (v->high_cover(0) < MIN_COVER_VALUE)) ||
+		((v->link(1) == CLevelGraph::no_vertex) && (v->high_cover(1) < MIN_COVER_VALUE)) ||
+		((v->link(2) == CLevelGraph::no_vertex) && (v->high_cover(2) < MIN_COVER_VALUE)) ||
+		((v->link(3) == CLevelGraph::no_vertex) && (v->high_cover(3) < MIN_COVER_VALUE)) ||
+		((v->link(0) == CLevelGraph::no_vertex) && (v->low_cover(0) < MIN_COVER_VALUE)) ||
+		((v->link(1) == CLevelGraph::no_vertex) && (v->low_cover(1) < MIN_COVER_VALUE)) ||
+		((v->link(2) == CLevelGraph::no_vertex) && (v->low_cover(2) < MIN_COVER_VALUE)) ||
+		((v->link(3) == CLevelGraph::no_vertex) && (v->low_cover(3) < MIN_COVER_VALUE))
 	);
 }
 
 IC bool CCoverManager::cover(CLevelGraph::CVertex* v, u32 index0, u32 index1) const
 {
 	return (
-		ai().level_graph().valid_vertex_id(v->link(index0)) &&
-		ai().level_graph().valid_vertex_id(ai().level_graph().vertex(v->link(index0))->link(index1)) &&
+		(v->link(index0) != CLevelGraph::no_vertex) &&
+		(ai().level_graph().vertex(v->link(index0))->link(index1) != CLevelGraph::no_vertex) &&
 		m_temp[ai().level_graph().vertex(v->link(index0))->link(index1)]
 	);
 }
@@ -60,10 +61,10 @@ IC bool CCoverManager::cover(CLevelGraph::CVertex* v, u32 index0, u32 index1) co
 IC bool CCoverManager::critical_point(CLevelGraph::CVertex* v, u32 index, u32 index0, u32 index1) const
 {
 	return (
-		!ai().level_graph().valid_vertex_id(v->link(index)) &&
+		(v->link(index) == CLevelGraph::no_vertex) &&
 		(
-			!ai().level_graph().valid_vertex_id(v->link(index0)) ||
-			!ai().level_graph().valid_vertex_id(v->link(index1)) ||
+			(v->link(index0) == CLevelGraph::no_vertex) ||
+			(v->link(index1) == CLevelGraph::no_vertex) ||
 			cover(v, index0, index) ||
 			cover(v, index1, index)
 		)
@@ -92,10 +93,10 @@ void CCoverManager::compute_static_cover()
 	clear();
 	xr_delete(m_covers);
 	m_covers = xr_new<CPointQuadTree>(ai().level_graph().header().box(), ai().level_graph().header().cell_size() * .5f, TREE_NODES, TREE_ITEMS);
-	m_temp.resize(ai().level_graph().header().vertex_count());
+	m_temp.resize(ai().level_graph().flat_vertex_count());
 
 	const CLevelGraph& Graph = ai().level_graph();
-	const u32 LevelVertexCount = ai().level_graph().header().vertex_count();
+	const u32 LevelVertexCount = ai().level_graph().flat_vertex_count();
 	CTimer timer;
 	timer.Start();
 

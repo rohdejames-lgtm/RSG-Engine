@@ -4803,6 +4803,9 @@
     <ClInclude Include="..\level_graph_inline.h">
       <Filter>AI\ANavigation\LevelGraph</Filter>
     </ClInclude>
+    <ClInclude Include="..\level_graph_check.h">
+      <Filter>AI\ANavigation\LevelGraph</Filter>
+    </ClInclude>
     <ClInclude Include="..\level_graph_space.h">
       <Filter>AI\ANavigation\LevelGraph</Filter>
     </ClInclude>
@@ -8682,6 +8685,9 @@
       <Filter>AI\ANavigation\LevelGraph</Filter>
     </ClCompile>
     <ClCompile Include="..\level_graph_vertex.cpp">
+      <Filter>AI\ANavigation\LevelGraph</Filter>
+    </ClCompile>
+    <ClCompile Include="..\level_graph_check.cpp">
       <Filter>AI\ANavigation\LevelGraph</Filter>
     </ClCompile>
     <ClCompile Include="..\patrol_path.cpp">

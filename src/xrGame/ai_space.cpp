@@ -10,6 +10,7 @@
 #include "game_graph.h"
 #include "game_level_cross_table.h"
 #include "level_graph.h"
+#include "level_graph_check.h"
 #include "graph_engine.h"
 #include "ef_storage.h"
 #include "ai_space.h"
@@ -121,21 +122,22 @@ void CAI_Space::load(LPCSTR level_name)
 	{
 		load_times::step time("nodes (level.ai) and cross table");
 		m_level_graph = xr_new<CLevelGraph>();
+		level_graph_check::plant(level_graph());
 		game_graph().set_current_level(current_level.id());
 	}
 	R_ASSERT2(cross_table().header().level_guid() == level_graph().header().guid(),
 	          "cross_table doesn't correspond to the AI-map");
 	R_ASSERT2(cross_table().header().game_guid() == game_graph().header().guid(),
 	          "graph doesn't correspond to the cross table");
-	if (cross_table().header().level_vertex_count() != level_graph().header().vertex_count())
+	if (cross_table().header().level_vertex_count() != level_graph().flat_vertex_count())
 		Msg("! [spawn_overlays] level '%s': levels\\%s\\level.ai has %d AI nodes but the game graph was built for %d, with the same GUID; the level files and the spawn are different builds",
-		    level_name, level_name, level_graph().header().vertex_count(), cross_table().header().level_vertex_count());
+		    level_name, level_name, level_graph().flat_vertex_count(), cross_table().header().level_vertex_count());
 	{
 		load_times::step time("path search");
 		m_graph_engine = xr_new<CGraphEngine>(
 			_max(
 				game_graph().header().vertex_count(),
-				level_graph().header().vertex_count()
+				level_graph().flat_vertex_count()
 			)
 		);
 	}
@@ -158,6 +160,7 @@ void CAI_Space::load(LPCSTR level_name)
 
 	VERIFY(!m_doors_manager);
 	m_doors_manager = xr_new<::doors::manager>(ai().level_graph().header().box());
+	level_graph_check::run(level_graph(), level_name);
 
 #ifdef DEBUG
 	Msg						("* Loading ai space is successfully completed (%.3fs, %7.3f Mb)",timer.GetElapsed_sec(),float(Memory.mem_usage() - mem_usage)/1048576.0);
@@ -184,7 +187,7 @@ void CAI_Space::unload(bool reload)
 #ifdef DEBUG
 void CAI_Space::validate			(const u32 level_id) const
 {
-	VERIFY					(level_graph().header().vertex_count() == cross_table().header().level_vertex_count());
+	VERIFY					(level_graph().flat_vertex_count() == cross_table().header().level_vertex_count());
 	for (u32 i=0, n = game_graph().header().vertex_count(); i<n; ++i)
 		if (game_graph().valid_vertex_id(i) && (level_id == game_graph().vertex(i)->level_id()) &&
 			(!level_graph().valid_vertex_id(game_graph().vertex(i)->level_vertex_id()) ||

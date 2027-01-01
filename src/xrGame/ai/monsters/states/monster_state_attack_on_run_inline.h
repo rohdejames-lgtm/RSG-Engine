@@ -215,24 +215,19 @@ bool is_valid_point_to_move(Fvector const& point, u32* out_vertex)
 		return false;
 	}
 
-	CLevelGraph::CPosition vertex_pos = ai().level_graph().vertex_position(point);
-	CLevelGraph::CVertex* B = ai().level_graph().vertices();
-	CLevelGraph::CVertex* E = B + ai().level_graph().header().vertex_count();
-	CLevelGraph::CVertex* I = std::lower_bound(B, E, vertex_pos.xz());
+	u32 x, z;
+	ai().level_graph().unpack_xz(ai().level_graph().vertex_position(point), x, z);
 
-	for (; (I != E) && ((*I).position().xz() == vertex_pos.xz()); ++I)
+	// true as soon as one node of the cell is near enough in height
+	return !ai().level_graph().for_cell(x, z, [&](const u32 vertex_id, const CLevelGraph::CVertex& vertex)
 	{
-		if (abs(ai().level_graph().vertex_plane_y(*I) - point.y) < 4.f)
-		{
-			if (out_vertex)
-			{
-				*out_vertex = ai().level_graph().vertex_id(I);
-			}
+		if (abs(ai().level_graph().vertex_plane_y(vertex) - point.y) >= 4.f)
 			return true;
-		}
-	}
 
-	return false;
+		if (out_vertex)
+			*out_vertex = vertex_id;
+		return false;
+	});
 }
 
 TEMPLATE_SIGNATURE

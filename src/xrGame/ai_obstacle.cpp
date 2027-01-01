@@ -222,7 +222,6 @@ void ai_obstacle::compute_impl()
 	//	VERIFY						(m_object->is_ai_obstacle());
 
 	typedef CLevelGraph::CPosition CPosition;
-	typedef CLevelGraph::const_vertex_iterator const_iterator;
 
 	Fvector min_position;
 	Fvector max_position;
@@ -241,32 +240,15 @@ void ai_obstacle::compute_impl()
 	u32 x_max, z_max;
 	level_graph.unpack_xz(max_vertex_position, x_max, z_max);
 
-	u32 row_length = level_graph.row_length();
-	const_iterator B = level_graph.begin();
-	const_iterator E = level_graph.end();
-
 	m_area.clear();
 	merge_predicate predicate(this, m_area);
 	for (u32 x = x_min; x <= x_max; ++x)
-	{
 		for (u32 z = z_min; z <= z_max; ++z)
-		{
-			u32 xz = x * row_length + z;
-			const_iterator I = std::lower_bound(B, E, xz);
-			if ((I == E) || ((*I).position().xz() != xz))
-				continue;
-
-			predicate(*I);
-
-			for (++I; I != E; ++I)
+			level_graph.for_cell(x, z, [&](u32, const CLevelGraph::CVertex& vertex)
 			{
-				if ((*I).position().xz() != xz)
-					break;
-
-				predicate(*I);
-			}
-		}
-	}
+				predicate(vertex);
+				return (true);
+			});
 
 	//	VERIFY						(m_area.empty());
 	if (m_area.empty())
@@ -275,7 +257,7 @@ void ai_obstacle::compute_impl()
 		return;
 	}
 
-	m_crc = crc32(&*m_area.begin(), (u32)m_area.size());
+	m_crc = crc32(&*m_area.begin(), u32(m_area.size() * sizeof(m_area.front())));
 }
 
 void ai_obstacle::on_move()

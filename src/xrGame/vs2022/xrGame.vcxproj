@@ -1297,6 +1297,7 @@
     <ClInclude Include="..\level_changer.h" />
     <ClInclude Include="..\level_debug.h" />
     <ClInclude Include="..\level_graph.h" />
+    <ClInclude Include="..\level_graph_check.h" />
     <ClInclude Include="..\level_graph_inline.h" />
     <ClInclude Include="..\level_graph_space.h" />
     <ClInclude Include="..\level_graph_vertex_inline.h" />
@@ -3143,6 +3144,7 @@
     <ClCompile Include="..\level_debug.cpp" />
     <ClCompile Include="..\Level_GameSpy_Funcs.cpp" />
     <ClCompile Include="..\level_graph.cpp" />
+    <ClCompile Include="..\level_graph_check.cpp" />
     <ClCompile Include="..\level_graph_debug.cpp" />
     <ClCompile Include="..\level_graph_debug2.cpp">
       <PrecompiledHeaderFile>pch_script.h</PrecompiledHeaderFile>

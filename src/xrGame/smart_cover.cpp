@@ -47,7 +47,7 @@ cover::cover(
 	m_is_combat_cover(is_combat_cover),
 	m_can_fire(can_fire)
 {
-	m_is_smart_cover = 1;
+	m_is_smart_cover = true;
 
 	m_loopholes.reserve(m_description->loopholes().size());
 	Loopholes::const_iterator I = m_description->loopholes().begin();

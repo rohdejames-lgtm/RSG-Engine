@@ -1770,7 +1770,7 @@ u16 CInifile::r_u16(LPCSTR S, LPCSTR L) const
 u32 CInifile::r_u32(LPCSTR S, LPCSTR L) const
 {
 	LPCSTR C = r_string(S, L);
-	return u32(atoi(C));
+	return u32(strtoul(C, nullptr, 10)); // atoi ends at 2147483647
 }
 
 u64 CInifile::r_u64(LPCSTR S, LPCSTR L) const

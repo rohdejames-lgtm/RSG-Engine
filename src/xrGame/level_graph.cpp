@@ -18,7 +18,6 @@ CLevelGraph::CLevelGraph		(LPCSTR filename)
 CLevelGraph::CLevelGraph()
 #endif
 {
-	m_nodes_allocated = false;
 #ifndef AI_COMPILER
 #ifdef DEBUG
 	sh_debug->create				("debug\\ai_nodes","$null");
@@ -29,51 +28,15 @@ CLevelGraph::CLevelGraph()
 	string256					file_name;
 	strconcat					(sizeof(file_name), file_name, filename, LEVEL_GRAPH_NAME);
 #endif
-	m_reader = FS.r_open(file_name);
-	R_ASSERT2(m_reader, "Cannot open level.ai");
+	IReader* file = FS.r_open(file_name);
+	R_ASSERT2(file, "Cannot open level.ai");
+	load_nodes(*file, file_name);
+	FS.r_close(file);
 
-	// m_header & data
-	m_header = (CHeader*)m_reader->pointer();
-	R_ASSERT2(header().version() == XRAI_CURRENT_VERSION || header().version() == XRAI_LARGE_VERSION,
-		"Unsupported level.ai version");
-	m_reader->advance(sizeof(CHeader));
-	const u64 node_bytes = u64(header().vertex_count()) *
-		(header().version() == XRAI_LARGE_VERSION ? sizeof(CVertex) : sizeof(NodeCompressed));
-	R_ASSERT2(s64(node_bytes) <= m_reader->elapsed64(), "Truncated level.ai node array");
-	if (header().version() == XRAI_LARGE_VERSION)
-	{
-		if (header().vertex_count() >= NodeCompressed13::LINK_MASK)
-		{
-			Msg("! level.ai [%s] has %u nodes, version 13 can link %u", file_name, header().vertex_count(),
-				NodeCompressed13::LINK_MASK - 1);
-			R_ASSERT2(false, "Too many level.ai nodes");
-		}
-		m_nodes = (CVertex*)m_reader->pointer();
-	}
-	else
-	{
-		const NodeCompressed* old_nodes = (const NodeCompressed*)m_reader->pointer();
-		m_nodes = xr_alloc<CVertex>(header().vertex_count());
-		ZeroMemory(m_nodes, sizeof(CVertex) * header().vertex_count());
-		m_nodes_allocated = true;
-		for (u32 i = 0; i < header().vertex_count(); ++i)
-		{
-			for (u8 direction = 0; direction < 4; ++direction)
-			{
-				const u32 old_link = old_nodes[i].link(direction);
-				m_nodes[i].set_link(direction,
-					old_link == 0x007fffff ? NodeCompressed13::LINK_MASK : old_link);
-			}
-			m_nodes[i].high = old_nodes[i].high;
-			m_nodes[i].low = old_nodes[i].low;
-			m_nodes[i].NodeCompressed13::plane = old_nodes[i].plane;
-			m_nodes[i].p.xz(old_nodes[i].p.xz());
-			m_nodes[i].p.y(u16(old_nodes[i].p.y()));
-		}
-	}
 	m_row_length = iFloor((header().box().max.z - header().box().min.z) / header().cell_size() + EPS_L + 1.5f);
 	m_column_length = iFloor((header().box().max.x - header().box().min.x) / header().cell_size() + EPS_L + 1.5f);
-	m_access_mask.assign(header().vertex_count(), true);
+	m_last_column = m_count ? m_nodes[m_count - 1].position().xz() / m_row_length : 0;
+	m_access_mask.assign(m_count, true);
 	unpack_xz(vertex_position(header().box().max), m_max_x, m_max_z);
 	m_sorted_begin = find_sorted_begin();
 
@@ -87,11 +50,84 @@ CLevelGraph::CLevelGraph()
 #endif
 }
 
+// Both file versions are expanded to the nodes in memory. Their "no link" becomes all ones, and so does a link to a
+// number that no node has: nobody could follow it
+void CLevelGraph::load_nodes(IReader& file, LPCSTR file_name)
+{
+	m_header = xr_alloc<CHeader>(1);
+	CopyMemory(m_header, file.pointer(), sizeof(CHeader));
+	const bool large_version = header().version() == XRAI_LARGE_VERSION;
+	R_ASSERT2(header().version() == XRAI_CURRENT_VERSION || large_version, "Unsupported level.ai version");
+	file.advance(sizeof(CHeader));
+	m_count = header().vertex_count();
+	const u64 node_bytes = u64(m_count) * (large_version ? sizeof(NodeCompressed13) : sizeof(NodeCompressed));
+	R_ASSERT2(s64(node_bytes) <= file.elapsed64(), "Truncated level.ai node array");
+	if (large_version && m_count >= NodeCompressed13::LINK_MASK)
+	{
+		Msg("! level.ai [%s] has %u nodes, version 13 can link %u", file_name, m_count, NodeCompressed13::LINK_MASK - 1);
+		R_ASSERT2(false, "Too many level.ai nodes");
+	}
+
+	const u32 slots = 1 + u32((u64(m_count) + slot_size - 1) >> slot_shift);
+	const size_t bytes = size_t(slots) * slot_size * sizeof(CVertex);
+	m_slots = (CVertex*)VirtualAlloc(nullptr, bytes, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+	if (!m_slots)
+	{
+		Msg("! level.ai [%s]: no %u MB of memory for %u nodes", file_name, u32(bytes >> 20), m_count);
+		R_ASSERT2(false, "Not enough memory for the AI nodes");
+	}
+	m_nodes = m_slots + slot_size;
+
+	ZeroMemory(m_slot, sizeof(m_slot));
+	m_slot_page.assign(slots, u32(slot_entries - 1)); // the empty slot answers with an entry that never has nodes
+	for (u32 i = 1; i < slots; ++i)
+	{
+		m_slot[i - 1] = u16(i);
+		m_slot_page[i] = i - 1;
+	}
+
+	CVertex empty;
+	ZeroMemory(&empty, sizeof(empty));
+	for (u32& link : empty.m_link)
+		link = no_vertex;
+	empty.m_position.xz(u32(-1));
+	empty.m_plane = pvCompress(Fvector().set(0.f, 1.f, 0.f));
+
+	const u32 count = m_count;
+	const auto expand = [count](CVertex& to, const auto& from)
+	{
+		for (u8 direction = 0; direction < 4; ++direction)
+		{
+			const u32 link = from.link(direction);
+			to.m_link[direction] = link < count ? link : no_vertex;
+		}
+		to.m_high = from.high;
+		to.m_low = from.low;
+		to.m_plane = from.plane;
+		to.m_position.xz(from.p.xz());
+		to.m_position.y(u16(from.p.y()));
+	};
+	const void* const source = file.pointer();
+	xr_parallel_for(0u, slots, [&](u32 slot)
+	{
+		CVertex* const to = m_slots + size_t(slot) * slot_size;
+		const u32 first = (slot - 1) * slot_size;
+		const u32 used = slot ? _min(u32(slot_size), count - first) : 0;
+		if (large_version)
+			for (u32 i = 0; i < used; ++i)
+				expand(to[i], ((const NodeCompressed13*)source)[first + i]);
+		else
+			for (u32 i = 0; i < used; ++i)
+				expand(to[i], ((const NodeCompressed*)source)[first + i]);
+		for (u32 i = used; i < slot_size; ++i)
+			to[i] = empty;
+	});
+}
+
 CLevelGraph::~CLevelGraph()
 {
-	if (m_nodes_allocated)
-		xr_free(m_nodes);
-	FS.r_close(m_reader);
+	VirtualFree(m_slots, 0, MEM_RELEASE);
+	xr_free(m_header);
 }
 
 // The nearest node of a position that lies on no node. 1: rings of cells around the position (below),
@@ -125,7 +161,7 @@ u32 CLevelGraph::vertex(const Fvector& position) const
 // Gives up (false) when it has done about an eighth of the work of the loop, or on a position without sense.
 bool CLevelGraph::vertex_by_rings(const Fvector& position, u32& result) const
 {
-	const u32 count = header().vertex_count();
+	const u32 count = m_count;
 	const float cell = header().cell_size();
 	if (!count || !m_row_length || !(cell > EPS_L))
 		return (false);
@@ -137,9 +173,7 @@ bool CLevelGraph::vertex_by_rings(const Fvector& position, u32& result) const
 
 	const int cx = iFloor(fx + .5f);
 	const int cz = iFloor(fz + .5f);
-	const CVertex* const B = m_nodes;
-	const CVertex* const E = m_nodes + count;
-	const int max_x = int((E - 1)->position().xz() / m_row_length); // sorted: the last node has the largest x
+	const int max_x = int(m_last_column);
 	const int max_z = int(m_row_length) - 1;
 
 	// the first ring that reaches the cells of the level, and the one that covers them all
@@ -164,20 +198,18 @@ bool CLevelGraph::vertex_by_rings(const Fvector& position, u32& result) const
 		if (z1 > max_z) z1 = max_z;
 		if (z0 > z1)
 			return;
-		const u32 xz0 = u32(x) * m_row_length + u32(z0);
-		const u32 xz1 = u32(x) * m_row_length + u32(z1);
 		work += 24;
-		for (const CVertex* I = std::lower_bound(B, E, xz0); (I != E) && (I->position().xz() <= xz1); ++I)
+		for_rect(x, x, z0, z1, [&](const u32 id, const CVertex& node)
 		{
 			++work;
-			const float dist = distance(position, I);
-			const u32 id = u32(I - B);
+			const float dist = distance(position, &node);
 			if ((dist < best) || ((dist == best) && (selected != u32(-1)) && (id < selected)))
 			{
 				best = dist;
 				selected = id;
 			}
-		}
+			return (true);
+		});
 	};
 
 	for (int k = first; k <= last; ++k)
@@ -226,7 +258,7 @@ u32 CLevelGraph::vertex_by_loop(const Fvector& position) const
 	float min_dist = flt_max;
 	u32 selected;
 	set_invalid_vertex(selected);
-	for (u32 i = 0; i < header().vertex_count(); ++i)
+	for (u32 i = 0; i < m_count; ++i)
 	{
 		float dist = distance(i, position);
 		if (dist < min_dist)
@@ -404,22 +436,17 @@ u32 CLevelGraph::vertex_id(const Fvector& position) const
 	}
 
 	CPosition _vertex_position = vertex_position(position);
-	CVertex* B = m_nodes;
-	CVertex* E = m_nodes + header().vertex_count();
-	CVertex* I = std::lower_bound(B, E, _vertex_position.xz());
-	if ((I == E) || ((*I).position().xz() != _vertex_position.xz()))
-		return (u32(-1));
-
-	u32 best_vertex_id = u32(I - B);
-	float y = vertex_plane_y(best_vertex_id, position.x, position.z);
-	for (++I; I != E; ++I)
+	u32 best_vertex_id = u32(-1);
+	float y = 0.f;
+	for_xz(_vertex_position.xz(), [&](const u32 new_vertex_id, const CVertex& node)
 	{
-		if ((*I).position().xz() != _vertex_position.xz())
-			break;
-
-		u32 new_vertex_id = u32(I - B);
-		float _y = vertex_plane_y(new_vertex_id, position.x, position.z);
-		if (y <= position.y)
+		const float _y = vertex_plane_y(node, position.x, position.z);
+		if (best_vertex_id == u32(-1))
+		{
+			y = _y;
+			best_vertex_id = new_vertex_id;
+		}
+		else if (y <= position.y)
 		{
 			// so, current node is under the specified position
 			if (_y <= position.y)
@@ -449,7 +476,8 @@ u32 CLevelGraph::vertex_id(const Fvector& position) const
 					y = _y;
 					best_vertex_id = new_vertex_id;
 				}
-	}
+		return (true);
+	});
 
 	return (best_vertex_id);
 }
@@ -475,8 +503,6 @@ u32 CLevelGraph::guess_vertex_id(u32 const& current_vertex_id, Fvector const& po
 	float result_distance = nearest(best_point, position, vertex_contour);
 	u32 result_vertex_id = current_vertex_id;
 
-	CVertex const* B = m_nodes;
-	CVertex const* E = m_nodes + header().vertex_count();
 	u32 start_x = (u32)_max(0, int(x) - max_guess_vertex_count);
 	u32 stop_x = _min(max_x(), x + (u32)max_guess_vertex_count);
 	u32 start_z = (u32)_max(0, int(z) - max_guess_vertex_count);
@@ -485,33 +511,23 @@ u32 CLevelGraph::guess_vertex_id(u32 const& current_vertex_id, Fvector const& po
 	{
 		for (u32 j = start_z; j <= stop_z; ++j)
 		{
-			u32 test_xz = i * m_row_length + j;
-			CVertex const* I = std::lower_bound(B, E, test_xz);
-			if (I == E)
-				continue;
-
-			if ((*I).position().xz() != test_xz)
-				continue;
-
-			u32 best_vertex_id = u32(I - B);
-			contour(vertex_contour, best_vertex_id);
-			float best_distance = nearest(best_point, position, vertex_contour);
-			for (++I; I != E; ++I)
+			u32 best_vertex_id = u32(-1);
+			float best_distance = flt_max;
+			for_cell(i, j, [&](const u32 vertex_id, const CVertex& node)
 			{
-				if ((*I).position().xz() != test_xz)
-					break;
-
-				u32 vertex_id = u32(I - B);
 				Fvector point;
-				contour(vertex_contour, vertex_id);
-				float distance = nearest(point, position, vertex_contour);
-				if (distance >= best_distance)
-					continue;
-
-				best_point = point;
-				best_distance = distance;
-				best_vertex_id = vertex_id;
-			}
+				contour(vertex_contour, &node);
+				const float distance = nearest(point, position, vertex_contour);
+				if ((best_vertex_id == u32(-1)) || (distance < best_distance))
+				{
+					best_point = point;
+					best_distance = distance;
+					best_vertex_id = vertex_id;
+				}
+				return (true);
+			});
+			if (best_vertex_id == u32(-1))
+				continue;
 
 			if (_abs(best_point.y - position.y) >= 3.f)
 				continue;

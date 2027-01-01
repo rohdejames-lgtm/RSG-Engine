@@ -43,6 +43,7 @@ class CLevelGraph
 {
 private:
 	friend class CRenumbererConverter;
+	friend class CLevelGraphCheck;
 
 public:
 	typedef LevelGraph::CPosition CPosition;
@@ -52,11 +53,23 @@ public:
 	typedef LevelGraph::SContour SContour;
 	typedef LevelGraph::ELineIntersections ELineIntersections;
 
+public:
+	// "No node": what a missing link holds, and what a search that finds nothing answers
+	static constexpr u32 no_vertex = u32(-1);
+
 private:
-	IReader* m_reader; // level graph virtual storage
-	CHeader* m_header; // level graph header
-	CVertex* m_nodes; // nodes array
-	bool m_nodes_allocated; // version 10 nodes are expanded to the version 13 layout
+	// Node memory: one block, cut in slots of 32768 nodes. The upper 17 bits of an id pick an entry of m_slot, that
+	// the slot; the lower 15 bits are the place in it. Slot 0 is the empty slot: nodes without links and cover, xz all
+	// ones. Each entry without nodes leads there, so vertex() may be called with any number.
+	// A stock level is one flat run of nodes: slots 1..n in order, the rest of the last one filled with empty nodes
+	enum { slot_shift = 15, slot_size = 1 << slot_shift, slot_entries = 1 << (32 - slot_shift) };
+	CHeader* m_header; // level graph header, a copy: the file is closed again
+	CVertex* m_slots; // the block, begins with the empty slot
+	CVertex* m_nodes; // the flat run of a stock level
+	u32 m_count; // nodes in the flat run
+	u32 m_last_column; // the largest x with a node
+	xr_vector<u32> m_slot_page; // the entry of m_slot that leads to a slot
+	u16 m_slot[slot_entries];
 	xr_vector<bool> m_access_mask;
 	GameGraph::_LEVEL_ID m_level_id; // unique level identifier
 	u32 m_row_length;
@@ -76,9 +89,16 @@ public:
 	typedef u32 const_iterator;
 	typedef u32 const_spawn_iterator;
 	typedef u32 const_death_iterator;
-	typedef const CVertex* const_vertex_iterator;
 
 private:
+	typedef const CVertex* const_vertex_iterator;
+	// The nodes from the cell of one position to that of the other, as iterate_vertices visits them
+	IC void flat_range(const Fvector& min_position, const Fvector& max_position, const_vertex_iterator& I,
+	                   const_vertex_iterator& E) const;
+	void load_nodes(IReader& file, LPCSTR file_name);
+	template <typename F>
+	IC bool for_xz(u32 xz, const F& fn) const;
+
 	struct vertex
 	{
 		static IC bool predicate(const u32& value, const CVertex& vertex)
@@ -99,8 +119,20 @@ public:
 					CLevelGraph					(LPCSTR file_name);
 #endif
 	virtual ~CLevelGraph();
-	IC const_vertex_iterator begin() const;
-	IC const_vertex_iterator end() const;
+
+	// All nodes of the cell, and of all cells in the rectangle (borders included, cells outside the level are left out),
+	// in rising order of x, z and id. fn(u32 id, const CVertex& vertex) answers true to go on; false ends the walk, and
+	// for_cell answers false then. Only loaded nodes
+	template <typename F>
+	IC bool for_cell(u32 x, u32 z, const F& fn) const;
+	template <typename F>
+	IC bool for_rect(int x0, int x1, int z0, int z1, const F& fn) const;
+	// As for_cell, but looks behind sorted_begin() only and so misses none there. near_id: where to try first, a node
+	// of that cell or any other number
+	template <typename F>
+	IC bool for_sorted_cell(u32 xz, u32 near_id, const F& fn) const;
+	// The number of nodes of a stock level, whose ids are 0 to this less one: for tables with an entry a node
+	IC u32 flat_vertex_count() const { return (m_count); }
 
 	IC void set_mask(const xr_vector<u32>& mask);
 	IC void set_mask_no_check(const xr_vector<u32>& mask);
@@ -131,7 +163,7 @@ public:
 	// A level path search on a large level that has visited this many nodes looks whether the goal is closed in,
 	// among at most as many nodes around it. A power of two
 	enum { goal_check_node_count = 64 * 1024 };
-	IC bool large() const { return (header().vertex_count() >= u32(large_vertex_count)); }
+	IC bool large() const { return (m_count >= u32(large_vertex_count)); }
 	// From this node on all are sorted by cell, so that the nodes of a cell lie side by side. In front of them the map
 	// tools put copies of game graph points, in cells that have nodes in the sorted part too. Looked for once, when the
 	// level is loaded
@@ -139,8 +171,8 @@ public:
 	IC u32 find_sorted_begin() const
 	{
 		u32 result = 0;
-		for (u32 i = 1, n = header().vertex_count(); i < n; ++i)
-			if (vertex(i)->position().xz() < vertex(i - 1)->position().xz())
+		for (u32 i = 1; i < m_count; ++i)
+			if (m_nodes[i].position().xz() < m_nodes[i - 1].position().xz())
 				result = i;
 		return (result);
 	}
@@ -155,6 +187,7 @@ public:
 		unpack_xz(vertex(dest_vertex_id), x1, z1);
 		return (_min(u32(4096 + 8 * (_abs(x1 - x0) + _abs(z1 - z0))), u32(32768)));
 	}
+	// The node is there and loaded. Any number may be asked about
 	ICF bool valid_vertex_id(u32 vertex_id) const;
 	IC const GameGraph::_LEVEL_ID& level_id() const;
 	IC void unpack_xz(const CLevelGraph::CPosition& vertex_position, u32& x, u32& z) const;
@@ -164,6 +197,7 @@ public:
 	IC void unpack_xz(const CLevelGraph::CVertex& vertex, T& x, T& z) const;
 	template <typename T>
 	IC void unpack_xz(const CLevelGraph::CVertex* vertex, T& x, T& z) const;
+	// Any number may be given: one without a node leads to an empty node
 	ICF CVertex* vertex(u32 vertex_id) const;
 	ICF u32 vertex(const CVertex* vertex_p) const;
 	ICF u32 vertex(const CVertex& vertex_r) const;
@@ -289,8 +323,6 @@ public:
 	IC bool valid_vertex_position(const Fvector& position) const;
 	bool neighbour_in_direction(const Fvector& direction, u32 start_vertex_id) const;
 	void nearby_vertices(const Fvector &position, float radius, xr_vector<CVertex *> &res) const;
-
-	IC CVertex* vertices() { return m_nodes; }
 
 
 #ifdef DEBUG
