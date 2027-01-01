@@ -1,6 +1,6 @@
 #pragma once
 // The one table of the two player settings of the paged world (plan task 5.4, R6): rsg_chunk_level says how much world is
-// loaded and drawn, rsg_lod_level how fine it is drawn. Step 5 is the engine without the settings. Stock levels read nothing here.
+// loaded and drawn, rsg_lod_level how fine it is drawn. Step 5 is the engine without the settings, but for the collision radius. Stock levels read nothing here.
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
@@ -53,17 +53,18 @@ constexpr Lod lods[highest] = {
 };
 
 // Collision and AI nodes do not follow the steps. They reach as far as people are online, and a bullet or a body from there,
-// but not beyond what the 256 places for ground pages of 128 m hold next to the pins and the pages that rest: at most 154 pages at
-// collision_most + collision_cache. Who is online farther away than that stands on pinned pages.
-constexpr float collision_least = 320.f, collision_most = 704.f, collision_cache = 96.f;
+// but not beyond what the 256 places for ground pages of 128 m hold next to the pinned pages far away: at most 154 pages at
+// collision_most + collision_cache, 114 at collision_tight + collision_cache. Up to 128 pages are pinned, so with more than
+// pins_many of them collision_tight is the limit, until they are pins_few again. Who is online beyond it stands on pinned pages.
+constexpr float collision_least = 320.f, collision_tight = 576.f, collision_most = 704.f, collision_cache = 96.f;
+constexpr unsigned pins_many = 86, pins_few = 64;
 constexpr float reach = 100.f, margin = 32.f;
 
-constexpr float collision_radius(float online)
+constexpr float collision_radius(float online, bool tight)
 {
-	const float wanted = online > 0.f ? online + reach + margin : 0.f;
-	return wanted < collision_least ? collision_least : wanted > collision_most ? collision_most : wanted;
+	const float wanted = online > 0.f ? online + reach + margin : 0.f, most = tight ? collision_tight : collision_most;
+	return wanted < collision_least ? collision_least : wanted > most ? most : wanted;
 }
-
 constexpr bool rows_in_order()
 {
 	for (int i = 0; i < highest; ++i)
@@ -96,7 +97,7 @@ constexpr bool usual_is_unchanged()
 		l.ground[0] == 160.f && l.ground[1] == 400.f && l.ground[2] == 800.f && l.objects == 1.f && l.geometry == 1.f &&
 		l.discard == 1.f && l.ssa_lod == 1.f;
 }
-static_assert(usual_is_unchanged(), "step 5 is the engine as it was up to 2.0.88");
+static_assert(usual_is_unchanged(), "step 5 draws and loads as the engine did up to 2.0.88");
 
 // The console's rsg_chunk_level and rsg_lod_level
 inline int chunk_setting = usual, lod_setting = usual;

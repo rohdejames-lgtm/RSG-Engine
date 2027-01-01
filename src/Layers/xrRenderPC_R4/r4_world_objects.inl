@@ -37,7 +37,7 @@ struct WorldObjectDraws
 	};
 	struct Count { u32 objects = 0, draws = 0, triangles = 0; };
 
-	static constexpr u32 keep_scenes = 4, upload_bytes = 4u << 20;
+	static constexpr u32 keep_scenes = 4;
 	static constexpr float shadow_reach = 60.f, shadow_distance = 300.f, hq_distance = 40.f;
 
 	std::shared_ptr<const Scene> scene; // std::atomic_load and atomic_store only
@@ -150,7 +150,7 @@ struct WorldObjectDraws
 					changed = true;
 					continue;
 				}
-				if (bytes > upload_bytes && !whole)
+				if (bytes > size_t(world_levels::chunk().object_mb) << 20 && !whole)
 				{
 					all = false;
 					break;

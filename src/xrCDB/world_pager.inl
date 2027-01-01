@@ -6,6 +6,7 @@
 #include "../xrCore/frame_loads.h"
 #include "../xrCore/jobs.h"
 #include "../xrCore/rt_lzo1x.h"
+#include "world_levels.h"
 
 namespace CDB
 {
@@ -510,10 +511,15 @@ struct WorldCoarse
 struct WorldPager
 {
 	static constexpr u32 slots_max = world_ground_slots, slot_rest_frames = 120;
-	static constexpr float near_load = 320.f, near_keep = 416.f, far_load = 1536.f, far_keep = 1664.f, guard = 24.f;
-	static constexpr u32 near_jobs = 4, far_jobs = 12;
+	static constexpr float guard = 24.f;
+	static constexpr u32 near_jobs = 4;
+	// From world_levels.h, set by take_levels() at the start of each update
+	float near_load = world_levels::collision_least, near_keep = near_load + world_levels::collision_cache;
+	float far_load = world_levels::chunk().draw, far_keep = far_load + world_levels::chunk().cache;
+	u32 far_jobs = world_levels::chunk().jobs;
+	bool tight = false, levels_told = false;
 	// Pages far from the actor that are kept for the objects on them: at most so many, held so long after the last
-	// object left. Slots: some 60 near pages, as many that rest after a teleport, the pins. 9 pages for a squad far from all
+	// object left. Slots: some 100 near pages (world_levels.h), as many that rest after a teleport, the pins. 9 pages for a squad far from all
 	// others: 14 of those
 	static constexpr u32 pin_max = 128, pin_jobs = 4, pin_frames = 300;
 	static constexpr float pin_reach = 8.f, held_reach = 2.f;
@@ -1559,6 +1565,29 @@ struct WorldPager
 		return it != meshes.end() && !it->second->lods[0].ranges.empty() && solid.count(key) && !lacks_ai(key);
 	}
 
+	// The player's step and how far people are online now; both may change at any time
+	void take_levels(const Fvector& at)
+	{
+		const auto& chunk = world_levels::chunk();
+		const float online = world_levels::online_distance;
+		u32 far_pins = 0;
+		for (const auto& pin : pins)
+			far_pins += distance(pin.first, at) > world_levels::collision_tight;
+		tight = far_pins > (tight ? world_levels::pins_few : world_levels::pins_many);
+		const float near_now = world_levels::collision_radius(online, tight), far_now = _max(chunk.draw, near_now);
+		const float keep_now = _max(far_now + chunk.cache, near_now + world_levels::collision_cache);
+		if (levels_told && near_now == near_load && far_now == far_load && keep_now == far_keep && chunk.jobs == far_jobs)
+			return;
+		levels_told = true;
+		near_load = near_now;
+		near_keep = near_now + world_levels::collision_cache;
+		far_load = far_now;
+		far_keep = keep_now;
+		far_jobs = chunk.jobs;
+		Msg("[RSG-WORLD] event=reach chunk=%d online=%.0f collision=%.0f/%.0f draw=%.0f/%.0f jobs=%u far_pins=%u", world_levels::chunk_step(), online,
+			near_load, near_keep, far_load, far_keep, far_jobs, far_pins);
+	}
+
 	void update(const Fvector& at, u32 now_frame, bool first = false)
 	{
 		if (!_finite(at.x) || !_finite(at.y) || !_finite(at.z))
@@ -1587,6 +1616,7 @@ struct WorldPager
 		frame = _max(now_frame, frame);
 		bool solid_changed = false, draw_changed = false;
 		focus = at;
+		take_levels(at);
 		let_go(pins, [&](const Key& key) { return distance(key, at) > near_load; });
 		let_go(object_pins, [&](const Key& key) { return object_distance(key, at) > object_load; });
 

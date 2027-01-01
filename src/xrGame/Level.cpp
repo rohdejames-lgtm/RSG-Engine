@@ -67,6 +67,7 @@
 #include "script_light_inline.h"
 
 #include "alife_simulator.h"
+#include "../xrCDB/world_levels.h"
 #include "alife_object_registry.h"
 
 #include "ai/stalker/ai_stalker.h"
@@ -1465,6 +1466,7 @@ void CLevel::OnFrame()
 		{
 			if (Device.dwFrame % 8 == 0)
 				pin_world_pages(Objects, *model);
+			world_levels::online_distance = ai().get_alife() ? ai().alife().online_distance() : 0.f; // scripts change it
 			model->update_world(actor->Position(), Device.dwFrame);
 			if (const auto* graph = ai().get_level_graph())
 				graph->drop_far_pages(); // here only: no path search runs now
