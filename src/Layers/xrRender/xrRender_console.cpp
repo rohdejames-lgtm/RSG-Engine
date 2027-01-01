@@ -5,6 +5,7 @@
 #include	"dxRenderDeviceRender.h"
 
 #include "../../build_config_defines.h"
+#include "../../xrCDB/world_levels.h"
 
 #if defined(USE_DX11)
     #include "NGXWrapper.h"
@@ -1731,8 +1732,56 @@ public:
 };
 
 //-----------------------------------------------------------------------
+// The step of rsg_lod_level works on some of the player's own settings, in a paged world only. The commands read, write and
+// save the player's value; the renderer reads the product.
+static struct { float geometry, discard, lod_a, lod_b, objects; } own_levels;
+
+void world_levels::apply()
+{
+	const Lod& step = drawn ? lod() : lods[usual - 1];
+	ps_r__LOD = scaled(own_levels.geometry, step.geometry, 0.1f, 2.5f);
+	ps_r__ssaDISCARD = scaled(own_levels.discard, step.discard, 0.f, 50.f);
+	ps_r2_ssaLOD_A = scaled(own_levels.lod_a, step.ssa_lod, 16.f, 96.f);
+	ps_r2_ssaLOD_B = scaled(own_levels.lod_b, step.ssa_lod, 32.f, 96.f);
+#ifdef USE_DX11
+	CDB::world_object_reach = scaled(own_levels.objects, lod().objects, 0.f, 600.f); // only a paged world reads it
+#endif
+}
+
+class CCC_WorldFactor : public CCC_Float
+{
+public:
+	CCC_WorldFactor(LPCSTR N, float* V, float _min, float _max) : CCC_Float(N, V, _min, _max) {}
+
+	virtual void Execute(LPCSTR args)
+	{
+		CCC_Float::Execute(args);
+		world_levels::apply();
+	}
+};
+
+class CCC_WorldLevel : public CCC_Integer
+{
+public:
+	CCC_WorldLevel(LPCSTR N, int* V) : CCC_Integer(N, V, world_levels::lowest, world_levels::highest) {}
+
+	virtual void Execute(LPCSTR args)
+	{
+		CCC_Integer::Execute(args);
+		world_levels::apply();
+	}
+};
+
+//-----------------------------------------------------------------------
 void xrRender_initconsole()
 {
+	own_levels = {ps_r__LOD, ps_r__ssaDISCARD, ps_r2_ssaLOD_A, ps_r2_ssaLOD_B, 0.f};
+#ifdef USE_DX11
+	own_levels.objects = CDB::world_object_reach;
+#endif
+	CMD2(CCC_WorldLevel, "rsg_chunk_level", &world_levels::chunk_setting); // paged world: how much is loaded and drawn
+	CMD2(CCC_WorldLevel, "rsg_lod_level", &world_levels::lod_setting); // paged world: how fine it is drawn
+	world_levels::apply();
 	CMD3(CCC_Preset, "_preset", &ps_Preset, qpreset_token);
 
 	CMD4(CCC_Integer, "rs_skeleton_update", &psSkeletonUpdate, 2, 128);
@@ -1766,7 +1815,7 @@ void xrRender_initconsole()
 
 	Fvector tw_min, tw_max;
 
-	CMD4(CCC_Float, "r__geometry_lod", &ps_r__LOD, 0.1f, 2.5f);
+	CMD4(CCC_WorldFactor, "r__geometry_lod", &own_levels.geometry, 0.1f, 2.5f);
 	//.	CMD4(CCC_Float,		"r__geometry_lod_pow",	&ps_r__LOD_Power,			0,		2		);
 
 	//.	CMD4(CCC_Float,		"r__detail_density",	&ps_r__Detail_density,		.05f,	0.99f	);
@@ -1823,8 +1872,8 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r1_software_skinning", &ps_r1_SoftwareSkinning, 0, 2);
 
 	// R2
-	CMD4(CCC_Float, "r2_ssa_lod_a", &ps_r2_ssaLOD_A, 16, 96);
-	CMD4(CCC_Float, "r2_ssa_lod_b", &ps_r2_ssaLOD_B, 32, 96);
+	CMD4(CCC_WorldFactor, "r2_ssa_lod_a", &own_levels.lod_a, 16, 96);
+	CMD4(CCC_WorldFactor, "r2_ssa_lod_b", &own_levels.lod_b, 32, 96);
 
 	// R2-specific
 	CMD2(CCC_R2GM, "r2em", &ps_r2_gmaterial);
@@ -1963,7 +2012,7 @@ void xrRender_initconsole()
 #ifdef USE_DX11
 	extern int ps_r4_tex_stream;
 	extern int ps_r4_tex_stream_keep;
-	CMD4(CCC_Float, "r4_world_objects", &CDB::world_object_reach, 0.f, 600.f); // paged world: objects are drawn up to so many times their radius away
+	CMD4(CCC_WorldFactor, "r4_world_objects", &own_levels.objects, 0.f, 600.f); // paged world: objects are drawn up to so many times their radius away
 	// Up to V1.4.0 r4_sky_on_demand with default 0: every user.ltx has that 0, it would beat the new default
 	CMD4(CCC_Integer, "r4_skies_when_needed", &ps_r4_skies_when_needed, 0, 1);
 	extern int ps_r4_textures_direct;
@@ -2353,7 +2402,7 @@ void xrRender_initconsole()
 
 	CMD4(CCC_Integer, "pfx_volumetric_mode", &ps_pfx_volumetric_mode, 0, 1);
 
-    CMD4(CCC_Float, "r__ssa_discard", &ps_r__ssaDISCARD, 0.f, 50.0f);
+    CMD4(CCC_WorldFactor, "r__ssa_discard", &own_levels.discard, 0.f, 50.0f);
     CMD4(CCC_Float, "r__ssa_discard_exp", &ps_r__ssaDISCARD_exp, 0.1f, 3.0f);
     CMD4(CCC_Float, "r__ssa_discard_fade_k", &ps_r__ssaDISCARD_fade_k, 1.f, 4.0f);
 

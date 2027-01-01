@@ -1,6 +1,8 @@
 // Included by r4_R_render.cpp. Draws the ground of the paged world (xrCDB/world_pager.h) into the G-buffer.
 #include "../../xrCore/frame_loads.h"
+#include "../../xrCDB/world_levels.h"
 #include <mutex>
+#include <set>
 #include "r4_world_objects.inl"
 
 struct CRender::WorldPages
@@ -34,13 +36,16 @@ struct CRender::WorldPages
 		u32 lod;
 	};
 	static constexpr u32 keep_passes = 4;
-	static constexpr float caster_distance = 1200.f; // tweak_COP_initial_offs: how far towards the sun a cascade looks
 	std::shared_ptr<const std::vector<Caster>> casters; // std::atomic_load and atomic_store only
 	std::atomic<u32> shadow_draws{0}, lamp_draws{0}, rain_draws{0}; // shadow_draws: all passes
 	ID3DIndexBuffer* shared = nullptr;
 	u32 pass = 0, uploads = 0, next_report = 0;
 	u64 upload_ticks = 0; // of this pass
 	WorldObjectDraws objects;
+	int chunk_step = 0, lod_step = 0; // the steps that are logged
+	// Steps below the usual one: the pages within their draw radius. Made anew only when a page comes or goes
+	std::shared_ptr<const CDB::WorldDrawSet> whole, near_set;
+	std::set<const CDB::WorldDrawPage*> inside;
 
 	~WorldPages()
 	{
@@ -81,11 +86,61 @@ struct CRender::WorldPages
 		upload_ticks += CPU::QPC() - started;
 		return true;
 	}
-};
 
+	// What of the loaded ground the step draws. The usual step and those above it: all of it, the pager's radius is the limit
+	std::shared_ptr<const CDB::WorldDrawSet> within(const std::shared_ptr<const CDB::WorldDrawSet>& all, const Fvector& eye)
+	{
+		if (world_levels::chunk_step() >= world_levels::usual)
+		{
+			whole = near_set = nullptr;
+			inside.clear();
+			return all;
+		}
+		const auto& step = world_levels::chunk();
+		bool changed = whole != all;
+		std::set<const CDB::WorldDrawPage*> now;
+		for (const auto& page : all->pages)
+		{
+			const float dx = _max(_max(page->box.min.x - eye.x, eye.x - page->box.max.x), 0.f);
+			const float dz = _max(_max(page->box.min.z - eye.z, eye.z - page->box.max.z), 0.f);
+			const bool was = inside.count(page.get()) != 0;
+			const bool is = _sqrt(dx * dx + dz * dz) <= step.draw + (was ? step.cache : 0.f);
+			changed |= was != is;
+			if (is)
+				now.insert(page.get());
+		}
+		if (!changed)
+			return near_set;
+		auto next = std::make_shared<CDB::WorldDrawSet>(*all);
+		auto& list = next->pages;
+		list.erase(std::remove_if(list.begin(), list.end(), [&](const auto& page) { return !now.count(page.get()); }), list.end());
+		inside.swap(now);
+		whole = all;
+		near_set = next;
+		return near_set;
+	}
+
+	// Once at the start of a world and after each change of a step
+	void take_steps()
+	{
+		const int chunks = world_levels::chunk_step(), lods = world_levels::lod_step();
+		if (chunks == chunk_step && lods == lod_step)
+			return;
+		chunk_step = chunks;
+		lod_step = lods;
+		world_levels::drawn = true;
+		world_levels::apply();
+		const auto& c = world_levels::chunk();
+		const auto& l = world_levels::lod();
+		Msg("[RSG-WORLD-R4] event=levels chunk=%d lod=%d draw=%.0f cache=%.0f casters=%.0f pages_a_frame=%u ground=%.0f/%.0f/%.0f objects=%.0f geometry_lod=%.3f ssa_discard=%.2f ssa_lod=%.1f/%.1f",
+			chunks, lods, c.draw, c.cache, c.casters, c.pages, l.ground[0], l.ground[1], l.ground[2], CDB::world_object_reach, ps_r__LOD,
+			ps_r__ssaDISCARD, ps_r2_ssaLOD_A, ps_r2_ssaLOD_B);
+	}
+};
 static u32 world_page_lod(const CDB::WorldDrawPage& page, float distance)
 {
-	u32 lod = distance < 160.f ? 0 : distance < 400.f ? 1 : distance < 800.f ? 2 : 3;
+	const auto& ground = world_levels::lod().ground; // casters: 1200 m is tweak_COP_initial_offs, how far towards the sun a cascade looks
+	u32 lod = distance < ground[0] ? 0 : distance < ground[1] ? 1 : distance < ground[2] ? 2 : 3;
 	while (lod && page.lods[lod].ranges.empty())
 		--lod;
 	while (lod + 1 < std::size(page.lods) && page.lods[lod].ranges.empty())
@@ -180,18 +235,25 @@ void CRender::render_world_casters(CBackend& commands, const CFrustum& frustum, 
 
 void CRender::release_world_pages()
 {
+	if (m_world_pages)
+	{
+		world_levels::drawn = false;
+		world_levels::apply();
+	}
 	xr_delete(m_world_pages);
 }
 
 void CRender::render_world_pages(CBackend& commands)
 {
-	const auto set = g_pGameLevel->ObjectSpace.GetStaticModel()->world_drawn();
-	if (!set || set->pages.empty() || !m_junction_materials[0]._get())
+	const auto loaded = g_pGameLevel->ObjectSpace.GetStaticModel()->world_drawn();
+	if (!loaded || loaded->pages.empty() || !m_junction_materials[0]._get())
 		return;
 	if (!m_world_pages)
 		m_world_pages = xr_new<WorldPages>();
 	frame_loads::scope step(frame_loads::step, "world ground draw");
 	auto& world = *m_world_pages;
+	world.take_steps();
+	const auto set = world.within(loaded, Device.vCameraPosition);
 	world.upload_ticks = 0;
 	if (!world.shared && FAILED(WorldPages::create(set->indices->data(), set->indices->size() * 2, D3D11_BIND_INDEX_BUFFER, &world.shared)))
 		return;
@@ -208,7 +270,7 @@ void CRender::render_world_pages(CBackend& commands)
 	const Fvector& eye = Device.vCameraPosition;
 	u32 fresh = 0, visible = 0, triangles = 0, missing = 0;
 	// Everything at once behind the loading screen, a few in a frame later
-	const u32 budget = Device.dwPrecacheFrame || world.pass == 1 ? 1000u : 6u;
+	const u32 budget = Device.dwPrecacheFrame || world.pass == 1 ? 1000u : world_levels::chunk().pages;
 	for (const auto& page : set->pages)
 	{
 		auto& buffers = world.pages[page.get()];
@@ -280,7 +342,7 @@ void CRender::render_world_pages(CBackend& commands)
 	{
 		auto& buffers = world.pages[page.get()];
 		const float distance = world_page_distance(page->box, eye);
-		if (buffers.failed || distance > WorldPages::caster_distance)
+		if (buffers.failed || distance > world_levels::chunk().casters)
 			continue;
 		if (!buffers.page)
 		{
@@ -318,8 +380,8 @@ void CRender::render_world_pages(CBackend& commands)
 	if (Device.dwFrame >= world.next_report)
 	{
 		world.next_report = Device.dwFrame + 600;
-		Msg("[RSG-WORLD-R4] event=state frame=%u pages=%u visible=%u triangles=%u uploads=%u waiting=%u casters=%u shadow_draws=%u lamp_draws=%u rain_draws=%u", Device.dwFrame,
-			u32(set->pages.size()), visible, triangles, world.uploads, missing, caster_count, world.shadow_draws.exchange(0), world.lamp_draws.exchange(0), world.rain_draws.exchange(0));
+		Msg("[RSG-WORLD-R4] event=state frame=%u pages=%u visible=%u triangles=%u uploads=%u waiting=%u casters=%u shadow_draws=%u lamp_draws=%u rain_draws=%u loaded=%u", Device.dwFrame,
+			u32(set->pages.size()), visible, triangles, world.uploads, missing, caster_count, world.shadow_draws.exchange(0), world.lamp_draws.exchange(0), world.rain_draws.exchange(0), u32(loaded->pages.size()));
 		auto& o = world.objects;
 		if (!o.materials.empty())
 			Msg("[RSG-WORLD-R4] event=objects frame=%u visible=%u draws=%u triangles=%u models=%u materials_wanted=%u shadow_draws=%u shadow_objects=%u", Device.dwFrame,
