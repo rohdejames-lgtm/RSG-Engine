@@ -20,7 +20,8 @@ SLOT_STRIDE = {"mesh_verts": 12, "mesh_tris": 16, "mesh_nodes": 32, "instances":
 TABLE = dict(pages=1, packs=2, materials=3, lods=4, indices=5, tris=6, nodes=7, assets=8, asset_pages=9, asset_info=10, asset_materials=11,
              game_materials=12, page_objects=13)
 IS_ASSET, ASSET_Z, ASSET_PACK = 2, -2147483648, "assets.wmp"  # a model is stored like a page: x = its number, z = ASSET_Z
-FITTED, SOLID, CLASS_SHIFT, ID_BITS = 1, 2, 8, 27  # Instance.flags: bits 0, 1, and the class of placements.py from bit 8 on; id = region << 27 | row
+FITTED, SOLID, POST, CLASS_SHIFT = 1, 2, 4, 8  # Instance.flags: bits 0 to 2, and the class of placements.py from bit 8 on
+ID_BITS, REGIONS = 27, 32  # Instance.id = region number << 27 | row
 
 INDEX_HEADER = struct.Struct("<8sIIQII4I2i2I4i6f16sI5I")
 TABLE_ENTRY = struct.Struct("<IIQQ")
@@ -41,7 +42,7 @@ TRI = np.dtype([("verts", "<u4", 3), ("data", "<u4")])
 INSTANCE = np.dtype([("asset", "<u4"), ("flags", "<u4"), ("pos", "<f4", 3), ("rot", "<f4", 4), ("scale", "<f4"), ("material_set", "<u4"), ("id", "<u4")])
 FIT = np.dtype([("instance", "<u4"), ("matrix", "<f4", 9)])
 ASSET = np.dtype([("low", "<f4", 3), ("high", "<f4", 3), ("vertices", "<u4"), ("indices", "<u4"), ("solid_vertices", "<u4"), ("solid_tris", "<u4"),
-                  ("uses", "<u4"), ("reserved", "<u4", 5)])
+                  ("uses", "<u4"), ("flags", "<u4"), ("reserved", "<u4", 4)])  # flags: POST
 ASSET_MATERIAL = np.dtype([("shader", "S56"), ("compiler", "S24"), ("texture", "S108"), ("flags", "<u4")])  # flags: 1 = two-sided
 GAME_MATERIAL = np.dtype([("name", "S56"), ("flags", "<u4"), ("reserved", "<u4")])  # name: a number is the id in gamemtl.xr; flags: 1 no shadow, 2 no wallmark
 PAGE_OBJECTS = np.dtype([("low", "<f4", 3), ("high", "<f4", 3), ("count", "<u4"), ("solid", "<u4"), ("solid_vertices", "<u4"), ("solid_tris", "<u4"),

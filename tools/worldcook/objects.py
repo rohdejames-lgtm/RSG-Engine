@@ -1,11 +1,13 @@
 """Buildings, props and plants of the paged world: placements to page sections, models to assets.wmp (docs/WORLD_FORMAT.md section 7).
 
-  python objects.py check WORLD.json OUT      compares a cooked world with the placement files: every row once, in place
+  python objects.py check WORLD.json OUT      compares a cooked world with its sources: every row once and in place, every
+                                              model triangle by triangle
 
 world.json: "objects": {"placements": folder of <region>.npz, "models": "H:/Waymark Map", "flora": folder of flora_export.py,
-                        "repairs": {"<region>": folder with the repaired <region>.npz and overrides.json}}
+                        "repairs": {"<region>": folder with the repaired <region>.npz and overrides.json},
+                        "region_numbers": {"<region>": 0..31}}   only for names that do not start with wmNN_ (number NN)
 Model axes of the sources: x, y flat, z up. Here everything is in game axes: x east, y up, z north."""
-import hashlib, importlib.util, json, sys, time
+import hashlib, importlib.util, json, re, sys, time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -78,13 +80,26 @@ def solid_key(m):
     return str(m["gamemtl"]), int(bool(m["shadows"])) | int(bool(m["wm"])) << 1
 
 
+def is_post(path, z):
+    return "CV" not in z and not Path(path).stem.startswith("rock_") and float(z["height"]) > POST_ABOVE
+
+
+def region_number(name, given):
+    """The fixed number of a region: it is part of every object id, so it must not depend on which other files there are."""
+    wm = re.match(r"wm(\d\d)_", name)
+    number = given.get(name, int(wm[1]) if wm else None)
+    if number is None or not 0 <= number < F.REGIONS:
+        raise SystemExit(f"worldcook: FAILED: region {name} has the number {number}; \"region_numbers\" must give it one from 0 to {F.REGIONS - 1}")
+    return number
+
+
 def solid_of(path, z):
     """(vertices, triangles, material of each) of the collision, in model axes."""
     if "CV" in z:
         return z["CV"], z["CI"].reshape(-1, 3), z["CM"]
     if Path(path).stem.startswith("rock_"):
         return z["V"], z["I"].reshape(-1, 3), np.zeros(len(z["M"]), int)
-    if float(z["height"]) <= POST_ABOVE:
+    if not is_post(path, z):
         return np.zeros((0, 3), np.float32), np.zeros((0, 3), int), np.zeros(0, int)
     side = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) * POST_HALF
     v = np.concatenate([np.c_[side, np.full(4, h)] for h in (POST_LOW, POST_HIGH)])
@@ -182,6 +197,7 @@ def cook_asset(job):
     e, r = np.zeros(1, F.PAGE_ENTRY), np.zeros(1, F.ASSET)
     e["bytes"], e["far_bytes"], e["header_crc"], e["min_y"], e["max_y"], e["flags"] = len(data), len(data), crc, low[1], high[1], F.IS_ASSET
     r["low"], r["high"], r["vertices"], r["indices"], r["solid_vertices"], r["solid_tris"] = low, high, len(v), len(index), len(corner) if len(ci) else 0, len(tris)
+    r["flags"] = F.POST if is_post(path, z) else 0
     return number, e[0], r[0], data
 
 
@@ -218,7 +234,7 @@ def matrices(rot, tilt, fit):
 
 def place(job):
     """The placements of one region file as ROW records, sorted by page, then largest first."""
-    path, region, asset_of, low, high, solid, size = job
+    path, region, asset_of, low, high, solid, post, size = job
     z = load(path)
     asset = asset_of[z["model"]]
     have = np.flatnonzero(asset >= 0)
@@ -232,10 +248,12 @@ def place(job):
     r = np.zeros(len(have), ROW)
     r["x"], r["z"] = np.floor(centre[:, 0] / size), np.floor(centre[:, 2] / size)
     r["asset"], r["pos"], r["rot"], r["scale"] = asset, pos, quaternion(rigid), scale
-    r["flags"] = fitted * F.FITTED | solid[asset] * F.SOLID | z["cls"][have].astype(np.uint32) << F.CLASS_SHIFT
-    assert len(z["x"]) < 1 << F.ID_BITS
+    r["flags"] = fitted * F.FITTED | solid[asset] * F.SOLID | post[asset] * F.POST | z["cls"][have].astype(np.uint32) << F.CLASS_SHIFT
+    assert len(z["x"]) < 1 << F.ID_BITS and 0 <= region < F.REGIONS
     r["id"], r["radius"] = region << F.ID_BITS | have, np.linalg.norm(reach, axis=1)
     r["low"], r["high"] = centre - reach, centre + reach
+    up = post[asset]  # a post is as high under a small tree as under a large one
+    r["low"][up, 1], r["high"][up, 1] = np.minimum(r["low"][up, 1], pos[up, 1] + POST_LOW), np.maximum(r["high"][up, 1], pos[up, 1] + POST_HIGH)
     r["fit"] = np.where(fitted[:, None], full.reshape(-1, 9), 0)
     return r[np.lexsort((r["id"], -r["radius"], r["x"], r["z"]))]
 
@@ -249,7 +267,11 @@ class Objects:
         repairs = {k: near(v) for k, v in d.get("repairs", {}).items()}
         wanted = {}
         self.no_model = 0
-        for number, path in enumerate(sorted(near(d["placements"]).glob("*.npz"))):
+        numbers = {}
+        for path in sorted(near(d["placements"]).glob("*.npz")):
+            number = region_number(path.stem, d.get("region_numbers", {}))
+            if numbers.setdefault(number, path.stem) != path.stem:
+                raise SystemExit(f"worldcook: FAILED: {path.stem} and {numbers[number]} have the same region number {number}")
             repaired = repairs.pop(path.stem, None)
             if repaired is not None:
                 spec = importlib.util.spec_from_file_location("repair", repaired.parent / "repair.py")
@@ -306,8 +328,11 @@ class Objects:
         old, extra = W.read_pack_table(path, None), None
         if old and old[0] == self.want:
             try:
-                extra = np.frombuffer(W.read_tables(out)[1]["asset_info"], F.ASSET)
-            except (OSError, ValueError, KeyError):
+                known = W.read_tables(out)[1]
+                last = np.frombuffer(known["packs"], F.PACK_ENTRY)[-1]
+                if last["name"] == F.ASSET_PACK.encode() and last["input_hash"].tobytes() == self.want[:16]:  # else an index of another cook
+                    extra = np.frombuffer(known["asset_info"], F.ASSET)
+            except (OSError, ValueError, KeyError, IndexError):
                 pass
         self.kept = extra is not None and len(extra) == len(self.names)
         if self.kept:
@@ -325,7 +350,7 @@ class Objects:
         self.bytes = path.stat().st_size
         is_solid = self.info["solid_tris"] > 0
         jobs = [(p, n, np.array([-1 if k is None else self.number[k] for k in keys]), self.info["low"].astype(float),
-                 self.info["high"].astype(float), is_solid, size) for p, n, keys in self.regions]
+                 self.info["high"].astype(float), is_solid, (self.info["flags"] & F.POST) > 0, size) for p, n, keys in self.regions]
         self.rows = np.concatenate(list(run(place, jobs)))
         self.info["uses"] = np.bincount(self.rows["asset"], minlength=len(self.names))
 
@@ -396,12 +421,19 @@ def instance_matrices(a, fit):
     return m
 
 
+def solid_matrices(a, m):
+    """The same for the collision. A post stands straight: as wide as its tree is scaled, its height and turn are not changed."""
+    m, post = m.copy(), (a["flags"] & F.POST) > 0
+    m[post] = a["scale"][post].astype(float)[:, None, None] * np.diag([1.0, 0, 1]) + np.diag([0, 1.0, 0])
+    return m
+
+
 def page_collision(parts, asset):
     """(vertices, triangles, nodes) of a page's objects, page-local, as the engine's loading job has to make them: copy each
     asset's arrays, move the links, then refit the boxes from the last node to the first. asset(number) gives {(kind, lod): bytes}."""
     read = lambda p, kind, t: np.frombuffer(p.get((F.KIND[kind], 0), b""), t)
     a, fit = read(parts, "instances", F.INSTANCE), read(parts, "instance_fit", F.FIT)
-    top, m = read(parts, "instance_nodes", F.NODE).copy(), instance_matrices(a, fit)
+    top, m = read(parts, "instance_nodes", F.NODE).copy(), solid_matrices(a, instance_matrices(a, fit))
     solid = np.flatnonzero(a["flags"] & F.SOLID)
     verts, tris, nodes, root = [], [], [top], {}
     nv, nt, nn = 0, 0, len(top)
@@ -466,6 +498,8 @@ def check_page(parts, h, entry, info):
     used = info[a["asset"]]
     if not np.array_equal(solid, np.flatnonzero(used["solid_tris"] > 0)) or len(solid) != entry["solid"] or used["solid_tris"].sum() != entry["solid_tris"]:
         bad.append("solid instances do not fit the assets or the index")
+    if not np.array_equal(a["flags"] & F.POST, used["flags"] & F.POST):
+        bad.append("post flags do not fit the assets")
     try:
         if (leaves(nodes) if len(nodes) else []) != (list(solid) if len(solid) > 1 else []):
             bad.append("the instance tree does not hold every solid instance once")
@@ -506,8 +540,95 @@ def check_asset(parts, r, draw, solid):
     return bad
 
 
+def check_model(path, parts, draw, solid):
+    """Faults of a cooked model against its source file. draw, solid: the material tables of the index, as tuples of text and flags.
+    Written without the cooker's functions on purpose."""
+    z, bad = load(path), []
+    turned = lambda a: np.asarray(a)[:, ::-1]  # z up to y up mirrors the model, so a face runs the other way round
+    place = lambda v: np.stack([v[..., 0], v[..., 2], v[..., 1]], -1)
+    mats = [(m["eshader"], m["cshader"], m["tex"], int(bool(m.get("two")))) for m in json.loads(str(z["mats"]))]
+    want = [mats[k] for k in z["M"]]
+    face = np.array(sorted(range(len(want)), key=lambda k: (want[k], k)), int)
+    v = np.frombuffer(parts.get((F.KIND["asset_vb"], 0), b""), F.VERTEX)
+    i = np.frombuffer(parts.get((F.KIND["asset_ib"], 0), b""), "<u2" if len(v) <= 65535 else "<u4").reshape(-1, 3)
+    ranges = np.frombuffer(parts.get((F.KIND["asset_ranges"], 0), b""), F.DRAW_RANGE)
+    got = [draw[r["material"]] if r["material"] < len(draw) else None for r in ranges for _ in range(r["count"] // 3)]
+    if len(i) != len(face) or not np.array_equal(ranges["first"], np.cumsum(ranges["count"]) - ranges["count"]):
+        return [f"{len(i)} drawn triangles, the source has {len(face)}"]
+    if got != [want[k] for k in face]:
+        bad.append("wrong draw materials")
+    if len(face):
+        corners = lambda a, width: np.asarray(a).reshape(-1, 3, width)[face]
+        # Both from the corner that the cooker keeps first.
+        first = lambda a: np.roll(turned(a), 1, 1)
+        if not np.array_equal(v["pos"][i], first(place(z["V"][z["I"]].reshape(-1, 3, 3)[face])).astype(np.float32)):
+            bad.append("drawn triangles differ in place, winding or material")
+        byte = lambda a, s: (a >> s & 255).astype(float)
+        normal = np.stack([byte(v["normal"][i], s) for s in (16, 8, 0)], -1) / 127.5 - 1
+        source = first(place(corners(z["N"], 3))).astype(float)
+        source /= np.maximum(np.linalg.norm(source, axis=-1, keepdims=True), 1e-9)
+        if np.abs(normal - source).max() > 0.005:
+            bad.append("normals differ")
+        colour = np.stack([byte(v["color"][i], 16), byte(v["color"][i], 8), byte(v["color"][i], 0), byte(v["color"][i], 24), byte(v["normal"][i], 24)], -1)
+        if not np.array_equal(colour, first(corners(z["C"], 5))):
+            bad.append("light, sun or hemi differ")
+        uv = (v["uv"][i] + np.stack([byte(v["tangent"][i], 24), byte(v["binormal"][i], 24)], -1) / 255) / 1024
+        source = first(corners(z["UV"], 2)).astype(float) * [1, -1] + [0, 1]
+        off = uv - source
+        whole = np.round(off[:, :1])
+        fits = (np.ptp(source, axis=1) < 62).all(1)  # a triangle with more repeats than 16 bits hold is cut off
+        if fits.any() and np.abs(off - whole)[fits].max() > 0.0001:
+            bad.append("texture coordinates differ")
+    if "CV" in z:
+        cv, ci = z["CV"], z["CI"].reshape(-1, 3)
+        names = [(str(m["gamemtl"]), (1 if m["shadows"] else 0) + (2 if m["wm"] else 0)) for m in json.loads(str(z["cmats"]))]
+        want = [names[k] for k in z["CM"]]
+    elif Path(path).stem.startswith("rock_"):
+        cv, ci, want = z["V"], z["I"].reshape(-1, 3), [("3", 0)] * len(z["M"])
+    elif float(z["height"]) > 6:
+        ring = [(-.22, -.22), (.22, -.22), (.22, .22), (-.22, .22)]
+        cv = np.array([(x, y, h) for h in (-.5, 3) for x, y in ring])
+        ci = np.array([t for k in range(4) for t in ((k, (k + 1) % 4, 4 + (k + 1) % 4), (k, 4 + (k + 1) % 4, 4 + k))])
+        want = [("0", 0)] * 8
+    else:
+        cv, ci, want = np.zeros((0, 3)), np.zeros((0, 3), int), []
+    tris = np.frombuffer(parts.get((F.KIND["mesh_tris"], 0), b""), F.TRI)
+    verts = np.frombuffer(parts.get((F.KIND["mesh_verts"], 0), b""), "<f4").reshape(-1, 3)
+    if len(tris) != len(ci):
+        return bad + [f"{len(tris)} collision triangles, the source has {len(ci)}"]
+    if len(tris):
+        number = {k: n for n, k in enumerate(sorted(set(want) | set(solid)))}
+        got = [number[solid[k]] if k < len(solid) else -1 for k in tris["data"]]
+
+        def listed(corner, material):
+            """The triangles as sorted rows: each from its lowest corner on, so that only the winding and the place count."""
+            corner = corner.astype(np.float32) + np.float32(0)
+            rank = np.unique(corner.reshape(-1, 3), axis=0, return_inverse=True)[1].reshape(-1, 3)
+            corner = corner[np.arange(len(corner))[:, None], (rank.argmin(1)[:, None] + [0, 1, 2]) % 3]
+            rows = np.c_[corner.reshape(-1, 9), material]
+            return rows[np.lexsort(rows.T[::-1])]
+        a, b = listed(verts[tris["verts"]], got), listed(turned(place(np.asarray(cv)[ci])), [number[k] for k in want])
+        if not np.array_equal(a[:, :9], b[:, :9]):
+            bad.append("collision triangles differ in place or winding")
+        if not np.array_equal(a, b):
+            bad.append("wrong collision materials")
+    return bad
+
+
+def check_models(job):
+    import worldcook as W
+    out, draw, solid, models = job
+    bad = []
+    with open(Path(out) / F.ASSET_PACK, "rb") as f:
+        for number, name, path, e in models:
+            f.seek(int(e["offset"]))
+            bad += [f"model {name}: {text}" for text in check_model(path, W.read_page(f.read(int(e["bytes"])), number, F.ASSET_Z, e)[1], draw, solid)]
+    return bad
+
+
 def check(world, out):
-    """Every placement of the source files is in the page where it belongs, once, and stands where placements.py says."""
+    """Every placement of the source files is in the page where it belongs, once, and stands where placements.py says;
+    every model holds the triangles of its source file."""
     import worldcook as W
     from source import Source
     begun, source = time.perf_counter(), Source(world)
@@ -544,18 +665,24 @@ def check(world, out):
     if names != o.names:
         bad.append("the model names of the index are not those of the placements")
         jobs = []
+    entries = np.frombuffer(t["asset_pages"], F.PAGE_ENTRY)
+    draw, solid = ([tuple(v.decode() if isinstance(v, bytes) else int(v) for v in r)[:n] for r in np.frombuffer(t[k], kind).tolist()]
+                   for k, kind, n in (("asset_materials", F.ASSET_MATERIAL, 4), ("game_materials", F.GAME_MATERIAL, 2)))
+    models = list(zip(range(len(names)), names, o.files, entries)) if jobs else []
     total = worst = 0
     with ProcessPoolExecutor(min(12, len(jobs) or 1)) as pool:
         for faults, line, count, off in pool.map(check_region, jobs):
             bad += faults
             total, worst = total + count, max(worst, off)
             print(line)
+        for faults in pool.map(check_models, [(str(out), draw, solid, models[k:k + 40]) for k in range(0, len(models), 40)]):
+            bad += faults
     if total != len(a):
         bad.append("instances of unknown regions")
     if worst > 0.02:
         bad.append(f"a model stands {worst:.3f} m from its place")
     print("\n".join("! objects: " + b for b in bad[:20]))
-    print(f"objects: check instances={len(a)} no_model={o.no_model} farthest_off={worst:.4f} seconds={time.perf_counter() - begun:.1f} result={'FAIL' if bad else 'PASS'}")
+    print(f"objects: check instances={len(a)} models={len(models)} no_model={o.no_model} farthest_off={worst:.4f} seconds={time.perf_counter() - begun:.1f} result={'FAIL' if bad else 'PASS'}")
     return 1 if bad else 0
 
 

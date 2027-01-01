@@ -16,8 +16,8 @@ def model_file(out, path):
 '''
 
 
-def run(tool, *a):
-    r = subprocess.run([sys.executable, "-B", str(HERE / tool), *map(str, a)], capture_output=True, text=True)
+def run(tool, *a, where=HERE):
+    r = subprocess.run([sys.executable, "-B", str(where / tool), *map(str, a)], capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -29,7 +29,7 @@ def box_model(path, size, solid=True, **more):
     n = np.cross(v[i[:, 1]] - v[i[:, 0]], v[i[:, 2]] - v[i[:, 0]])
     n /= np.linalg.norm(n, axis=1, keepdims=True)
     d = dict(V=v, I=i.ravel(), N=np.repeat(n, 3, 0).astype(np.float32), UV=np.random.default_rng(1).random((36, 2)).astype(np.float32) * 50,
-             C=np.full((36, 5), 90, np.uint8), M=np.repeat([0, 1], 6).astype(np.int32),
+             C=np.random.default_rng(2).integers(0, 256, (36, 5), np.uint8), M=np.repeat([0, 1], 6).astype(np.int32),
              mats=json.dumps([dict(eshader="s", cshader="default", tex="t\\" + k, two=False) for k in "ba"]))
     if solid:
         d.update(CV=v, CI=i, CM=np.repeat([1, 0], 6), cmats=json.dumps([dict(gamemtl=m, shadows=False, wm=True) for m in ("3", "13")]))
@@ -103,7 +103,8 @@ class Objects(unittest.TestCase):
 
     def write(self, **change):
         text = lambda m: dict(name=m, game_material=m, texture=m, detail=m)
-        what = dict(placements="placements", models=str(self.dir / "map"), flora="flora", repairs={"b_west": "fix/out"}) | change
+        what = dict(placements="placements", models=str(self.dir / "map"), flora="flora", repairs={"b_west": "fix/out"},
+                    region_numbers={"a_east": 4, "b_west": 9}) | change
         (self.dir / "world.json").write_text(json.dumps(dict(heights="heights.npy", origin_xz_m=[-512, -512], step_m=2, materials=[text("ground")], objects=what)))
 
     def cook(self, out="cooked", *more, ok=True):
@@ -153,7 +154,7 @@ class Objects(unittest.TestCase):
                 a[i] += by
                 return a
             return f
-        for fault, words in ((dict(x=put(7, 0.05)), "from its place"), (dict(rot=put(0, 0.05)), "from its place"), (dict(model=put(1, 1)), "wrong row or model")):
+        for fault, words in ((dict(x=put(7, 0.05)), "from its place"), (dict(rot=put(0, 0.05)), "from its place"), (dict(model=put(1, 1)), "wrong row or model")):  # the files change, the cooked world stays
             self.change(file, **fault)
             text = self.check()
             self.assertIn("result=FAIL", text)
@@ -189,6 +190,89 @@ class Objects(unittest.TestCase):
         self.assertIn("repaired models that no placement uses", self.cook(ok=False))
         self.write(repairs={"c_north": "fix/out"})
         self.assertIn("repairs for unknown regions", self.cook(ok=False))
+
+    def test_planted_cooker_faults(self):
+        """A cooker with one wrong line: the check, which has its own way to read the sources, must see it."""
+        self.cook()
+        self.assertIn("models=6 ", self.check())
+        faults = (
+            ('material = np.asarray(ids)[z["M"]]', 'material = z["M"]', "winding or material"),
+            ('material = np.asarray(ids)[z["M"]]', 'material = np.asarray(ids)[z["M"] * 0]', "wrong draw materials"),
+            ("np.asarray(solid_ids, np.uint32)[cm]", "np.asarray(cm, np.uint32)", "wrong collision materials"),
+            ("np.asarray(solid_ids, np.uint32)[cm]", "np.asarray(solid_ids, np.uint32)[np.zeros(len(cm), int)]", "wrong collision materials"),
+            ("        ci = ci[:, [0, 2, 1]]\n", "", "collision triangles differ"),
+            ("corner = (face[:, None] * 3 + [0, 2, 1]).ravel()", "corner = (face[:, None] * 3 + [0, 1, 2]).ravel()", "drawn triangles differ"),
+            ("* [1, -1] + [0, 1]\n    tri =", "* [1, 1]\n    tri =", "texture coordinates differ"),
+            ("c[:, 3] << 24 | c[:, 0] << 16", "c[:, 4] << 24 | c[:, 2] << 16", "light, sun or hemi differ"))
+        for number, (right, wrong, words) in enumerate(faults):
+            with self.subTest(words, wrong=wrong):
+                tool = self.dir / f"tool{number}"
+                shutil.copytree(HERE, tool, ignore=shutil.ignore_patterns("level_seed", "__pycache__"))
+                text = (tool / "objects.py").read_text(encoding="utf-8")
+                self.assertEqual(text.count(right), 1, right)
+                (tool / "objects.py").write_text(text.replace(right, wrong), encoding="utf-8")
+                shutil.rmtree(self.dir / "cooked")
+                code, text = run("worldcook.py", "cook", self.dir / "world.json", self.dir / "cooked", where=tool)
+                self.assertEqual(code, 0, text)
+                text = self.check()
+                self.assertIn(words, text)
+                self.assertIn("result=FAIL", text)
+
+    def test_ids_do_not_depend_on_other_files(self):
+        def ids():
+            a = [np.frombuffer(self.page(x, z)[1].get((F.KIND["instances"], 0), b""), F.INSTANCE) for x in range(-4, 4) for z in range(-4, 4)]
+            a = np.concatenate(a)
+            return set(a["id"].tolist())
+        self.cook()
+        before = ids()
+        self.assertEqual({i >> F.ID_BITS for i in before}, {4, 9})
+        self.place(self.dir / "placements/a_before.npz", 8, 20)  # sorts before the others
+        self.assertIn("region a_before has the number None", self.cook(ok=False))
+        for number, words in ((32, "has the number 32"), (-1, "has the number -1"), (9, "have the same region number 9")):
+            self.write(region_numbers={"a_before": number, "a_east": 4, "b_west": 9})
+            self.assertIn(words, self.cook(ok=False))
+        self.write(region_numbers={"a_before": 31, "a_east": 4, "b_west": 9})
+        self.cook()
+        after = ids()
+        self.assertEqual({i for i in after if i >> F.ID_BITS != 31}, before)
+        self.assertEqual(len(after - before), 19)
+        self.assertEqual([O.region_number(n, {}) for n in ("wm01_supply_road", "wm18_red_gorge")], [1, 18])
+
+    def test_index_of_another_cook(self):
+        """assets.wmp of this cook next to the index of another one with as many models: its model table must not be used."""
+        self.cook()
+        good = (self.dir / "cooked/world.wmi").read_bytes()
+        house = self.dir / "map/lib/npz/house.npz"
+        before = house.read_bytes()
+        box_model(house, (9, 14, 60))
+        self.cook("other")
+        house.write_bytes(before)
+        shutil.copy(self.dir / "other/world.wmi", self.dir / "cooked/world.wmi")
+        self.assertIn("assets=cooked", self.cook())
+        self.assertEqual((self.dir / "cooked/world.wmi").read_bytes(), good)
+
+    def test_posts(self):
+        """The post of a tree as bx_outlands.py built it: 0.22 m * scale to each side, along the axes, 0.5 m below to 3 m above the foot."""
+        self.cook()
+        seen = 0
+        for x, z in ((-1, -1), (0, 0), (1, 2)):
+            t, parts, asset = self.page(x, z)
+            pine = t["assets"].decode().split("\0").index("flora/pine")
+            a = np.frombuffer(parts[F.KIND["instances"], 0], F.INSTANCE)
+            only = a[(a["asset"] == pine)].copy()
+            self.assertTrue((only["flags"] & F.POST > 0).all() and not (a["flags"][a["asset"] != pine] & F.POST).any())
+            top = np.frombuffer(parts[F.KIND["instance_nodes"], 0], F.NODE)[0]
+            for one in only:
+                make = lambda one: O.page_collision({(F.KIND["instances"], 0): one.tobytes()}, asset)[0]
+                verts, s = make(one), 0.22 * float(one["scale"])
+                want = np.array([one["pos"] + np.float32([i * s, h, k * s]) for h in (-.5, 3) for i, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+                self.assertLess(np.abs(verts - want).max(), 1e-4)
+                self.assertTrue((np.abs(verts - top["center"]) <= top["extents"] + 1e-4).all())
+                wrong = one.copy()
+                wrong["flags"] &= ~np.uint32(F.POST)  # planted: scaled in height too
+                self.assertGreater(np.abs(make(wrong) - want).max(), 1e-3)
+                seen += 1
+        self.assertGreater(seen, 2)
 
     def test_collision_and_drawing(self):
         self.cook()

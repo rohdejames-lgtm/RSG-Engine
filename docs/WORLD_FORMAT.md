@@ -35,7 +35,7 @@ It reaches 256 m below the lowest and 1024 m above the highest ground.
 
 ## 2. Files
 
-    world.wmi          index, read whole at world open (2.9 MB for 29 km)
+    world.wmi          index, read whole at world open (29 km: 2.9 MB, with objects 6.1 MB)
     r+00-01.wmp        pack: the pages of one region of 16 x 16 pages (2 km), region x then z
     assets.wmp         pack: all models, each once (only when the world has objects, section 7)
 
@@ -82,7 +82,7 @@ and two textures. Triangle materials come from the regions' `kind.npy` and the r
     python export_v5.py "X:\Waymark Outlands Supermap" OUT\source     describes the map team's v5 world
     python worldcook.py cook OUT\source\world.json OUT\29km [--window X Z NX NZ]
     python worldcook.py verify OUT\29km
-    python objects.py check OUT\source\world.json OUT\29km         every placement once and in its place (section 7)
+    python objects.py check OUT\source\world.json OUT\29km         every placement once, every model as its source (section 7)
     python test_worldcook.py                                      cooker tests
     python test_objects.py                                        objects: cooker, planted faults, the engine's reader (g++)
     sh tests/world_format/run.sh FOLDER [pages]                   reader and collision tests (g++)
@@ -173,12 +173,14 @@ Optional; a level that is missing there gets the default or nothing, and no scri
 `tools/worldcook/objects.py`. world.json gets
 
     "objects": {"placements": folder of <region>.npz, "models": "H:/Waymark Map", "flora": folder written by flora_export.py,
-                "repairs": {"wm13_neon_basin": "...\\repair-wm13\\out"}}
+                "repairs": {"wm13_neon_basin": "...\\repair-wm13\\out"},
+                "region_numbers": {"<region>": 0..31}}        only for file names that do not start with wmNN_
 
 - A repaired region takes its placements from the repair folder, and every model of it is opened through `repair.model_file`.
   A repaired model is a model of its own (`n6_motel_a@repair-wm13`). A repair that nothing uses stops the cook.
-- Trees and rocks exist only in `flora.blend`; `flora_export.py` (inside Blender) writes them as model files. Trees higher than 6 m
-  get the post of the level builder as collision (0.44 m square, -0.5..3 m), rocks their own mesh (in the old levels they had none).
+- Trees and rocks exist only in `flora.blend`; `flora_export.py` (inside Blender) writes them as model files. A tree whose model is higher
+  than 6 m gets the post of the old level builder as collision: 0.22 m * scale to each side, from 0.5 m below to 3 m above its foot whatever
+  the scale, not turned. Rocks get their own mesh (in the old levels they had none).
 - **Versioning:** still version 1; no old record changed. The reader of 2.0.75 skips table kinds it does not know (`Index::parse`, `default:`)
   and never looks at a section it does not ask for (`Page::find`). `test_objects.py reader FOLDER` proves it with the real `world_format.h`.
   Without `"objects"` the pages are byte for byte what they were.
@@ -191,8 +193,11 @@ Optional; a level that is missing there gets the default or nothing, and no scri
 | 31 `instance_fit` | u32 instance, f32[9] | fences stretched and sheared to the ground (409 in the world): this matrix replaces turn and scale. Flag bit 0. Far part too |
 | 32 `instance_nodes` | `CollisionNode` | tree over the solid instances, a leaf is an instance number; absent when fewer than two are solid |
 
-`Instance`: point = position + scale * rotate(rotation, v), rotate(q, v) = v + 2 cross(q.xyz, cross(q.xyz, v) + q.w v). flags: bit 0 fitted, bit 1 solid,
-bits 8-9 class (0 building, 1 prop, 2 plant or rock, 3 line object). id = region file << 27 | row in it. material_set is 0.
+`Instance`: point = position + scale * rotate(rotation, v), rotate(q, v) = v + 2 cross(q.xyz, cross(q.xyz, v) + q.w v). flags: bit 0 fitted, bit 1 solid, bit 2 post,
+bits 8-9 class (0 building, 1 prop, 2 plant or rock, 3 line object). material_set is 0.
+**Post (bit 2):** for the collision only, point = position + (scale * x, y, scale * z), no turn and no scale in height. It is drawn like any other.
+**id** = region number << 27 | row in the region's file. The number is NN of `wmNN_...`, else from `region_numbers`; a missing, double or too
+large one (32 regions) stops the cook. So other files do not change it; rows put in or taken out of the same file do.
 
 **In the index:**
 
@@ -200,7 +205,7 @@ bits 8-9 class (0 building, 1 prop, 2 plant or rock, 3 line object). id = region
 |---|---|---|
 | 8 `assets` | text | model names, zero-terminated, position = `Instance::asset` |
 | 9 `asset_pages` | `PageEntry` | where the model is (pack = the last one) |
-| 10 `asset_info` | 64 B | box min, max (f32[6]); u32 vertices, indices, collision vertices, collision triangles, uses; u32[5] reserved |
+| 10 `asset_info` | 64 B | box min, max (f32[6]); u32 vertices, indices, collision vertices, collision triangles, uses, flags (4: the collision is a post); u32[4] reserved |
 | 11 `asset_materials` | 192 B | shader (56), compiler shader (24), texture (108), u32 flags: 1 two-sided. 1,694 pairs |
 | 12 `game_materials` | 64 B | name (56): a number is an id of gamemtl.xr; u32 flags: 1 suppress shadows, 2 suppress wallmarks; u32 reserved |
 | 13 `page_objects` | 48 B per page | box of the objects, world (f32[6]); u32 objects, solid ones, their collision vertices and triangles, drawn triangles; u32 reserved |
@@ -214,15 +219,19 @@ bits 8-9 class (0 building, 1 prop, 2 plant or rock, 3 line object). id = region
 | 35 `asset_ranges` | `DrawRange` | one per material (table 11) |
 | 16-18 `mesh_verts/_tris/_nodes` | as in section 1 | collision; the low 14 bits of `data` are a row of table 12. A model with one triangle has no nodes |
 
-**Collision of a page** (`objects.page_collision` is the reference, 40 lines): copy the arrays of each solid instance, transform the vertices, add the
+**Collision of a page** (`objects.page_collision` is the reference, 40 lines): copy the arrays of each solid instance, transform the vertices (mind the posts), add the
 first triangle to the leaves, hang the trees under `instance_nodes`, then set all boxes anew from the last node to the first (children always come later). No tree is built.
 
-Cooked 31 Dec 2026 (24 workers) from `paged\objects-v1\world.json` (repaired v7 ground, wm13 repairs):
+Cooked 31 Dec 2026 (24 workers) from `paged\objects-v1\world.json`:
+
+- Ground: the heights and kinds of v7, changed only at the wall near 1840,5848 (`repair-wm13\cooked\world`).
+- **The repaired ground of wm13 (`repair-wm13\out\height.npy`, `kind.npy`) is NOT in it**, but its placements are the repaired ones. Where that
+  repair moved the ground (pond, slots, river bed) objects can hang or sink until the ground is put in too.
 
 | | wm13 (39 x 38 pages) | 29 km |
 |---|---|---|
 | Objects | 84,423 of 84,423 rows | 3,089,206; 3 rows have no model |
-| Time, models included | 29 s | 151 s |
+| Time, models included | 28 s | 166 s |
 | Disk, objects in the pages | | 117 MB; 2.2 kB a page, worst 93 kB |
 | Disk, models | 339 MB, always all 2,353 | the same |
 | Collision in memory if copied per page | mean 0.97 MB, worst 35 MB | mean 0.37 MB, 99 % of the pages with objects below 7.7 MB, worst 45.8 MB (676,925 triangles, page -1,0) |
