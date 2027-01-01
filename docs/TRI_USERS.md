@@ -11,7 +11,7 @@ Lines are those of commit 811c668 (2.0.64), before the change.
 
 ## 2. The number of a triangle in a paged world
 
-Bits 0..21: place in the arrays (128 slots). Bits 22..30: generation of the page in that slot, 1..511. The trees hold plain numbers; `visit_roots` puts the generation on the results while the query still holds the pages. A page that leaves gets generation 0 after the new set is published; the next page in the slot gets the next generation. A level that is not paged has plain numbers.
+Bits 0..22: place in the arrays (since 2.0.76: first 2^21 for 256 ground pages, then pieces of 4096 for objects). Bits 23..30: generation of the page in that slot or piece, 1..254; 255: the coarse world. The trees hold plain numbers; `visit_roots` puts the generation on the results while the query still holds the pages. A page that leaves gets generation 0 after the new set is published; the next page in the slot gets the next generation. A level that is not paged has plain numbers.
 
 ## 3. Bodies
 

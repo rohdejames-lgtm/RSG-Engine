@@ -12,7 +12,7 @@ The header is the exact definition of every record. This file says why, and what
 |---|---|---|---|---|
 | Ground drawing | `level.geom` / junction tiles | ready vertex buffers per page and LOD | M3.3 | `terrain_vb/_ib/_ranges`, `overlay_vb/_ranges` |
 | Ground collision | `level.cform`, one tree (`xr_area.cpp`) | verts, tris and tree per page, no build at run time | M3.2 | `heights`, `tree_spans`, `tri_materials` |
-| Buildings, static objects | `level.geom`, `level.cform` | placements by asset; each model once, with its collision mesh and tree. Cooked since job E12a, not read by the engine yet: section 7 | M7 | `instances` (48 B each), `instance_fit`, `instance_nodes`; `assets.wmp`; index table `assets` and five more |
+| Buildings, static objects | `level.geom`, `level.cform` | placements by asset; each model once, with its collision mesh and tree. Section 7; used by the engine since 2.0.76: section 5, point 15 | M7 | `instances` (48 B each), `instance_fit`, `instance_nodes`; `assets.wmp`; index table `assets` and five more |
 | AI nodes | `level.ai`, 26-bit links = 67M nodes | tile per page, id = tile and local | 8.1 paper, M8 | `ai_tile` |
 | Covers | computed over all nodes at load (`cover_manager.cpp:89`) | cooked with the AI tile | M8 | inside `ai_tile` |
 | Access flags | one per node (`level_graph.cpp:76`) | per resident tile | M8 | run time only |
@@ -124,7 +124,7 @@ Code: `xrCDB/world_pager.h`, `world_pager.inl` (loading, collision), `xrRenderPC
 3. **Loading:** Stream jobs with a `Reader` each; the results are polled in `CLevel::OnFrame`. `main_apply` is not used: it does not drain in load frames and has no cancel. `~WorldPager` cancels its jobs and waits for them, so nothing runs after the level is gone.
 4. **Collision:** 256 page slots in the arrays of the one static `CDB::MODEL`. `OPCODE_Model::Adopt` takes ownership and frees the nodes with CFREE: give it CALLOC memory, never that of a vector, and CFREE it when Adopt fails.
 5. **Publishing:** one immutable list of trees, swapped at once; ray, box and frustum queries walk it (`visit_roots`).
-6. **Slot reuse:** only when every list that held the slot is gone (weak pointers) and 120 frames have passed. Since 2.0.65 a triangle number carries the generation of its page: `resolve_tri(id)` gives the triangle by value, or none when the page has left. All users and the rules: `docs/TRI_USERS.md`. Generation 511 is the coarse world (point 13).
+6. **Slot reuse:** only when every list that held the slot is gone (weak pointers) and 120 frames have passed. Since 2.0.65 a triangle number carries the generation of its page: `resolve_tri(id)` gives the triangle by value, or none when the page has left. All users and the rules: `docs/TRI_USERS.md`. Since 2.0.76: 23 bits for the place, 8 for the generation (1..254); 255 is the coarse world (point 13).
 7. **Materials:** by name through `CDB::world_material`, set by CLevel. Names, material ids and draw ranges are checked.
 8. **Ground now:** `update_world` waits for the pages within 24 m of the actor: each frame, in `CActor::net_Spawn` and in `set_actor_position`.
 9. **Distances:** collision and all LODs 320 m, coarse LODs 1536 m. LOD 0 to 160 m, 1 to 400 m, 2 to 800 m, then 3.
@@ -133,6 +133,14 @@ Code: `xrCDB/world_pager.h`, `world_pager.inl` (loading, collision), `xrRenderPC
 12. **Hold (the fallback):** a body over a page that is not loaded is kept at a fixed height by a contact with depth, so it does not sink. What moves faster than 3 m/s above the highest ground of that 32 m cell flies on until it comes down there. A held body falls asleep; the physics thread wakes it when its page comes (since 2.0.70: `MODEL::world_came`, `CPHWorld::WakeHeld`, log `event=wake`).
 13. **Coarse world:** `world.wmh` next to the index (`python tools/worldcook/coarse.py WORLD.json OUT`, again after each cook; it carries the world id). Heights every 32 m, 7.4 MB for 29 km. Rays (not boxes or frustums) meet it where no page is loaded, from above only; the triangle numbers resolve like any other. Without the file rays end at the loaded pages, with a `!` line in the log.
 14. **Grass (since 2.0.75, `CDetailManager::world_slot`):** a page with collision also keeps, for each slot of 2 m, how high its ground is (1/64 m above the lowest ground of the page) and at which corners grass may grow: only where every triangle has a game material with `grass` in its name. 6 bytes a slot, 24 KB a page, for the near pages only. Kinds and colours come from `level.details` of the host level in its stock format: the middle of it, at most 256 x 256 slots, repeats over the world; its heights are not used. So any `level.details` can be put there. Without one there is no grass and no slot memory. A page has no `grass` section yet: where forest or field grass grows cannot be said. Log: `event=grass`, `event=grass_memory`.
+15. **Objects (since 2.0.76, `xrCDB/world_objects.inl`, `r4_world_objects.inl`):** classes 0, 1 and 3; plants are neither drawn nor solid yet (`world_classes`).
+    - *Room:* the ground keeps its 256 pages (2.1 million triangle numbers). Behind them lie 6.3 million for objects, given out in pieces of 4096. The worst 3 x 3 pages need 3.2 million, the worst 5 x 5 4.3.
+    - *Solid:* pages within 256 m and those with bodies or people on them (pins), the nearest first; kept to 352 m. Without room a page that is nearer by 64 m takes the place of the furthest one. A Stream job writes vertices and triangles straight into the place (36 ms for the worst page); the main thread only takes over the tree. The pages within 24 m of the actor are waited for, like the ground. Numbers of old pages do not resolve, by the generation of each piece.
+    - *Hold:* a body on a page whose ground is there but whose objects are not is held like one without ground (`WorldRoots::waits`).
+    - *Models:* each read once, when one of them is to be drawn, dropped 3600 frames after the last use; indices above 16 bits are cut into parts. Collision meshes: a cache of 256 MB.
+    - *Drawing:* an object is seen up to `r4_world_objects` (150) times its radius, in shadow maps up to 60 times and 300 m. All of one model in one call per material. The vertex shader is the game's own file, compiled once more with its matrices from a buffer (name ending `@rsg_objects`); if a shader pack does not allow that the log says `event=objects_off`.
+    - *Not drawn:* glass, wallmarks on walls and light planes (`world_surface`).
+    - *Log:* `event=objects`, `load_objects`, `objects_state`, `no_place`, `reject_objects`; `[RSG-WORLD-R4] event=objects`. Test without the game: `tests/world_objects/run.ps1`.
 
 ## 6. A world as a level of the game (task 2.4)
 
@@ -168,7 +176,7 @@ Optional; a level that is missing there gets the default or nothing, and no scri
 | Items, stashes, tasks | `configs\items\settings\dynamic_item_spawn.ltx`, `treasure_manager.script`, `drx_da_main*.script`, `configs\drx\drx_da_config.ltx`, `tb_rf_receiver_packages.script`, `tasks_guide.script`, `nta_utils.script`, `new_tasks_addon_tasks_utils.script` |
 | Pictures (missing ones are only logged) | `intro\intro_<level>_1`, `water\<level>_flowmap` |
 
-## 7. Objects: buildings, props, plants (plan 7.1, cooker side; job E12a)
+## 7. Objects: buildings, props, plants (plan 7.1; cooker: job E12a, engine: job E12b)
 
 `tools/worldcook/objects.py`. world.json gets
 
@@ -237,5 +245,5 @@ Cooked 31 Dec 2026 (24 workers) from `paged\objects-v1\world.json`:
 | Collision in memory if copied per page | mean 0.97 MB, worst 35 MB | mean 0.37 MB, 99 % of the pages with objects below 7.7 MB, worst 45.8 MB (676,925 triangles, page -1,0) |
 | The same for the worst 3 x 3, 5 x 5, 7 x 7 pages | | 207, 279, 344 MB; 3.2, 4.3, 6.2 million triangles |
 
-All models in memory once: 458 MB to draw, 329 MB of collision. Mind `world_tris_max` (2^22 triangle numbers, half of them taken by the ground):
-the objects of all pages within 320 m do not fit in the towns.
+All models in memory once: 458 MB to draw, 329 MB of collision. The engine has room for 6.3 million triangles of objects
+(section 5, point 15).
