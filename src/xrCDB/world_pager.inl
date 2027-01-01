@@ -1617,6 +1617,8 @@ struct WorldPager
 		bool solid_changed = false, draw_changed = false;
 		focus = at;
 		take_levels(at);
+		if (ai)
+			ai->kept = near_keep;
 		let_go(pins, [&](const Key& key) { return distance(key, at) > near_load; });
 		let_go(object_pins, [&](const Key& key) { return object_distance(key, at) > object_load; });
 

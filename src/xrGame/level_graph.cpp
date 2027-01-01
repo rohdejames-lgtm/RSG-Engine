@@ -303,8 +303,8 @@ public:
 		const CActor* const actor = Actor();
 		if (frame % 8 != 7 || !g_pGameLevel || !actor)
 			return;
-		const float far_away = 600.f; // the pager keeps a page to 416 m, and that is at most 181 m across
 		CDB::WorldAi& world = *m_graph.m_world;
+		const float far_away = world.kept + 182.f; // a page is 181 m from corner to corner
 		world.online.clear();
 		u32 count = 0;
 		std::vector<CDB::WorldAi::Key> pages;

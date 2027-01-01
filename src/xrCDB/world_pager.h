@@ -176,6 +176,7 @@ public:
 	WorldAiReply ask(u32 who, const std::vector<Fvector>& at, u32 frame);
 	void around(const Fvector& at, std::vector<Key>& to) const; // his page and the 8 around it, added to the list
 	std::vector<Fvector> online; // where they all are, from the level graph every 8 frames
+	float kept = 416.f; // metres from the player to which pages stay without a pin, from the pager
 
 	static u32 entry(const Key& key) { return world_ai::make_id(key.first, key.second, 0) >> 15; }
 
