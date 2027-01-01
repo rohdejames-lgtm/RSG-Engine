@@ -37,12 +37,26 @@ struct WorldDrawSet
 	std::vector<std::shared_ptr<const WorldDrawPage>> pages;
 };
 
+// The ground under the grass of one page (job E8), one entry for each slot of 2 m (DETAIL_SLOT_SIZE). Lives as long as
+// the collision of the page. Which grass grows there says the renderer (CDetailManager::world_slot).
+struct WorldGrass
+{
+	static constexpr s32 step = 2; // metres
+	static constexpr float unit = 1.f / 64.f; // metres above base
+	struct Slot { u16 low = 0xffff, high = 0, grows = 0xf; }; // grows: bits of the corners x0z0, x1z0, x0z1, x1z1
+	s32 x = 0, z = 0; // level metres
+	u32 side = 0; // slots
+	float base = 0.f; // level metres
+	std::vector<Slot> slots; // z * side + x
+};
+
 struct WorldRoots
 {
 	struct Tree { std::shared_ptr<const Opcode::OPCODE_Model> tree; u32 tag; }; // tag: the generation bits of its triangles
 	std::vector<Tree> trees;
 	std::vector<std::pair<s32, s32>> pages; // sorted
 	std::vector<u32> since; // the number of the set that each page came with
+	std::vector<std::shared_ptr<const WorldGrass>> grass; // may hold nullptr
 	u32 number = 1;
 };
 }

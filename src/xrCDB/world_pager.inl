@@ -26,8 +26,61 @@ struct WorldLoad
 {
 	wf::Collision solid; // only of a near page
 	std::shared_ptr<WorldDrawPage> draw;
+	std::shared_ptr<WorldGrass> grass; // only of a near page, and only if the level has grass
 	std::string error;
 };
+
+// Height of the ground in each grass slot, and at which corners of it grass may grow: not where a triangle of
+// another material than grass touches. World metres
+std::shared_ptr<WorldGrass> world_grass_slots(const wf::Index& index, const wf::Page& page, const wf::Collision& solid,
+	const std::vector<u16>& grass_materials)
+{
+	constexpr float step = float(WorldGrass::step);
+	auto out = std::make_shared<WorldGrass>();
+	const s32 side = s32(index.header.page_size) / WorldGrass::step;
+	out->x = s32(page.header.origin[0]);
+	out->z = s32(page.header.origin[2]);
+	out->side = u32(side);
+	out->base = float(page.header.origin[1]) + page.header.min_y;
+	out->slots.resize(size_t(side) * side);
+	std::vector<u8> bare(size_t(side + 1) * (side + 1));
+	for (const auto& t : solid.tris)
+	{
+		float low[3] = {flt_max, flt_max, flt_max}, high[3] = {-flt_max, -flt_max, -flt_max};
+		for (const u32 id : t.verts)
+			for (int axis = 0; axis < 3; ++axis)
+			{
+				low[axis] = _min(low[axis], solid.verts[id][axis]);
+				high[axis] = _max(high[axis], solid.verts[id][axis]);
+			}
+		const float x0 = (low[0] - float(out->x)) / step, x1 = (high[0] - float(out->x)) / step;
+		const float z0 = (low[2] - float(out->z)) / step, z1 = (high[2] - float(out->z)) / step;
+		const u16 y0 = u16(clampr(floorf((low[1] - out->base) / WorldGrass::unit), 0.f, 65535.f));
+		const u16 y1 = u16(clampr(ceilf((high[1] - out->base) / WorldGrass::unit), 0.f, 65535.f));
+		for (s32 z = _max(s32(floorf(z0)), 0); z < _min(s32(ceilf(z1)), side); ++z)
+			for (s32 x = _max(s32(floorf(x0)), 0); x < _min(s32(ceilf(x1)), side); ++x)
+			{
+				auto& slot = out->slots[size_t(z) * side + x];
+				slot.low = _min(slot.low, y0);
+				slot.high = _max(slot.high, y1);
+			}
+		if (std::find(grass_materials.begin(), grass_materials.end(), u16(t.data)) == grass_materials.end())
+			for (s32 z = _max(s32(ceilf(z0)), 0); z <= _min(s32(floorf(z1)), side); ++z)
+				for (s32 x = _max(s32(ceilf(x0)), 0); x <= _min(s32(floorf(x1)), side); ++x)
+					bare[size_t(z) * (side + 1) + x] = 1;
+	}
+	for (s32 z = 0; z < side; ++z)
+		for (s32 x = 0; x < side; ++x)
+		{
+			auto& slot = out->slots[size_t(z) * side + x];
+			if (slot.low > slot.high)
+				slot = {0, 0, 0}; // no ground
+			for (int corner = 0; corner < 4; ++corner)
+				if (bare[size_t(z + corner / 2) * (side + 1) + x + corner % 2])
+					slot.grows &= ~(1 << corner);
+		}
+	return out;
+}
 
 bool world_ranges(const wf::Index& index, const std::vector<wf::DrawRange>& from, u32 base, u32 limit, bool skirt,
 	std::vector<WorldDrawPage::Range>& to)
@@ -192,12 +245,13 @@ struct WorldPager
 	using Clock = std::chrono::steady_clock;
 
 	struct Request { JobHandle job; std::shared_ptr<WorldLoad> load; bool full; Clock::time_point start; };
-	struct Solid { u32 slot, tag; std::shared_ptr<const OPCODE_Model> tree; u32 since; };
+	struct Solid { u32 slot, tag; std::shared_ptr<const OPCODE_Model> tree; u32 since; std::shared_ptr<const WorldGrass> grass; };
 	struct Pin { u32 count = 0, seen = 0; }; // objects now; the last frame there was one
 	struct Slot { bool used = false; u32 frame = 0; u64 published = 0; };
 
 	std::shared_ptr<const wf::Index> index;
 	std::vector<u16> materials;
+	std::vector<u16> grass_materials; // those of them on which grass grows; empty: a level without grass
 	u16 sector = 0;
 	Fvector offset{}; // world = level + offset
 	Fbox box;
@@ -286,6 +340,8 @@ struct WorldPager
 					return refuse("no default material");
 			}
 			materials.push_back(bits);
+			if (strstr(m.game_material, "grass") && FS.exist("$level$", "level.details"))
+				grass_materials.push_back(bits);
 		}
 		for (const auto& lod : opened->lods)
 			if (lod.index_bytes != 2 || lod.byte_offset % 2 || lod.vertices > 65535)
@@ -332,7 +388,8 @@ struct WorldPager
 		return sqrtf(dx * dx + dz * dz);
 	}
 
-	static void work(const wf::Index& index, Key key, bool full, const std::vector<u16>& materials, u16 sector, WorldLoad& out)
+	static void work(const wf::Index& index, Key key, bool full, const std::vector<u16>& materials,
+		const std::vector<u16>& grass_materials, u16 sector, WorldLoad& out)
 	{
 		wf::Reader reader(index);
 		wf::Page page;
@@ -348,6 +405,8 @@ struct WorldPager
 		draw->origin.set(float(page.header.origin[0]), float(page.header.origin[1]), float(page.header.origin[2]));
 		draw->box.min.set(0.f, page.header.min_y - page.header.skirt_depth, 0.f);
 		draw->box.max.set(float(index.header.page_size), page.header.max_y + 1.f, float(index.header.page_size));
+		if (full && !grass_materials.empty() && index.header.page_size % WorldGrass::step == 0)
+			out.grass = world_grass_slots(index, page, out.solid, grass_materials);
 		out.draw = std::move(draw);
 	}
 
@@ -359,7 +418,7 @@ struct WorldPager
 		r.load = std::make_shared<WorldLoad>();
 		r.job = jobs_run([index = index, key, full, load = r.load, this]()
 		{
-			work(*index, key, full, materials, sector, *load);
+			work(*index, key, full, materials, grass_materials, sector, *load);
 		}, {JobPriority::Stream, &token, "world page"});
 	}
 
@@ -435,7 +494,13 @@ struct WorldPager
 			else
 				--stale; // this question does not count
 		}
-		solid[key] = {number, now * world_tris_max, std::move(tree), u32(published) + 1};
+		if (load.grass)
+		{
+			load.grass->x -= s32(offset.x);
+			load.grass->z -= s32(offset.z);
+			load.grass->base -= offset.y;
+		}
+		solid[key] = {number, now * world_tris_max, std::move(tree), u32(published) + 1, std::move(load.grass)};
 		return true;
 	}
 
@@ -805,6 +870,7 @@ struct WorldPager
 				next->trees.push_back({s.tree, s.tag});
 				next->pages.push_back(key);
 				next->since.push_back(s.since);
+				next->grass.push_back(s.grass);
 			}
 			next->number = u32(published) + 1;
 			old_roots.push_back({published, std::atomic_load(&roots)});
@@ -906,6 +972,21 @@ void MODEL::ray_beyond(COLLIDER& to, const Fvector& from, const Fvector& dir, fl
 std::shared_ptr<const WorldDrawSet> MODEL::world_drawn() const
 {
 	return world ? std::atomic_load(&world->drawn) : nullptr;
+}
+
+bool MODEL::world_grass(u32& seen, std::vector<std::shared_ptr<const WorldGrass>>& to) const
+{
+	if (!world)
+		return false;
+	const auto active = world_roots();
+	if (active->number == seen)
+		return false;
+	to.clear();
+	for (const auto& page : active->grass)
+		if (page)
+			to.push_back(page);
+	seen = active->number;
+	return true;
 }
 
 // Takes the place of build_arrays and build_tree

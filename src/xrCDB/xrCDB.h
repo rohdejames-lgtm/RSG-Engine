@@ -93,6 +93,7 @@ namespace CDB
 	constexpr u32 world_tris_max = 1u << 22; // of all page places; the bits above are the generation, 1..510; 511: the coarse world
 	struct WorldPager;
 	struct WorldRoots;
+	struct WorldGrass;
 	struct WorldDrawSet;
 	class COLLIDER;
 	class XRCDB_API MODEL
@@ -160,6 +161,8 @@ namespace CDB
 		bool open_world(LPCSTR path, u16 sector, Fbox& box);
 		void update_world(const Fvector& focus, u32 frame, bool first = false); // ground at the focus is there on return
 		std::shared_ptr<const WorldDrawSet> world_drawn() const;
+		// The ground for grass of the pages with collision, sorted by x, z. False: the same as in the set number 'seen'
+		bool world_grass(u32& seen, std::vector<std::shared_ptr<const WorldGrass>>& to) const;
 		void build_junction(const JunctionLayout& layout);
 		void update_junction(const Fvector& actor, u32 frame);
 		void junction_residency(JunctionMask& out) const;

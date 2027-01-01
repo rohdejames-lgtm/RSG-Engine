@@ -201,6 +201,8 @@ void CDetailManager::Load()
 	if (!FS.exist("$level$", "level.details"))
 	{
 		dtFS = NULL;
+		if (g_pGameLevel->ObjectSpace.GetStaticModel()->is_world())
+			Msg("[RSG-WORLD] event=grass result=none reason=no_level.details slot_kb=0");
 		return;
 	}
 
@@ -227,10 +229,13 @@ void CDetailManager::Load()
 	m_fs->close();
 
 	// Slots: copy into a heap-owned wide (v4) array, expanding v3 slots on the fly.
+	m_world = g_pGameLevel->ObjectSpace.GetStaticModel()->is_world();
 	u32 slot_count = dtH.size_x * dtH.size_z;
-	dtSlots = xr_alloc<DetailSlot>(slot_count);
+	dtSlots = m_world ? nullptr : xr_alloc<DetailSlot>(slot_count);
 	IReader* m_slots = dtFS->open_chunk(2);
-	if (dtH.version == DETAIL_VERSION_4)
+	if (m_world)
+		world_pattern(*m_slots);
+	else if (dtH.version == DETAIL_VERSION_4)
 	{
 		R_ASSERT(m_slots->length() >= slot_count * sizeof(DetailSlot));
 		memcpy(dtSlots, m_slots->pointer(), slot_count * sizeof(DetailSlot));
@@ -314,6 +319,9 @@ void CDetailManager::Unload()
         detailBuffer_map[context_id].clear();
     }
 #endif
+	m_world = false;
+	m_world_seen = 0;
+	m_world_pages.clear();
 	xr_free(dtSlots); // heap-owned wide slot array (was a VFS alias pre-v4)
 }
 

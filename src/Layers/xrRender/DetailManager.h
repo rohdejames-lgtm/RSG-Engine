@@ -7,10 +7,13 @@
 #include "detailformat.h"
 #include "detailmodel.h"
 #include "light.h"
+#include <memory>
+#include <vector>
 #ifdef USE_DX11
 #include "DetailInstances.h"
-#include <memory>
 #endif
+
+namespace CDB { struct WorldGrass; }
 
 class CDSGraphManager;
 class CBackend;
@@ -239,6 +242,19 @@ public:
 	DetailHeader dtH;
 	DetailSlot* dtSlots; // note: pointer into VFS
 	DetailSlot DS_empty;
+
+	// A paged world (level.rsgworld): dtSlots is only a block of kinds and colours that repeats over the world
+	// (dtH has its size); height and bare ground come from the loaded pages.
+	bool m_world = false;
+	u32 m_world_seen = 0; // number of the set of pages
+	u32 m_world_kb = 0; // as last logged
+	bool m_world_drawn = false; // logged with grass
+	DetailSlot DS_world;
+	std::vector<std::shared_ptr<const CDB::WorldGrass>> m_world_pages, m_world_old;
+	void world_pattern(IReader& slots);
+	DetailSlot& world_slot(int sx, int sz, float& low, float& high);
+	bool world_refresh(int v_x, int v_z);
+	void world_report();
 
 public:
 	DetailVec objects;
